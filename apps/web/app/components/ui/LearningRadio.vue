@@ -7,14 +7,22 @@ const props = defineProps<{ preview?: boolean }>();
 const session = useLearningRadioSession();
 const radio = props.preview ? undefined : session?.activate(createLearningRadio);
 const { t } = useI18n();
-const styles = computed(() => [
-  { value: "cafe" as const, label: t("radio.style.cafe") },
-  { value: "pocket" as const, label: t("radio.style.pocket") },
-  { value: "daylight" as const, label: t("radio.style.daylight") },
-  { value: "ambient" as const, label: t("radio.style.ambient") },
-  { value: "downtempo" as const, label: t("radio.style.downtempo") },
-  { value: "house" as const, label: t("radio.style.house") },
-]);
+const scored = !props.preview && session?.scored;
+const styles = computed(() =>
+  scored
+    ? [
+        { value: "lofi" as const, label: t("radio.style.lofi") },
+        { value: "jazz" as const, label: t("radio.style.jazz") },
+      ]
+    : [
+        { value: "cafe" as const, label: t("radio.style.cafe") },
+        { value: "pocket" as const, label: t("radio.style.pocket") },
+        { value: "daylight" as const, label: t("radio.style.daylight") },
+        { value: "ambient" as const, label: t("radio.style.ambient") },
+        { value: "downtempo" as const, label: t("radio.style.downtempo") },
+        { value: "house" as const, label: t("radio.style.house") },
+      ],
+);
 const genres = computed(() => (props.preview ? ["pocket"] : (radio?.genres.value ?? ["pocket"])));
 const volume = computed(() => (props.preview ? 20 : (radio?.volume.value ?? 20)));
 const phase = computed(() => (props.preview ? "off" : (radio?.phase.value ?? "off")));
@@ -122,7 +130,10 @@ function setLevel(levels?: number[]) {
       </SliderRoot>
       <span aria-hidden="true">{{ volume }}%</span>
     </div>
-    <UiCollapsible :title="$t('radio.sound')" class="s-learning-radio-station__genres">
+    <UiCollapsible
+      :title="scored ? $t('radio.stations') : $t('radio.sound')"
+      class="s-learning-radio-station__genres"
+    >
       <template #meta>
         <template v-if="genres.length === 1">
           {{ styles.find((item) => item.value === genres[0])?.label }}

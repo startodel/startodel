@@ -53,6 +53,7 @@
   },
   "radio": {
     "title": "Study music",
+    "stations": "Stations",
     "sound": "Genres",
     "volume": "Volume",
     "play": "Play",
@@ -60,6 +61,8 @@
     "next": "Next track",
     "resume": "Resume",
     "style": {
+      "lofi": "Lo-fi",
+      "jazz": "Jazz",
       "cafe": "Quiet jazz",
       "pocket": "Soft beats",
       "daylight": "Light groove",

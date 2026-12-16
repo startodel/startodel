@@ -18,6 +18,8 @@ const instrument = () => {
     jobs: [],
     samples: [],
     started: [],
+    mixes: [],
+    voices: 0,
     ended: [],
     closed: 0,
   });
@@ -64,6 +66,23 @@ const instrument = () => {
   };
   const old = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, "start").value;
   AudioBufferSourceNode.prototype.start = function (when) {
+    if (!(this.context instanceof Audio)) {
+      p.voices++;
+      return old.call(this, when);
+    }
+    if (!buffers.has(this.buffer) && this.buffer.sampleRate === 44_100) {
+      const l = this.buffer.getChannelData(0),
+        r = this.buffer.getChannelData(1);
+      let mid = 0,
+        side = 0,
+        peak = 0;
+      for (let i = 0; i < l.length; i++) {
+        mid += (l[i] + r[i]) ** 2;
+        side += (l[i] - r[i]) ** 2;
+        peak = Math.max(peak, Math.abs(l[i]), Math.abs(r[i]));
+      }
+      p.mixes.push({ peak, side: Math.sqrt(side / mid), rate: this.buffer.sampleRate });
+    }
     if (!buffers.has(this.buffer)) buffers.set(this.buffer, p.started.length);
     p.started.push({ when, duration: this.buffer.duration, id: buffers.get(this.buffer) });
     this.addEventListener("ended", () => p.ended.push(this.context.currentTime));
@@ -95,19 +114,22 @@ async function readBundleAssets() {
   const assets = [];
   for (const name of files.filter((file) => /\.(?:js|css)$/.test(file))) {
     const data = await readFile(new URL(name, dir));
-    const kind = data.includes("s-nav-radio__signal")
-      ? "navigation"
-      : name.startsWith("render.worker-")
-        ? "worker"
-        : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
-          ? name.endsWith(".css")
-            ? "css"
-            : "player"
-          : undefined;
+    const kind =
+      data.includes("Unknown study music sample") || data.includes("upright_1_")
+        ? "score"
+        : data.includes("s-nav-radio__signal")
+          ? "navigation"
+          : name.startsWith("render.worker-")
+            ? "worker"
+            : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
+              ? name.endsWith(".css")
+                ? "css"
+                : "player"
+              : undefined;
     if (kind)
       assets.push({ kind, path: "/_nuxt/" + name, size: data.length, gzip: gzipSync(data).length });
   }
-  for (const kind of ["navigation", "worker", "player", "css"])
+  for (const kind of ["navigation", "worker", "player", "css", "score"])
     assert(
       assets.some((asset) => asset.kind === kind),
       "No built radio " + kind + " asset",
@@ -126,6 +148,7 @@ const requests = (page, origin) => {
 };
 
 const noRadioResources = (observed, stage, allowed = []) => {
+  assert(![...observed].some((path) => path.startsWith("/radio/")), stage + " fetched recordings");
   assert.deepEqual(
     assets.filter(({ kind, path }) => !allowed.includes(kind) && observed.has(path)),
     [],
@@ -158,7 +181,7 @@ async function start(enabled) {
     NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
     ...githubEnv(github, origin),
   };
-  if (enabled) env.NUXT_PUBLIC_LEARNING_RADIO = "true";
+  if (enabled) env.NUXT_PUBLIC_LEARNING_RADIO = String(enabled);
   else delete env.NUXT_PUBLIC_LEARNING_RADIO;
   const server = startScreenshotServer({ cwd: process.cwd(), dev, port, mail: new Map(), env });
   servers.push(server);
@@ -172,31 +195,204 @@ async function strictLocal(context, origin) {
   );
 }
 
+async function verifyScored(origin) {
+  for (const [width, height, touch] of [
+    [390, 740, true],
+    [932, 430, true],
+    [832, 740, false],
+  ]) {
+    const device = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    await strictLocal(device, origin);
+    await signInFixture(device.request, origin, accounts.learner.login);
+    const phone = await device.newPage();
+    const seen = requests(phone, origin);
+    await phone.goto(origin + track, { waitUntil: "networkidle" });
+    assert.equal(await phone.locator(".s-nav-radio").count(), 0);
+    noRadioResources(seen, "scored: no rail");
+    await noPlayback(phone, "scored: no rail");
+    await device.close();
+  }
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await strictLocal(context, origin);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const seen = requests(page, origin);
+  await page.goto(origin + routes[0], { waitUntil: "networkidle" });
+  assert.equal(await page.locator(".s-nav-radio").count(), 0);
+  noRadioResources(seen, "scored: guest");
+  await noPlayback(page, "scored: guest");
+  await signInFixture(context.request, origin, accounts.learner.login);
+  await page.goto(origin + track, { waitUntil: "networkidle" });
+  noRadioResources(seen, "scored: before opening", ["navigation"]);
+  const trigger = station(page);
+  await trigger.click();
+  const deck = panel(page);
+  const choices = deck.getByRole("button", { name: /Станции/ });
+  await choices.click();
+  assert.equal(await deck.getByRole("checkbox").count(), 2);
+  const jazz = deck.getByRole("checkbox", { name: "Джаз" });
+  const lofi = deck.getByRole("checkbox", { name: "Lo-fi" });
+  await jazz.click();
+  assert(await lofi.isDisabled());
+  await deck.getByRole("slider").press("ArrowRight");
+  await noPlayback(page, "scored: changing preferences");
+  noRadioResources(seen, "scored: before Play", ["navigation", "player", "css"]);
+
+  const play = deck.getByRole("button", { name: "Включить" });
+  const pause = deck.getByRole("button", { name: "Пауза" });
+  const samples = "**/radio/*.ogg";
+  await page.route(samples, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await play.click();
+  await deck.getByText(/Не удалось включить/).waitFor();
+  assert.equal(await page.evaluate(() => radioProbe.started.length), 0);
+  const startTime = Date.now();
+  await play.click();
+  await page.waitForFunction(
+    () => {
+      const ctx = radioProbe.audio.at(-1);
+      if (!radioProbe.started.length || ctx.state !== "running") return false;
+      const data = new Float32Array(ctx.meter.fftSize);
+      ctx.meter.getFloatTimeDomainData(data);
+      return data.some((x) => Math.abs(x) > 0.001);
+    },
+    null,
+    { timeout: 60_000 },
+  );
+  console.log(
+    "Scored Play to output, including same-origin recording fetches (ms):",
+    Date.now() - startTime,
+  );
+  const starts = () => page.evaluate(() => radioProbe.started);
+  await pause.waitFor();
+  assert.deepEqual(
+    (await starts()).map(({ duration, id }) => [duration, id]),
+    [
+      [146, 0],
+      [146, 0],
+    ],
+  );
+  assert(await nextTrack(page).isDisabled());
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 22);
+  await page.keyboard.press("Escape");
+  await deck.waitFor({ state: "hidden" });
+  assert(await trigger.evaluate((e) => e === document.activeElement));
+  await page.locator("main a[href*='/lessons/']:visible").first().click();
+  await page.waitForURL(/\/lessons\//);
+  await trigger.click();
+  await pause.waitFor();
+  assert.equal((await starts()).length, 2);
+  await choices.click();
+
+  // Remove a station during its preload and release that stale response.
+  // The current piece keeps playing, with no stale skip target.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    const gate = new Promise((resolve) => {
+      radioProbe.release = resolve;
+    });
+    window.fetch = async (...args) => {
+      const response = await original(...args);
+      if (typeof args[0] === "string" && args[0].startsWith("/radio/")) {
+        radioProbe.pending = args[1].signal;
+        await gate;
+      }
+      return response;
+    };
+  });
+  await jazz.click();
+  await page.waitForFunction(() => !!radioProbe.pending);
+  await jazz.click();
+  assert(
+    await page.evaluate(() => {
+      radioProbe.release();
+      return radioProbe.pending.aborted;
+    }),
+  );
+  await page.waitForFunction(() => radioProbe.started.length >= 3);
+  assert.equal((await starts()).at(-1).id, 0);
+  assert(await nextTrack(page).isDisabled());
+  await jazz.click();
+  await page.waitForFunction(() => radioProbe.started.length >= 4, null, { timeout: 60_000 });
+  const scheduled = (await starts()).at(-1);
+  assert.equal(scheduled.duration, 150);
+  assert(scheduled.when > 140);
+  assert.equal(await page.evaluate(() => radioProbe.workers.length), 0);
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 38);
+  const meters = await page.evaluate(() => radioProbe.mixes);
+  assert.equal(meters.length, 2);
+  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905);
+  for (const { peak, side, rate } of meters) {
+    assert.equal(rate, 44_100);
+    assert(peak > 0.25 && peak < 0.95);
+    assert(side > 0.15 && side < 0.5);
+  }
+  console.log("Scored stereo buffers (absolute peak, side/mid ratio, sample rate)", meters);
+  await nextTrack(page).click();
+  await page.waitForFunction(() => radioProbe.started.length >= 6);
+  assert.deepEqual(
+    (await starts()).slice(-2).map((s) => s.id),
+    [scheduled.id, 0],
+  );
+  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905);
+  await pause.click();
+  await page.waitForFunction(() => radioProbe.audio.at(-1).state === "suspended");
+  await deck.getByRole("button", { name: "Продолжить" }).click();
+  await page.waitForFunction(() => radioProbe.audio.at(-1).state === "running");
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForFunction(() => radioProbe.audio.at(-1).state === "suspended");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await trigger.click();
+  await deck.getByRole("button", { name: "Продолжить" }).waitFor();
+  await page.goto(origin + track.replace(/^\/ru\//, "/"), { waitUntil: "networkidle" });
+  await trigger.click();
+  const english = page.getByRole("region", { name: "Study music" });
+  await english.getByRole("button", { name: /Stations/ }).click();
+  assert.equal(await english.getByRole("checkbox", { checked: true }).count(), 2);
+  assert.equal(await english.getByRole("slider").getAttribute("aria-valuetext"), "21%");
+  await noPlayback(page, "scored: preferences after reload");
+  assert.deepEqual(errors, []);
+  console.log(
+    "Scored: gated assets, sample failure/retry, RU/EN, Play → Lesson → replace preload → Next → pause, resize and separate preferences passed.",
+  );
+  await context.close();
+}
+
 try {
   browser = await chromium.launch({ executablePath: chromePath() });
-  const off = await browser.newContext();
-  const disabledOrigin = await start(false);
-  await strictLocal(off, disabledOrigin);
-  await signInFixture(off.request, disabledOrigin, accounts.learner.login);
-  const disabled = await off.newPage();
-  const disabledRequests = requests(disabled, disabledOrigin);
-  assert.equal(
-    (await disabled.goto(disabledOrigin + track, { waitUntil: "networkidle" })).status(),
-    200,
-  );
-  await disabled.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
-  await account(disabled).click();
-  await disabled.getByRole("button", { name: "Выйти", exact: true }).waitFor();
-  await disabled.waitForLoadState("networkidle");
-  assert.equal(await panel(disabled).count(), 0);
-  assert.equal(await disabled.locator(".s-nav-radio").count(), 0);
-  await noPlayback(disabled, "signed-in, default flag");
-  noRadioResources(disabledRequests, "signed-in, default flag");
-  await off.close();
-  console.log(
-    "Signed-in, default flag: account menu, no radio, no fetch, no Worker or AudioContext.",
-  );
+  for (const disabledFlag of [false, "false"]) {
+    const off = await browser.newContext();
+    const disabledOrigin = await start(disabledFlag);
+    await strictLocal(off, disabledOrigin);
+    await signInFixture(off.request, disabledOrigin, accounts.learner.login);
+    const disabled = await off.newPage();
+    const disabledRequests = requests(disabled, disabledOrigin);
+    assert.equal(
+      (await disabled.goto(disabledOrigin + track, { waitUntil: "networkidle" })).status(),
+      200,
+    );
+    await disabled.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+    await account(disabled).click();
+    await disabled.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+    await disabled.waitForLoadState("networkidle");
+    assert.equal(await panel(disabled).count(), 0);
+    assert.equal(await disabled.locator(".s-nav-radio").count(), 0);
+    await noPlayback(disabled, "signed-in, default flag");
+    noRadioResources(disabledRequests, "signed-in, default flag");
+    await off.close();
+    await servers.pop().stop();
+  }
+  console.log("Signed-in, default and explicit false: no player fetch, Worker or AudioContext.");
 
+  await verifyScored(await start("scored"));
+  await servers.pop().stop();
   const origin = await start(true);
   const level = (page) => panel(page).getByRole("slider", { name: "Громкость" });
   const volume = async (page) => {

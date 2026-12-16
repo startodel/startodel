@@ -1,13 +1,18 @@
-import type { Piece } from "./music";
+import { choosePiece, readStations, stations, type Piece, type Station } from "./catalog";
+import type { Piece as Generated } from "./music";
 import { choosePreset, presets, sampleRate, type Preset, type Request } from "./spec";
 
 export type Phase = "off" | "preparing" | "playing" | "paused" | "error";
+type Genre = Preset | Station;
+type ScoredRequest = { preset: Station; piece: Piece; controller: AbortController };
+type Job = Request | ScoredRequest;
 type Track = {
   source: AudioBufferSourceNode;
   gain: GainNode;
   starts: number;
   ends: number;
-  preset: Preset;
+  job: Job;
+  skipping: boolean;
 };
 type Run = {
   ctx: AudioContext;
@@ -19,7 +24,10 @@ type Run = {
   current?: Track;
   next?: Track;
   last?: Preset;
-  pending?: Request;
+  pending?: Job;
+  played: Set<string>;
+  cache: Map<string, AudioBuffer>;
+  rendering: Promise<void>;
   wantsPlayback: boolean;
   resuming: boolean;
   operation: number;
@@ -33,12 +41,13 @@ function isVolume(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
 }
 
-export function createLearningRadio() {
+export function createLearningRadio(scored = false) {
   const phase = ref<Phase>("off");
   const volume = ref<number>(20);
   const queued = ref(false);
   const canSkip = computed(() => queued.value && phase.value === "playing");
-  const genres = ref<Preset[]>(["pocket"]);
+  const available: readonly Genre[] = scored ? stations : presets;
+  const genres = ref<Genre[]>(scored ? [...stations] : ["pocket"]);
   let run: Run | undefined;
   let storageKey: string | undefined;
 
@@ -62,6 +71,8 @@ export function createLearningRadio() {
     if (!old) return;
     if (old.onStateChange) old.ctx.removeEventListener("statechange", old.onStateChange);
     old.worker?.terminate();
+    if (old.pending && "controller" in old.pending) old.pending.controller.abort();
+    old.cache.clear();
     disconnect(old.current);
     disconnect(old.next);
     old.master.disconnect();
@@ -71,8 +82,8 @@ export function createLearningRadio() {
   function openWorker(r: Run) {
     const w = new Worker(new URL("./render.worker.ts", import.meta.url), { type: "module" });
     r.worker = w;
-    w.addEventListener("message", (e: MessageEvent<Piece | null>) => {
-      if (r !== run || r.worker !== w || !r.pending) return;
+    w.addEventListener("message", (e: MessageEvent<Generated | null>) => {
+      if (r !== run || r.worker !== w || !r.pending || "piece" in r.pending) return;
       try {
         if (!e.data) stop("error");
         else bufferReady(r, r.pending, e.data);
@@ -88,10 +99,28 @@ export function createLearningRadio() {
 
   function next(r: Run) {
     if (r !== run || !r.wantsPlayback || r.pending || r.next) return;
+    if (scored) {
+      const current = r.current?.job;
+      const piece = choosePiece(
+        stations.filter((id) => genres.value.includes(id)),
+        r.played,
+        current && "piece" in current ? current.piece : undefined,
+      );
+      const job = { preset: piece.station, piece, controller: new AbortController() };
+      r.pending = job;
+      // Serial even if the selection changes. OfflineAudioContext cannot abort
+      // mid-render, so a superseded result must never reach the live context.
+      r.rendering = r.rendering.then(() => prepare(r, job));
+      return;
+    }
     const seed = (r.seed = (r.seed + 1) >>> 0);
     const job: Request = {
       seed,
-      preset: choosePreset(genres.value, seed, r.current?.preset ?? r.last),
+      preset: choosePreset(
+        presets.filter((id) => genres.value.includes(id)),
+        seed,
+        r.last,
+      ),
       seconds: r.number++ % 2 === 0 ? 120 : 180,
       key: r.key,
     };
@@ -103,17 +132,52 @@ export function createLearningRadio() {
     }
   }
 
-  function bufferReady(r: Run, job: Request, data: Piece) {
+  async function prepare(r: Run, job: ScoredRequest) {
+    if (r !== run || r.pending !== job) return;
+    try {
+      const { piece, controller } = job;
+      let buffer = r.cache.get(piece.id);
+      if (!buffer) {
+        const { renderPiece } = await import("./sampler");
+        controller.signal.throwIfAborted();
+        // Keep only the playing buffer and one ahead. Cycling a two-piece
+        // catalogue can then reuse both buffers without another download.
+        const current = r.current?.job;
+        for (const id of r.cache.keys())
+          if (!current || !("piece" in current) || id !== current.piece.id) r.cache.delete(id);
+        buffer = await renderPiece(piece, controller.signal);
+        if (r !== run || r.pending !== job) return;
+        r.cache.set(piece.id, buffer);
+      }
+      r.pending = undefined;
+      schedule(r, buffer, job);
+    } catch {
+      if (r !== run || job.controller.signal.aborted) return;
+      job.controller.abort();
+      r.pending = undefined;
+      // A failed preload must not cut off the current piece. Try again on
+      // natural completion; initial failures offer an explicit retry.
+      if (!r.current) stop("error");
+    }
+  }
+
+  function bufferReady(r: Run, job: Request, data: Generated) {
     r.pending = undefined;
     r.key = data.key;
     const { ctx } = r;
     const buffer = ctx.createBuffer(2, data.left.length, sampleRate);
     buffer.copyToChannel(data.left, 0);
     buffer.copyToChannel(data.right, 1);
-    schedule(r, buffer, job.preset);
+    schedule(r, buffer, job);
   }
 
-  function schedule(r: Run, buffer: AudioBuffer, preset: Preset, skipping = false) {
+  function playing(r: Run, track: Track) {
+    r.current = track;
+    if ("piece" in track.job) r.played.add(track.job.piece.id);
+    else r.last = track.job.preset;
+  }
+
+  function schedule(r: Run, buffer: AudioBuffer, job: Job, skipping = false) {
     const { ctx } = r;
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -144,15 +208,16 @@ export function createLearningRadio() {
       gain,
       starts: when,
       ends: when + buffer.duration,
-      preset,
+      job,
+      skipping,
     };
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
       if (r !== run || r.current !== thisTrack) return;
-      r.last = thisTrack.preset;
       queued.value = false;
-      r.current = r.next;
+      r.current = undefined;
+      if (r.next) playing(r, r.next);
       r.next = undefined;
       if (!r.current && phase.value !== "paused") phase.value = "preparing";
       next(r);
@@ -160,9 +225,10 @@ export function createLearningRadio() {
     source.start(when);
     if (old) {
       r.next = thisTrack;
-      queued.value = !skipping;
+      queued.value =
+        !skipping && !("piece" in job && "piece" in old.job && job.piece === old.job.piece);
     } else {
-      r.current = thisTrack;
+      playing(r, thisTrack);
       if (phase.value !== "paused") phase.value = "playing";
       next(r);
     }
@@ -172,7 +238,7 @@ export function createLearningRadio() {
     const r = run;
     if (!canSkip.value || !r?.current || !r.next) return;
     queued.value = false;
-    const { source, preset, starts } = r.next;
+    const { source, job, starts } = r.next;
     // Do not rewind a transition already audible or about to start.
     if (starts <= r.ctx.currentTime + skipFade + 0.1) return;
     // A scheduled BufferSource can only start once. Reuse its decoded audio
@@ -180,7 +246,7 @@ export function createLearningRadio() {
     const buffer = source.buffer!;
     disconnect(r.next);
     try {
-      schedule(r, buffer, preset, true);
+      schedule(r, buffer, job, true);
     } catch {
       stop("error");
     }
@@ -251,6 +317,9 @@ export function createLearningRadio() {
         ctx,
         master,
         number: 0,
+        played: new Set(),
+        cache: new Map(),
+        rendering: Promise.resolve(),
         seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
         wantsPlayback: true,
         resuming: false,
@@ -273,6 +342,10 @@ export function createLearningRadio() {
   function suspend() {
     // Includes a resize during the first render or while resume() is in flight.
     if (run?.wantsPlayback) pause(run);
+    if (run?.pending && "controller" in run.pending) {
+      run.pending.controller.abort();
+      run.pending = undefined;
+    }
   }
 
   function toggle() {
@@ -283,15 +356,19 @@ export function createLearningRadio() {
   }
 
   function preferences(id?: string) {
-    storageKey = id ? "startodel-study-music:" + id : undefined;
+    const original = id ? "startodel-study-music:" + id : undefined;
+    storageKey = scored && id ? "startodel-study-music-scored:" + id : original;
     let stored: { genres?: unknown; volume?: unknown } | null = null;
     try {
-      if (storageKey) stored = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (storageKey && original)
+        stored = JSON.parse(
+          localStorage.getItem(storageKey) ?? localStorage.getItem(original) ?? "null",
+        );
     } catch {
       /* Private mode. */
     }
     const list: unknown[] = Array.isArray(stored?.genres) ? stored.genres : [];
-    genres.value = presets.filter((item) => list.includes(item));
+    genres.value = scored ? readStations(list) : presets.filter((item) => list.includes(item));
     if (!genres.value.length) genres.value = ["pocket"];
     const v = stored?.volume;
     volume.value = isVolume(v) ? v : 20;
@@ -317,36 +394,39 @@ export function createLearningRadio() {
     save();
   }
 
-  function setGenre(genre: Preset, checked: boolean) {
+  function setGenre(genre: Genre, checked: boolean) {
     const selection = new Set(genres.value);
     if (checked) selection.add(genre);
     else selection.delete(genre);
-    if (!selection.size || !presets.includes(genre)) return;
-    genres.value = presets.filter((item) => selection.has(item));
+    if (!selection.size || !available.includes(genre) || selection.size === genres.value.length)
+      return;
+    genres.value = available.filter((item) => selection.has(item));
     save();
     const r = run;
     if (!r) return;
-    if (r.pending && !selection.has(r.pending.preset)) {
-      r.worker?.terminate();
-      r.worker = undefined;
+    // Never rewind an audible join or a committed manual skip.
+    if (r.next && (r.next.starts <= r.ctx.currentTime + 0.04 || r.next.skipping)) return;
+    const candidate = r.pending ?? r.next?.job;
+    const repeating =
+      candidate && "piece" in candidate && r.current?.job.preset === candidate.preset;
+    if (candidate && selection.has(candidate.preset) && !(repeating && selection.size > 1)) return;
+    if (r.pending) {
+      if ("controller" in r.pending) r.pending.controller.abort();
+      else {
+        r.worker?.terminate();
+        r.worker = undefined;
+        r.number--;
+      }
       r.pending = undefined;
-      r.number--;
-      next(r);
-    } else if (
-      queued.value &&
-      r.next &&
-      r.next.starts > r.ctx.currentTime + 0.04 &&
-      !selection.has(r.next.preset)
-    ) {
-      // Once the crossfade has actually started, the two sources are audible.
-      // Let that join complete and apply the changed selection to the next dispatch.
+    }
+    if (r.next) {
       queued.value = false;
       r.current?.gain.gain.cancelScheduledValues(r.next.starts);
       disconnect(r.next);
       r.next = undefined;
-      r.number--;
-      next(r);
+      if (!scored) r.number--;
     }
+    next(r);
   }
   return {
     phase,

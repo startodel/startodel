@@ -5,7 +5,10 @@ import type { LearningRadio } from "./station";
 // Only the lazy player supplies the factory, after the radio popover is opened.
 function learningRadioSession() {
   const { user } = useUserSession();
-  const flag = String(useRuntimeConfig().public.learningRadio) === "true";
+  const mode = String(useRuntimeConfig().public.learningRadio);
+  // Keep the existing true/false rollout independent of the scored preview.
+  const scored = mode === "scored";
+  const flag = mode === "true" || scored;
   const owner = computed(() => (flag ? user.value?.id : undefined));
   const desktop = ref(false);
   const enabled = computed(() => Boolean(owner.value && desktop.value));
@@ -51,12 +54,13 @@ function learningRadioSession() {
 
   return {
     enabled,
+    scored,
     radio,
     stop,
-    activate(create: () => LearningRadio) {
+    activate(create: (scored: boolean) => LearningRadio) {
       if (!import.meta.client || !enabled.value || route.meta.layout !== "app") return;
       if (!radio.value) {
-        radio.value = create();
+        radio.value = create(scored);
         radio.value.preferences(owner.value);
       }
       return radio.value;

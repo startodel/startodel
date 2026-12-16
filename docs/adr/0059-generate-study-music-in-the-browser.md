@@ -2,6 +2,11 @@
 
 Status: Proposed
 
+The existing procedural mode below remains unchanged. A separate opt-in
+[scored preview](../radio/README.md) uses recorded notes rather than synthesis
+and has different network, memory and licensing trade-offs. Neither mode is on
+by default.
+
 ## Context
 
 Some learners want quiet instrumental music while reading a Lesson or moving

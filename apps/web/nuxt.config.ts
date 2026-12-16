@@ -110,6 +110,7 @@ export default defineNuxtConfig({
     "/error-assets/**": { headers: { "cache-control": "public, max-age=3600" } },
     "/favicon.ico": { headers: { "cache-control": brandIconCacheControl } },
     "/site.webmanifest": { headers: { "cache-control": brandIconCacheControl } },
+    "/radio/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
     "/brand/**": { headers: { "cache-control": brandIconCacheControl } },
   },
   nitro: {

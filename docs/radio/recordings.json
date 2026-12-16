@@ -1,0 +1,239 @@
+{
+  "license": "CC0-1.0",
+  "licenses": {
+    "piano": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/LICENSE",
+    "bass": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/LICENSE",
+    "brush": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/license",
+    "kit": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE"
+  },
+  "samples": {
+    "bass_1_A2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_a2_pluck_rr1.wav",
+      "sourceSha256": "72d1085817595be8c250560304ed1dd8020f6052ca5766aaad54714895c613f9",
+      "channels": 1,
+      "sha256": "6c72f5ff3a4fee39686b0a3c0922f732f87166df20d6f872cfc063721ce39090"
+    },
+    "bass_1_Bb2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_bb2_pluck_rr1.wav",
+      "sourceSha256": "bb3d83e2cb922a23e39df2d1b2101bdaaea1d8739243be3fe3d5f45ff4134ba8",
+      "channels": 1,
+      "sha256": "f3149ee9338ed33d9d93f867d699895300fd8e44127466cdbd086af655dbc609"
+    },
+    "bass_1_C2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_c2_pluck_rr1.wav",
+      "sourceSha256": "a52f0f811861a5f13ed323eddc9028d27dbce8094a8abe4f3f5a35cddfae02f0",
+      "channels": 1,
+      "sha256": "7cee1d166e519200a213ff46532c3638f3db31106b2e7dac1f4d23ea77c26e6e"
+    },
+    "bass_1_C3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_c3_pluck_rr1.wav",
+      "sourceSha256": "331fe143f42e0ea56fc4fe65e29410b9562fee29f3510b532cb40d71b0924bf7",
+      "channels": 1,
+      "sha256": "b6fd7e30b14b85cadfcf36e64332d63573e733259545d10315894287c0e60bbc"
+    },
+    "bass_1_D2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_d2_pluck_rr1.wav",
+      "sourceSha256": "b855aeddf6e497d3dc751bd981992af1258d4491a661faf2baf2c962f8bb6b53",
+      "channels": 1,
+      "sha256": "43d069b58d5ddb833cf76f348133435d524b6312c30881b7526bab9e8d764e4e"
+    },
+    "bass_1_E2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_e2_pluck_rr1.wav",
+      "sourceSha256": "d39cdb921be364f7b44d80053ca0b425adf1264b1555e1479cf84ee982d009b2",
+      "channels": 1,
+      "sha256": "0e3183ce1b856575f42c78480e8a9171c3da363e7c637108768e4512dc89c7fc"
+    },
+    "bass_1_E3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_e3_pluck_rr1.wav",
+      "sourceSha256": "d16fa03da6193ee8ff33b2ac8ba7f6549bdaf761a9cab28f1b30f484ecb73cd3",
+      "channels": 1,
+      "sha256": "986ca46603a17481ddade51af9ade1f2b78bd314938e1c8c2290e0ebaec76b64"
+    },
+    "bass_1_F2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_f2_pluck_rr1.wav",
+      "sourceSha256": "4970d0582f6a12f408f4a72b13d48a6affd15c8ad680dc005cd6217c96a8e989",
+      "channels": 1,
+      "sha256": "2ec3f33a17a828e1be0f11bf339aebd8e96fef7e49547d5a19850e11f44679f8"
+    },
+    "bass_1_G2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_g2_pluck_rr1.wav",
+      "sourceSha256": "f9fbd70e25a4801fbe2e3e185b9af8450fbe7cbc206f8679638a66213df5f9d7",
+      "channels": 1,
+      "sha256": "f718d294c22477bd07f23b47bb1e498c94ceedde68587e263f93a7aafdb4ddea"
+    },
+    "bass_2_A2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_a2_pluck_rr2.wav",
+      "sourceSha256": "8accc448bbb1f3b9a1e1fb4ad795ba0c7a51e24d0a8b40bd44cd9db081633f86",
+      "channels": 1,
+      "sha256": "907417541a1df38f7c00dcf2c100e9d21a0ae3497396951bc38f2804a262d09e"
+    },
+    "bass_2_Bb2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_bb2_pluck_rr2.wav",
+      "sourceSha256": "8bb28aa3c319137b28aa91745d83c3276d8e02751e6dffbf10b7743c630664f4",
+      "channels": 1,
+      "sha256": "4f968f2b53241594684192cc56fc9626f6ce18c3301ff597fc12f619d6483c22"
+    },
+    "bass_2_C2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_c2_pluck_rr2.wav",
+      "sourceSha256": "35cafe66de3db45b0cfadfae91e78fc48103ddc46c1ed20562d849f3ea0f56da",
+      "channels": 1,
+      "sha256": "8133954695491cadeb68c40bacfcf297910e9e9a6d9d0f92468156e11778caac"
+    },
+    "bass_2_C3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_c3_pluck_rr2.wav",
+      "sourceSha256": "59ae51d09bcc32ec42fe38ba1b1fdd446220378b3a677cd13f7d61601bc6eaf5",
+      "channels": 1,
+      "sha256": "42e66d4a6a68bf346b0a4660fcc95b3c4096d5225134521e96c5922bd9c2d40b"
+    },
+    "bass_2_D2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_d2_pluck_rr2.wav",
+      "sourceSha256": "7d75d2da2dd102f76e68988ac58a637b3c49820813009b80fea4dcb4b1aeea74",
+      "channels": 1,
+      "sha256": "858326c6e7b0fd2c2e78d7b709eff847ad6b0c9b7a152f096f4b1df6379edcb1"
+    },
+    "bass_2_E2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_e2_pluck_rr2.wav",
+      "sourceSha256": "da70fca618bf61fd681bb5534f7f72a2549b1cb97f739b51509334127e8276c7",
+      "channels": 1,
+      "sha256": "783ad113e9a46507586736037eef5dcc6420121b152ea1db8319e0e6c0394450"
+    },
+    "bass_2_E3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_e3_pluck_rr2.wav",
+      "sourceSha256": "9c3aa360e85847ff5bba2e3c1280a1d864c9e519894730325bf3f15d772a357f",
+      "channels": 1,
+      "sha256": "385d762613aab7f60a9eb167c6dfc537c56a8f8bf84800068952ee329cdfd5b3"
+    },
+    "bass_2_F2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_f2_pluck_rr2.wav",
+      "sourceSha256": "5e6a327612fe9a22e2408b8e9be13c2133e7b71ffe2f1d34354b7015257aa237",
+      "channels": 1,
+      "sha256": "373e47f5b4f055b0c2bbcbcb21606d9d10baaf1b7bc1582e2d59f982df0b1adf"
+    },
+    "bass_2_G2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/Samples/pluck/sneakybass_g2_pluck_rr2.wav",
+      "sourceSha256": "1fb9ffbc561389029a0d31c111c5ca5b44ecdc44103519bc7860efb1ce3e2cab",
+      "channels": 1,
+      "sha256": "edab0efb2a7220e02883bd8d5074d0efe0fca47553c569c120be121a6fd3c39c"
+    },
+    "brush_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/snare_main/snare_hit_vl3_rr1_top.wav",
+      "sourceSha256": "bca1a78fd091c84fa64f64385811b1a29ed15ac9666ccc5704e03ca76f90a456",
+      "channels": 1,
+      "sha256": "d06a28ce90dbf7e747d197f1eb99923f70c2535ce48f4d79cb72762d52d1ed60"
+    },
+    "brush_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/snare_main/snare_hit_vl3_rr2_top.wav",
+      "sourceSha256": "83aa3d0bd48f8d48c2e6bbdb48d5c5059947ebd4f9b6018c5e9e66c43144a509",
+      "channels": 1,
+      "sha256": "22ea2f2ed6f83a0f3ea6b6b1e18dd02953b173f2e360dee4e560e0b6d28a4209"
+    },
+    "brush_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/snare_main/snare_hit_vl3_rr3_top.wav",
+      "sourceSha256": "8b2ecaa53ed37ff6072989bd580df7301ca386867d2d39200b3eae26ab28dd46",
+      "channels": 1,
+      "sha256": "12b38510058fc4a3ed684d50df78c4f322ace2b955410072ba8be23a8b92929a"
+    },
+    "hat_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_foot/hh_foot_vl2_rr1.wav",
+      "sourceSha256": "aafeb672f9c788a513fb5cc19c0ac92d4bf19503af401e1c2a3bcee6cc054b51",
+      "channels": 1,
+      "sha256": "e8009ff1ecedb401ee59ed9f51b566e576429e0a26990bb8e74d214df1c0133a"
+    },
+    "hat_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_foot/hh_foot_vl2_rr2.wav",
+      "sourceSha256": "503888efe81603ab581f561f9f6853f3287570efad486cd81449c5ed9bba7e81",
+      "channels": 1,
+      "sha256": "11c78a75828fd7aafc978197e7269e7bd0cb0d75c7da6986355cfe40473e2299"
+    },
+    "hat_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/hat_foot/hh_foot_vl2_rr3.wav",
+      "sourceSha256": "7ab9fb6a54a758871c7e19ee5f5346407f827d6dc513529f02db0e31dc031601",
+      "channels": 1,
+      "sha256": "189ccedb8e4581341318f809f5eaccc53ae94f6f93f5fb943c32b53839ecd5ee"
+    },
+    "kick_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl2_rr1.flac",
+      "sourceSha256": "fde168d5cb5e9b1149dbe5b8a47e89b81ce160f1b178db8cff088b72304f45ff",
+      "channels": 1,
+      "sha256": "59535bded47e5f0b2e3a1dbcff124412e9e5478f15eb6b6d6c9f41ab18cbb577"
+    },
+    "kick_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl2_rr2.flac",
+      "sourceSha256": "94d8a8ed4fa15b15c7d627b859751b9d3d0865c860b4c8a0d3bb5f0f868dcd9e",
+      "channels": 1,
+      "sha256": "b5e0b5037ae13524bab34ae2b62c10928c9de35085ff3b124a67805af291019a"
+    },
+    "kick_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/kickmic/kick/kickmic_kick_snoff_vl2_rr3.flac",
+      "sourceSha256": "84a097841ebce311501f116e6daa7c84183a9b6710da3a306dba5526dc6f1ec2",
+      "channels": 1,
+      "sha256": "bc6b26d35272d3bdc459b4332dde7e54911337d7e23f74968ec0057842806b54"
+    },
+    "ride_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/ride/ride_vl4_rr1.wav",
+      "sourceSha256": "9903f96b410603e931868af37cb1c1924b707e59d2b3a18bd8debec20de6b9f0",
+      "channels": 1,
+      "sha256": "38c8bf00efe4dd3cae7ae44cc84e5c6138af566b9ba650ce21f5c1f6b3cd7ee4"
+    },
+    "ride_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/ride/ride_vl4_rr2.wav",
+      "sourceSha256": "63b7a07e3c7d5a0ce74f9fea9f13a037d8a38bc734f1cd50ef2e8657ea09ad80",
+      "channels": 1,
+      "sha256": "db1c1c5549c7515c781ad53c838706d38f6ca76c132f7ca452940522694150f7"
+    },
+    "ride_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/Samples/ride/ride_vl4_rr3.wav",
+      "sourceSha256": "c1c33636282b0a75d52f77081d85b709389261f03906220e4dc1a68bb59a0aee",
+      "channels": 1,
+      "sha256": "d80c9fc0966d9bc6ce5a9dc5cd7b95067eb9bd004c620bd5cfb28673eb1d6863"
+    },
+    "upright_1_A3": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A3vL.flac",
+      "sourceSha256": "498682c53eb222dd88692a21ffdf48641873df63287d93dd43cd814544874372",
+      "channels": 2,
+      "sha256": "11b3ee6423e5d49c639e0463d3d3bbaf3d5a213d17664b418ec1699c8fe34f91"
+    },
+    "upright_1_A4": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A4vL.flac",
+      "sourceSha256": "1eb7f53be83b4fb86a5fb5f2e8b2cebd6e1da3c1a7e8c3305b20533e6ac63d86",
+      "channels": 2,
+      "sha256": "05895f77eeeb23581ba369cd2a9c35505c7218fc03e8ce6be558d0a2c947fb39"
+    },
+    "upright_1_C4": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/C4vL.flac",
+      "sourceSha256": "4382a54ffbb731cc8c7d8d88e322b1d669d6d44ccdca71eb17860d3c81967b4f",
+      "channels": 2,
+      "sha256": "025006a643ec044c951a25306185be641105bd47f15a06856878b1ba26108eb1"
+    },
+    "upright_1_D#4": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/D%234vL.flac",
+      "sourceSha256": "105074540a60b82228cc6d9defb84b37aaab2a18d7526ccbf197500529040ff7",
+      "channels": 2,
+      "sha256": "65f04c91cbfa3405d5605b14a0e9b6cab2cd3f31780db0d7ec9c5a24158e43e1"
+    },
+    "upright_1_F#3": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%233vL.flac",
+      "sourceSha256": "5a39e7f31344425491c439847a009d0859aaeaf51737dbe952d47bd86d0d4998",
+      "channels": 2,
+      "sha256": "8e9738e971204ce56a0076911ed417f41c8ae08df3e04663d7387ea20f0cc5f0"
+    },
+    "upright_1_F#4": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%234vL.flac",
+      "sourceSha256": "157fa02c06d4cc768f059ae1954c11f8dabf0dae65da1f94f120570d7d6a50e5",
+      "channels": 2,
+      "sha256": "820d65246d3e0bdb7dcc1b56b6e32a2923fea9cc32ce18909ab4691f41e43423"
+    },
+    "upright_2_A3": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A3vH.flac",
+      "sourceSha256": "0dd04df799269779ea705dffec0ca8a2c304209cd5ee0d70c95ea79b1c753566",
+      "channels": 2,
+      "sha256": "06c224c9954c5fee0b6b551a5e19ea4d0096e0a5bc21586372dcf8ae1b228a8a"
+    },
+    "upright_2_F#4": {
+      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%234vH.flac",
+      "sourceSha256": "c290966dcd889ed05614fbec9505b2f2ad5df8210dd372691026233ae8b7983a",
+      "channels": 2,
+      "sha256": "9ca9953e270bc8894691327e2175704844357ccbb27fab38afa5007748509dd7"
+    }
+  }
+}
