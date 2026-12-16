@@ -67,7 +67,11 @@
       "downtempo": "Downtempo"
     },
     "state": {
-      "preparing": "Preparing music…",
+      "off": "Off",
+      "playing": "Playing",
+      "paused": "Paused",
+      "silent": "Muted",
+      "preparing": "Preparing…",
       "error": "Could not play audio. Please try again."
     },
     "shuffle": "Mix · {count}"

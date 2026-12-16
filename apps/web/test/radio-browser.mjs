@@ -85,6 +85,8 @@ try {
   };
   const account = (page) => page.locator("button.s-account:visible").first();
   const panel = (page) => page.locator(".s-radio");
+  const level = (page) => panel(page).getByRole("slider", { name: "Громкость" });
+  const volume = (page) => level(page).getAttribute("aria-valuetext");
   // Use real sealed Session cookies, then apply the same browser Session refresh as auth-utils
   // without a page reload, to exercise app-level owner changes rather than just SSR/hydration.
   const refreshSession = (page) =>
@@ -126,10 +128,16 @@ try {
   await panel(page).waitFor();
   await page.getByText("Жанры", { exact: true }).last().waitFor();
   assert.equal(await panel(page).getAttribute("data-phase"), "off");
-  await panel(page).getByRole("combobox").click();
-  await page.getByRole("option", { name: "35%" }).click();
-  await panel(page).getByRole("combobox").click();
-  await page.getByRole("option", { name: "20%" }).click();
+  assert.equal(await volume(page), "20%");
+  await level(page).press("End");
+  assert.equal(await volume(page), "70%");
+  await level(page).press("ArrowLeft");
+  assert.equal(await volume(page), "50%");
+  await level(page).press("ArrowLeft");
+  assert.equal(await volume(page), "35%");
+  await level(page).press("ArrowLeft");
+  assert.equal(await volume(page), "20%");
+  assert.equal(await page.evaluate(() => radioProbe.audio.length), 0);
   assert.equal(
     await page.evaluate(
       (id) => JSON.parse(localStorage.getItem("startodel-study-music:" + id)).volume,
@@ -158,7 +166,15 @@ try {
     assert.equal(probe.workers.length, 1);
     assert.equal(probe.jobs[1].seconds, 120);
     assert(Math.abs(probe.started[0].when + 60 - probe.started[1].when - 1.2) < 0.0001);
+    const status = panel(page).getByRole("status");
+    assert.equal((await status.innerText()).trim(), "Играет");
+    await level(page).press("Home");
+    assert.equal(await volume(page), "0%");
+    assert.equal((await status.innerText()).trim(), "Без звука");
+    await level(page).press("ArrowRight");
+    await level(page).press("ArrowRight");
     await panel(page).getByRole("button", { name: "Пауза" }).click();
+    assert.equal((await status.innerText()).trim(), "На паузе");
     await page.waitForFunction(() => radioProbe.audio[0].state === "suspended");
     const clock = await page.evaluate(() => radioProbe.audio[0].currentTime);
     await delay(350);
@@ -187,7 +203,12 @@ try {
       120 * 24000,
       180 * 24000,
     ]);
-    await panel(page).getByRole("button", { name: "Стоп" }).click();
+    await panel(page).getByRole("button", { name: "Стоп" }).press("Enter");
+    assert(
+      await panel(page)
+        .getByRole("button", { name: "Включить" })
+        .evaluate((e) => e === document.activeElement),
+    );
     await page.waitForFunction(() => radioProbe.audio[0].state === "closed");
     assert.equal(await page.evaluate(() => radioProbe.closed), 1);
     await panel(page).getByRole("button", { name: "Включить" }).click();
@@ -217,8 +238,10 @@ try {
   const rect = await panel(phone).boundingBox();
   assert(rect && rect.x >= 0 && rect.x + rect.width <= 390 && rect.y + rect.height <= 740);
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  await panel(phone).getByRole("combobox").click();
-  await phone.getByRole("option", { name: "10%" }).click();
+  const trackBox = await panel(phone).locator(".s-radio__slider").boundingBox();
+  assert(trackBox && trackBox.height >= 44);
+  await phone.touchscreen.tap(trackBox.x + trackBox.width / 5, trackBox.y + trackBox.height / 2);
+  assert.equal(await volume(phone), "10%");
   await panel(phone).getByRole("button", { name: "Включить" }).click();
   await phone.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
   assert.deepEqual(await phone.evaluate(() => radioProbe.samples), [60 * 24000, 60 * 24000]);
@@ -264,7 +287,21 @@ try {
   const beats = panel(phone).getByRole("checkbox", { name: "Мягкие биты" });
   assert(await beats.isDisabled());
   await ambient.click();
+  assert.match(await genres.innerText(), /Микс · 2/);
+  await phone.setViewportSize({ width: 320, height: 568 });
+  const popup = phone.getByRole("dialog").filter({ has: panel(phone) });
+  const small = await popup.boundingBox();
+  assert(
+    small &&
+      small.x >= 0 &&
+      small.y >= 0 &&
+      small.x + small.width <= 320 &&
+      small.y + small.height <= 568,
+  );
+  assert(await popup.evaluate((e) => e.scrollWidth <= e.clientWidth));
+  await panel(phone).getByRole("checkbox", { name: "Даунтемпо" }).scrollIntoViewIfNeeded();
   await beats.click();
+  await phone.setViewportSize({ width: 390, height: 740 });
   await phone.waitForFunction(
     () => radioProbe.jobs.length === 3 && radioProbe.started.length === 3,
   );
@@ -287,13 +324,13 @@ try {
     () => radioProbe.audio.length === 1 && radioProbe.audio[0].state === "closed",
   );
   assert.match(await panel(phone).innerText(), /Мягкие биты/);
-  assert.match(await panel(phone).getByRole("combobox").innerText(), /20%/);
-  await panel(phone).getByRole("combobox").click();
-  await phone.getByRole("option", { name: "35%" }).click();
+  assert.equal(await volume(phone), "20%");
+  await level(phone).press("ArrowRight");
+  assert.equal(await volume(phone), "35%");
   await signInFixture(mobile.request, origin, accounts.learner.login);
   assert.equal(await refreshSession(phone), learnerId);
   assert.match(await panel(phone).innerText(), /Эмбиент/);
-  assert.match(await panel(phone).getByRole("combobox").innerText(), /10%/);
+  assert.equal(await volume(phone), "10%");
   assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
   assert.deepEqual(
     await phone.evaluate(

@@ -29,7 +29,7 @@ type Run = {
 };
 
 const overlap = 1.2;
-const loudness = [0, 10, 20, 35, 50, 70] as const;
+export const loudness = [0, 10, 20, 35, 50, 70] as const;
 
 function station() {
   const phase = ref<Phase>("off");

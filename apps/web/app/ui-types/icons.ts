@@ -17,7 +17,12 @@ export const icons = {
   dashboard: path("M2.5 2.5H7v5H2.5zM9.5 2.5h4v3h-4zM9.5 8h4v5.5h-4zM2.5 10H7v3.5H2.5z"),
   track: path("M4.5 8H7l2-4h2M7 8l2 4.5h2") + dot(3, 8) + dot(12.5, 4) + dot(12.5, 12.5),
   pause: path("M5.5 3.5v9m5-9v9"),
-  stop: path("M4 4h8v8H4z"),
+  stop: solid("M3.5 3.5h9v9h-9z"),
+  volume: path("M2 6h2.5L8 3v10l-3.5-3H2zM10.5 6q1.5 2 0 4M12.5 3.5q3.5 4.5 0 9"),
+  muted: path("M2 6h2.5L8 3v10l-3.5-3H2zM11 6.5l3 3m0-3-3 3"),
+  shuffle: path(
+    "M2 4h1.5c4 0 5 8 9 8H14M12 10l2 2-2 2M2 12h1.5c1.2 0 2.2-.8 3-2M9.5 6c.8-1.2 1.8-2 3-2H14M12 2l2 2-2 2",
+  ),
   grill: path("M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"),
   review: path("M13.5 8.5a5.5 5.5 0 1 1-1-3.6L13 5.5M13 2v3.5H9.5"),
   progress: path("M3 13v-2M6.5 13V9M10 13V6M13.5 13V3"),
