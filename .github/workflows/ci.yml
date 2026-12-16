@@ -151,20 +151,15 @@ jobs:
           node-version-file: .nvmrc
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
-      - name: Pre-pull both pinned sandbox images
-        run: |
-          source ops/runner/images.sh
-          docker pull "$node_image"
-          docker pull "$python_image"
+      - name: Test Compose pre-pull and deployment failure
+        run: bash ops/runner/test-deploy.sh
+        env:
+          RUNNER_SECRET: test-only-runner-compose-secret-for-ci
+          DOCKER_SOCKET_GID: "123"
       - name: Build the Runner image
         run: docker build -t startodel-runner:ci apps/runner
       - name: Runner image imports its contract without workspace packages
         run: docker run --rm startodel-runner:ci node -e "Promise.all([import('./src/contract.ts'), import('./src/policy.ts')])"
-      - name: Validate Runner Compose configuration
-        run: docker compose -f apps/runner/compose.yaml config --quiet
-        env:
-          RUNNER_SECRET: test-only-runner-compose-secret-for-ci
-          DOCKER_SOCKET_GID: "123"
       - name: Check the filtering proxy against the CI Engine
         env:
           NODE_ENV: test

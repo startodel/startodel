@@ -35,7 +35,20 @@ export function runnerServer(host: string, sandbox: SandboxRuntime, options: Opt
     if (req.method === "GET" && req.url === "/v1/health") {
       const { Runtimes } = await info(host);
       if (!Object.hasOwn(Runtimes, sandbox)) return reply(res, 503, { ready: false });
-      await Promise.all(Object.values(RUNTIMES).map(({ id }) => checkImage(host, id)));
+      const images = await Promise.all(
+        Object.values(RUNTIMES).map(async ({ id, image }) => ({
+          image,
+          status: await checkImage(host, id),
+        })),
+      );
+      const missingImages = images
+        .filter(({ status }) => status === "missing")
+        .map(({ image }) => image);
+      const failedInspections = images
+        .filter(({ status }) => status === "unavailable")
+        .map(({ image }) => image);
+      if (missingImages.length || failedInspections.length)
+        return reply(res, 503, { ready: false, missingImages, failedInspections });
       return reply(res, 200, { ready: true });
     }
     if (req.method !== "POST" || req.url !== "/v1/runs") return reply(res, 404);

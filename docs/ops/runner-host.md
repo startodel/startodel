@@ -67,14 +67,14 @@ If `runsc` is still missing, stop and check `/etc/docker/daemon.json` and `journ
 
 ## Image pre-pull list
 
-Both official images use multi-platform index digests. The Runner and its proxy cannot pull missing images. On an already configured host, pre-pull both pins from the [shared list](../../ops/runner/images.sh).
+Both official images use multi-platform index digests. The Runner and its proxy cannot pull missing images. The [Runner Compose deployment](../../apps/runner/compose.yaml) pulls both exact pins automatically. To stage a pin change for the mandatory host acceptance gate before deployment, pull the [shared list](../../ops/runner/images.sh) on that host:
 
 ```sh
 docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
 docker pull python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc
 ```
 
-For an update, resolve the official versioned tag with `docker buildx imagetools inspect` and record the index digest covering amd64 and arm64. Change the version and pin together in [core](../../packages/core/src/runner.ts), the [Runner copy](../../apps/runner/src/contract.ts), the shared list and this runbook. For Node also update the [Runner Dockerfile](../../apps/runner/Dockerfile) and the workspace version. Update version checks, guide, skills and ADRs. CI, setup and smoke tests use the shared list. Pre-pull both pins, repeat verification and the acceptance gate, then deploy the tested Runner revision before updating the web app. Health requires both images.
+For an update, resolve the official versioned tag with `docker buildx imagetools inspect` and record the index digest covering amd64 and arm64. Change the version and pin together in [core](../../packages/core/src/runner.ts), the [Runner copy](../../apps/runner/src/contract.ts), the shared list, both Compose image services and this runbook. For Node also update the [Runner Dockerfile](../../apps/runner/Dockerfile) and the workspace version. Update version checks, guide, skills and ADRs. CI, setup and smoke tests use the shared list. Pre-pull both pins, repeat verification and the acceptance gate, then deploy the tested Runner revision before updating the web app. Health requires both images.
 
 ## Verification
 
@@ -114,7 +114,7 @@ For Runner updates, use **Deploy** to pull the configured branch (`main`). **Red
 1. Create a **Compose service** of type `docker-compose`. Select **GitHub**, `startodel/startodel`, branch `main`, compose path `./apps/runner/compose.yaml`. The [Compose file](../../apps/runner/compose.yaml) resolves both build contexts to `apps/runner`.
 2. Leave domains empty, publish no ports and turn off **Isolated Deployment**, **Randomize** and **Autodeploy**. Deploy manually so each image change passes the gate first. In Dokploy v0.31.7, a Compose service without a domain stays off `dokploy-network`.
 3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional `RUNNER_CONCURRENCY` defaults to 2 concurrent runs, shared by learn and author requests. `RUNNER_PER_MINUTE` is the cap per subject and defaults to 60. Each User has a learn subject and an author subject, so the Runner counts them apart. Set `RUNNER_PER_MINUTE` to at least `NUXT_RUNNER_AUTHOR_PER_MINUTE` (60). A service left at the previous value of 10 rejects author runs after 10 per minute even when the app allows 60. An image from before this default already reads the variable: set it and recreate the container. A rebuild is unnecessary when the variable is set.
-4. Save and select **Deploy**. Wait for both containers to run and check their networks before changing the Application.
+4. Save and select **Deploy**. Compose pulls both sandbox digests before rollout. The networkless `node-image` and `python-image` services run only `/bin/true` and must exit 0 before the proxy and then the Runner start. A registry or digest failure blocks deployment. Do not bypass dependencies or override the pull policy. Wait for the Runner to be healthy, verify its networks and run the [web smoke test](#end-to-end-check-from-the-web-container) before promoting an upgrade. This does not replace the target-host gVisor gate.
 
 ```sh
 docker network inspect startodel-runner --format '{{.Driver}} {{.Internal}} {{.Attachable}}'
@@ -149,8 +149,9 @@ assert.equal(url, "http://runner:8080");
 assert.ok(secret);
 const headers = { Authorization: "Bearer " + secret };
 const health = await fetch(url + "/v1/health", { headers });
-assert.equal(health.status, 200);
-assert.equal((await health.json()).ready, true);
+const readiness = await health.json();
+assert.equal(health.status, 200, JSON.stringify(readiness));
+assert.equal(readiness.ready, true);
 const response = await fetch(url + "/v1/runs", {
   method: "POST",
   headers: { ...headers, "Content-Type": "application/json", "X-Runner-Subject": "ops-smoke" },
@@ -168,7 +169,7 @@ console.log(run.stdout.trim());
 NODE
 ```
 
-Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. For a 503 on health, check the proxy logs, socket GID, runtime and both local images.
+Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. On an image-related 503, `missingImages` lists absent pins and `failedInspections` lists pins Docker could not inspect. The Runner logs the affected pins. Restore missing images via Deploy. For inspection or other health failures, check the Engine, proxy logs, socket GID and runtime. Compose probes this private endpoint every 30 seconds; an unhealthy service needs operator attention, not a runtime pull.
 
 ## Rollback
 

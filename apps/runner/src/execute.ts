@@ -1,13 +1,32 @@
 import type { RunResult } from "@startodel/core";
 import type { Run } from "./contract.ts";
-import { engine, inspectImage, jsonBody, listSandboxes, logPath } from "./engine.ts";
+import { RUNTIMES } from "./contract.ts";
+import {
+  MissingImageError,
+  engine,
+  inspectImage,
+  jsonBody,
+  listSandboxes,
+  logPath,
+} from "./engine.ts";
 import { emptyOutput, readOutput, result } from "./output.ts";
 import { createBody } from "./policy.ts";
 import type { SandboxRuntime } from "./policy.ts";
 
 export async function checkImage(host: string, id: Run["runtime"]) {
-  const response = await engine(host, "GET", inspectImage(id));
-  response.resume();
+  const { image } = RUNTIMES[id];
+  try {
+    (await engine(host, "GET", inspectImage(id))).resume();
+    return "ready";
+  } catch (error) {
+    // Log the configured pin only, never raw Engine errors or request details.
+    if (error instanceof MissingImageError) {
+      console.error("Missing pinned sandbox image: " + image);
+      return "missing";
+    }
+    console.error("Cannot inspect pinned sandbox image: " + image);
+    return "unavailable";
+  }
 }
 
 async function removeContainer(host: string, base: string) {
@@ -38,7 +57,8 @@ export async function execute(host: string, runtime: SandboxRuntime, run: Run): 
   let start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   try {
-    await checkImage(host, run.runtime);
+    if ((await checkImage(host, run.runtime)) !== "ready")
+      return result(output, elapsed(), "error");
     const body = Buffer.from(JSON.stringify(createBody(run, runtime)));
     const { Id } = await jsonBody(await engine(host, "POST", "/containers/create", body));
     if (typeof Id !== "string" || !/^[a-f0-9]{64}$/.test(Id))

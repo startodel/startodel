@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import {
+  MissingImageError,
   api,
   engine,
   info,
@@ -69,9 +70,9 @@ async function forward(
 
 export function proxyServer(host: string, runtime: SandboxRuntime) {
   return createServer((req, res) => {
-    forward(host, runtime, req, res).catch(() => {
+    forward(host, runtime, req, res).catch((error) => {
       if (res.headersSent) res.destroy();
-      else reply(res, 502);
+      else reply(res, error instanceof MissingImageError ? 404 : 502);
     });
   });
 }

@@ -70,14 +70,13 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   let removed = 0,
     oom = false,
-    missing = "",
     hang = false;
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const engine = createServer(async (req, res) => {
     const path = req.url!.slice(api.length);
     if (path === "/info") return reply(res, 200, { Runtimes: { runsc: {} } });
-    if (path.startsWith("/images/")) return reply(res, path === missing ? 404 : 200, {});
+    if (path.startsWith("/images/")) return reply(res, 200, {});
     if (path === "/containers/create") {
       const body = await jsonBody(req);
       creates.push(
@@ -165,18 +164,79 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
       signal: "SIGKILL",
     });
     expect(removed).toBe(4);
-    errors.mockClear();
-    missing = "/images/" + PYTHON_RUNTIME.image + "/json";
-    expect((await fetch(url + "/v1/health", { headers })).status).toBe(503);
-    missing = "/images/" + NODE_RUNTIME.image + "/json";
-    expect((await fetch(url + "/v1/health", { headers })).status).toBe(503);
-    expect(await (await run("three")).json()).toMatchObject({ status: "error" });
-    expect(errors.mock.calls.at(-1)).toEqual(["Error"]);
-    expect(removed).toBe(4);
   } finally {
     now.mockRestore();
     errors.mockRestore();
     finish.resolve();
+    close(runner);
+    close(proxy);
+    close(engine);
+  }
+});
+
+test("health and runs distinguish missing pins from Engine failures through the proxy", async () => {
+  const node = NODE_RUNTIME.image;
+  const python = PYTHON_RUNTIME.image;
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const requests: string[] = [];
+  const statuses = new Map<string, number>();
+  const engine = createServer((req, res) => {
+    const path = req.url!.slice(api.length);
+    requests.push(req.method + " " + path);
+    if (path === "/info") return reply(res, 200, { Runtimes: { runsc: {} } });
+    for (const [image, status] of statuses)
+      if (path === "/images/" + image + "/json")
+        return reply(res, status, { message: "private Engine details" });
+    return reply(res, 500);
+  });
+  const proxy = proxyServer(await listen(engine), "runsc");
+  const runner = runnerServer(await listen(proxy), "runsc", {
+    secret,
+    concurrency: 1,
+    perMinute: 10,
+  });
+  try {
+    const url = await listen(runner);
+    async function health(
+      nodeStatus: number,
+      pythonStatus: number,
+      missingImages: string[],
+      failedInspections: string[],
+    ) {
+      statuses.set(node, nodeStatus);
+      statuses.set(python, pythonStatus);
+      const response = await fetch(url + "/v1/health", { headers });
+      const ready = !missingImages.length && !failedInspections.length;
+      expect(response.status).toBe(ready ? 200 : 503);
+      expect(await response.json()).toEqual(
+        ready ? { ready } : { ready, missingImages, failedInspections },
+      );
+    }
+    async function runFailure(expected: string) {
+      errors.mockClear();
+      requests.length = 0;
+      const response = await fetch(url + "/v1/runs", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(input),
+      });
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result).toMatchObject({ status: "error", exitCode: null, stdout: "", stderr: "" });
+      expect(JSON.stringify(result)).not.toContain(node);
+      expect(errors.mock.calls).toEqual([[expected + node]]);
+      expect(requests).toEqual(["GET /images/" + node + "/json"]);
+    }
+    await health(200, 404, [python], []);
+    expect(errors.mock.calls).toEqual([["Missing pinned sandbox image: " + python]]);
+    await health(404, 200, [node], []);
+    await runFailure("Missing pinned sandbox image: ");
+    await health(404, 404, [node, python], []);
+    await health(500, 404, [python], [node]);
+    await runFailure("Cannot inspect pinned sandbox image: ");
+    await health(200, 200, [], []);
+  } finally {
+    errors.mockRestore();
     close(runner);
     close(proxy);
     close(engine);
