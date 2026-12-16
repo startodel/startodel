@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. PRs 1 through 4 of [#403](https://github.com/startodel/startodel/issues/403) cover Track Exercise authoring, learner pages, removal of Exercise scheduling and the Owner-run migration Tool. New Exercises belong to Tracks. Existing in-Lesson Exercises remain available until migration.
+Accepted. PRs 1 through 4 of [#403](https://github.com/startodel/startodel/issues/403) cover Track Exercise authoring, learner pages, removal of Exercise scheduling and the Owner-run migration Tool. New Exercises belong to Tracks. Existing in-Lesson Exercises remain available until migration. Amended by [ADR 0058](0058-auto-migrate-legacy-exercises.md): the platform operator migrates the remaining legacy in-Lesson Exercises. Owner migration through `migrate_lesson_exercises` remains the path for Exercise v2 Blocks.
 
 ## Context
 
@@ -54,7 +54,7 @@ Exercises never enter Review or repeat. Retire Later, Done for now and all sched
 
 Reject new in-Lesson Exercise Blocks in both formats, including replacements that reuse the ID of a different Block type. Allow the original Owner to edit, translate, move or delete existing Exercise Blocks and convert a Legacy Exercise to v2 under the same Block ID. A different task needs a new Track Exercise.
 
-Keep rendering in-Lesson Exercise Blocks until the original Owner migrates them through [`migrate_lesson_exercises`](../agent-guide/07-lessons-and-blocks.md#move-existing-exercise-v2-blocks-to-track-exercises). Require one `lessonId` and a boolean `dryRun`. With `dryRun: true`, preview all affected Tracks and conversions in a read-only snapshot. With `false`, lock the Lesson, Topic and destination Tracks and recompute positions. Use one transaction per Lesson so all destinations agree and the Lesson and its Translations advance once even when several Blocks move. Keep stale source revisions and Translation hashes stale. Report and skip Blocks that fail validation or have no destination Track. [Legacy Exercises](0055-optional-exercise-practice.md#legacy-exercise-migration) need conversion to v2 first.
+Keep rendering in-Lesson Exercise Blocks until the original Owner migrates them through [`migrate_lesson_exercises`](../agent-guide/07-lessons-and-blocks.md#move-existing-exercise-v2-blocks-to-track-exercises). Require one `lessonId` and a boolean `dryRun`. With `dryRun: true`, preview all affected Tracks and conversions in a read-only snapshot. With `false`, lock the Lesson, Topic and destination Tracks and recompute positions. Use one transaction per Lesson so all destinations agree and the Lesson and its Translations advance once even when several Blocks move. Keep stale source revisions and Translation hashes stale. Report and skip Blocks that fail validation or have no destination Track. [Legacy Exercises](0055-optional-exercise-practice.md#legacy-exercise-migration) need conversion to v2 before this Tool will move them. [ADR 0058](0058-auto-migrate-legacy-exercises.md) migrates the legacy Blocks that remain, without that Owner step.
 
 Append each eligible Exercise in source order to every Track containing the Lesson. Copy the body and Translations, set both `unlockedBy` and `relatedLessons` to the source Lesson ID alone and remove the Block in the same transaction. This preserves the task in every Track sharing the Lesson. Retries create no duplicates. No one edits Track content by hand.
 
