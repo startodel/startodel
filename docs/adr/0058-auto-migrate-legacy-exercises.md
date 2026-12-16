@@ -115,6 +115,8 @@ Place the code in `CODE_ORDER` immediately after `exercise_block_not_migrated`. 
 
 `exercise_legacy_format` and `exercise_block_not_migrated` remain for Blocks the job has not removed.
 
+**Amendment, 2026-12-16 ([#393](https://github.com/startodel/startodel/issues/393)).** Only `write` and `fix` Steps now trigger `exercise_without_examples`. Statement examples apply to their solutions only. For `predict`, `validate_exercise` still checks the reference prediction against stdout but never runs examples against the visible program.
+
 ### Verification and rollback
 
 [#423](https://github.com/startodel/startodel/issues/423) removes the in-Lesson Exercise card and the `exercise` Block type. Start it only after both queries return zero:

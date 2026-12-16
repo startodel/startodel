@@ -972,7 +972,7 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         );
     }
   }
-  if (!statement.examples.length && tasks.some(programTask))
+  if (!statement.examples.length && tasks.some(({ kind }) => kind === "write" || kind === "fix"))
     warn("exercise_without_examples", "statement.examples", "Show an example input and output.");
   const hidden = new Set<string>();
   for (const task of tasks)

@@ -373,6 +373,29 @@ test("a single goal in the target range passes, larger tasks get advisory locati
   ).toMatchObject([{ code: "exercise_multiple_goals", patchPath: "statement.requirements" }]);
 });
 
+test("only write and fix Steps need Statement examples", () => {
+  const statement = { ...shared.statement, examples: [] };
+  const predict = {
+    ...step,
+    id: "output",
+    kind: "predict",
+    files: [{ ...visible, role: "readonly" }, solution],
+    checks: [],
+  };
+  const explain = {
+    ...step,
+    kind: "explain",
+    files: [],
+    checks: [],
+    rubric: ["Names both operands."],
+  };
+  expect(warnings({ ...shared, statement, steps: [predict, explain] })).toEqual([]);
+  for (const kind of ["write", "fix"])
+    expect(warnings({ ...covered, kind, statement })).toMatchObject([
+      { code: "exercise_without_examples", patchPath: "statement.examples" },
+    ]);
+});
+
 test("Hidden Test filtering handles long runs of whitespace", { timeout: 1000 }, () => {
   const spaces = "let " + " ".repeat(50_000);
   // Exercise the filter beyond the file limit. A trailing name keeps trim() from removing the spaces.

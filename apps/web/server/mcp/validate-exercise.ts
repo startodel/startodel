@@ -21,7 +21,7 @@ import { authorRunnerBudget, RunnerError, runForUser } from "../lib/runner";
 import { MAX_TRACK_OUTPUT_CHECKS, OUTPUT_CHECK_MS } from "./expected-output";
 import { id, type Register, type UserData } from "./register";
 
-export const writeStepWarnings = `For each write Step, exercise_too_few_checks flags fewer than ${MIN_WRITE_CHECKS} visible and hidden Checks combined. exercise_no_hints flags no Hints and exercise_single_hint_tier flags only one tier.`;
+export const writeStepWarnings = `exercise_without_examples flags missing Statement examples only for write and fix. Do not give examples for predict: stdout is the answer. For each write Step, exercise_too_few_checks flags fewer than ${MIN_WRITE_CHECKS} visible and hidden Checks combined. exercise_no_hints flags no Hints and exercise_single_hint_tier flags only one tier.`;
 
 const input = z
   .strictObject({
@@ -197,12 +197,9 @@ async function validateTask(
 
   for (const [i, example] of examples.entries()) {
     const patchPath = `statement.examples[${i}].output`;
-    const result =
-      prediction && !example.input
-        ? prediction
-        : program
-          ? await run(programRunRequest(program.runtime, program.files, example.input))
-          : "ambiguous_example";
+    const result = program
+      ? await run(programRunRequest(program.runtime, program.files, example.input))
+      : "ambiguous_example";
     const outcome = compareOutput(example.output, result);
     if ("reason" in outcome) findings.push({ patchPath, ...notVerified("example", outcome) });
     else if (!outcome.passed)
@@ -218,7 +215,7 @@ async function validateTask(
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
     "validate_exercise",
-    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
     async ({ exerciseId, stepId, exercise }) => {
       const block = exerciseId ? (await data.getTrackExercise(exerciseId))?.body : exercise;
@@ -230,11 +227,14 @@ export function registerExerciseValidation(register: Register, data: UserData) {
       const selected = tasks.filter((entry) => !stepId || entry.stepId === stepId);
       if (!selected.length) return;
       const programs = selected.filter(({ task }) => programTask(task));
+      const exampleSteps = programs.filter(
+        ({ task }) => task.kind === "write" || task.kind === "fix",
+      );
       const findings = [];
       const place = { exerciseId, severity: "warning" };
       for (const warning of exerciseV2Issues(block)) {
         if (stepId && warning.stepId && warning.stepId !== stepId) continue;
-        if (warning.code === "exercise_without_examples" && !programs.length) continue;
+        if (warning.code === "exercise_without_examples" && !exampleSteps.length) continue;
         findings.push({ ...place, ...warning });
       }
       const { run, retry } = validationRunner(data.userId);
@@ -243,14 +243,14 @@ export function registerExerciseValidation(register: Register, data: UserData) {
         const issues = await validateTask(
           task,
           prefix,
-          programs.length === 1 ? examples : [],
+          exampleSteps.length === 1 && exampleSteps[0]!.task === task ? examples : [],
           block.runtime,
           run,
         );
         for (const issue of issues) findings.push({ ...place, stepId, ...issue });
       }
-      // Examples belong to the whole Statement. Do not guess which Step implements them.
-      if (programs.length > 1)
+      // The Statement cannot distinguish between multiple write or fix Steps.
+      if (exampleSteps.length > 1)
         for (const i of examples.keys())
           findings.push({
             ...place,

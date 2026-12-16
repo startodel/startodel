@@ -1581,10 +1581,16 @@ export function learningMcpTests(
           }),
         ).toMatchObject({ isError: true });
       expect(fake.requests).toHaveLength(0);
-      await call("update_track_exercise", { ...target, body: { ...original, steps: [step] } });
+      await call("update_track_exercise", { ...target, body: { ...body, steps: [step] } });
       fake.replies.push(incrementReport(false), incrementReport(false));
       const { findings } = await call("validate_exercise", { ...target, stepId: step.id });
       expect(findings).toEqual(expect.arrayContaining(warnings));
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          code: "exercise_without_examples",
+          patchPath: "statement.examples",
+        }),
+      );
       expect(findings).toContainEqual(
         expect.objectContaining({
           ...target,
@@ -1968,28 +1974,60 @@ export function learningMcpTests(
       );
     }, 15000);
 
-    test("validate_exercise compares an empty prediction and the answer against the same visible run", async () => {
+    const predictionStep = {
+      id: "output",
+      instructions: "Predict the output.",
+      kind: "predict",
+      checks: [],
+      hints: [],
+      explanation: "The call prints OK.",
+      files: [
+        { path: "show.mjs", role: "readonly", content: 'console.log("OK")' },
+        { path: "answer.txt", role: "solution", content: "OK\n" },
+      ],
+    };
+
+    test("check_track and validate_exercise accept a saved prediction without examples", async () => {
+      const { fake, call, id, ref, author } = await runnerFixture();
+      await author.seedBlocks(id, [{ type: "theory", markdown: "Observe the output." }]);
+      const { id: _id, runtime: _runtime, command: _command, ...shared } = exerciseV2;
+      const body = {
+        ...shared,
+        statement: { ...shared.statement, examples: [] },
+        steps: [predictionStep],
+      };
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.issues).not.toContainEqual(
+        expect.objectContaining({ code: "exercise_without_examples" }),
+      );
+      expect(fake.requests).toHaveLength(0);
+      fake.result.stdout = "OK\n";
+      expect((await call("validate_exercise", { exerciseId: saved.id })).findings).toEqual([]);
+      expect(fake.requests).toMatchObject([{ command: "run", stdin: "" }]);
+    }, 15000);
+
+    test("validate_exercise checks both predictions in one run and ignores even mismatched examples", async () => {
       const { fake, call } = await runnerFixture();
       const exercise = {
         ...exerciseV2,
-        statement: { ...exerciseV2.statement, examples: [{ input: "", output: "OK\n" }] },
+        ...predictionStep,
+        statement: {
+          ...exerciseV2.statement,
+          examples: [
+            { input: "", output: "wrong" },
+            { input: "ignored", output: "wrong" },
+          ],
+        },
         runtime: undefined,
         command: undefined,
         steps: undefined,
-        kind: "predict",
-        checks: [],
-        hints: [],
-        explanation: "The call prints OK.",
-        files: [
-          { path: "show.mjs", role: "readonly", content: 'console.log("OK")' },
-          { path: "answer.txt", role: "solution", content: "OK\n" },
-        ],
       };
       fake.result.stdout = "";
       expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
         { code: "exercise_starter_passes_all_checks", patchPath: "files[0].content" },
         { code: "exercise_solution_fails_checks", patchPath: "files[1].content" },
-        { code: "exercise_example_mismatch", patchPath: "statement.examples[0].output" },
       ]);
       expect(fake.requests).toMatchObject([
         {
@@ -2000,6 +2038,46 @@ export function learningMcpTests(
       ]);
       fake.result.stdout = "OK\n";
       expect((await call("validate_exercise", { exercise })).findings).toEqual([]);
+      expect(fake.requests).toHaveLength(2);
+    }, 15000);
+
+    test("validate_exercise checks a mixed Statement against the write solution, not the prediction", async () => {
+      const { fake, call } = await runnerFixture();
+      const write = { ...structuredClone(exerciseV2.steps[0]!), kind: "write" };
+      write.files[2]!.path = "main.js";
+      write.files[1]!.content = 'console.log(+require("node:fs").readFileSync(0, "utf8") + 1)';
+      const exercise = {
+        ...exerciseV2,
+        steps: [predictionStep, write],
+        statement: { ...exerciseV2.statement, examples: [{ input: "2", output: "OK\n" }] },
+      };
+      fake.replies.push({ stdout: "OK\n" }, checkReport("positive"), checkReport(), {
+        stdout: "3\n",
+      });
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { code: "exercise_too_few_checks", stepId: write.id },
+        {
+          code: "exercise_example_mismatch",
+          stepId: write.id,
+          patchPath: "statement.examples[0].output",
+        },
+      ]);
+      expect(fake.requests).toMatchObject([
+        { command: "run", stdin: "", files: [{ path: "show.mjs" }] },
+        { command: "test" },
+        { command: "test" },
+        {
+          command: "run",
+          stdin: "2",
+          files: [{ path: "main.js", content: write.files[1]!.content }, { path: "fixture.js" }],
+        },
+      ]);
+      fake.result.stdout = "OK\n";
+      const args = {
+        exercise: { ...exercise, statement: { ...exercise.statement, examples: [] } },
+        stepId: predictionStep.id,
+      };
+      expect((await call("validate_exercise", args)).findings).toEqual([]);
     }, 15000);
 
     test("validate_exercise caps runs across Steps and stops after a Runner rate limit", async () => {
