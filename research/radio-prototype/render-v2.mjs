@@ -146,30 +146,31 @@ function silence(frames) {
   return { left: new Float32Array(frames), right: new Float32Array(frames) };
 }
 
-function play(bus, sample, when, gain, pan, rate = 1, hold = 99, release = 0.08) {
+function play(bus, sample, when, gain, pan, rate = 1, hold = 99, release = 0.08, mono = false) {
   if (when >= SECONDS || gain <= 0) return;
   const start = Math.max(0, Math.round(when * SR));
   const fade = Math.max(1, Math.round(release * SR));
   const gate = Math.round(hold * SR);
-  const left = gain * Math.sqrt(Math.max(0, 1 - pan));
-  const right = gain * Math.sqrt(Math.max(0, 1 + pan));
   const last = Math.min(bus.left.length, start + Math.round((hold + release) * SR));
+  const balanceL = Math.sqrt(Math.max(0, 1 - pan));
+  const balanceR = Math.sqrt(Math.max(0, 1 + pan));
   for (let i = start; i < last; i++) {
     const pos = (i - start) * rate;
     const idx = Math.floor(pos);
     if (idx + 1 >= sample.left.length) break;
     const frac = pos - idx;
-    const l = sample.left[idx] * (1 - frac) + sample.left[idx + 1] * frac;
-    const r = sample.right[idx] * (1 - frac) + sample.right[idx + 1] * frac;
+    let l = sample.left[idx] * (1 - frac) + sample.left[idx + 1] * frac;
+    let r = sample.right[idx] * (1 - frac) + sample.right[idx + 1] * frac;
+    if (mono) {
+      const mid = (l + r) * 0.5;
+      l = mid;
+      r = mid;
+    }
     const age = i - start;
     const env = age > gate ? Math.exp(-((age - gate) / fade) * 3.2) : 1;
-    bus.left[i] += l * left * env;
-    bus.right[i] += r * right * env;
+    bus.left[i] += l * gain * balanceL * env;
+    bus.right[i] += r * gain * balanceR * env;
   }
-}
-
-function pick(list, random) {
-  return list[Math.floor(random() * list.length)];
 }
 
 function layer(list, velocity) {
@@ -264,80 +265,75 @@ function scheduleLofi(kit, seed) {
     const hatTime = (step) => at + step * eighth + (step % 2 ? eighth * swing : 0);
     const sparse = section === 2 && b % 8 > 3;
     if (!sparse) {
-      const kickVel = 0.72 + random() * 0.28;
+      const kickVel = 0.45 + random() * 0.2;
       events.push({
-        bus: "drum",
+        bus: "kit",
         sample: layer(kit.kick, kickVel),
         time: at + (random() - 0.5) * 0.006,
-        gain: 1.05 + kickVel * 0.25,
+        gain: 0.28,
         pan: 0,
+        mono: true,
       });
       kicks.push(at);
-      if (random() < 0.8) {
+      if (random() < 0.35) {
         const t = hatTime(5) + quarter * 0.15;
         events.push({
-          bus: "drum",
-          sample: layer(kit.kick, 0.35),
+          bus: "kit",
+          sample: layer(kit.kick, 0.25),
           time: t,
-          gain: 0.28 + random() * 0.12,
+          gain: 0.1,
           pan: 0,
+          mono: true,
         });
         kicks.push(t);
       }
-      if (b % 2 === 0 && random() < 0.55) {
-        events.push({
-          bus: "drum",
-          sample: layer(kit.kick, 0.25),
-          time: at + quarter * 2 + (random() - 0.5) * 0.008,
-          gain: 0.18,
-          pan: 0,
-        });
-      }
       for (const beat of [1, 3]) {
-        const vel = 0.55 + random() * 0.4;
         events.push({
-          bus: "drum",
-          sample: layer(kit.snare, vel),
-          time: at + beat * quarter + (random() - 0.5) * 0.01,
-          gain: 0.42 + vel * 0.28,
-          pan: beat === 1 ? -0.08 : 0.1,
+          bus: "kit",
+          sample: layer(kit.snare, 0.35 + random() * 0.2),
+          time: at + beat * quarter + (random() - 0.5) * 0.008,
+          gain: 0.13,
+          pan: 0,
+          mono: true,
         });
       }
-      if (random() < 0.7)
+      if (random() < 0.22)
         events.push({
-          bus: "drum",
+          bus: "kit",
           sample: kit.ghost,
           time: hatTime(3),
-          gain: 0.08 + random() * 0.05,
-          pan: -0.15,
+          gain: 0.03,
+          pan: 0,
+          mono: true,
         });
-      if (b % 8 === 7)
+      if (b % 16 === 15)
         events.push({
-          bus: "drum",
+          bus: "kit",
           sample: kit.rim,
           time: at + quarter * 3.5,
-          gain: 0.22,
-          pan: 0.2,
+          gain: 0.05,
+          pan: 0,
+          mono: true,
         });
-      for (let step = 0; step < 8; step++) {
-        if (random() < 0.08) continue;
-        const accent = step % 2 === 1 ? 0.22 : 0.14;
-        const open = step === 7 && b % 4 === 3;
+      const hatSteps = b % 2 === 0 ? [0, 3, 4] : [0, 4];
+      for (const step of hatSteps) {
+        if (random() < 0.2) continue;
         events.push({
-          bus: "drum",
-          sample: open ? pick(kit.open, random) : layer(kit.hat, 0.3 + random() * 0.6),
-          time: hatTime(step) + (random() - 0.5) * 0.006,
-          gain: open ? 0.2 : accent * (0.75 + random() * 0.5),
-          pan: 0.35,
+          bus: "cymbal",
+          sample: layer(kit.hat, 0.2 + random() * 0.25),
+          time: hatTime(step) + (random() - 0.5) * 0.004,
+          gain: 0.07 + random() * 0.02,
+          pan: 0.28,
         });
       }
     } else if (b % 2 === 0) {
       events.push({
-        bus: "drum",
-        sample: layer(kit.kick, 0.4),
+        bus: "kit",
+        sample: layer(kit.kick, 0.3),
         time: at,
-        gain: 0.45,
+        gain: 0.2,
         pan: 0,
+        mono: true,
       });
       kicks.push(at);
     }
@@ -352,8 +348,8 @@ function scheduleLofi(kit, seed) {
         sample,
         rate: 2 ** ((midi - sample.midi) / 12),
         time: at + i * (0.016 + random() * 0.012),
-        gain: (i === 0 ? 0.06 : 0.075) * (long ? 1 : 0.72),
-        pan: -0.35 + i * 0.22,
+        gain: (i === notes.length - 1 ? 0.26 : 0.2) * (long ? 1 : 0.78),
+        pan: -0.08 + i * 0.05,
         hold: long ? bar * 0.92 : quarter * 1.7,
         release: 0.45,
       });
@@ -366,8 +362,8 @@ function scheduleLofi(kit, seed) {
           sample,
           rate: 2 ** ((midi - sample.midi) / 12),
           time: at + quarter * 2.5 + i * 0.014,
-          gain: 0.12,
-          pan: -0.2 + i * 0.16,
+          gain: 0.14,
+          pan: -0.06 + i * 0.04,
           hold: quarter * 1.3,
           release: 0.3,
         });
@@ -384,13 +380,14 @@ function scheduleLofi(kit, seed) {
         time: at + beat * quarter,
         gain,
         pan: 0,
+        mono: true,
         hold: quarter * 0.95,
         release: 0.12,
       });
     };
-    bassHit(low, 0, 0.42);
-    if (!sparse) bassHit(b % 2 ? fifth : low + 12 > 50 ? low : low + 12, 2, 0.28);
-    if (b % 4 === 3) bassHit(low + 10 > 48 ? low - 2 : low + 10, 3.5, 0.18);
+    bassHit(low, 0, 0.12);
+    if (!sparse) bassHit(fifth, 2, 0.075);
+    if (b % 8 === 7) bassHit((low + 10) % 12 < 5 ? low + 10 : low - 2, 3.5, 0.12);
     if (b % 4 === 2 && section !== 2) {
       const scale = [0, 2, 3, 5, 7, 8, 10];
       let cursor = 4 + (seed % 3);
@@ -408,8 +405,8 @@ function scheduleLofi(kit, seed) {
           sample,
           rate: 2 ** ((midi - sample.midi) / 12),
           time: hatTime(step) + quarter * 0.5,
-          gain: 0.11,
-          pan: 0.28,
+          gain: 0.18,
+          pan: 0.12,
           hold: quarter * 0.8,
           release: 0.25,
         });
@@ -420,12 +417,12 @@ function scheduleLofi(kit, seed) {
     bpm,
     events,
     kicks,
-    crackle: 0.04,
-    pianoHz: 1000,
-    masterHz: 2400,
+    crackle: 0.035,
+    pianoHz: 6500,
+    masterHz: 9000,
     reverb: "hall",
-    wet: 0.14,
-    wow: 0.55,
+    wet: 0.07,
+    wow: 0,
   };
 }
 
@@ -483,8 +480,8 @@ function scheduleJazz(kit, seed) {
           sample,
           rate: 2 ** ((midi - sample.midi) / 12),
           time: at + beat * quarter + i * 0.018 + (random() - 0.5) * 0.008,
-          gain: beat < 1 ? 0.2 : 0.15,
-          pan: -0.28 + i * 0.18,
+          gain: beat < 1 ? 0.24 : 0.18,
+          pan: -0.06 + i * 0.04,
           hold: quarter * (pattern === 1 ? 1.4 : 1.8),
           release: 0.35,
         });
@@ -515,77 +512,75 @@ function scheduleJazz(kit, seed) {
         sample: found.sample,
         rate: found.rate,
         time: at + beat * quarter + (random() - 0.5) * 0.012,
-        gain: beat === 0 ? 0.4 : 0.32,
+        gain: beat === 0 ? 0.12 : 0.09,
         pan: 0,
+        mono: true,
         hold: quarter * 0.86,
         release: 0.08,
       });
     }
     const skip = 2 / 3;
-    const ride = [0, 1, 1 + skip, 2, 3, 3 + skip];
-    ride.forEach((beat, i) => {
-      const accent = i === 2 || i === 5;
+    for (const beat of [0, 2, 1 + skip]) {
+      if (random() < 0.12) continue;
       events.push({
-        bus: "drum",
-        sample: kit.ride[accent ? 2 : i % 2],
-        time: at + beat * quarter + (random() - 0.5) * 0.005,
-        gain: accent ? 0.22 : 0.12,
-        pan: 0.25,
-        hold: 1.2,
-        release: 0.05,
-      });
-    });
-    if (b % 2 === 0)
-      events.push({
-        bus: "drum",
-        sample: kit.stir[b % 4 === 0 ? 0 : 1],
-        time: at,
-        gain: 0.16,
-        pan: -0.2,
-        hold: bar * 1.7,
-        release: 0.2,
-      });
-    if (b % 8 === 7) {
-      events.push({
-        bus: "drum",
-        sample: kit.flutter,
-        time: at + quarter * 2.5,
-        gain: 0.2,
-        pan: -0.1,
-        hold: 1.4,
-        release: 0.1,
-      });
-      events.push({
-        bus: "drum",
-        sample: kit.dig,
-        time: at + quarter * 3.66,
-        gain: 0.24,
-        pan: 0.05,
-        hold: 0.4,
-        release: 0.05,
+        bus: "cymbal",
+        sample: kit.ride[beat > 2 ? 1 : 0],
+        time: at + beat * quarter + (random() - 0.5) * 0.004,
+        gain: 0.055 + random() * 0.015,
+        pan: -0.26,
+        hold: 0.7,
+        release: 0.04,
       });
     }
+    if (b % 4 === 0)
+      events.push({
+        bus: "cymbal",
+        sample: kit.stir[b % 8 === 0 ? 0 : 1],
+        time: at,
+        gain: 0.05,
+        pan: -0.16,
+        hold: bar * 1.6,
+        release: 0.15,
+      });
+    if (b % 16 === 15)
+      events.push({
+        bus: "cymbal",
+        sample: kit.dig,
+        time: at + quarter * 3.5,
+        gain: 0.05,
+        pan: 0.15,
+        hold: 0.3,
+        release: 0.04,
+      });
   }
   return {
     bpm,
     events,
     kicks: [],
-    crackle: 0.02,
-    pianoHz: 4800,
-    masterHz: 9000,
+    crackle: 0.028,
+    pianoHz: 11000,
+    masterHz: 14000,
     reverb: "cafe",
-    wet: 0.28,
-    wow: 0.12,
+    wet: 0.09,
+    wow: 0,
   };
 }
 
 function renderEvents(kit, plan) {
   const frames = Math.floor(SECONDS * SR);
   const piano = silence(frames);
-  const drum = silence(frames);
+  const kitBus = silence(frames);
+  const cymbal = silence(frames);
   const bass = silence(frames);
   for (const event of plan.events) {
-    const bus = event.bus === "piano" ? piano : event.bus === "bass" ? bass : drum;
+    const bus =
+      event.bus === "piano"
+        ? piano
+        : event.bus === "bass"
+          ? bass
+          : event.bus === "cymbal"
+            ? cymbal
+            : kitBus;
     play(
       bus,
       event.sample,
@@ -595,76 +590,175 @@ function renderEvents(kit, plan) {
       event.rate || 1,
       event.hold || 8,
       event.release || 0.06,
+      Boolean(event.mono),
     );
   }
   if (plan.kicks.length) {
     for (const time of plan.kicks) {
       const start = Math.max(0, Math.round(time * SR));
-      const n = Math.round(0.14 * SR);
+      const n = Math.round(0.09 * SR);
       for (let i = 0; i < n && start + i < frames; i++) {
-        const duck = 1 - 0.55 * Math.exp(-i / (0.028 * SR));
+        const duck = 1 - 0.22 * Math.exp(-i / (0.03 * SR));
         piano.left[start + i] *= duck;
         piano.right[start + i] *= duck;
-        bass.left[start + i] *= 0.65 + 0.35 * duck;
-        bass.right[start + i] *= 0.65 + 0.35 * duck;
       }
     }
   }
-  const master = silence(frames);
-  const low = biquad("lowpass", plan.pianoHz, 0.65);
-  const lowR = { ...low, x1: 0, x2: 0, y1: 0, y2: 0 };
+  runChain(piano, [
+    biquad("highpass", 130, 0.7),
+    biquad("peak", 300, 0.9, -4.5),
+    biquad("lowpass", plan.pianoHz, 0.7),
+  ]);
+  narrow(piano, 0.38);
+  runChain(kitBus, [biquad("highpass", 35, 0.7), biquad("peak", 300, 1, -3.5)]);
+  runChain(cymbal, [biquad("highpass", 200, 0.7), biquad("lowpass", 7000, 0.7)]);
+  narrow(cymbal, 0.45);
+  runChain(bass, [biquad("lowpass", 280, 0.7)]);
+  monoBelow(bass, 400);
+  const crackle = silence(frames);
+  const bed = kit.crackle;
   for (let i = 0; i < frames; i++) {
-    master.left[i] = tick(low, piano.left[i]) + drum.left[i] + bass.left[i];
-    master.right[i] = tick(lowR, piano.right[i]) + drum.right[i] + bass.right[i];
+    const j = i % bed.left.length;
+    const mid = (bed.left[j] + bed.right[j]) * 0.5 * plan.crackle;
+    crackle.left[i] = mid;
+    crackle.right[i] = mid;
   }
-  const crackle = kit.crackle;
+  const levels = {
+    piano: rmsDb(piano),
+    bass: rmsDb(bass),
+    kit: rmsDb(kitBus),
+    cymbal: rmsDb(cymbal),
+    crackle: rmsDb(crackle),
+  };
+  const master = silence(frames);
   for (let i = 0; i < frames; i++) {
-    const j = i % crackle.left.length;
-    master.left[i] += crackle.left[j] * plan.crackle;
-    master.right[i] += crackle.right[j] * plan.crackle;
+    master.left[i] =
+      piano.left[i] + kitBus.left[i] + cymbal.left[i] + bass.left[i] + crackle.left[i];
+    master.right[i] =
+      piano.right[i] + kitBus.right[i] + cymbal.right[i] + bass.right[i] + crackle.right[i];
   }
   const ir = plan.reverb === "cafe" ? kit.cafe : kit.hall;
-  const sendL = new Float32Array(frames);
-  const sendR = new Float32Array(frames);
-  for (let i = 0; i < frames; i++) {
-    sendL[i] = piano.left[i] * 0.8 + drum.left[i] * 0.12;
-    sendR[i] = piano.right[i] * 0.8 + drum.right[i] * 0.12;
+  const wet = convolve(piano.left, piano.right, ir);
+  const pre = Math.round(0.022 * SR);
+  for (let i = pre; i < frames; i++) {
+    master.left[i] += wet.left[i - pre] * plan.wet;
+    master.right[i] += wet.right[i - pre] * plan.wet;
   }
-  const wet = convolve(sendL, sendR, ir);
-  for (let i = 0; i < frames; i++) {
-    master.left[i] += wet.left[i] * plan.wet;
-    master.right[i] += wet.right[i] * plan.wet;
-  }
-  const masterFilter = biquad("lowpass", plan.masterHz, 0.7);
-  const masterFilterR = { ...masterFilter };
-  for (let i = 0; i < frames; i++) {
-    master.left[i] = tick(masterFilter, master.left[i]);
-    master.right[i] = tick(masterFilterR, master.right[i]);
-  }
-  wow(master, plan.wow);
+  monoBelow(master, 150);
+  runChain(master, [biquad("lowpass", plan.masterHz, 0.7)]);
+  if (plan.wow > 0) wow(master, plan.wow);
   shape(master);
-  return { master, bpm: plan.bpm };
+  return { master, bpm: plan.bpm, levels, stereo: stereoStats(master) };
 }
 
-function biquad(type, freq, q) {
+function biquad(type, freq, q, gainDb = 0) {
   const w0 = (2 * Math.PI * freq) / SR;
   const cos = Math.cos(w0);
   const alpha = Math.sin(w0) / (2 * q);
-  const b0 = (1 - cos) / 2;
-  const b1 = 1 - cos;
-  const b2 = b0;
-  const a0 = 1 + alpha;
+  let b0;
+  let b1;
+  let b2;
+  let a0;
+  let a1;
+  let a2;
+  if (type === "highpass") {
+    b0 = (1 + cos) / 2;
+    b1 = -(1 + cos);
+    b2 = b0;
+    a0 = 1 + alpha;
+    a1 = -2 * cos;
+    a2 = 1 - alpha;
+  } else if (type === "peak") {
+    const A = 10 ** (gainDb / 40);
+    b0 = 1 + alpha * A;
+    b1 = -2 * cos;
+    b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A;
+    a1 = -2 * cos;
+    a2 = 1 - alpha / A;
+  } else {
+    b0 = (1 - cos) / 2;
+    b1 = 1 - cos;
+    b2 = b0;
+    a0 = 1 + alpha;
+    a1 = -2 * cos;
+    a2 = 1 - alpha;
+  }
   return {
     b0: b0 / a0,
     b1: b1 / a0,
     b2: b2 / a0,
-    a1: (-2 * cos) / a0,
-    a2: (1 - alpha) / a0,
+    a1: a1 / a0,
+    a2: a2 / a0,
     x1: 0,
     x2: 0,
     y1: 0,
     y2: 0,
-    type,
+  };
+}
+
+function runChain(bus, filters) {
+  const right = filters.map((filter) => ({ ...filter }));
+  for (let i = 0; i < bus.left.length; i++) {
+    let l = bus.left[i];
+    let r = bus.right[i];
+    for (let k = 0; k < filters.length; k++) {
+      l = tick(filters[k], l);
+      r = tick(right[k], r);
+    }
+    bus.left[i] = l;
+    bus.right[i] = r;
+  }
+}
+
+function narrow(bus, width) {
+  for (let i = 0; i < bus.left.length; i++) {
+    const mid = (bus.left[i] + bus.right[i]) * 0.5;
+    const side = (bus.left[i] - bus.right[i]) * 0.5 * width;
+    bus.left[i] = mid + side;
+    bus.right[i] = mid - side;
+  }
+}
+
+function monoBelow(bus, freq) {
+  const a = 1 - Math.exp((-2 * Math.PI * freq) / SR);
+  let lowL = 0;
+  let lowR = 0;
+  for (let i = 0; i < bus.left.length; i++) {
+    lowL += a * (bus.left[i] - lowL);
+    lowR += a * (bus.right[i] - lowR);
+    const low = (lowL + lowR) * 0.5;
+    bus.left[i] = low + (bus.left[i] - lowL);
+    bus.right[i] = low + (bus.right[i] - lowR);
+  }
+}
+
+function rmsDb(bus) {
+  let energy = 0;
+  for (let i = 0; i < bus.left.length; i++) energy += bus.left[i] ** 2 + bus.right[i] ** 2;
+  return 20 * Math.log10(Math.sqrt(energy / (2 * bus.left.length)) + 1e-12);
+}
+
+function stereoStats(bus) {
+  let ll = 0;
+  let rr = 0;
+  let lr = 0;
+  let mid = 0;
+  let side = 0;
+  for (let i = 0; i < bus.left.length; i++) {
+    const l = bus.left[i];
+    const r = bus.right[i];
+    ll += l * l;
+    rr += r * r;
+    lr += l * r;
+    const m = (l + r) * 0.5;
+    const s = (l - r) * 0.5;
+    mid += m * m;
+    side += s * s;
+  }
+  return {
+    correlation: lr / Math.sqrt(ll * rr + 1e-18),
+    sideToMid: side / (mid + 1e-18),
   };
 }
 
@@ -719,17 +813,26 @@ function fft(re, im, inverse = false) {
 }
 
 function convolve(left, right, ir) {
-  const irLen = Math.min(ir.left.length, 8192);
-  const n = 16384;
-  const half = 8192;
+  const irLen = Math.min(ir.left.length, 2205);
+  const n = 8192;
+  const half = 4096;
+  const hp = biquad("highpass", 250, 0.7);
+  const hpR = { ...hp };
   const irReL = new Float32Array(n);
   const irImL = new Float32Array(n);
   const irReR = new Float32Array(n);
   const irImR = new Float32Array(n);
+  let energy = 0;
   for (let i = 0; i < irLen; i++) {
-    const window = 0.5 - 0.5 * Math.cos((Math.PI * (irLen - i)) / irLen);
-    irReL[i] = ir.left[i] * window;
-    irReR[i] = ir.right[i] * window;
+    const window = Math.exp(-i / (0.03 * SR));
+    irReL[i] = tick(hp, ir.left[i]) * window;
+    irReR[i] = tick(hpR, ir.right[i]) * window;
+    energy += irReL[i] ** 2 + irReR[i] ** 2;
+  }
+  const norm = 0.2 / Math.sqrt(energy / irLen + 1e-12);
+  for (let i = 0; i < irLen; i++) {
+    irReL[i] *= norm;
+    irReR[i] *= norm;
   }
   fft(irReL, irImL);
   fft(irReR, irImR);
@@ -804,16 +907,18 @@ function wow(bus, depth) {
 function shape(bus) {
   const n = bus.left.length;
   let env = 0;
-  const attack = Math.exp(-1 / (0.012 * SR));
-  const release = Math.exp(-1 / (0.16 * SR));
+  const attack = Math.exp(-1 / (0.02 * SR));
+  const release = Math.exp(-1 / (0.18 * SR));
+  const threshold = 0.45;
+  const ratio = 1.8;
   for (let i = 0; i < n; i++) {
     const level = Math.max(Math.abs(bus.left[i]), Math.abs(bus.right[i]));
     env = level > env ? attack * env + (1 - attack) * level : release * env + (1 - release) * level;
-    const over = Math.max(0, env - 0.42);
-    const gain = over > 0 ? (0.42 + over / 2.2) / env : 1;
+    const over = Math.max(0, env - threshold);
+    const gain = over > 0 ? (threshold + over / ratio) / env : 1;
     const fade = Math.min(1, i / (0.03 * SR), (n - i) / (0.08 * SR));
-    bus.left[i] = Math.tanh(bus.left[i] * gain * 1.15) * fade;
-    bus.right[i] = Math.tanh(bus.right[i] * gain * 1.15) * fade;
+    bus.left[i] *= gain * fade;
+    bus.right[i] *= gain * fade;
   }
 }
 
@@ -851,8 +956,14 @@ const kit = loadKit();
 const loaded = performance.now();
 const plan =
   style === "jazz" ? scheduleJazz(kit, Number(seedArg)) : scheduleLofi(kit, Number(seedArg));
-const { master, bpm } = renderEvents(kit, plan);
+const { master, bpm, levels, stereo } = renderEvents(kit, plan);
 writeWav(out, master);
 console.log(
   `${out}: ${style} seed ${seedArg} ${bpm.toFixed(1)} BPM, load ${Math.round(loaded - started)}ms, render ${Math.round(performance.now() - loaded)}ms`,
+);
+console.log(
+  `stems dBFS piano ${levels.piano.toFixed(1)} bass ${levels.bass.toFixed(1)} kit ${levels.kit.toFixed(1)} cymbal ${levels.cymbal.toFixed(1)} crackle ${levels.crackle.toFixed(1)}`,
+);
+console.log(
+  `stereo correlation ${stereo.correlation.toFixed(3)} side/mid ${stereo.sideToMid.toFixed(3)}`,
 );
