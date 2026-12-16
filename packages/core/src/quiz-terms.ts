@@ -59,8 +59,9 @@ export function exampleParser(language: unknown) {
 
 // Backticks alone are not a language signal. Inline declarations and arrow
 // functions can introduce their own bindings even without a separate snippet.
+// Require a code cue beyond an ambiguous phrase ("let go") or relation ("A => B").
 const inlineScript =
-  /^(?:(?:export|async)\s+)*(?:(?:const|let|var)\s+(?:[\w$]+|[[{])|function\s*\*?\s*[\w$]*\s*\(|class\s+[\w$]+\s*\{|(?:[\w$]+|\([^)]*\))\s*=>)/;
+  /^(?:(?:export|async)\s+)*(?:(?:const|let|var)\s+(?:[\w$]+\s*[:=;]|[[{])|function\s*\*?\s*[\w$]*\s*\(|class\s+[\w$]+\s*\{|(?:[\w$]+|\([^)]*\))\s*=>\s*(?:\{|[\w$.]+\s*\())/;
 const shellCommand = /^(?:node|python3?)\s+\S+\.(?:[cm]?[jt]s|py)(?:\s|$)/;
 
 function parseQuizCode(source: string, languageParser: typeof parser) {
@@ -151,7 +152,9 @@ export function newTeachingTerms(
 function snippetWords(code: unknown) {
   const words = new Set<string>();
   const snippet = code && typeof code === "object" ? code : {};
-  if ("source" in snippet && typeof snippet.source === "string") addWords(words, snippet.source);
+  if (!("source" in snippet) || typeof snippet.source !== "string" || !snippet.source.trim())
+    return { words, parser: undefined };
+  addWords(words, snippet.source);
   return { words, parser: "language" in snippet ? exampleParser(snippet.language) : undefined };
 }
 

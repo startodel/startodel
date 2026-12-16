@@ -1865,6 +1865,10 @@ test("inline labels, quoted words and notation survive without an actual JS snip
       .issues.filter((i) => i.code === "quiz_term_not_taught")
       .map((i) => i.untaughtTerms?.map((t) => t.term));
   const terms = ["assembly", "public", "vote", "α", "β"];
+  expect(warnings([asked("Read `A => B` and `let go`", 0, ["One", "Two"])], "Meeting.")).toEqual([
+    ["A", "B", "let", "go"],
+  ]);
+  expect(warnings([asked("Read `x => measure(x)`", 0, ["One", "Two"])])).toEqual([["measure"]]);
   expect(
     warnings([question, { ...question, code: { language: "text", source: "A record" } }]),
   ).toEqual([terms, terms]);
