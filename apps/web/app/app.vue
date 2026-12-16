@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { isPublicPage } from "../shared/public-pages";
+import { provideLearningRadioSession } from "./radio/session";
 const { fetch: fetchSession } = useUserSession();
+provideLearningRadioSession();
 const { locale, t } = useI18n();
 const route = useRoute();
 usePublicOrigin();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NavUser } from "../../ui-types/nav";
-defineProps<{ user: NavUser; topBar?: boolean }>();
+defineProps<{ user: NavUser; topBar?: boolean; radio?: boolean }>();
 defineEmits<{ logout: [] }>();
 </script>
 <template>
@@ -24,6 +24,7 @@ defineEmits<{ logout: [] }>();
         <p class="s-eyebrow">{{ $t("nav.theme") }}</p>
         <UiThemeToggle labelled />
       </div>
+      <LazyUiLearningRadio v-if="radio" class="s-account__radio" />
       <div class="s-account__actions">
         <UiButton variant="ghost" block size="sm" icon="logout" @click="$emit('logout')">{{
           $t("nav.logout")
@@ -69,6 +70,9 @@ defineEmits<{ logout: [] }>();
   flex: 1;
   padding-inline: var(--s-1);
   overflow-wrap: normal;
+}
+.s-account__radio {
+  padding-inline: var(--s-4);
 }
 .s-account__actions {
   border-top: 1px solid var(--s-line);
