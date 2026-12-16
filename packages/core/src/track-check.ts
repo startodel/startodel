@@ -11,6 +11,7 @@ import {
 } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
+import { runtimeEntry } from "./runner.ts";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
@@ -370,6 +371,57 @@ const exampleParsers = new Map([
   ["tsx", parser.configure({ dialect: "ts jsx" })],
 ]);
 
+// A Comparison can hold prose and its language is free-form. Require a known code
+// language rather than assuming any label other than "text" means code.
+const comparisonCodeLanguages = new Set([
+  "asm",
+  "assembly",
+  "bash",
+  "c",
+  "c++",
+  "cpp",
+  "c#",
+  "cs",
+  "csharp",
+  "css",
+  "dart",
+  "elixir",
+  "go",
+  "golang",
+  "haskell",
+  "html",
+  "java",
+  "json",
+  "kotlin",
+  "lua",
+  "perl",
+  "php",
+  "powershell",
+  "ps1",
+  "r",
+  "rb",
+  "rs",
+  "ruby",
+  "rust",
+  "scala",
+  "sh",
+  "shell",
+  "sql",
+  "swift",
+  "vue",
+  "xml",
+  "yaml",
+  "yml",
+  "zsh",
+]);
+
+function isCodeExample(block: Record<string, unknown> | undefined) {
+  if (block?.type === "code") return true;
+  if (block?.type !== "comparison" || typeof block.language !== "string") return false;
+  const name = block.language.trim().toLowerCase();
+  return exampleParsers.has(name) || !!runtimeEntry(name) || comparisonCodeLanguages.has(name);
+}
+
 function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
   if (typeof block.language !== "string") return;
   const languageParser = exampleParsers.get(block.language.trim().toLowerCase());
@@ -632,8 +684,7 @@ function translationIssues(input: {
 function quizIssues(
   vocabulary: ReturnType<typeof collectLessonVocabulary>,
   block: Record<string, unknown>,
-  followsExample: boolean,
-  exampleIdentifiers: ReadonlySet<string>,
+  examples: { followsCode: boolean; identifiers: ReadonlySet<string> } | undefined,
   topic: TrackCheckTopic,
   lesson: TrackCheckLesson,
   topicIndex: number,
@@ -706,7 +757,7 @@ function quizIssues(
         ),
       );
     }
-    if (questionNeedsCode(row, followsExample, exampleIdentifiers)) {
+    if (examples && questionNeedsCode(row, examples.followsCode, examples.identifiers)) {
       issues.push(
         draft(
           {
@@ -1232,20 +1283,23 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         }
       }
       const records = (blocks ?? []).map(asRecord);
+      const hasCodeExample = records.some(isCodeExample);
       const exampleIdentifiers = new Set<string>();
       for (const [blockIndex, record] of records.entries()) {
         if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type !== "quiz") continue;
-        const previousType = records[blockIndex - 1]?.type;
-        const followsExample = previousType === "code" || previousType === "comparison";
         issues.push(
           ...quizIssues(
             { ...vocabulary, taught },
             record,
-            followsExample,
-            exampleIdentifiers,
+            hasCodeExample
+              ? {
+                  followsCode: isCodeExample(records[blockIndex - 1]),
+                  identifiers: exampleIdentifiers,
+                }
+              : undefined,
             topic,
             lesson,
             topicIndex + 1,

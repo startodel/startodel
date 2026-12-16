@@ -799,7 +799,11 @@ test.each([
 ])("only a question missing its own snippet warns for the prompt %s", (prompt) => {
   const prediction = asked(prompt, 1, ["0", "1"]);
   const result = report([
-    lesson([quiz([{ ...prediction, code: { language: "js", source: "return 1" } }, prediction])]),
+    lesson([
+      { type: "code", language: "js", code: "return 1" },
+      theory(),
+      quiz([{ ...prediction, code: { language: "js", source: "return 1" } }, prediction]),
+    ]),
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
@@ -823,7 +827,11 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
   (option) => {
     const prediction = asked("Which callback runs twice?", 1, [option, "Neither"]);
     const result = report([
-      lesson([quiz([{ ...prediction, code: { language: "js", source: "  " } }])]),
+      lesson([
+        { type: "code", language: "js", code: "callback();" },
+        theory(),
+        quiz([{ ...prediction, code: { language: "js", source: "  " } }]),
+      ]),
       lesson([quiz([question(1)])], "lesson-2"),
     ]);
     expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
@@ -831,6 +839,91 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
     ]);
   },
 );
+
+const comparison = (language: string, before: string, after: string) => ({
+  type: "comparison",
+  id: "pair",
+  language,
+  before,
+  after,
+  labels: "before-after",
+});
+const snippetFindings = (blocks: unknown[]) =>
+  report([lesson(blocks)]).issues.filter((i) => i.code === "quiz_question_needs_code");
+
+test.each([
+  {
+    language: "en",
+    prompt: "Which label describes an elected office?",
+    options: ["Archon", "Citizen"],
+    passages: ["An official governs.", "An elected archon governs."],
+    codeLanguage: "JS",
+    snippets: ["let count = 0", "let count = 1"],
+  },
+  {
+    language: "ru",
+    prompt: "Кто занимал выборную должность?",
+    options: ["Архонт", "Гражданин"],
+    passages: ["Должностное лицо управляет.", "Выборный архонт управляет."],
+    codeLanguage: "python",
+    snippets: ["count = 0", "count = 1"],
+  },
+])("B01 ($language): only a code Comparison triggers the adjacent-Quiz warning", (fixture) => {
+  const block = quiz([asked(fixture.prompt, 0, fixture.options)]);
+  const [before, after] = fixture.passages as [string, string];
+  for (const language of ["text", " TEXT ", "plaintext", "plain", "markdown", "museum-label"]) {
+    expect(snippetFindings([comparison(language, before, after), block])).toEqual([]);
+  }
+  const [codeBefore, codeAfter] = fixture.snippets as [string, string];
+  expect(snippetFindings([comparison(fixture.codeLanguage, codeBefore, codeAfter), block])).toEqual(
+    [
+      expect.objectContaining({
+        code: "quiz_question_needs_code",
+        blockId: "check",
+        patchPath: "questions[0].code",
+      }),
+    ],
+  );
+});
+
+test.each([
+  {
+    language: "en",
+    prose: "The label calls an elected official an archon.",
+    prompt: "What does this example describe?",
+    option: "The example above",
+  },
+  {
+    language: "ru",
+    prose: "Табличка называет выборное должностное лицо архонтом.",
+    prompt: "Что описывает этот пример?",
+    option: "Пример выше",
+  },
+])("B02 ($language): a contextual reference alone is not evidence of code", (fixture) => {
+  const block = quiz([
+    asked(fixture.prompt, 0, ["Archon", "Citizen"]),
+    asked("Name the official.", 0, ["Archon", fixture.option]),
+    {
+      ...asked("Name a duty.", 0, ["Governing", "Trading"]),
+      variants: [{ prompt: fixture.prompt }],
+    },
+    asked("Choose a rank.", 0, ["Archon", "All of the above"]),
+  ]);
+  const prose = theory("label", fixture.prose);
+  for (const intro of [[], [comparison("text", fixture.prose, fixture.prose)]]) {
+    const reportIssues = report([lesson([...intro, prose, block])]).issues;
+    expect(reportIssues.filter((i) => i.code === "quiz_question_needs_code")).toEqual([]);
+    expect(reportIssues).toContainEqual(
+      expect.objectContaining({ code: "quiz_option_position_reference" }),
+    );
+  }
+  const code = { type: "code", id: "sample", language: "js", code: "const title = 'Archon';" };
+  expect(snippetFindings([code, prose, block]).map((i) => i.patchPath)).toEqual([
+    "questions[0].code",
+    "questions[1].code",
+    "questions[2].code",
+  ]);
+});
 
 const temperaturePrompt = "Какая температура выше?";
 

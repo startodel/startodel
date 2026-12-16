@@ -533,6 +533,37 @@ test("Run is recommended for JavaScript, erasable TypeScript and Python", () => 
   expect(issues.find((i) => i.blockId === "7")?.message).toContain("python-3.15");
 });
 
+test.each([
+  ["en", "Copy this example into a notebook.", "Run the code locally.", "Run `node timer.mjs`."],
+  ["ru", "Скопируй пример в тетрадь.", "Запусти код локально.", "Запусти `node timer.mjs`."],
+])(
+  "B04 (%s): local directions require a runnable example or explicit code",
+  (_language, prose, code, command) => {
+    const finding = {
+      code: "run_instruction_in_prose",
+      severity: "warning",
+      blockId: "directions",
+      patchPath: "markdown",
+      message: "Remove local setup and run instructions. Use Run in the Code Block.",
+    };
+    const directions = theory("directions", prose);
+    const example = { type: "code", id: "timer", language: "js", code: "console.log(0)" };
+    const localRuns = (...blocks: unknown[]) =>
+      report(lesson(blocks)).issues.filter((i) => i.code === "run_instruction_in_prose");
+    expect(localRuns(directions)).toEqual([]);
+    expect(
+      localRuns(theory("legal", "Copy this example of the code of Hammurabi into a notebook.")),
+    ).toEqual([]);
+    expect(localRuns(directions, example)).toEqual([]);
+    expect(localRuns(directions, { ...example, runnable: true, runtime: "node-26" })).toEqual([
+      expect.objectContaining(finding),
+    ]);
+    for (const wording of [code, command]) {
+      expect(localRuns(theory("directions", wording))).toEqual([expect.objectContaining(finding)]);
+    }
+  },
+);
+
 test("local directions warn once per Theory or explanation and skip code and ordinary teaching prose", () => {
   const directions = [
     "Save to a file and run locally.",
@@ -588,6 +619,8 @@ test("local directions warn once per Theory or explanation and skip code and ord
         type: "code",
         id: "run",
         language: "js",
+        runnable: true,
+        runtime: "node-26",
         code: "// copy this",
         explanation: "**Save** this to a file.",
       },

@@ -37,6 +37,15 @@ const runDirections = [
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
 
+// Without a runnable example, generic directions can be handwritten or other
+// offline activities. Look for code-specific wording in the matched direction.
+const codeDirection = [
+  /^(?:copy|save|run)\s+(?:(?:this|the|your)\s+)?(?:code|program)\b/i,
+  /^copy\s+this\b.*\b(?:node(?:\.js)?|python)\s+repl\b/i,
+  /^(?:сохрани|скопируй|запусти)(?:те)?\s+(?:(?:этот|этот же|весь)\s+)?(?:код|программу|модуль)(?!\p{L})/iu,
+  /(?:^|\s)[\w./-]+\.(?:[cm]?[jt]s|py)(?=[\s;]|$)/i,
+];
+
 // Match direct questions and instructions, avoiding statements about a program's output.
 const outputQuestions = [
   /^(?:(?:predict|guess)\s+)?what\s+(?:prints|will be printed|(?:will|does)\s+(?:(?:this|the)\s+)?(?:(?:following\s+)?(?:program|code|example|snippet)\s+)?(?:print|log|output))\b/i,
@@ -94,7 +103,7 @@ function proseText(parts: Token[], includeInline?: RegExp) {
     .join("");
 }
 
-function hasRunDirection(parts: Token[]) {
+function hasRunDirection(parts: Token[], hasRunnableCode: boolean) {
   if (
     parts.some(
       (part, i) =>
@@ -107,7 +116,11 @@ function hasRunDirection(parts: Token[]) {
   return proseText(parts, /^[\w./-]+\.(?:[cm]?[jt]s|py)$/i)
     .trim()
     .split(/(?:\.(?!\w)|[!?:,]|\b(?:then|and|please)\b)\s*/i)
-    .some((part) => runDirections.some((pattern) => pattern.test(part)));
+    .some(
+      (part) =>
+        runDirections.some((pattern) => pattern.test(part)) &&
+        (hasRunnableCode || codeDirection.some((pattern) => pattern.test(part))),
+    );
 }
 
 function teachingText(block: Record<string, unknown> | undefined) {
@@ -132,6 +145,7 @@ export function lessonTeachingIssues(
   declarations: ReadonlySet<string>,
 ) {
   const issues: BlockWarning[] = [];
+  const hasRunnableCode = blocks.some((b) => b?.type === "code" && b.runnable === true);
   const lastTheory = blocks.findLastIndex((b) => b?.type === "theory");
   const endsWithRecap = blocks.slice(lastTheory + 1).every((b) => b?.type === "quiz");
   for (const [index, block] of blocks.entries()) {
@@ -192,7 +206,10 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
-      if (block.type !== "callout" && text.paragraphs.some(hasRunDirection))
+      if (
+        block.type !== "callout" &&
+        text.paragraphs.some((parts) => hasRunDirection(parts, hasRunnableCode))
+      )
         issues.push({
           code: "run_instruction_in_prose",
           ...location,
