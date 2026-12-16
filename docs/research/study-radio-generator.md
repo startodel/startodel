@@ -1,8 +1,60 @@
 # Study radio generator: research
 
-Status: research only. Not a product change. The script under `research/radio-prototype/` is a throwaway renderer. It does not import the Nuxt app, and nothing here should be merged into the learning shell.
+Status: research only. Not a product change. Nothing here should be merged into the learning shell.
 
-Listening files are loudness-matched with `ffmpeg` `loudnorm` aimed at −16 LUFS so timbre can be compared. The table below is the raw render, before that pass.
+## Revision after listening
+
+The first prototype and its offline recreation of lofi-engine were rejected. The recreation is not the site. A headless Chromium session of the real app (Vite on the MIT repo, play started with the `lofi-toggle-play` event, output tapped from `AudioContext.destination`) produced 80 s of audio, mean level −24.9 dB, peak −4.1 dB, crest 20.5 dB. The envelope repeats every 1.54 s, which is one whole note at the app's 156 BPM (a 4/4 bar at 78). Power shares: 61% below 80 Hz, 17% from 80–250 Hz, 17% from 250–800 Hz, 5% from 800–2500 Hz, centroid 204 Hz. The first recreation measured centroid 316 Hz and only 29% sub, because it boosted the quiet Salamander files and did not use the engine's kick. That is why a matching centroid against the recreation proved nothing.
+
+The real chain, confirmed again from the source while the capture ran: sampled piano through a 1000 Hz lowpass, one kick / snare / hat MP3, pink noise at −32 dB, compressor, master lowpass at 2000 Hz. Their drum files still have no license we can ship. The capture is an internal A/B file only.
+
+### What to build
+
+Keep the offline seeded Worker. Realtime Tone is not required. The site's quality is the samples, the dark filter, and a simple bar-long groove, not the live scheduler. `Math.random` is still a reason to stay offline and seeded.
+
+Two styles only. The other four can go later.
+
+- Lo-fi hip hop: 74–86 BPM, swung eighths, kick on 1 and the last sixteenth of beat 2, snare on 2 and 4 with a ghost, closed hats, occasional open hat, extended chords with voice leading, a sparse answer, an upright bass root, sidechain duck on the kick, tape wow, 1000 Hz piano filter, 2400 Hz master filter, crackle, a short hall impulse.
+- Quiet cafe jazz: about 96–112 BPM, ii–V–I and a bridge, rootless voicings, a walking bass, ride plus brush stir, a fill every 8 bars, cafe impulse, much less crackle and wow. Sections are 8 bars, so it does not repeat every 4.
+
+`research/radio-prototype/render-v2.mjs` does that from real one-shots. Once the files are decoded, 90 s renders in about 2.6 s on this machine (about 1.7 s per 60 s). Decoding the bank the first time was about 4.5 s.
+
+### Sample manifest
+
+`research/radio-prototype/samples.manifest.json` pins URL, byte size, SHA-256, license, and credit. Source audio for that list is 25,030,176 bytes (23.9 MiB). Salamander velocity 1 (A, C, D#, F#, octaves 1–6) is another 4,172,758 bytes.
+
+| Set                                                               | License   | Credit                                                                                                            |
+| ----------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
+| Gogodze Phu Vol II kick mic, snare mic, front-mic hats, edge, rim | CC0-1.0   | Karoryfer Samples. The front mic of the kick is not the sub; the kick-mic take is.                                |
+| Swirly Drums stir, flutter, dig, ride                             | CC0-1.0   | Karoryfer Samples                                                                                                 |
+| Sneakybass plucks at C2 D2 E2 G2 A2 and the octave above          | CC0-1.0   | Karoryfer Samples                                                                                                 |
+| Kajahdus `KONSA_CAFE_1` and `KONSA_HALL_3`                        | CC0-1.0   | lehtoroni                                                                                                         |
+| Freesound 371583 HQ preview MP3                                   | CC0-1.0   | OwlStorm / Ashe Kirk. The 32-bit WAV needs a Freesound login; this is their preview encode of that CC0 recording. |
+| Salamander Grand Piano V3 velocity 1                              | CC BY 3.0 | Alexander Holm. Commercial use needs that credit in the player.                                                   |
+
+No NC, ND, Pixabay, or unknown files are in the bank. lofi-engine's own drum MP3s stay out.
+
+### Listening files
+
+Loudnorm aimed at −16 LUFS, in `/opt/cursor/artifacts/radio-v2/`:
+
+- `reference-real-lofi-engine.mp3` — 80 s of the running app
+- `lofi-v2-a.mp3` seed 307 at 74 BPM, `lofi-v2-b.mp3` seed 1847 at 80 BPM, 90 s
+- `jazz-v2-a.mp3` seed 411 at 102 BPM, `jazz-v2-b.mp3` seed 883 at 96 BPM, 90 s
+
+A 12 s probe of the lo-fi renderer, before loudnorm, sat at centroid 225 Hz, 49% sub, 33% in 250–800 Hz, crest 19.9 dB. That is the same neighbourhood as the capture (204 Hz, 61% sub, crest 20.5 dB), not the old recreation. The jazz probe is brighter on purpose (centroid 414 Hz) because the ride and the piano are not lowpassed like a beat tape.
+
+I have not heard these. The capture is the real site. The new pieces use the right kind of recordings and a longer form than a 4-bar loop. They can still be wrong in the pocket, the brush balance, or the bass level. That is what the mp3s are for.
+
+### Architecture
+
+Stay with ADR 0059's Worker, seed, and 24 kHz playback buffers. Do not move to Tone.js. Fetch one CC0/CC-BY one-shot bank when Play is pressed. Credit Alexander Holm if Salamander ships. A production pack should trim the long upright notes; they are most of the 24 MiB. Render cost of this script is small next to a two-minute piece.
+
+The sections below are the first pass. They explain the engine and why the sine radio and PR 441 are weak. Do not use the first prototype's spectral table as a target. The capture above is the target.
+
+## First pass
+
+Listening files from the first pass were loudness-matched the same way. The table in section 2 is the raw render, before that pass.
 
 ## 1. What lofi-engine does
 
