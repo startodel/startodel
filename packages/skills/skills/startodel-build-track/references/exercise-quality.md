@@ -2,6 +2,10 @@
 
 Use `create_track_exercise` for new practice. When designing or revising a Track Exercise, pick one concept from the Lesson. Give the learner a fresh reason to use it. For a history Lesson about a proposed repair, ask which claims a different agenda supports. For a programming Lesson that rounded a journey time up to whole minutes, ask how to pack a bakery order into whole trays.
 
+**Pick the Step kind for your subject.** Use `explain` for reasoning against a rubric, `predict` for exact program output, and `write` or `fix` for code with executable Checks. Use a Quiz for single choice.
+
+**Planned, not yet available.** Do not create `answer` or `order` Steps. `answer` will check a short text response or a number. `order` will check a sequence of items.
+
 ## Self-review checklist
 
 Before saving, check the draft against these questions.

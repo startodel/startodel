@@ -54,7 +54,7 @@ For the Track overview, pass `breakdown: "lesson"` without `enrollmentId` to add
 
 Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are. For several Block changes in one Lesson, prefer `edit_lesson_blocks` so they apply together or not at all. When splitting a Lesson, pass `afterLessonId` to `create_lesson`, or call `move_lesson`, so each Lesson keeps its id and progress. When a Topic has too many Lessons, move some into another Topic with `move_lesson`, or remove one with `delete_lesson`.
 
-For a new Track, start Lesson writing as soon as its full roadmap and Track Sources are saved. Write Lessons for every Topic in Track order until the scoped `get_guide` or `create_lesson` reports `authoring.emptyTopics` is 0. Finish the current Topic before moving to the next. If interrupted, report the count and slugs of Topics without Lessons and give a ready-to-paste prompt to continue. On create, `language` defaults to the Topic’s original language. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, `delete_lesson`, `move_lesson`, the Block Tools, `mark_lesson_read`, `record_quiz_result`, `submit_exercise_attempt` and `assess_exercise_attempt`, either `id` or `lessonId` identifies the Lesson itself.
+For a new Track, start Lesson writing as soon as its full roadmap and Track Sources are saved. Write Lessons for every Topic in Track order until the scoped `get_guide` or `create_lesson` reports `authoring.emptyTopics` is 0. Finish the current Topic before moving to the next. If interrupted, report the count and slugs of Topics without Lessons and give a ready-to-paste prompt to continue. On create, `language` defaults to the Topic’s original language. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, `delete_lesson`, `move_lesson`, the Block Tools, `mark_lesson_read` and `record_quiz_result`, either `id` or `lessonId` identifies the Lesson itself.
 
 Use `create_track_exercise` for practice after saving the required Lessons. Exercises have their own identity, revision and Translation. Never insert an Exercise as a Lesson Block.
 
@@ -256,9 +256,11 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 Before saving a Track Exercise, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
 
-Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
+Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt` with `exerciseId` and, for a named Step, `stepId`. Use `exerciseId` and `attemptId` to identify the response in `assess_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
-Choose `explain` for a written argument or interpretation. Give the criteria in `rubric` and the model answer in `explanation`. A text-only task uses `files: []` and `checks: []`, with no runtime or command. The learner submits `answer`, not a program. `validate_exercise` checks the structure, not the reasoning. Only use `predict` for exact program output or `write` and `fix` for executable Checks.
+**Pick the Step kind for your subject.** Choose `explain` for a written argument or interpretation. Give the criteria in `rubric` and the model answer in `explanation`. A text-only task uses `files: []` and `checks: []`, with no runtime or command. The learner submits text in the `answer` field, not a program. `validate_exercise` checks the structure, not the reasoning. Only use `predict` for exact program output or `write` and `fix` for executable Checks.
+
+**Planned, not yet available.** Do not create `answer` or `order` Steps. `answer` will check a short text response or a number. `order` will check a sequence of items.
 
 A learner can ask for one Hint at a time. Revealing any solution closes the whole Exercise as **Solved with help**.
 
@@ -284,7 +286,7 @@ Only the Owner reading original JSON receives the complete Block. Public, Sessio
 
 Translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
 
-`check_track` and `validate_exercise` share these static warnings. Each points to a `patchPath` and, for a named Step, its `stepId`. Saved Exercises include `lessonId` and `blockId` or the Track Exercise’s `exerciseId`. Warnings allow publishing.
+`check_track` and `validate_exercise` share these static warnings. Each points to a `patchPath` and, for a named Step, its `stepId`. For a saved Track Exercise, use the warning’s `exerciseId`, not a Lesson or Block ID. Warnings allow publishing.
 
 - `exercise_too_long` suggests Steps for a single task above the 10-minute target or any Capstone without Steps. The rule for tasks above 15 minutes applies on write.
 - `exercise_multiple_goals` flags a single non-Capstone task with several sentences, a semicolon joining actions or more than six requirements.

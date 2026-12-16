@@ -56,6 +56,8 @@ Location: [packages/core/src/content.ts:398–414](https://github.com/startodel/
 
 Proposed fix: `leave as is`. Use `explain` for current free-text practice and prose/Quiz for a qualitative prediction. Document that distinction at selection time; add another task kind only with a separate product decision.
 
+**B08: decided in [ADR 0060](../adr/0060-non-code-exercise-steps.md).** The `answer` and `order` Steps are planned, not yet available. Keep using `explain` for written reasoning.
+
 **B09 · low.** Quiz snippets and runnable Code Blocks are explicitly optional. Runtime, output and Code Notes requirements attach to the chosen code feature only. `prediction_in_prose` needs an adjacent code example.
 
 Location: [packages/core/src/content.ts:184–203](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L184-L203), [packages/core/src/content.ts:218–233](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L218-L233), [packages/core/src/content.ts:645–705](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L645-L705), [packages/core/src/lesson-quality.ts:139–184](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/lesson-quality.ts#L139-L184), [packages/core/src/lesson-quality.ts:217–244](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/lesson-quality.ts#L217-L244).

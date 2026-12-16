@@ -60,7 +60,7 @@ Append each eligible Exercise in source order to every Track containing the Less
 
 Preserve Exercise Attempts, hashes and private review notes. Record the source Lesson and Block ID once per destination Track in `track_exercise_sources`, independently of editable Lesson links. Each destination references the learner’s [shared history](0031-exercise-attempts-and-review-enrollment.md) by that pair, including attempts without Track context. This keeps one answer, delivery ID and private review note per attempt and avoids inflating activity counts. Compute Solved for each learner and destination within the database. Apply the same Step rules as for new submissions, including server verification for executable work. Count partial passes toward later completion only at the matching Block Hash. Earlier solution views neither grant Solved with help nor prevent Solved because ADR 0055 allowed full credit after a reveal. New attempts belong to the Track Exercise.
 
-Keep verification specific to each kind. [#406](https://github.com/startodel/startodel/issues/406) will define further non-code tasks and verification. Identity, unlocking and progression require no editor or runtime.
+Keep verification specific to each kind. [ADR 0060](0060-non-code-exercise-steps.md) defines the planned `answer` and `order` Steps and their server verification. Identity, unlocking and progression require no editor or runtime.
 
 ### Implementation PRs
 
