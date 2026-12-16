@@ -124,7 +124,7 @@ export function readingHttpTests(
   test.runIf(!!chromePath())(
     "a migrated write saves a text answer before showing its reference and self-assessment",
     async () => {
-      const cookie = await signIn("exercise-migrated", "en");
+      const cookie = await signIn("exercise-migrated");
       const { user } = await (await request("/api/me", cookie)).json();
       const { db, origin } = env();
       const owner = forUser(db, user.id);

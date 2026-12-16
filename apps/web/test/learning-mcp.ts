@@ -1453,11 +1453,12 @@ export function learningMcpTests(
         const assessment = { ...target, attemptId: savedAnswer.id };
         expect((await read()).outcome).toBe("not-started");
         await call("assess_exercise_attempt", { ...assessment, assessment: "partly" }, true);
-        await call(
-          "assess_exercise_attempt",
-          { ...assessment, assessment: "got-it", assessmentMethod: "test_execution" },
-          true,
-        );
+        expect(
+          await author.client.callTool({
+            name: "assess_exercise_attempt",
+            arguments: { ...assessment, assessment: "got-it", assessmentMethod: "test_execution" },
+          }),
+        ).toMatchObject({ isError: true });
         await call("assess_exercise_attempt", {
           ...assessment,
           assessment: "got-it",
