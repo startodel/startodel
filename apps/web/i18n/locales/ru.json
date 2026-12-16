@@ -1064,6 +1064,11 @@
     "withHelp": "С помощью {count}"
   },
   "exercisePractice": {
+    "sequence": "Порядок элементов",
+    "reorder": "Перетащите элементы или используйте стрелки.",
+    "moveUp": "Поднять элемент {n}: {text}",
+    "moveDown": "Опустить элемент {n}: {text}",
+    "inPlace": "На своих местах: {placed} из {total}",
     "numericAnswer": "Ответ числом",
     "correct": "Верно",
     "incorrect": "Неверно",

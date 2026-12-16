@@ -36,7 +36,12 @@ import {
   users,
 } from "./schema.ts";
 
-export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_ZONE) {
+export function forUser(
+  db: Connection,
+  userId: string,
+  timeZone = DEFAULT_TIME_ZONE,
+  orderSeed?: (exerciseId: string) => string,
+) {
   const zone = resolveTimeZone(timeZone);
   const ownProfile = eq(profiles.userId, userId);
   const ownTracks = eq(tracks.userId, userId);
@@ -147,7 +152,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
       };
     },
     ...trackExercisesForOwner(db, userId),
-    ...trackExercisesForLearner(db, userId),
+    ...trackExercisesForLearner(db, userId, orderSeed),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),
     ...grillsForUser(db, userId, zone),

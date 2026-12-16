@@ -6,7 +6,7 @@ Use `create_track_exercise` for new practice. When designing or revising a Track
 
 For a short fact, use `answer` with `mode: "text"` and nonempty `acceptedAnswers` in the original and each Translation. For a quantity, use `mode: "number"`, `value` and an absolute `tolerance` of zero or more. State the unit and test both boundaries. The server checks the response without running code. Keep the key out of learner-facing text.
 
-**Planned, not yet available.** Do not create `order` Steps. They will check a sequence of items.
+Use `order` only when a single sequence is correct. Give a clear direction, such as earliest to latest. Create 3 to 10 `items` in that sequence with unique stable ids and distinct, nonblank texts. Do not put positions in the ids. Check that the question, wording and hints do not give away the sequence. Translate every item by id. Learners see shuffled items and get only a count in place on a wrong attempt. Owners see items sorted by id. Keep the ids for a wording edit or provide the complete `correctOrder` id list to change the key or membership. If several sequences are valid, use `explain` and a rubric instead.
 
 ## Self-review checklist
 

@@ -56,7 +56,7 @@ Location: [packages/core/src/content.ts:398–414](https://github.com/startodel/
 
 Proposed fix: `leave as is`. Use `explain` for current free-text practice and prose/Quiz for a qualitative prediction. Document that distinction at selection time; add another task kind only with a separate product decision.
 
-**B08: decided in [ADR 0060](../adr/0060-non-code-exercise-steps.md).** The `answer` Step is implemented in [#448](https://github.com/startodel/startodel/issues/448). The `order` Step is still planned. Keep using `explain` for written reasoning.
+**B08: resolved in [ADR 0060](../adr/0060-non-code-exercise-steps.md).** The `answer` Step is implemented in [#448](https://github.com/startodel/startodel/issues/448). The `order` Step is implemented in [#450](https://github.com/startodel/startodel/issues/450) for sequences with one correct order. Keep using `explain` for written reasoning.
 
 **B09 · low.** Quiz snippets and runnable Code Blocks are explicitly optional. Runtime, output and Code Notes requirements attach to the chosen code feature only. `prediction_in_prose` needs an adjacent code example.
 

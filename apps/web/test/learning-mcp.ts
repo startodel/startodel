@@ -1067,7 +1067,200 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(0);
     }, 15000);
 
-    test("a mixed answer Step and code Step close only after both pass", async () => {
+    test("order Steps keep a language-neutral private key through owner edits and learner attempts", async () => {
+      const { call, author, app, ref, id, fake } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      await owner.updateTrack(ref.trackId, { language: "en", availableLanguages: ["en", "ru"] });
+      const key = ["lake", "bridge", "square", "park"];
+      const neutral = [...key].sort();
+      const items = key.map((id) => ({ id, text: id.toUpperCase() }));
+      const ids = (list: { id: string }[]) => list.map((item) => item.id);
+      const body = {
+        type: "exercise",
+        title: "Places",
+        kind: "order",
+        difficulty: "easy",
+        capstone: false,
+        introduction: "Follow the path.",
+        statement: {
+          goal: "Put the stops in order.",
+          estimatedMinutes: 3,
+          requirements: [],
+          constraints: [],
+          examples: [],
+        },
+        hints: [{ tier: "nudge", text: "Look at the map." }],
+        explanation: "Follow the arrows.",
+        items,
+      };
+      for (const invalid of [
+        items.slice(0, 2),
+        Array.from({ length: 11 }, (_, i) => ({ id: String(i), text: String(i) })),
+        [...items, items[0]],
+        [...items, { id: "new", text: " " }],
+      ]) {
+        const result = await author.client.callTool({
+          name: "validate_exercise",
+          arguments: { exercise: { ...body, items: invalid } },
+        });
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toContain("items");
+      }
+      const texts = ["Озеро", "Мост", "Площадь", "Парк"];
+      const translated = items.map(({ id }, i) => ({ id, text: texts[i] })).reverse();
+      const create = { ...ref, unlockedBy: [id], body };
+      const translation = { language: "ru", exercise: { title: "Места", items: translated } };
+      for (const wrong of [
+        undefined,
+        translated.slice(1),
+        [...translated.slice(1), { id: "extra", text: "Дом" }],
+      ]) {
+        const response = await author.client.callTool({
+          name: "create_track_exercise",
+          arguments: {
+            ...create,
+            translation: { language: "ru", exercise: { title: "Места", items: wrong } },
+          },
+        });
+        expect(response.isError).toBe(true);
+      }
+      const saved = await call("create_track_exercise", { ...create, translation });
+      const target = { exerciseId: saved.id };
+      const get = () => call("get_track_exercise", target);
+      const original = await get();
+      expect(ids(original.body.items)).toEqual(neutral);
+      expect(ids(original.translations[0].exercise.items)).toEqual(neutral);
+      expect((await call("validate_exercise", target)).findings).toEqual([]);
+      const update = { ...target, expectedRevision: original.revision };
+      const extra = { id: "tower", text: "Tower" };
+      for (const change of [
+        { items: [...items, extra] },
+        { items: items.slice(1) },
+        { correctOrder: key.slice(1) },
+        { correctOrder: [...key.slice(1), "park"] },
+      ]) {
+        const response = await author.client.callTool({
+          name: "update_track_exercise",
+          arguments: { ...update, body: { ...body, ...change } },
+        });
+        expect(response.isError).toBe(true);
+        expect(await get()).toEqual(original);
+      }
+      const edited = {
+        ...original.body,
+        items: original.body.items.map((item: { id: string; text: string }) => ({
+          ...item,
+          text: item.text + "!",
+        })),
+      };
+      const kept = await call("update_track_exercise", {
+        ...update,
+        body: edited,
+        translation: original.translations[0],
+      });
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(environment().db, learner.user.id);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      const read = (language = "en") =>
+        learner.call("read_track_exercise", { ...target, language });
+      const history = () => learner.call("list_exercise_attempts", target);
+      expect(
+        await learner.call("submit_exercise_attempt", { ...target, order: neutral }, true),
+      ).toEqual({ error: "Not found" });
+      await reader.markLessonRead(id);
+      const first = await read();
+      expect(await read()).toEqual(first);
+      const ru = await read("ru");
+      expect(ids(first.body.items)).not.toEqual(key);
+      expect(ids(ru.body.items)).toEqual(ids(first.body.items));
+      for (const item of ru.body.items) expect(item.text).toBe(texts[key.indexOf(item.id)]);
+      for (const order of [
+        key.slice(1),
+        [...key, "extra"],
+        [...key.slice(1), "park"],
+        [...key.slice(1), "extra"],
+      ]) {
+        const response = await learner.client.callTool({
+          name: "submit_exercise_attempt",
+          arguments: { ...target, order },
+        });
+        expect(response.isError).toBe(true);
+      }
+      expect(await history()).toEqual([]);
+      const delivery = {
+        ...target,
+        order: ["bridge", "lake", "square", "park"],
+        submissionId: randomUUID(),
+      };
+      const failed = await learner.call("submit_exercise_attempt", delivery);
+      expect(failed).toMatchObject({
+        assessment: "not-yet",
+        order: delivery.order,
+        serverVerified: true,
+        inPlace: 2,
+        feedback: "2 of 4 in place",
+      });
+      expect(await learner.call("submit_exercise_attempt", delivery)).toEqual(failed);
+      expect(await history()).toEqual([failed]);
+      expect((await read()).outcome).toBe("not-started");
+      const serialized = JSON.stringify([
+        saved,
+        original,
+        kept,
+        await get(),
+        await call("list_track_exercises", ref),
+        first,
+        ru,
+        await read(),
+        failed,
+        await history(),
+        await learner.call("get_progress"),
+      ]);
+      expect(serialized).not.toContain("correctOrder");
+      expect(serialized).not.toContain(JSON.stringify(key));
+      // Look through every response, including nested Translations, without
+      // depending on JSON object property order or the language of the text.
+      JSON.parse(serialized, (_name, value: unknown) => {
+        if (Array.isArray(value) && value.every((item) => item && typeof item.id === "string"))
+          expect(ids(value)).not.toEqual(key);
+        return value;
+      });
+      expect(
+        await learner.call("submit_exercise_attempt", { ...target, order: key, language: "ru" }),
+      ).toMatchObject({ assessment: "got-it", order: key });
+      expect((await read()).outcome).toBe("solved");
+      const replaced = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: kept.revision,
+        body: { ...edited, correctOrder: [...key].reverse() },
+      });
+      expect(replaced.hash).not.toBe(kept.hash);
+      expect((await history())[0].versionStatus).toBe("outdated");
+      await owner.markLessonRead(id);
+      expect((await call("submit_exercise_attempt", { ...target, order: key })).assessment).toBe(
+        "not-yet",
+      );
+      expect(
+        (await call("submit_exercise_attempt", { ...target, order: [...key].reverse() }))
+          .assessment,
+      ).toBe("got-it");
+      const added = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: replaced.revision,
+        body: { ...edited, items: [...edited.items, extra], correctOrder: [extra.id, ...key] },
+      });
+      expect(ids((await get()).body.items)).toEqual([...neutral, extra.id]);
+      await call("update_track_exercise", {
+        ...target,
+        expectedRevision: added.revision,
+        body: { ...edited, correctOrder: key },
+      });
+      expect(ids((await get()).body.items)).toEqual(neutral);
+      expect(fake.requests).toHaveLength(0);
+    }, 20000);
+
+    test("mixed answer Step, order Step and code Step close only after all three pass", async () => {
       const { call, ref, author, id, fake } = await runnerFixture();
       const owner = forUser(environment().db, author.user.id);
       await owner.markLessonRead(id);
@@ -1085,7 +1278,25 @@ export function learningMcpTests(
       const { id: exerciseId } = await call("create_track_exercise", {
         ...ref,
         unlockedBy: [id],
-        body: { ...body, steps: [number, ...body.steps] },
+        body: {
+          ...body,
+          steps: [
+            number,
+            ...body.steps,
+            {
+              id: "sort",
+              kind: "order",
+              instructions: "Sort.",
+              hints: [],
+              explanation: "Count forward.",
+              items: [
+                { id: "b", text: "1" },
+                { id: "c", text: "2" },
+                { id: "a", text: "3" },
+              ],
+            },
+          ],
+        },
       });
       expect(
         (await call("submit_exercise_attempt", { exerciseId, stepId: "sum", answer: "3,0" }))
@@ -1100,7 +1311,14 @@ export function learningMcpTests(
         files: { "inc.js": "export const inc = n => n+1" },
       });
       expect(fake.requests).toHaveLength(1);
+      expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("not-started");
+      const sort = (order: string[]) =>
+        call("submit_exercise_attempt", { exerciseId, stepId: "sort", order });
+      expect((await sort(["a", "b", "c"])).inPlace).toBe(0);
+      expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("not-started");
+      expect((await sort(["b", "c", "a"])).assessment).toBe("got-it");
       expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("solved");
+      expect(fake.requests).toHaveLength(1);
     }, 15000);
 
     test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {

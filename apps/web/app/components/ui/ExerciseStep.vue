@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MAX_CODE_FILE_LENGTH, MAX_EXERCISE_ANSWER_LENGTH } from "@startodel/core";
+import { itemsInOrder, MAX_CODE_FILE_LENGTH, MAX_EXERCISE_ANSWER_LENGTH } from "@startodel/core";
 import type { Definition } from "../../editor/intelligence";
 import type {
   CheckInput,
@@ -36,7 +36,10 @@ const readOnly = computed(() => props.closed || props.step.solved);
 const confirming = ref(false);
 const saved = props.step.latest;
 function restore(entry: ExerciseHistoryEntry) {
-  edits.value = "files" in entry ? { ...entry.files } : { answer: entry.answer };
+  edits.value =
+    "files" in entry
+      ? { ...entry.files }
+      : { answer: "order" in entry ? JSON.stringify(entry.order) : entry.answer };
 }
 if (saved && (readOnly.value || !changed.value)) restore(saved);
 const files = props.task.files.filter(
@@ -76,7 +79,8 @@ const helpError = ref<string>();
 // the draft changes. Only the matching saved answer can still be assessed.
 const reference = ref(props.referenceAnswer ? saved?.solution : undefined);
 const sameAnswer =
-  reference.value && saved && "answer" in saved && saved.answer === edits.value.answer;
+  (reference.value && saved && "answer" in saved && saved.answer === edits.value.answer) ||
+  (saved && "order" in saved && JSON.stringify(saved.order) === edits.value.answer);
 const result = ref<ExerciseHistoryEntry | undefined>(
   changed.value && !readOnly.value && !sameAnswer ? undefined : saved,
 );
@@ -88,6 +92,35 @@ const rubric = ref<string[]>();
 const explaining = props.referenceAnswer || props.task.kind === "explain";
 const shownSolution = computed(() => solution.value ?? reference.value);
 const answering = props.task.kind === "answer";
+const ordering = props.task.kind === "order";
+const orderList = useTemplateRef("orderList");
+const sequence = computed(() =>
+  props.task.items ? itemsInOrder(props.task.items, JSON.parse(edits.value.answer!)) : [],
+);
+const dragging = ref<number>();
+const over = ref<number>();
+
+function stopDrag() {
+  dragging.value = over.value = undefined;
+}
+function startDrag(event: DragEvent, index: number) {
+  if (readOnly.value || checking.value || !event.dataTransfer) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", String(index));
+  dragging.value = index;
+}
+async function move(from: number | undefined, to: number) {
+  stopDrag();
+  if (from === undefined || from === to || readOnly.value || checking.value) return;
+  const ids = sequence.value.map((item) => item.id);
+  ids.splice(to, 0, ...ids.splice(from, 1));
+  edits.value.answer = JSON.stringify(ids);
+  await nextTick();
+  // At an edge continue in the same row on the opposite, enabled button.
+  const buttons = orderList.value?.children[to]?.querySelectorAll<HTMLButtonElement>("button");
+  const preferred = buttons?.[from < to ? 1 : 0];
+  (preferred?.disabled ? buttons?.[from < to ? 0 : 1] : preferred)?.focus();
+}
 const limit = explaining || answering ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
 function openFile(target: Definition) {
@@ -97,7 +130,7 @@ function openFile(target: Definition) {
   active.value = String(index);
 }
 function resetFiles() {
-  if (text) edits.value = { answer: "" };
+  if (text || ordering) edits.value = { ...original };
   else {
     edits.value = Object.fromEntries(starters.map(({ path }) => [path, original[path]!]));
     active.value = initialTab;
@@ -134,6 +167,7 @@ async function reveal(kind: "hint" | "solution") {
   help.value?.scrollIntoView({ block: "nearest" });
 }
 function submission(edits: Record<string, string>, assessment?: "got-it" | "not-yet"): CheckInput {
+  if (ordering) return { order: JSON.parse(edits.answer!) };
   if (props.referenceAnswer || answering) return { answer: edits.answer! };
   if (explaining) return assessment ? { answer: edits.answer!, assessment } : { rubric: true };
   if (text) return { prediction: edits.answer! };
@@ -228,8 +262,44 @@ async function check(assessment?: "got-it" | "not-yet") {
               </UiExerciseEditor>
             </template>
           </UiTabs>
+          <template v-if="ordering">
+            <p v-if="!readOnly" class="s-label">{{ $t("exercisePractice.reorder") }}</p>
+            <ol
+              ref="orderList"
+              class="s-exercise-step__order"
+              :aria-label="$t('exercisePractice.sequence')"
+            >
+              <li
+                v-for="(item, i) of sequence"
+                :key="item.id"
+                :draggable="!readOnly && !checking"
+                :class="{ 'is-over': dragging !== undefined && over === i && dragging !== i }"
+                @dragstart="startDrag($event, i)"
+                @dragend="stopDrag"
+                @dragover.prevent="over = i"
+                @drop.prevent="move(dragging, i)"
+              >
+                <span aria-hidden="true" class="s-label">{{ i + 1 }}</span>
+                <span :lang="lang">{{ item.text }}</span>
+                <template v-if="!readOnly">
+                  <UiButton
+                    icon="sort-up"
+                    :label="$t('exercisePractice.moveUp', { n: i + 1, text: item.text })"
+                    :disabled="i === 0 || checking"
+                    @click="move(i, i - 1)"
+                  />
+                  <UiButton
+                    icon="sort-down"
+                    :label="$t('exercisePractice.moveDown', { n: i + 1, text: item.text })"
+                    :disabled="i === sequence.length - 1 || checking"
+                    @click="move(i, i + 1)"
+                  />
+                </template>
+              </li>
+            </ol>
+          </template>
           <UiField
-            v-if="answering"
+            v-else-if="answering"
             :label="
               task.mode === 'number'
                 ? $t('exercisePractice.numericAnswer')
@@ -256,7 +326,7 @@ async function check(assessment?: "got-it" | "not-yet") {
         <UiButton
           v-if="!readOnly"
           variant="primary"
-          icon="play"
+          :icon="ordering ? 'check' : 'play'"
           type="submit"
           :loading="checking"
           :disabled="!!loading || ((explaining || answering) && !edits.answer?.trim())"
@@ -264,13 +334,13 @@ async function check(assessment?: "got-it" | "not-yet") {
           {{
             referenceAnswer
               ? $t("trackExercise.compare")
-              : text
+              : text || ordering
                 ? $t("exercisePractice.check")
                 : $t("trackExercise.run")
           }}
         </UiButton>
         <UiButton
-          v-if="text && !readOnly"
+          v-if="(text || ordering) && !readOnly"
           variant="ghost"
           size="sm"
           icon="review"
@@ -386,27 +456,32 @@ async function check(assessment?: "got-it" | "not-yet") {
         </div>
       </div>
       <UiBadge
-        v-else-if="answering && result"
+        v-else-if="(answering || ordering) && result"
         :tone="result.assessment === 'got-it' ? 'sage' : 'oxide'"
         :icon="result.assessment === 'got-it' ? 'check' : 'alert'"
       >
         {{
           result.assessment === "got-it"
             ? $t("exercisePractice.correct")
-            : $t("exercisePractice.incorrect")
+            : "order" in result
+              ? $t("exercisePractice.inPlace", {
+                  placed: result.inPlace,
+                  total: result.order.length,
+                })
+              : $t("exercisePractice.incorrect")
         }}
       </UiBadge>
       <UiBadge v-else-if="explaining && result" :icon="step.solved ? 'check' : 'pad'">
         {{ step.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
       </UiBadge>
       <UiTestRunner
-        v-else-if="!answering && !explaining && (!text || result || checking)"
+        v-else-if="!ordering && !answering && !explaining && (!text || result || checking)"
         :running="checking"
         :report="result && 'runResults' in result ? result : undefined"
         :checks="task.checks"
       />
     </div>
-    <UiExerciseHistory :actions="actions" :step="step" :latest="result" />
+    <UiExerciseHistory :items="task.items" :actions="actions" :step="step" :latest="result" />
   </form>
 </template>
 <style scoped>
@@ -435,6 +510,31 @@ async function check(assessment?: "got-it" | "not-yet") {
 .s-exercise-step--page :deep(.s-editor .cm-content),
 .s-exercise-step--page :deep(.s-editor .s-editor__fallback) {
   min-height: clamp(18rem, 44dvh, 36rem);
+}
+.s-exercise-step__order {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.s-exercise-step__order li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-md);
+  background: var(--s-raised);
+  overflow-wrap: anywhere;
+}
+.s-exercise-step__order li[draggable="true"] {
+  cursor: grab;
+}
+.s-exercise-step__order li.is-over {
+  background: var(--s-selected);
+  border-color: var(--s-copper);
 }
 .s-exercise-step__help {
   --s-gap: var(--s-3);

@@ -1,8 +1,11 @@
+import { canonicalHash } from "./content-audit.ts";
+import { shufflePractice } from "./practice-queue.ts";
 import { isCodeLanguage } from "./code-language.ts";
 import type { ProfileLink } from "./public-profile.ts";
 import type {
   Block,
   ExerciseV2,
+  OrderItem,
   MigratedExercise,
   LessonTerms,
   TrackLanguage,
@@ -63,6 +66,7 @@ export function publicLessonBlock(block: Block): PublicBlock {
 type SingleExercise = Extract<ExerciseV2, { kind: string }>;
 type VisibleTask = Pick<SingleExercise, "kind" | "instructions" | "files"> & {
   mode?: "text" | "number";
+  items?: OrderItem[];
   checks: Omit<SingleExercise["checks"][number], "onFail">[];
 };
 export type PublicExercise = Pick<
@@ -91,15 +95,39 @@ export type PublicTrackExercise = Pick<
   | "capstone"
 > & { id: string } & (VisibleTask | { steps: (VisibleTask & { id: string })[] });
 
+// Start from neutral IDs, never from a permutation of the key that a
+// learner could invert. Both draws are stable across reloads and languages.
+function shuffledItems(items: OrderItem[], seed: string, step?: string) {
+  const neutral = items.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let result = neutral;
+  for (let round = 0; round < 2; round++) {
+    const hash = canonicalHash({ seed, step, round });
+    // At most nine draws of 24 bits each.
+    result = shufflePractice(
+      neutral,
+      (n) => parseInt(hash.slice((n - 2) * 6, (n - 1) * 6), 16) % n,
+    );
+    if (result.some((item, i) => item.id !== items[i]!.id)) return result;
+  }
+  // Even two unlucky draws cannot return the key or loop forever.
+  return [...result.slice(1), result[0]!];
+}
+
 /** Allowlist for Session, public, enrolled MCP, and write responses. Safe to reapply. */
-export function publicExercise(block: PublicExercise, exclude?: readonly string[]): PublicExercise;
+export function publicExercise(
+  block: PublicExercise,
+  exclude?: readonly string[],
+  seed?: string,
+): PublicExercise;
 export function publicExercise(
   block: PublicTrackExercise,
   exclude?: readonly string[],
+  seed?: string,
 ): PublicTrackExercise;
 export function publicExercise(
   block: PublicTrackExercise,
   exclude: readonly string[] = [],
+  seed = "",
 ): PublicTrackExercise {
   const { type, id, title, introduction, statement, difficulty, capstone, runtime, command } =
     block;
@@ -114,10 +142,20 @@ export function publicExercise(
     runtime,
     command,
   };
-  function visible({ kind, instructions, files, checks, mode }: VisibleTask) {
+  function visible(task: VisibleTask, step?: string) {
+    const { kind, instructions, files, checks, mode, items } = task;
+    // Private tasks always have hints (including []); a public task has
+    // already been shuffled. Pick only the public fields in either case.
+    const shown =
+      kind === "order" && items
+        ? "hints" in task
+          ? shuffledItems(items, seed, step)
+          : items
+        : undefined;
     return {
       kind,
       ...(kind === "answer" && { mode }),
+      ...(shown && { items: shown.map(({ id, text }) => ({ id, text })) }),
       instructions,
       files: files.filter((file) =>
         file.role === "starter"
@@ -130,7 +168,7 @@ export function publicExercise(
     };
   }
   return "steps" in block
-    ? { ...shared, steps: block.steps.map((step) => ({ id: step.id, ...visible(step) })) }
+    ? { ...shared, steps: block.steps.map((step) => ({ id: step.id, ...visible(step, step.id) })) }
     : { ...shared, ...visible(block) };
 }
 

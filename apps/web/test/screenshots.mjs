@@ -35,7 +35,7 @@ import { freePort, githubEnv, signInFixture, startScreenshotServer } from "./scr
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, stat } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 
@@ -743,13 +743,33 @@ async function exercise() {
     assert.deepEqual(errors, []);
     return;
   }
-  if (flow === "--track-exercise") {
+  async function captureTrackExercises() {
     await signIn("reader-member");
     const { user } = await (await request.get(origin + "/api/me")).json();
     const learner = forUser(db, user.id);
     await learner.updateProfile({ onboardedAt: new Date() });
     for (const locale of ["en", "ru"])
       await checkTrackExercisePage({ page, owner, learner, visit, runner, shot, locale });
+    // The screenshots job uploads PNGs from this directory. Fail if either
+    // kind was filtered out, even when the walkthrough itself succeeded.
+    if (!cascade && !pr12 && !flags.has("--pr11")) {
+      for (const locale of ["en", "ru"])
+        for (const state of [
+          "answer-text",
+          "answer-number",
+          "order-initial",
+          "order-moved",
+          "order-wrong",
+          "order-solved",
+        ])
+          for (const width of [1440, 390]) {
+            const name = ["track-exercise", locale, state, width].join("-") + ".png";
+            assert.ok((await stat(resolve(directory, name))).size > 0, name);
+          }
+    }
+  }
+  if (flow === "--track-exercise") {
+    await captureTrackExercises();
     assert.deepEqual(errors, []);
     return;
   }
@@ -2581,6 +2601,7 @@ async function exercise() {
     await captureAnalytics();
     await captureDashboard();
     await captureWorkspace();
+    if (deterministic && !pr12 && !flags.has("--pr11")) await captureTrackExercises();
   }
   assert.deepEqual(errors, []);
 }

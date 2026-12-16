@@ -1,8 +1,9 @@
-import { exerciseTranslations, exerciseVersionData } from "./exercise-translation.ts";
+import { exerciseTranslations, exerciseVersionData, hasOrder } from "./exercise-translation.ts";
 import { enrolledTrack } from "./enrollment.ts";
 import {
   blockHash,
   acceptsAnswer,
+  itemsInOrder,
   exerciseRunRequest,
   exerciseRunResults,
   executableTask,
@@ -58,6 +59,16 @@ export async function recentExerciseAttempts(db: Connection, userId: string) {
   // Track Exercise history can resolve those through track_exercise_sources.
   return rows.map(({ body, localized, trackOwnerId: _owner, ...attempt }) => ({
     ...attempt,
+    // Do not publish the digest of a private order through get_progress.
+    exerciseHash:
+      body && !hasOrder(body) && !attempt.feedback?.startsWith("order:")
+        ? attempt.exerciseHash
+        : null,
+    ...(attempt.serverVerified &&
+      attempt.assessmentMethod === "test_execution" &&
+      attempt.feedback?.startsWith("order:") && {
+        feedback: orderResult(attempt.answer, attempt.feedback).feedback,
+      }),
     versionStatus:
       !body || !attempt.exerciseHash
         ? ("unknown" as const)
@@ -97,9 +108,21 @@ type Submission = {
   submissionId?: string;
   stepId?: string;
 };
+// Server-verified Steps with no Run Results store either a short
+// answer (no feedback) or the submitted ID array plus an aggregate count.
+export function orderResult(answer: string, count: string) {
+  const order: string[] = JSON.parse(answer);
+  const inPlace = Number(count.slice("order:".length));
+  return {
+    order,
+    inPlace,
+    feedback: inPlace === order.length ? null : inPlace + " of " + order.length + " in place",
+  };
+}
+
 type ExecutableAnswer = { files: Record<string, string> } | { prediction: string };
 export type TrackCheckInput = Submission &
-  (ExecutableAnswer | { answer: string; assessment?: "got-it" | "not-yet" });
+  (ExecutableAnswer | { order: string[] } | { answer: string; assessment?: "got-it" | "not-yet" });
 
 export async function checkAnswer(
   input: TrackCheckInput,
@@ -107,6 +130,20 @@ export async function checkAnswer(
   block: ExerciseV2 | MigratedExercise,
   execute: (request: RunRequest) => Promise<RunResult>,
 ) {
+  if (task.kind === "order") {
+    if (!("order" in input)) throw new RangeError("Submit an ordered list of item ids.");
+    const submitted = itemsInOrder(task.items, input.order);
+    const inPlace = submitted.filter((item, i) => item.id === task.items[i]!.id).length;
+    return {
+      answer: JSON.stringify(input.order),
+      feedback: "order:" + inPlace,
+      report: null,
+      assessment: inPlace === submitted.length ? "got-it" : "not-yet",
+      serverVerified: true,
+      assessmentMethod: "test_execution",
+    } as const;
+  }
+  if ("order" in input) throw new RangeError("Only order Steps accept an ordered list.");
   if (task.kind === "answer") {
     if (!("answer" in input) || input.assessment !== undefined)
       throw new RangeError("Submit just the answer for server verification.");
@@ -132,7 +169,7 @@ export async function checkAnswer(
 }
 
 async function runAnswer(
-  input: TrackCheckInput,
+  input: Exclude<TrackCheckInput, { order: string[] }>,
   task: ExerciseTask,
   block: ExerciseV2 | MigratedExercise,
   execute: (request: RunRequest) => Promise<RunResult>,

@@ -1474,9 +1474,9 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         tasks?.length &&
         (codeTopic ||
           !tasks.some(({ body }) =>
-            "steps" in body
-              ? body.steps.some((step) => step.kind === "answer")
-              : body.kind === "answer",
+            ("steps" in body ? body.steps : [body]).some(
+              (step) => step.kind === "answer" || step.kind === "order",
+            ),
           )) &&
         !tasks.some(({ body }) =>
           "steps" in body

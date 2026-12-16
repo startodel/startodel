@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { MAX_EXERCISE_REVIEW_NOTE_LENGTH } from "@startodel/core";
+import { type OrderItem, MAX_EXERCISE_REVIEW_NOTE_LENGTH } from "@startodel/core";
 import type { StepActions, ExerciseHistoryEntry, StepState } from "../../ui-types/exercise";
 
 const props = defineProps<{
   actions: Pick<StepActions, "history" | "review">;
   step?: StepState;
+  items?: OrderItem[];
   latest?: { createdAt: string };
 }>();
 const { locale } = useI18n();
@@ -68,6 +69,15 @@ async function save(id: string) {
             :language="path.split('.').at(-1)"
           />
         </template>
+        <ol v-else-if="'order' in entry">
+          <li v-for="id in entry.order" :key="id">
+            {{
+              entry.versionStatus === "current"
+                ? (items?.find((item) => item.id === id)?.text ?? id)
+                : id
+            }}
+          </li>
+        </ol>
         <p v-else>{{ entry.answer }}</p>
         <UiTestRunner v-if="'runResults' in entry" :report="entry" />
         <UiBadge
@@ -79,7 +89,10 @@ async function save(id: string) {
               : $t("exercisePractice.unsolved")
           }}</UiBadge
         >
-        <p v-if="entry.feedback">{{ entry.feedback }}</p>
+        <p v-if="'order' in entry && entry.feedback">
+          {{ $t("exercisePractice.inPlace", { placed: entry.inPlace, total: entry.order.length }) }}
+        </p>
+        <p v-else-if="entry.feedback">{{ entry.feedback }}</p>
         <div v-if="editing === entry.id" class="s-stack s-history__note">
           <UiField
             :label="$t('exercisePractice.note')"

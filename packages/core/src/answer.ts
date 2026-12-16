@@ -1,4 +1,4 @@
-import type { ExerciseTask } from "./content.ts";
+import type { ExerciseTask, OrderItem } from "./content.ts";
 
 function normalized(input: string) {
   // Scan once from the right, even for long punctuation runs inside an answer.
@@ -36,4 +36,17 @@ export function acceptsAnswer(task: Extract<ExerciseTask, { kind: "answer" }>, i
     n.units * BigInt(10) ** BigInt(scale - n.scale);
   const difference = aligned(response) - aligned(target);
   return (difference < BigInt(0) ? -difference : difference) <= aligned(tolerance);
+}
+
+// Shared by the server, key-preserving edits and Translation overlays.
+// Never return a partial match: a malformed submission is not an Attempt.
+export function itemsInOrder(items: OrderItem[], ids: string[]) {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  if (
+    items.length !== ids.length ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !byId.has(id))
+  )
+    throw new RangeError("Supply each item id exactly once.");
+  return ids.map((id) => byId.get(id)!);
 }

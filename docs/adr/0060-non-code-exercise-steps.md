@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted on 2026-12-16. The `answer` Step is implemented in [#448](https://github.com/startodel/startodel/issues/448). The `order` Step is planned. This records the decisions in [#446](https://github.com/startodel/startodel/issues/446) for [#406](https://github.com/startodel/startodel/issues/406).
+Accepted on 2026-12-16. The `answer` Step is implemented in [#448](https://github.com/startodel/startodel/issues/448). The `order` Step is implemented in [#450](https://github.com/startodel/startodel/issues/450). This records the decisions in [#446](https://github.com/startodel/startodel/issues/446) for [#406](https://github.com/startodel/startodel/issues/406).
 
 ## Context
 
@@ -27,15 +27,19 @@ Track Exercises are optional. They never enter [Review](../../packages/db/src/pr
 11. **Legacy tasks.** Do not automatically convert `predict` or `write` tasks marked `migration: "legacy"`. Authors may rewrite them by hand.
 12. **Author validation.** Require `validate_exercise` to check for at least one accepted text answer, a numeric target with an absolute tolerance of zero or greater, or 3 to 10 items with unique IDs, according to the task. Count both kinds as practice for non-code Topics in `check_track`. Tell authors how to pick the Step kind for their subject in the guide.
 13. **Interface.** Use one input for `answer`. Request a numeric keyboard on phones for `number`. For `order`, support drag and drop and provide up and down buttons for keyboard users and narrow screens. Leave the theme and design system v3 tokens unchanged.
-14. **MCP parity.** For the new kinds, `get_track_exercise` and `read_track_exercise` will return the Statement and, for `order`, shuffled items, without the answer keys. `submit_exercise_attempt` will take a per-kind answer field. Keep the same access checks and locks. `create_track_exercise` and `validate_exercise` will accept the new kinds.
+14. **MCP parity.** `get_track_exercise` returns order items sorted by id for the Owner. `read_track_exercise` returns them shuffled for the learner. Neither returns a key. `submit_exercise_attempt` takes `answer` or an `order` array of item ids under the same access checks and locks. `create_track_exercise` and `validate_exercise` accept both kinds.
 15. **Rollout.** Land this ADR first. Follow it with two implementation issues: first `answer` and the shared schema, server verification, MCP and UI work, then `order`.
 
 ## Consequences
 
 Both the [Owner Tool](../../apps/web/server/mcp/track-exercises.ts) and the [learner Tool](../../apps/web/server/mcp/exercises.ts) omit `acceptedAnswers`, `value` and `tolerance`. Hints and the worked explanation are separate from the key. An Attempt records the learner’s own input and a server verdict (`serverVerified`, `test_execution`), not the expected answer or a Runner report. A learner or agent cannot override it.
 
-**Editing private keys.** `update_track_exercise` requires `expectedRevision` for an answer body edit or Translation. Under the Track lock, an omitted key retains the stored key for the same Step id and mode, regardless of position. An unnamed single task matches only another single task of the same mode. Supply a complete `acceptedAnswers` list or both `value` and `tolerance` to replace a key. New ids, mode changes and switches between a single task and Steps require complete keys. Reject a partial replacement or missing match and roll back the edit. Revalidate the complete body before storing it.
+**Editing private keys.** `update_track_exercise` requires `expectedRevision` for an `answer` or `order` body edit or a Translation. Under the Track lock, an omitted key retains the stored key for the same Step id and mode, regardless of position. An unnamed single task matches only another single task of the same mode. Supply a complete `acceptedAnswers` list or both `value` and `tolerance` to replace a key. New ids, mode changes and switches between a single task and Steps require complete keys. Reject a partial replacement or missing match and roll back the edit. Revalidate the complete body before storing it.
+
+**Order keys.** On create, the original `items` array is the key. On edit, match by Step id (or the same single task) and restore the stored sequence by item id, independent of input order. For an explicit replacement, a new Step or changed membership require `correctOrder` containing each id exactly once. Apply it under lock and discard this write-only field. Translations cover every item by id without changing the sequence. Reject malformed submissions before writing any Attempt.
+
+Start each learner draw from neutral ids, not the key. Derive a stable seed from the application secret and learner, then vary it by Exercise, Step and draw. If the first shuffle equals the key, reshuffle. If both draws match, rotate once. This bounds retries even for three items. Do not expose the content digest of a private permutation: return an opaque revision token to clients for Exercises containing `order`. Internal version checks still use the full content hash.
 
 **Translations and versioning.** A Translation carries the source Block Hash. Apply the same retention rule to translated text answers only within the same language and a current Translation. Refresh a Translation alongside an original edit to retain the keys. Otherwise use the original until fresh variants are supplied. Never translate numbers. The Exercise version includes the original Block Hash and each current translated text key by language and Step id. Changing a key invalidates open Step credit even when the prompt stays unchanged. A translated title edit alone does not. This shared version lets a learner switch languages between Steps. Recheck access, language and version under lock before saving a verdict. Closed outcomes remain final.
 
-A learner can recall a fact, order events and explain their reasoning in one Exercise without changing how it unlocks or closes. Until each kind ships, the guide must mark it as planned and direct authors to the available kinds.
+A learner can recall a fact, order events and explain their reasoning in one Exercise without changing how it unlocks or closes.

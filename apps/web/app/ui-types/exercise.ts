@@ -31,11 +31,13 @@ export type ExerciseHistoryEntry = {
   versionStatus: ExerciseVersionStatus;
 } & (
   | { answer: string }
+  | { order: string[]; inPlace: number }
   | (ExerciseReport & ({ files: Record<string, string> } | { answer: string }))
 );
 export type CheckInput =
   | { files: Record<string, string> }
   | { prediction: string }
+  | { order: string[] }
   | { rubric: true }
   | { answer: string; assessment?: "got-it" | "not-yet" }
   | { attemptId: string; assessment: "got-it" | "not-yet" };
