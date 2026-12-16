@@ -26,9 +26,13 @@ test("local runtimes and limits stay equal to the core contract", () => {
   expect(maxGroupLength).toBe(MAX_CODE_GROUP_LENGTH);
 });
 
-test("host and CI pull the exact sandbox images and the Runner builds on the Node pin", () => {
+test("host, Compose and CI pull the exact sandbox images and the Runner builds on the Node pin", () => {
   const script = readFileSync(new URL("../../../ops/runner/images.sh", import.meta.url), "utf8");
-  for (const { image } of Object.values(RUNTIMES)) expect(script).toContain("'" + image + "'");
+  const compose = readFileSync(new URL("../compose.yaml", import.meta.url), "utf8");
+  for (const { image } of Object.values(RUNTIMES)) {
+    expect(script).toContain("'" + image + "'");
+    expect(compose.split("\n")).toContain("    image: " + image);
+  }
   expect(readFileSync(new URL("../Dockerfile", import.meta.url), "utf8").split("\n")[0]).toBe(
     "FROM " + NODE_RUNTIME.image,
   );

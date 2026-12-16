@@ -13,6 +13,10 @@ export const listSandboxes =
   "/containers/json?all=true&filters=" + encodeURIComponent(JSON.stringify({ label: [label] }));
 export const logPath = "/logs?stdout=true&stderr=true&follow=true";
 
+// Only an allowlisted image inspect can identify a missing pin. Other Engine
+// failures (including container 404s) stay generic across the socket proxy.
+export class MissingImageError extends Error {}
+
 export function engine(
   host: string,
   method: string,
@@ -41,7 +45,9 @@ export function engine(
         if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) resolve(res);
         else {
           res.resume();
-          reject(new Error("Engine returned " + res.statusCode));
+          if (res.statusCode === 404 && method === "GET" && imagePaths.includes(path))
+            reject(new MissingImageError());
+          else reject(new Error("Engine returned " + res.statusCode));
         }
       },
     );
