@@ -93,21 +93,23 @@ async function readBundleAssets() {
   const dir = new URL("../.output/public/_nuxt/", import.meta.url);
   const files = await readdir(dir);
   const assets = [];
-  for (const name of files.filter((file) => /\.(?:js|css)$/.test(file))) {
+  for (const name of files.filter((file) => /\.(?:js|css|pcm)$/.test(file))) {
     const data = await readFile(new URL(name, dir));
-    const kind = data.includes("s-nav-radio__signal")
-      ? "navigation"
-      : name.startsWith("render.worker-")
-        ? "worker"
-        : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
-          ? name.endsWith(".css")
-            ? "css"
-            : "player"
-          : undefined;
+    const kind = /^quiet-jazz-v1[.-].+\.pcm$/.test(name)
+      ? "jazz"
+      : data.includes("s-nav-radio__signal")
+        ? "navigation"
+        : name.startsWith("render.worker-")
+          ? "worker"
+          : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
+            ? name.endsWith(".css")
+              ? "css"
+              : "player"
+            : undefined;
     if (kind)
       assets.push({ kind, path: "/_nuxt/" + name, size: data.length, gzip: gzipSync(data).length });
   }
-  for (const kind of ["navigation", "worker", "player", "css"])
+  for (const kind of ["navigation", "worker", "player", "css", "jazz"])
     assert(
       assets.some((asset) => asset.kind === kind),
       "No built radio " + kind + " asset",
@@ -306,6 +308,7 @@ try {
   await strictLocal(houseContext, origin);
   await signInFixture(houseContext.request, origin, accounts.learner.login);
   const mixing = await houseContext.newPage();
+  const houseRequests = requests(mixing, origin);
   mixing.on("pageerror", (e) => errors.push(e.message));
   const openGenres = async () => {
     await mixing.goto(origin + track, { waitUntil: "networkidle" });
@@ -353,9 +356,75 @@ try {
   assert.deepEqual(new Set(shuffled.jobs), new Set(["house", "pocket"]));
   assert.deepEqual(shuffled.samples, [120 * 24_000, 180 * 24_000]);
   assert.equal(shuffled.count, 1);
+  noRadioResources(houseRequests, "House and Pocket playback", [
+    "navigation",
+    "player",
+    "css",
+    "worker",
+  ]);
   await houseContext.close();
   console.log(
     "Soft House: sixth option, real 120/180s Worker, reload opt-in and selected shuffle pass.",
+  );
+
+  // Check real sample loading, repeat playback and change into the electronic
+  // arrangement using the same queue, without automatic audio or a new download.
+  const jazzContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await strictLocal(jazzContext, origin);
+  await signInFixture(jazzContext.request, origin, accounts.learner.login);
+  const jazz = await jazzContext.newPage();
+  const jazzRequests = requests(jazz, origin);
+  const hits = [];
+  jazzContext.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith(".pcm")) hits.push(url);
+  });
+  jazz.on("pageerror", (e) => errors.push(e.message));
+  await jazz.goto(origin + track, { waitUntil: "networkidle" });
+  await station(jazz).click();
+  const openJazzGenres = panel(jazz).getByRole("button", { name: /Жанры/ });
+  await openJazzGenres.click();
+  const cafe = panel(jazz).getByRole("checkbox", { name: "Тихий джаз" });
+  await cafe.click();
+  await panel(jazz).getByRole("checkbox", { name: "Мягкие биты" }).click();
+  await openJazzGenres.click();
+  await noPlayback(jazz, "chosen jazz, before Play");
+  noRadioResources(jazzRequests, "chosen jazz, before Play", loaded);
+  assert.equal(hits.length, 0);
+  await level(jazz).press("End");
+  const startedAt = performance.now();
+  await panel(jazz).getByRole("button", { name: "Включить" }).click();
+  await jazz.waitForFunction(() => radioProbe.audio[0]?.meter && radioProbe.started.length >= 1);
+  const firstMs = Math.round(performance.now() - startedAt);
+  await jazz.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].origin, origin);
+  const sequence = () =>
+    jazz.evaluate(() => radioProbe.jobs.map(({ preset, seconds }) => [preset, seconds]));
+  assert.deepEqual(await sequence(), [
+    ["cafe", 120],
+    ["cafe", 180],
+  ]);
+  await nextTrack(jazz).click();
+  await jazz.waitForFunction(() => radioProbe.started.length === 4, null, { timeout: 25_000 });
+  await assertPeak(jazz, "Jazz Next");
+  assert.equal(hits.length, 1);
+  await openJazzGenres.click();
+  await panel(jazz).getByRole("checkbox", { name: "Даунтемпо" }).click();
+  await cafe.click();
+  await jazz.waitForFunction(() => radioProbe.started.length === 5, null, { timeout: 25_000 });
+  await nextTrack(jazz).click();
+  await jazz.waitForFunction(() => radioProbe.started.length === 7, null, { timeout: 25_000 });
+  await assertPeak(jazz, "Jazz to downtempo");
+  assert.deepEqual((await sequence()).slice(-2), [
+    ["downtempo", 120],
+    ["downtempo", 180],
+  ]);
+  assert.equal(hits.length, 1);
+  assert.equal(await jazz.evaluate(() => radioProbe.workers.length), 1);
+  await jazzContext.close();
+  console.log(
+    "Quiet Jazz lazy local bank, first source in " + firstMs + " ms; Next to Downtempo: pass.",
   );
 
   let href = track;

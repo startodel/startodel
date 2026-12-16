@@ -1,0 +1,22 @@
+# Startodel Quiet Jazz: compact CC0 one-shot bank
+
+All assets are **individual original acoustic recordings released by their creators under CC0-1.0**, not song excerpts, melodic loops, or synthetic approximations. Startodel generates all chords, notes and rhythms. The only sustained brush recording is used as a single short swept gesture; do not loop it.
+
+- **Piano:** [Osiris Piano by Karoryfer Samples and Versilian Studios](https://shop.karoryfer.com/pages/free-osiris-piano), low-noise sustained Mic A, 7 pitch anchors each at two real dynamic levels ([exact pinned license](https://github.com/sfzinstruments/Osiris_Piano/blob/18c6afccb60cff458edbf7c394571783e074e1e9/LICENSE)).
+- **Bass:** [Sneakybass by Karoryfer Samples](https://shop.karoryfer.com/pages/free-sneakybass), naturally soft acoustic upright pizzicato, six anchors each with two separately played takes ([exact pinned license](https://github.com/sfzinstruments/karoryfer.sneakybass/blob/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/LICENSE)).
+- **Brushes:** [Swirly Drums by Karoryfer Samples](https://shop.karoryfer.com/pages/free-swirly-drums), dry individual real short sweep, brushed centre tap and edge/rim tap, plus two foot-closed hi-hat takes ([exact pinned license](https://github.com/sfzinstruments/karoryfer.swirly-drums/blob/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/license)).
+
+The [creator's licensing statement](https://shop.karoryfer.com/pages/free-samples) explicitly covers all three listed free libraries. Exact source paths, SHA-256, Git blob IDs, SFZ mappings, trims and derived clip checksums are in `quiet-jazz-provenance.json`; `CC0-1.0.txt` is the byte-identical license text at all three pins. The complete bank is 803,200 bytes raw (539,011 bytes with gzip -9); the decoded worker copy is about 0.77 MiB. No copy of the source library is served or embedded in the player.
+
+## Data
+
+`quiet-jazz-v1.pcm` is headerless mono signed 16-bit little-endian PCM at **16,000 Hz**. `quiet-jazz-v1.json` is its compact runtime index. Read offsets/lengths in sample frames, not bytes, and convert each Int16 to float by dividing by 32768. Asset index bytes start immediately with UTF-8 JSON, no BOM. Do not fetch any creator URL at runtime.
+
+- Piano pitches represent the SFZ's MIDI centres, not the creator's octave labels in filenames. Real soft/medium recordings are preserved with velocity centres 48 and 80. Pitch/velocity selection should be nearest valid anchor/layer; gain variation should stay subtle and arrangement-driven.
+- Bass represents six concert-pitch anchors 36/39/42/45/48/51, two alternate takes at each pitch, all a single source dynamic. The source SFZ maps the chosen samples to keyboard notes an octave above their physical fundamentals; the pack records the measured physical pitches and retains any pinned, small SFZ tuning corrections. No octave pitch-shifting was applied. Two distinct takes for each anchor are adjacent in the index; alternate deterministically without another random source.
+- Brushes have `midi: null`; avoid stretching automatically across pitch, and use the exact articulation with a seeded choice of takes. A foot-closed hat is not a substitute for the main brush taps or sweeps.
+- Use a short note-off fade as needed; recordings already have click-free edge fades and have no stored loops. Preserve the lead-in and attack on playback. Avoid playing every keyboard note full volume or adding large algorithmic room tails.
+
+## Redo
+
+Copy `rebuild/` into a scratch directory, then run `python3 prepare.py` there with Python 3.12, Git, and FFmpeg/FFprobe (exact FFmpeg version recorded in provenance). It fetches exact pinned sparse Git objects into an ignored/scratch `source/` area with public GitHub access. Each recording is downmixed, conservatively high-passed, anti-alias resampled once, onset-trimmed with pre-roll, and end-tapered; shared family gain preserves real headroom differences between layers and takes. The two least significant storage bits are zeroed (decoded error about −88 dBFS), making the same-origin asset compress smaller with HTTP gzip. No dynamics compression, reverb, timing grid, per-clip normalization, or note generation is embedded in the bank. Run `python3 verify.py` with NumPy to check structure, checksums, dynamic contrast, estimated pitch and safe levels. Compare the generated files in `pack/` with the committed PCM SHA and manifest fields. Do not commit the temporary `source/` checkout or full upstream sample libraries.

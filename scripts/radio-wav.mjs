@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import { decodeJazzBank } from "../apps/web/app/radio/jazz-bank.ts";
 import { render } from "../apps/web/app/radio/music.ts";
 import { presets, sampleRate } from "../apps/web/app/radio/spec.ts";
 
@@ -7,12 +8,27 @@ const [preset = "pocket", seed = "307", seconds = "60", path = "radio.wav", key]
   process.argv.slice(2);
 assert(presets.includes(preset), `Choose one of: ${presets.join(", ")}.`);
 const started = performance.now();
-const audio = render({
-  preset,
-  seed: Number(seed),
-  seconds: Number(seconds),
-  key: key === undefined ? undefined : Number(key),
-});
+const bank =
+  preset === "cafe"
+    ? decodeJazzBank(
+        await readFile(
+          new URL("../apps/web/app/radio/assets/quiet-jazz-v1.pcm", import.meta.url),
+        ).then((bytes) => new Uint8Array(bytes).buffer),
+        await readFile(
+          new URL("../apps/web/app/radio/assets/quiet-jazz-v1.json", import.meta.url),
+          "utf8",
+        ).then(JSON.parse),
+      )
+    : undefined;
+const audio = render(
+  {
+    preset,
+    seed: Number(seed),
+    seconds: Number(seconds),
+    key: key === undefined ? undefined : Number(key),
+  },
+  bank,
+);
 const rendered = performance.now() - started;
 const bytes = audio.left.length * 4;
 const wav = Buffer.alloc(44 + bytes);

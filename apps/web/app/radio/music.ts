@@ -1,4 +1,7 @@
-import { beats, chart, chords, pulses, rng, swells } from "./score.ts";
+import { renderDowntempo } from "./downtempo.ts";
+import type { JazzBank } from "./jazz-bank.ts";
+import { renderQuietJazz } from "./quiet-jazz.ts";
+import { beats, chart, chords, rng, swells } from "./score.ts";
 import { renderSoftHouse } from "./soft-house.ts";
 import { presets, sampleRate, type Preset, type Request } from "./spec.ts";
 const tau = Math.PI * 2;
@@ -102,21 +105,16 @@ type Event = {
   soft?: boolean;
 };
 
-type LegacyRequest = Request & { preset: Exclude<Preset, "house"> };
+type LegacyRequest = Request & { preset: Exclude<Preset, "house" | "cafe" | "downtempo"> };
 
 export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest) {
   const rand = rng(seed);
   const style = presets.indexOf(preset);
   const seededKey = roots[Math.floor(rand() * roots.length)]! % 12;
   const key = tonic ?? seededKey;
-  const cafe = preset === "cafe";
   const ideal = [88, 90, 103, 65, 87][style]! + Math.floor(rand() * 10) - 5;
   const bars = (bpm: number) => ((seconds - 3.1) * bpm) / 240;
-  const rounded = Math.round(bars(ideal));
-  // Constrain the actual tempo after fitting complete bars, not just its target.
-  const last = cafe
-    ? Math.min(Math.floor(bars(92)), Math.max(Math.ceil(bars(84)), rounded))
-    : rounded;
+  const last = Math.round(bars(ideal));
   const quarter = (seconds - 3.1) / (last * 4);
   const bpm = 60 / quarter;
   const barAt = chart(preset, seed, rand(), rand());
@@ -158,12 +156,10 @@ export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest
     if (bar === last - 2) return chords[1];
     return chord;
   });
-  // Leave the bottom register to the bass. Shorter chord holds give the
-  // next downbeat room without touching the common Rhodes or master gain.
-  let voicing = cafe ? [56, 61, 65, 69] : [54, 59, 62, 66];
-  const center = cafe || pocket ? 64 : 61;
-  const lowNote = cafe ? 57 : pocket ? 56 : 52;
-  const sustain = cafe ? 0.84 : pocket ? 0.82 : 1;
+  let voicing = [54, 59, 62, 66];
+  const center = pocket ? 64 : 61;
+  const lowNote = pocket ? 56 : 52;
+  const sustain = pocket ? 0.82 : 1;
   let previous = 68;
   for (let bar = 0; bar <= last; bar++) {
     const position = bar * 4;
@@ -215,31 +211,6 @@ export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest
         add("felt", voicing[swell.note]!, position + swell.at, 1.65, 0.041, 0.2, true);
       continue;
     }
-    // Downtempo: repeating soft upper arpeggios and an understated pulse.
-    if (preset === "downtempo" && !outro) {
-      const pulse = pulses[groove]!;
-      voicing
-        .slice(1)
-        .forEach((note, i) => add("pad", note, position, 3.85, 0.037, i % 2 ? -0.58 : 0.58));
-      const arpeggio = isSparse ? [0, pulse.arp[2], pulse.arp[4]] : pulse.arp;
-      arpeggio.forEach((at, i) =>
-        add(
-          "rhodes",
-          voicing[(pulse.notes[i]! + bar) % 4]!,
-          position + at,
-          0.66,
-          i % 2 ? 0.058 : 0.089,
-          i % 2 ? -0.29 : 0.29,
-        ),
-      );
-      const low = 32 + ((pc + 4) % 12);
-      add("bass", low, position, 1.38, 0.2);
-      if (!isSparse) add("bass", low, position + pulse.bass, 1.25, 0.164);
-      for (const at of isSparse ? [0, 2] : pulse.kick) add("kick", 1, position + at, 0.55, 0.141);
-      if (!isSparse)
-        for (const at of [1.5, 2.5, 3.5]) add("hat", 2, position + at, 0.17, 0.031, 0.28);
-      continue;
-    }
     for (const [at, hold] of outro
       ? ([[0, 3.85]] as const)
       : isSparse
@@ -270,19 +241,19 @@ export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest
           ),
         );
     }
-    const beat = preset === "downtempo" ? undefined : beats[preset][groove]!;
+    const beat = beats[preset][groove]!;
     const bass = 32 + ((pc + 4) % 12);
     const fifth = bass < 40 ? bass + 7 : bass - 5;
     const next = form[Math.min(bar + 1, last)]![0];
     const approach = nearest((key + next + 11) % 12, bass);
     add("bass", bass, position, outro ? 2.8 : 1.4, 0.255);
-    if (!isSparse && !outro && beat) {
+    if (!isSparse && !outro) {
       add("bass", fifth, position + beat.bass, 0.75, 0.2);
       if (bar % 2 === 1) add("bass", approach, position + 3.5, 0.36, 0.15);
     }
     // Same 3 dB percussion trim as V2, before master gain.
     const drums = 0.708 * (isSparse ? 0.65 : 1);
-    const kickBeats = outro || isSparse || !beat ? [0] : beat.kick[bar % 2]!;
+    const kickBeats = outro || isSparse ? [0] : beat.kick[bar % 2]!;
     for (const at of kickBeats)
       add("kick", style, position + at, 0.55, drums * (style === 1 ? 0.3 : 0.23) * (at ? 0.82 : 1));
     if (!isSparse && !outro)
@@ -469,7 +440,7 @@ function renderEvent(a: Piece, event: Event, voices: Map<number, Float32Array>, 
   }
 }
 
-export function render(request: Request): Piece {
+export function render(request: Request, jazzBank?: JazzBank): Piece {
   if (
     !Number.isInteger(request.seed) ||
     request.seed < 0 ||
@@ -481,6 +452,11 @@ export function render(request: Request): Piece {
   )
     throw new RangeError("Invalid radio request");
   if (request.preset === "house") return renderSoftHouse(request);
+  if (request.preset === "downtempo") return renderDowntempo(request);
+  if (request.preset === "cafe") {
+    if (!jazzBank) throw new RangeError("Quiet jazz requires its instrument bank");
+    return renderQuietJazz(request, jazzBank);
+  }
   const { events, key, bpm } = arrangement({ ...request, preset: request.preset });
   const n = request.seconds * sampleRate;
   const a: Piece = { left: new Float32Array(n), right: new Float32Array(n), key, bpm };

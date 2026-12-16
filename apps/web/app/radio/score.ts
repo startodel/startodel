@@ -12,14 +12,6 @@ export const chords = [
   [7, 5, 7, 10, 14], // Vsus9
 ] as const;
 export const themes = {
-  cafe: [
-    [0, 2, 5, 6, 1, 4, 0, 4],
-    [0, 3, 2, 5, 1, 4, 0, 6],
-    [5, 1, 4, 0, 3, 7, 0, 4],
-    [3, 2, 5, 0, 1, 8, 4, 0],
-    [1, 4, 0, 0, 2, 5, 1, 6],
-    [0, 6, 1, 4, 3, 7, 0, 4],
-  ],
   pocket: [
     [0, 5, 3, 3, 0, 2, 1, 8],
     [3, 2, 5, 5, 1, 8, 0, 0],
@@ -46,14 +38,6 @@ export const themes = {
     [1, 1, 3, 3, 0, 0, 5, 5],
     [0, 0, 5, 5, 1, 1, 3, 3],
     [3, 3, 5, 5, 8, 8, 0, 0],
-  ],
-  downtempo: [
-    [0, 5, 5, 1, 3, 3, 8, 4],
-    [5, 3, 0, 0, 5, 1, 3, 8],
-    [1, 1, 8, 4, 5, 5, 3, 3],
-    [0, 0, 2, 5, 3, 1, 8, 8],
-    [3, 5, 2, 2, 1, 4, 0, 0],
-    [5, 5, 3, 8, 0, 2, 1, 4],
   ],
 } as const;
 
@@ -107,36 +91,6 @@ export function chart(preset: keyof typeof themes, seed: number, form: number, r
 // A two-bar kick pattern and the answering bass entry. Different placement,
 // same hit counts, with the original backbeat and restrained levels.
 export const beats = {
-  cafe: [
-    {
-      kick: [
-        [0, 2.5],
-        [0, 1.5, 3.5],
-      ],
-      bass: 2,
-    },
-    {
-      kick: [
-        [0, 2],
-        [0, 1.5, 3],
-      ],
-      bass: 2.5,
-    },
-    {
-      kick: [
-        [0, 2.75],
-        [0, 1, 2.5],
-      ],
-      bass: 1.75,
-    },
-    {
-      kick: [
-        [0, 1.5],
-        [0, 2, 3.5],
-      ],
-      bass: 2.25,
-    },
-  ],
   pocket: [
     {
       kick: [
@@ -205,16 +159,4 @@ export const swells = [
   { bar: 2, at: 1.5, note: 3, bass: 0.5 },
   { bar: 0, at: 2, note: 1, bass: 1 },
   { bar: 3, at: 0.75, note: 2, bass: 0.75 },
-] as const;
-
-export const pulses = [
-  { arp: [0, 0.75, 1.5, 2.5, 3.25], notes: [0, 1, 2, 3, 0], kick: [0, 1, 2, 3], bass: 2.5 },
-  { arp: [0, 0.5, 1.5, 2.25, 3], notes: [0, 2, 3, 1, 2], kick: [0, 1, 2.5, 3.5], bass: 2 },
-  { arp: [0, 1, 1.75, 2.5, 3.5], notes: [1, 0, 2, 3, 1], kick: [0, 1.5, 2, 3], bass: 2.25 },
-  {
-    arp: [0, 0.75, 1.75, 2.25, 3.25],
-    notes: [2, 1, 3, 0, 2],
-    kick: [0, 1.25, 2, 3.25],
-    bass: 1.75,
-  },
 ] as const;

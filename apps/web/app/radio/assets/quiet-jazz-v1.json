@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "sampleRate": 16000,
+  "pcmSha256": "44c16f9fbf01d4dd0240678284c472a26811abe91e754238765ecd1aa1b92e15",
+  "samples": [
+    {
+      "id": "piano-48-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 48,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 0,
+      "length": 16160
+    },
+    {
+      "id": "piano-48-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 48,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 16160,
+      "length": 16160
+    },
+    {
+      "id": "piano-53-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 53,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 32320,
+      "length": 16320
+    },
+    {
+      "id": "piano-53-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 53,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 48640,
+      "length": 16320
+    },
+    {
+      "id": "piano-57-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 57,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 64960,
+      "length": 16480
+    },
+    {
+      "id": "piano-57-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 57,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 81440,
+      "length": 16480
+    },
+    {
+      "id": "piano-62-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 62,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 97920,
+      "length": 16640
+    },
+    {
+      "id": "piano-62-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 62,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 114560,
+      "length": 16640
+    },
+    {
+      "id": "piano-67-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 67,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 131200,
+      "length": 16640
+    },
+    {
+      "id": "piano-67-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 67,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 147840,
+      "length": 16640
+    },
+    {
+      "id": "piano-72-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 72,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 164480,
+      "length": 16320
+    },
+    {
+      "id": "piano-72-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 72,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 180800,
+      "length": 16320
+    },
+    {
+      "id": "piano-77-v1",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 77,
+      "velocity": 48,
+      "rr": 1,
+      "offset": 197120,
+      "length": 15680
+    },
+    {
+      "id": "piano-77-v2",
+      "instrument": "piano",
+      "articulation": "sustain",
+      "midi": 77,
+      "velocity": 80,
+      "rr": 1,
+      "offset": 212800,
+      "length": 15680
+    },
+    {
+      "id": "bass-36-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 36,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 228480,
+      "length": 11600
+    },
+    {
+      "id": "bass-36-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 36,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 240080,
+      "length": 11600
+    },
+    {
+      "id": "bass-39-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 39,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 251680,
+      "length": 11600
+    },
+    {
+      "id": "bass-39-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 39,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 263280,
+      "length": 11600
+    },
+    {
+      "id": "bass-42-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 42,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 274880,
+      "length": 11600
+    },
+    {
+      "id": "bass-42-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 42,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 286480,
+      "length": 11600
+    },
+    {
+      "id": "bass-45-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 45,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 298080,
+      "length": 11600
+    },
+    {
+      "id": "bass-45-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 45,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 309680,
+      "length": 11600
+    },
+    {
+      "id": "bass-48-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 48,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 321280,
+      "length": 11600
+    },
+    {
+      "id": "bass-48-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 48,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 332880,
+      "length": 11600
+    },
+    {
+      "id": "bass-51-r1",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 51,
+      "velocity": 60,
+      "rr": 1,
+      "offset": 344480,
+      "length": 11600
+    },
+    {
+      "id": "bass-51-r2",
+      "instrument": "bass",
+      "articulation": "pluck",
+      "midi": 51,
+      "velocity": 60,
+      "rr": 2,
+      "offset": 356080,
+      "length": 11600
+    },
+    {
+      "id": "brush-sweep-r1",
+      "instrument": "brush",
+      "articulation": "sweep",
+      "midi": null,
+      "velocity": 43,
+      "rr": 1,
+      "offset": 367680,
+      "length": 7360
+    },
+    {
+      "id": "brush-sweep-r2",
+      "instrument": "brush",
+      "articulation": "sweep",
+      "midi": null,
+      "velocity": 43,
+      "rr": 2,
+      "offset": 375040,
+      "length": 7360
+    },
+    {
+      "id": "brush-tap-r1",
+      "instrument": "brush",
+      "articulation": "tap",
+      "midi": null,
+      "velocity": 27,
+      "rr": 1,
+      "offset": 382400,
+      "length": 3520
+    },
+    {
+      "id": "brush-tap-r2",
+      "instrument": "brush",
+      "articulation": "tap",
+      "midi": null,
+      "velocity": 27,
+      "rr": 2,
+      "offset": 385920,
+      "length": 3520
+    },
+    {
+      "id": "brush-rim-r1",
+      "instrument": "brush",
+      "articulation": "rim",
+      "midi": null,
+      "velocity": 33,
+      "rr": 1,
+      "offset": 389440,
+      "length": 3200
+    },
+    {
+      "id": "brush-rim-r2",
+      "instrument": "brush",
+      "articulation": "rim",
+      "midi": null,
+      "velocity": 33,
+      "rr": 2,
+      "offset": 392640,
+      "length": 3200
+    },
+    {
+      "id": "brush-hat-r1",
+      "instrument": "brush",
+      "articulation": "hat",
+      "midi": null,
+      "velocity": 49,
+      "rr": 1,
+      "offset": 395840,
+      "length": 2880
+    },
+    {
+      "id": "brush-hat-r2",
+      "instrument": "brush",
+      "articulation": "hat",
+      "midi": null,
+      "velocity": 49,
+      "rr": 2,
+      "offset": 398720,
+      "length": 2880
+    }
+  ]
+}

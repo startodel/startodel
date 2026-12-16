@@ -32,7 +32,13 @@ in the browser, scoped to the signed-in account. Volume defaults to 20%, accepts
 every integer from 0 to 100 and smooths changes at the master gain. Existing saved
 percentages retain their original gain. No audio, seed or playback state persists.
 
-Synthesize instrumental arrangements from a seed, without samples or a model.
+Generate original instrumental arrangements from a seed, without a model or prerecorded phrases.
+Quiet Jazz plays individual CC0 piano notes, upright pizzicato notes and brush hits.
+Bundled source details and checksums are in
+[the sample pack README](../../apps/web/app/radio/assets/README.md).
+The Worker fetches one same-origin, versioned instrument bank only when it first
+renders Quiet Jazz. Other styles render without that asset. No upstream or
+third-party requests are needed. The CLI uses the very same local bank.
 A Web Worker renders a piece only after the learner requests audio and stays
 one piece ahead. Keep the key stable, shuffle only among selected genres without
 consecutive repeats, and schedule a 1.2-second overlap on the Web Audio clock,
@@ -41,13 +47,14 @@ decoded buffer already in the queue, rescheduling it with a 350 ms crossfade.
 It cannot start paused music or accumulate extra requests while the queue refills.
 
 Keep the key for smooth transitions, but vary more than the seed and tempo.
-Soft beats rotates eight opening themes; jazz, acoustic groove, ambient and
-downtempo each have six. Each uses four rhythmic feels with different bass
-entries. The ordering of theme, answer and quieter bridge varies by piece,
-with a common final cadence. Jazz stays between 84 and 92 BPM after fitting
-whole bars. Ambient uses a changing felt-note pattern, not a drum kit.
-Consecutive seeds in a single style avoid the same opening theme or rhythm.
-The vocabulary is finite: returns are intentional, not unique recordings.
+Soft beats rotates eight opening themes; acoustic groove and ambient each have
+six. Ambient uses a changing felt-note pattern, not a drum kit. Quiet Jazz has
+six original small-combo charts at 84–92 BPM, with a bass that alternates
+two-feel and walking, staggered piano hands, brushes and spaced call-and-answer
+phrases. Downtempo instead uses six minor/modal charts with a half-time pulse,
+two-bar pads, a soft sub and rare synth responses. Their sectional rests keep
+the mix clear under reading and speech. The vocabulary is finite: returns
+are intentional, not unique recordings.
 
 Soft House is an optional sixth preset. Its own renderer puts a gentle kick on
 each beat, separates the bass onsets from the kick, and leaves room for speech
@@ -66,7 +73,7 @@ terminates the Worker and closes the audio context. No buffer is stored on disk.
 
 ## Consequences
 
-There is no network audio request or dependency beyond the app assets. Actual
+There is no streamed music, external sample fetch or dependency beyond the app assets. Actual
 CPU and battery cost on lower-powered phones and behavior on a physical iPhone
 remain unverified. Keep the flag off by default and verify on hardware before
 considering mobile support. This is a separate synthesis implementation

@@ -1,38 +1,79 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vite-plus/test";
+import { planDowntempo } from "../app/radio/downtempo.ts";
+import { planQuietJazz } from "../app/radio/quiet-jazz.ts";
 import { arrangement, render } from "../app/radio/music.ts";
 import { planSoftHouse } from "../app/radio/soft-house.ts";
 import { choosePreset, presets, sampleRate } from "../app/radio/spec.ts";
 
+import { readFileSync } from "node:fs";
+import { decodeJazzBank } from "../app/radio/jazz-bank.ts";
+const assets = new URL("../app/radio/assets/", import.meta.url);
+const pack = readFileSync(new URL("quiet-jazz-v1.pcm", assets));
+const manifest = JSON.parse(readFileSync(new URL("quiet-jazz-v1.json", assets), "utf8"));
+const jazzBank = decodeJazzBank(new Uint8Array(pack).buffer, manifest);
+
 describe("learning radio synthesis", () => {
-  test("quiet jazz varies its opening eight bars without repeating the previous theme", () => {
+  test("quiet jazz articulates separate hands, an upright walk and real brush hits", () => {
+    expect(createHash("sha256").update(pack).digest("hex")).toBe(manifest.pcmSha256);
+    expect(() => decodeJazzBank(new ArrayBuffer(16), manifest)).toThrow(RangeError);
     for (const seconds of [60, 120, 180] as const) {
-      const themes = new Set<string>();
-      let previous: string | undefined;
+      let previous: number[] | undefined;
+      const openings = new Set<string>();
       for (let seed = 300; seed < 324; seed++) {
-        const { bpm, form } = arrangement({ seconds, preset: "cafe", seed, key: 7 });
+        const { bpm, form, events } = planQuietJazz({ seconds, preset: "cafe", seed, key: 7 });
         expect(bpm).toBeGreaterThanOrEqual(84);
         expect(bpm).toBeLessThanOrEqual(92);
-        const theme = JSON.stringify(form.slice(0, 8));
-        expect(theme).not.toBe(previous);
-        previous = theme;
-        themes.add(theme);
-        if (seed % 6 === 5) {
-          expect(themes.size).toBe(6);
-          themes.clear();
-        }
-        expect(form.slice(-3).map(([root]) => root)).toEqual([2, 7, 0]);
+        const opening = form.slice(0, 8);
+        expect(opening).not.toEqual(previous);
+        previous = opening;
+        openings.add(opening.join(","));
+        expect(form.slice(-3)).toEqual([1, 2, 0]);
+        const hands = events.filter((e) => e.instrument === "piano");
+        expect(hands.some((e) => e.pan < 0 && e.note < 64)).toBe(true);
+        expect(hands.some((e) => e.pan > 0 && e.note > 70)).toBe(true);
+        expect(events.some((e) => e.instrument === "bass" && e.velocity !== 59)).toBe(true);
+        expect(events.some((e) => e.articulation === "sweep")).toBe(true);
+        expect(
+          events.filter((e) => e.instrument === "piano" && e.velocity > 62).length,
+        ).toBeLessThan(hands.length / 8);
+        expect(events.every((e) => e.at < seconds)).toBe(true);
       }
+      expect(openings.size).toBe(6);
+    }
+    const play = () => render({ preset: "cafe", seconds: 60, seed: 307, key: 7 }, jazzBank);
+    const hash = () =>
+      createHash("sha256").update(new Uint8Array(play().left.buffer)).digest("hex");
+    expect(hash()).toBe(hash());
+    expect(() => render({ preset: "cafe", seconds: 120, seed: 307 })).toThrow(RangeError);
+  });
+
+  test("downtempo uses sustained modal voicings and occasional answers, not beatwise arpeggios", () => {
+    for (const seconds of [60, 120, 180] as const) {
+      const themes = new Set<string>();
+      for (let seed = 600; seed < 624; seed++) {
+        const plan = planDowntempo({ preset: "downtempo", seed, seconds, key: 7 });
+        const beat = 60 / plan.bpm;
+        const pads = plan.events.filter((e) => e.voice === "pad");
+        const answers = plan.events.filter((e) => e.voice === "answer");
+        expect(plan.bpm).toBeLessThan(80);
+        expect(plan.bpm).toBeGreaterThan(71);
+        expect(plan.key).toBe(7);
+        expect(pads.some((e) => e.hold / beat > 7)).toBe(true);
+        expect(answers.length).toBeLessThan(pads.length / 8);
+        expect(plan.events.some((e) => e.voice === "sub" && e.note < 40)).toBe(true);
+        expect(plan.events.every((e) => e.at < seconds)).toBe(true);
+        themes.add(plan.form.slice(0, 8).join(","));
+      }
+      expect(themes.size).toBe(6);
     }
   });
 
   test("each style varies harmony, bass and rhythm in consecutive same-key pieces", () => {
     for (const [preset, count, bars] of [
-      ["cafe", 6, 44],
       ["pocket", 8, 46],
       ["daylight", 6, 52],
       ["ambient", 6, 34],
-      ["downtempo", 6, 44],
     ] as const) {
       // Preserve the established pace (a final tonic follows these bars).
       expect(arrangement({ preset, seed: 309, seconds: 120 }).form.length - 1).toBe(bars);
@@ -79,7 +120,7 @@ describe("learning radio synthesis", () => {
   test("renders bounded stereo PCM at 60, 120 and 180 seconds", () => {
     const hashes = new Set();
     for (const [i, seconds] of ([60, 120, 180, 60, 60, 120] as const).entries()) {
-      const audio = render({ seconds, preset: presets[i]!, seed: 307 + i, key: 7 });
+      const audio = render({ seconds, preset: presets[i]!, seed: 307 + i, key: 7 }, jazzBank);
       expect(audio.key).toBe(7);
       expect(audio.left.length).toBe(seconds * sampleRate);
       expect(audio.right.length).toBe(audio.left.length);
