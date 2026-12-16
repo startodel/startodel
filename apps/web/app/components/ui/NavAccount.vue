@@ -24,7 +24,7 @@ defineEmits<{ logout: [] }>();
         <p class="s-eyebrow">{{ $t("nav.theme") }}</p>
         <UiThemeToggle labelled />
       </div>
-      <UiLearningRadio v-if="radio" class="s-account__radio" />
+      <LazyUiLearningRadio v-if="radio" class="s-account__radio" />
       <div class="s-account__actions">
         <UiButton variant="ghost" block size="sm" icon="logout" @click="$emit('logout')">{{
           $t("nav.logout")

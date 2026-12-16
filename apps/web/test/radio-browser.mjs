@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, readdir } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromePath, chromium } from "./browser.ts";
 import { localGitHub } from "./github.ts";
@@ -51,40 +52,116 @@ const instrument = () => {
   };
 };
 
+const dev = process.argv.includes("--dev");
+const account = (page) => page.locator("button.s-account:visible").first();
+const panel = (page) => page.getByRole("region", { name: "Радио для учёбы" });
+
+async function readBundleAssets() {
+  const dir = new URL("../.output/public/_nuxt/", import.meta.url);
+  const files = await readdir(dir);
+  const assets = [];
+  for (const name of files.filter((file) => /\.(?:js|css)$/.test(file))) {
+    const data = await readFile(new URL(name, dir));
+    const kind = name.startsWith("render.worker-")
+      ? "worker"
+      : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
+        ? name.endsWith(".css")
+          ? "css"
+          : "player"
+        : undefined;
+    if (kind)
+      assets.push({ kind, path: "/_nuxt/" + name, size: data.length, gzip: gzipSync(data).length });
+  }
+  for (const kind of ["worker", "player", "css"])
+    assert(
+      assets.some((asset) => asset.kind === kind),
+      "No built radio " + kind + " asset",
+    );
+  return assets;
+}
+
+const assets = dev ? [] : await readBundleAssets();
+const requests = (page, origin) => {
+  const observed = new Set();
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === origin) observed.add(url.pathname);
+  });
+  return observed;
+};
+
+const noRadioResources = (observed, stage, allowPlayer = false) => {
+  assert.deepEqual(
+    assets.filter(({ kind, path }) => (!allowPlayer || kind === "worker") && observed.has(path)),
+    [],
+    stage + " fetched radio assets",
+  );
+};
+
+const noPlayback = async (page, stage) =>
+  assert.deepEqual(
+    await page.evaluate(() => [radioProbe.audio.length, radioProbe.workers.length]),
+    [0, 0],
+    stage + " created an AudioContext or radio Worker",
+  );
+
 await mkdir(".screenshots/radio", { recursive: true });
 const routes = await seedLab();
 const track = routes.at(-1);
 assert(track.startsWith("/ru/tracks/"));
-const port = await freePort();
-const origin = "http://127.0.0.1:" + port;
 const github = await localGitHub(true, Object.values(accounts));
-let server, browser;
-try {
-  server = startScreenshotServer({
-    cwd: process.cwd(),
-    dev: process.argv.includes("--dev"),
-    port,
-    mail: new Map(),
-    env: {
-      ...process.env,
-      NODE_ENV: process.argv.includes("--dev") ? "development" : "test",
-      SMTP_HOST: "",
-      NUXT_APP_SECRET: randomBytes(32).toString("hex"),
-      NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
-      NUXT_PUBLIC_LEARNING_RADIO: "true",
-      ...githubEnv(github, origin),
-    },
-  });
-  await server.ready();
-  browser = await chromium.launch({ executablePath: chromePath() });
-  const strictLocal = async (context) => {
-    await context.addInitScript(instrument);
-    await context.route("**/*", (r) =>
-      new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
-    );
+const servers = [];
+let browser;
+async function start(enabled) {
+  const port = await freePort();
+  const origin = "http://127.0.0.1:" + port;
+  const env = {
+    ...process.env,
+    NODE_ENV: dev ? "development" : "test",
+    SMTP_HOST: "",
+    NUXT_APP_SECRET: randomBytes(32).toString("hex"),
+    NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
+    ...githubEnv(github, origin),
   };
-  const account = (page) => page.locator("button.s-account:visible").first();
-  const panel = (page) => page.locator(".s-radio");
+  if (enabled) env.NUXT_PUBLIC_LEARNING_RADIO = "true";
+  else delete env.NUXT_PUBLIC_LEARNING_RADIO;
+  const server = startScreenshotServer({ cwd: process.cwd(), dev, port, mail: new Map(), env });
+  servers.push(server);
+  await server.ready();
+  return origin;
+}
+async function strictLocal(context, origin) {
+  await context.addInitScript(instrument);
+  await context.route("**/*", (r) =>
+    new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
+  );
+}
+
+try {
+  browser = await chromium.launch({ executablePath: chromePath() });
+  const off = await browser.newContext();
+  const disabledOrigin = await start(false);
+  await strictLocal(off, disabledOrigin);
+  await signInFixture(off.request, disabledOrigin, accounts.learner.login);
+  const disabled = await off.newPage();
+  const disabledRequests = requests(disabled, disabledOrigin);
+  assert.equal(
+    (await disabled.goto(disabledOrigin + track, { waitUntil: "networkidle" })).status(),
+    200,
+  );
+  await disabled.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+  await account(disabled).click();
+  await disabled.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+  await disabled.waitForLoadState("networkidle");
+  assert.equal(await panel(disabled).count(), 0);
+  await noPlayback(disabled, "signed-in, default flag");
+  noRadioResources(disabledRequests, "signed-in, default flag");
+  await off.close();
+  console.log(
+    "Signed-in, default flag: account menu, no radio, no fetch, no Worker or AudioContext.",
+  );
+
+  const origin = await start(true);
   const level = (page) => panel(page).getByRole("slider", { name: "Громкость" });
   const volume = async (page) => {
     const slider = level(page);
@@ -108,15 +185,14 @@ try {
     viewport: { width: 1440, height: 900 },
     reducedMotion: "reduce",
   });
-  await strictLocal(desktop);
+  await strictLocal(desktop, origin);
   const guest = await desktop.newPage();
+  const observed = requests(guest, origin);
   assert.equal((await guest.goto(origin + routes[0], { waitUntil: "networkidle" })).status(), 200);
   await guest.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
   assert.equal(await panel(guest).count(), 0);
-  assert.deepEqual(
-    await guest.evaluate(() => [radioProbe.audio.length, radioProbe.workers.length]),
-    [0, 0],
-  );
+  await noPlayback(guest, "guest, enabled flag");
+  noRadioResources(observed, "guest, enabled flag");
   await signInFixture(desktop.request, origin, accounts.learner.login);
   await desktop.addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
   const page = guest;
@@ -124,16 +200,18 @@ try {
   const learnerId = await refreshSession(page);
   await page.evaluate((path) => window.useNuxtApp().$router.push(path), track);
   await page.waitForURL(/\/tracks\//);
-  assert.deepEqual(
-    await page.evaluate(() => [radioProbe.audio.length, radioProbe.workers.length]),
-    [0, 0],
-  );
+  await noPlayback(page, "signed-in, before menu");
+  noRadioResources(observed, "signed-in, before menu");
   const trigger = account(page);
   await trigger.focus();
   await page.keyboard.press("Enter");
   await panel(page).waitFor();
   await page.getByText("Жанры", { exact: true }).last().waitFor();
-  assert.equal(await panel(page).getAttribute("data-phase"), "off");
+  assert.equal((await panel(page).getByRole("status").innerText()).trim(), "Выключено");
+  for (const { kind, path } of assets.filter(({ kind }) => kind !== "worker"))
+    assert(observed.has(path), "Opening account did not request radio " + kind + ": " + path);
+  await noPlayback(page, "account open, before Play");
+  noRadioResources(observed, "account open, before Play", true);
   assert.equal(await volume(page), "20%");
   await level(page).press("End");
   assert.equal(await volume(page), "70%");
@@ -143,7 +221,8 @@ try {
   assert.equal(await volume(page), "35%");
   await level(page).press("ArrowLeft");
   assert.equal(await volume(page), "20%");
-  assert.equal(await page.evaluate(() => radioProbe.audio.length), 0);
+  await noPlayback(page, "changing volume before Play");
+  noRadioResources(observed, "changing volume before Play", true);
   assert.equal(
     await page.evaluate(
       (id) => JSON.parse(localStorage.getItem("startodel-study-music:" + id)).volume,
@@ -152,7 +231,7 @@ try {
     20,
   );
   console.log(
-    "Guest → authenticated Session in the same document binds preferences without playback.",
+    "Guest and signed-in page: no radio fetch. Account opens: player loads; no audio or Worker until Play.",
   );
   let href = track;
   if (!process.argv.includes("--accounts-only")) {
@@ -170,6 +249,14 @@ try {
     }));
     assert.deepEqual(probe.sizes, [60 * 24000, 120 * 24000]);
     assert.equal(probe.workers.length, 1);
+    if (!dev)
+      assert(
+        assets.some(
+          ({ kind, path }) => kind === "worker" && new URL(probe.workers[0]).pathname === path,
+        ),
+        "Play did not use the isolated radio Worker",
+      );
+    console.log("Production radio assets (bytes, gzip bytes):", assets);
     assert.equal(probe.jobs[1].seconds, 120);
     assert(Math.abs(probe.started[0].when + 60 - probe.started[1].when - 1.2) < 0.0001);
     const status = panel(page).getByRole("status");
@@ -233,18 +320,23 @@ try {
     isMobile: true,
     reducedMotion: "reduce",
   });
-  await strictLocal(mobile);
+  await strictLocal(mobile, origin);
   await signInFixture(mobile.request, origin, accounts.learner.login);
   await mobile.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
   const phone = await mobile.newPage();
+  const mobileRequests = requests(phone, origin);
   phone.on("pageerror", (e) => errors.push(e.message));
   await phone.goto(origin + href, { waitUntil: "networkidle" });
+  await noPlayback(phone, "fresh authenticated page, before menu");
+  noRadioResources(mobileRequests, "fresh authenticated page, before menu");
   await account(phone).click();
   await panel(phone).waitFor();
+  await noPlayback(phone, "mobile account open, before Play");
+  noRadioResources(mobileRequests, "mobile account open, before Play", true);
   const rect = await panel(phone).boundingBox();
   assert(rect && rect.x >= 0 && rect.x + rect.width <= 390 && rect.y + rect.height <= 740);
   assert(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  const trackBox = await panel(phone).locator(".s-radio__slider").boundingBox();
+  const trackBox = await panel(phone).locator(".s-learning-radio-station__slider").boundingBox();
   assert(trackBox && trackBox.height >= 44);
   await phone.touchscreen.tap(trackBox.x + trackBox.width / 5, trackBox.y + trackBox.height / 2);
   assert.equal(await volume(phone), "10%");
@@ -370,6 +462,6 @@ try {
   );
 } finally {
   await browser?.close();
-  await server?.stop();
+  await Promise.all(servers.map((server) => server.stop()));
   github.close();
 }

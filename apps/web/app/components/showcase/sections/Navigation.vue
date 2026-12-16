@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { useLearningRadioSession } from "../../../radio/session";
 import { sampleConnectAgents, sampleTrack, sampleUser } from "../sample";
+const radioEnabled = useLearningRadioSession()?.enabled ?? false;
 const indexTag = useIndexTag();
 const { push: notify } = useToast();
 const tab = ref("lessons");
@@ -16,11 +18,12 @@ const steps = [
 <template>
   <ShowcaseSection id="navigation" title="Navigation" :index="6">
     <ShowcaseSpecimen
+      v-if="radioEnabled"
       id="specimen-learning-radio"
       label="Learning radio"
       note="A quiet, opt-in player for the learning shell."
     >
-      <UiLearningRadio preview />
+      <LazyUiLearningRadio preview />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-tabs"

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
+import { useLearningRadioSession } from "../radio/session";
 import { appNavigation, type NavItem } from "../ui-types/nav";
 
 const { t } = useI18n();
 const { user } = useUserSession();
 const route = useRoute();
-const config = useRuntimeConfig();
-const radio = computed(() => Boolean(user.value) && String(config.public.learningRadio) === "true");
+const radio = useLearningRadioSession()?.enabled ?? false;
 const logout = useLogout();
 const collapsed = useCookie<boolean>("startodel-rail-collapsed", {
   default: () => false,

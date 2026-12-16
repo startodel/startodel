@@ -5,7 +5,7 @@ import { presets, sampleRate } from "../apps/web/app/radio/spec.ts";
 
 const [preset = "pocket", seed = "307", seconds = "60", path = "radio.wav", key] =
   process.argv.slice(2);
-assert(presets.includes(preset), "Use cafe, pocket or daylight.");
+assert(presets.includes(preset), `Choose one of: ${presets.join(", ")}.`);
 const started = performance.now();
 const audio = render({
   preset,

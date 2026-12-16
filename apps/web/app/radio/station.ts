@@ -1,4 +1,3 @@
-import type { InjectionKey } from "vue";
 import type { Piece } from "./music";
 import { choosePreset, presets, sampleRate, type Preset, type Request } from "./spec";
 
@@ -31,9 +30,8 @@ type Run = {
 const overlap = 1.2;
 export const loudness = [0, 10, 20, 35, 50, 70] as const;
 
-function station() {
+export function createLearningRadio() {
   const phase = ref<Phase>("off");
-  const nextReady = ref(false);
   const volume = ref<number>(20);
   const genres = ref<Preset[]>(["pocket"]);
   let run: Run | undefined;
@@ -55,7 +53,6 @@ function station() {
     const old = run;
     run = undefined;
     phase.value = nextPhase;
-    nextReady.value = false;
     if (!old) return;
     if (old.onStateChange) old.ctx.removeEventListener("statechange", old.onStateChange);
     old.worker?.terminate();
@@ -134,14 +131,12 @@ function station() {
       r.last = thisTrack.preset;
       r.current = r.next;
       r.next = undefined;
-      nextReady.value = false;
       if (!r.current && phase.value !== "paused") phase.value = "preparing";
       next(r);
     };
     source.start(when);
     if (old) {
       r.next = thisTrack;
-      nextReady.value = true;
     } else {
       r.current = thisTrack;
       if (phase.value !== "paused") phase.value = "playing";
@@ -302,7 +297,6 @@ function station() {
       // Let that join complete and apply the changed selection to the next dispatch.
       disconnect(r.next);
       r.next = undefined;
-      nextReady.value = false;
       if (r.current) {
         const gain = r.current.gain.gain;
         gain.cancelScheduledValues(r.ctx.currentTime);
@@ -314,7 +308,6 @@ function station() {
   }
   return {
     phase,
-    nextReady,
     volume,
     genres,
     start,
@@ -326,14 +319,4 @@ function station() {
   };
 }
 
-const key: InjectionKey<ReturnType<typeof station>> = Symbol("learning-radio");
-
-export function provideLearningRadio() {
-  const radio = station();
-  provide(key, radio);
-  return radio;
-}
-
-export function useLearningRadio() {
-  return inject(key, undefined);
-}
+export type LearningRadio = ReturnType<typeof createLearningRadio>;
