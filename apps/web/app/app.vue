@@ -8,9 +8,21 @@ const { locale, t } = useI18n();
 const route = useRoute();
 usePublicOrigin();
 if (import.meta.client) {
-  watch([() => route.meta.layout, () => user.value?.id], ([layout, id], [, owner]) => {
-    if (layout !== "app" || id !== owner) stopRadio();
-  });
+  // A Session can change while the Nuxt application is still mounted.
+  watch(
+    () => user.value?.id,
+    (id) => {
+      stopRadio();
+      radio.preferences(id);
+    },
+    { flush: "sync" },
+  );
+  watch(
+    () => route.meta.layout,
+    (layout) => {
+      if (layout !== "app") stopRadio();
+    },
+  );
   onMounted(() => {
     radio.preferences(user.value?.id);
     window.addEventListener("pagehide", stopRadio);
