@@ -57,7 +57,7 @@ export function createToolServer(
   const register = registerTools(server, cachedVersion ? undefined : catalog);
   register(
     "get_profile",
-    "Read the Profile before planning a Track. Includes the GitHub login, preferred UI language (ru, en or null) and any stored questionnaire answers. For the Owner’s learning, use it to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. For a Track written for others, use its audience field. Teach in the requested technology.",
+    "Read the Profile before planning a Track. Includes the GitHub login, preferred UI language (ru, en or null) and any stored questionnaire answers. Confirm the Owner’s goal, prior knowledge of the subject and learning language. Choose the starting Topic, pace and examples accordingly. Stack and developer experience are optional software context, not subject proficiency. For a Track written for others, use its audience field.",
     empty,
     () => data.getProfileWithLogin(),
     { readOnlyHint: true },
@@ -146,10 +146,12 @@ export function createToolServer(
     audience: TrackAudience.describe(audienceHelp),
     sources: TrackSources.optional(),
   });
+  const sourceHelp =
+    "Sources are optional. Put up to 20 HTTP(S) links to readings, primary sources, editions or documentation in sources.docs. Give the relevant date, edition or version in the Link Block. Use sources.repo only for a relevant GitHub repository.";
   const trackDescription = `Open the description with one or two outcome sentences (up to 200 characters total). After a blank line add a plain Markdown list of two to six outcomes. ${audienceHelp} Ask the author if unclear.`;
   register(
     "create_track",
-    `Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. ${trackDescription} Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track with an authoring hint. A new Track has zero Topics: save and attach its roadmap next.`,
+    `Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. ${trackDescription} ${sourceHelp} Returns the Track with an authoring hint. A new Track has zero Topics: save and attach its roadmap next.`,
     track,
     async (input) => {
       const track = await data.createTrack(input);
@@ -158,7 +160,7 @@ export function createToolServer(
   );
   register(
     "update_track",
-    `Revise a Track by id or slug. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations. Omit audience to keep it or pass null or an empty string to clear it. With id, slug renames the Track. Set language when correcting the Primary Language. ${trackDescription} Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title, description and audience in another language. Pass null for all three fields to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.`,
+    `Revise a Track by id or slug. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations. Omit audience to keep it or pass null or an empty string to clear it. With id, slug renames the Track. Set language when correcting the Primary Language. ${trackDescription} ${sourceHelp} Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title, description and audience in another language. Pass null for all three fields to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.`,
     track
       .partial()
       .extend({
@@ -286,7 +288,7 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext and levelHint describe the token Owner. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
+    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
     z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
     ({ track, mode }) => guide(data, contractVersion, track, mode),
     { readOnlyHint: true },

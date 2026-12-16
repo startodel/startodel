@@ -57,7 +57,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   );
   register(
     "submit_exercise_attempt",
-    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. Send files mapping every starter path to edited text for write or fix, prediction for predict, or answer for explain. An explanation returns the rubric for assess_exercise_attempt. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Check uses the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
+    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. Send answer for explain. It returns the rubric for assess_exercise_attempt. For code, send files mapping every starter path to edited text for write or fix, or prediction for the program output in predict. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Only executable Steps use the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
     exercise
       .safeExtend({
         answer: ExerciseAnswer.optional(),

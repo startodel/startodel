@@ -22,6 +22,7 @@ import {
   cycleRejectionMessage,
   introducedCycles,
   isTopicComplete,
+  isCodeLanguage,
   TopicObjectives,
   TopicSlug,
   TrackLanguage,
@@ -63,6 +64,7 @@ import {
   topicTranslations,
   topics,
   tracks,
+  trackExercises,
   trackTopics,
   users,
 } from "./schema.ts";
@@ -546,6 +548,59 @@ export function catalogForUser(db: Connection, userId: string) {
         .map((group) => group[0]!);
     },
     nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
+    // A guide needs evidence of programming, not Lesson contents or Exercise solutions.
+    async getGuideSubject(trackId: string) {
+      // Preserve the distinction used by check_track: a Code Block is explicit,
+      // but free-form Comparison and Quiz tags must name a real code language.
+      const examples = db
+        .selectDistinct({
+          example: sql`jsonb_build_object('type', item->>'type', 'language', item->>'language')`,
+        })
+        .from(trackTopics)
+        .innerJoin(
+          lessons,
+          and(eq(lessons.userId, trackTopics.userId), eq(lessons.topicId, trackTopics.topicId)),
+        )
+        .crossJoin(sql`lateral (
+          select value as item from jsonb_array_elements(${lessons.blocks})
+            where value->>'type' in ('code', 'comparison')
+          union all select jsonb_path_query(${lessons.blocks}, '$[*].questions[*].code')
+          union all select jsonb_path_query(${lessons.blocks}, '$[*].questions[*].variants[*].code')
+        ) as examples`)
+        .where(and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)));
+      const codeExercise = db
+        .select({ id: trackExercises.id })
+        .from(trackExercises)
+        .where(
+          and(
+            eq(trackExercises.userId, tracks.userId),
+            eq(trackExercises.trackId, tracks.id),
+            isNull(trackExercises.migration),
+            or(
+              sql`${trackExercises.body} ->> 'kind' in ('write', 'fix', 'predict')`,
+              sql`${trackExercises.body} @? '$.steps[*] ? (@.kind != "explain")'`,
+            ),
+          ),
+        );
+      const [subject] = await db
+        .select({
+          title: tracks.title,
+          repo: sql<boolean>`${tracks.sources} ->> 'repo' is not null`,
+          hasCodeExercise: sql<boolean>`${exists(codeExercise)}`,
+          tags: sql<{ type: string | null; language: string }[]>`array(${examples})`,
+        })
+        .from(tracks)
+        .where(and(eq(tracks.id, trackId), readableTrack(userId)));
+      if (!subject) return;
+      const { title, repo, hasCodeExercise, tags } = subject;
+      return {
+        title,
+        repo,
+        hasCode:
+          hasCodeExercise ||
+          tags.some(({ type, language }) => type === "code" || isCodeLanguage(language)),
+      };
+    },
     getTrackAuthoring(trackId: string, limit = 5) {
       return db.transaction(
         async (tx) => {

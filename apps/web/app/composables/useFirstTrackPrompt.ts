@@ -6,7 +6,6 @@ export function useFirstTrackPrompt() {
   return computed(() => {
     const profile = me.value?.profile;
     const goals = profile?.goals.map((goal) => goalLabels.value.get(goal) ?? goal).join(", ");
-    const interests = goals || profile?.stack.join(", ");
-    return interests ? t("next.buildPrompt", { goals: interests }) : t("next.startPrompt");
+    return goals ? t("next.buildPrompt", { goals }) : t("next.startPrompt");
   });
 }
