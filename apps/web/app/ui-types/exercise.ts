@@ -23,6 +23,7 @@ export type ExercisePractice = {
 };
 export type ExerciseHistoryEntry = {
   id: string;
+  solution?: Solution;
   createdAt: string;
   assessment: ExerciseAssessment | null;
   feedback: string | null;
@@ -36,7 +37,8 @@ export type CheckInput =
   | { files: Record<string, string> }
   | { prediction: string }
   | { rubric: true }
-  | { answer: string; assessment: "got-it" | "not-yet" };
+  | { answer: string; assessment?: "got-it" | "not-yet" }
+  | { attemptId: string; assessment: "got-it" | "not-yet" };
 
 export interface ExerciseActions {
   hint(step: StepState, tier: HintTier): Promise<string | undefined>;

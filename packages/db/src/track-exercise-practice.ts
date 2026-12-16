@@ -8,6 +8,9 @@ import {
   type RunResult,
   type ExerciseVersionStatus,
   type ExerciseV2Input,
+  type MigratedExercise,
+  type ExerciseTask,
+  ExerciseAnswer,
 } from "@startodel/core";
 import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import { checkAnswer, deliver, type TrackCheckInput } from "./exercises.ts";
@@ -95,12 +98,12 @@ function present(
 }
 
 // A past self-assessment or unverified test_execution claim cannot pass executable work.
-function passedStep(body: ExerciseV2Input) {
+function passedStep(body: ExerciseV2Input | MigratedExercise, migration: "legacy" | null) {
   const tasks = "steps" in body ? body.steps : [{ kind: body.kind, id: null }];
   const matches = tasks.map(({ id, kind }) =>
     and(
       id === null ? isNull(attempts.stepId) : eq(attempts.stepId, id),
-      kind === "explain"
+      migration === "legacy" || kind === "explain"
         ? sql`${attempts.report} is null and ${attempts.assessmentMethod} is distinct from 'test_execution'`
         : sql`${attempts.serverVerified} and ${attempts.report} #>> '{runResults,status}' = 'pass'`,
     ),
@@ -119,14 +122,20 @@ export function sourceAttempts(owner: string, lessonId: string, blockId: string)
 // A migration credits each learner directly in SQL. No learner data goes to the author.
 export function recordSolves(
   tx: Transaction,
-  exercise: { owner: string; id: string; hash: string; body: ExerciseV2Input },
+  exercise: {
+    owner: string;
+    id: string;
+    hash: string;
+    body: ExerciseV2Input | MigratedExercise;
+    migration: "legacy" | null;
+  },
   scope: SQL,
 ) {
   const { owner, id, hash, body } = exercise;
   const steps = "steps" in body ? body.steps.length : 1;
   return tx.execute(sql`insert into track_exercise_outcomes (user_id, exercise_owner_id, exercise_id, outcome)
     select user_id, ${owner}, ${id}, 'solved' from exercise_attempts
-    where ${scope} and exercise_hash = ${hash} and ${passedStep(body)}
+    where ${scope} and exercise_hash = ${hash} and ${passedStep(body, exercise.migration)}
     group by user_id having count(distinct coalesce(step_id, '')) = ${steps}`);
 }
 
@@ -138,6 +147,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
         owner: exercises.userId,
         source: { lessonId: sources.lessonId, blockId: sources.blockId },
         body: exercises.body,
+        migration: exercises.migration,
         track: { id: tracks.id, slug: tracks.slug, title: tracks.title, language: tracks.language },
         relatedLessons: lessonLinks(userId, "relatedLessons"),
         remaining: lessonLinks(userId, "unlockedBy"),
@@ -156,6 +166,21 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
   }
 
   type Exercise = NonNullable<Awaited<ReturnType<typeof unlocked>>>;
+  function reference(task: ExerciseTask) {
+    return {
+      files: task.files.filter((file) => file.role === "solution"),
+      explanation: task.explanation,
+    };
+  }
+  // The reference is unlocked only by a saved answer to this exact version.
+  // This is not an explicit reveal and must not close the Exercise.
+  function submissionResult(saved: Attempt, exercise: Exercise) {
+    const attempt = present(saved, exercise);
+    const task = exercise.body;
+    if (exercise.migration !== "legacy" || "steps" in task || attempt.versionStatus !== "current")
+      return attempt;
+    return { ...attempt, solution: reference(task) };
+  }
   const ownAttempts = (id: string) => and(eq(attempts.userId, userId), eq(attempts.exerciseId, id));
   function historyScope({ id, source, owner }: Exercise) {
     return and(
@@ -215,7 +240,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
           const exercise = await unlocked(tx, id);
           if (!exercise) return;
           const { body, hash, track, relatedLessons, outcome } = exercise;
-          const passed = passedStep(body);
+          const passed = passedStep(body, exercise.migration);
           const saved = await tx
             .selectDistinctOn([attempts.stepId], { attempt: attemptFields, passed })
             .from(attempts)
@@ -224,7 +249,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
           const steps = ("steps" in body ? body.steps : [body]).map((task) => {
             const stepId = "steps" in body ? task.id : null;
             const previous = saved.find((row) => row.attempt.stepId === stepId);
-            const latest = previous && present(previous.attempt, exercise);
+            const latest = previous && submissionResult(previous.attempt, exercise);
             return {
               stepId,
               solved: previous?.passed ?? false,
@@ -234,6 +259,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
           });
           return {
             body: publicExercise(body),
+            migration: exercise.migration,
             hash,
             track,
             relatedLessons,
@@ -285,10 +311,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
         if (!exercise.outcome) await close(tx, exercise, "solved-with-help");
         return {
           outcome: exercise.outcome ?? ("solved-with-help" as const),
-          solution: {
-            files: task.files.filter((file) => file.role === "solution"),
-            explanation: task.explanation,
-          },
+          solution: reference(task),
         };
       });
     },
@@ -302,6 +325,8 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       return deliver(db, userId, submissionId, async (connection) => {
         const exercise = await unlocked(connection, id);
         if (!exercise) return;
+        if (exercise.migration === "legacy" && !("answer" in input))
+          throw new RangeError("This Step has no executable Checks.");
         if (submissionId) {
           const [saved] = await connection
             .select(attemptFields)
@@ -314,13 +339,22 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
               (saved.report === null) !== "answer" in input
             )
               throw new ExerciseSubmissionConflict();
-            return present(saved, exercise);
+            return submissionResult(saved, exercise);
           }
         }
         open(exercise);
         const task = exerciseTaskForStep(exercise.body, stepId);
         if (!task) throw new RangeError("Choose a valid Exercise Step.");
-        const checked = await checkAnswer(input, task, exercise.body, execute);
+        const checked =
+          exercise.migration === "legacy" && "answer" in input
+            ? {
+                answer: ExerciseAnswer.parse(input.answer),
+                report: null,
+                assessment: null,
+                assessmentMethod: null,
+                serverVerified: false,
+              }
+            : await checkAnswer(input, task, exercise.body, execute);
         return connection.transaction(async (tx) => {
           const current = await lock(tx, id);
           if (!current) return;
@@ -344,7 +378,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
             .returning(attemptFields);
           if (checked.assessment === "got-it")
             await recordSolves(tx, current, historyScope(current));
-          return present(saved!, current);
+          return submissionResult(saved!, current);
         });
       });
     },
@@ -359,6 +393,11 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
         evidence?: string;
       } = {},
     ) {
+      if (
+        !["got-it", "not-yet"].includes(assessment) ||
+        !["self", "agent_review"].includes(details.assessmentMethod ?? "agent_review")
+      )
+        throw new RangeError("Assess an answer as got-it or not-yet by self or agent_review.");
       return db.transaction(async (tx) => {
         const exercise = await lock(tx, id);
         if (!exercise) return;

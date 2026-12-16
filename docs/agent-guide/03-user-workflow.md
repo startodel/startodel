@@ -16,6 +16,8 @@ Use `get_lesson` to teach in chat. After the learner acts, use `mark_lesson_read
 
 Open **Exercises** on the Track. A locked item links to the Lessons still to read. Mark a Lesson read only after the learner confirms reading it. Open an available Exercise to see its introduction, Statement and **Related Lessons**. For code, edit the starter and select **Run tests**. For a prediction, include every newline. For an explanation, compare the answer with the rubric.
 
+If the page offers **Save and compare**, enter the answer as text, even for code or a prediction. Saving shows the original reference without running tests or closing the Exercise. Compare the work, then choose **Solved** or **Not solved yet**. This differs from asking to reveal the solution before answering.
+
 Offer one Hint at a time. Hints leave the outcome open. Passing every Step closes the Exercise as **Solved**. Revealing any solution first closes it as **Solved with help**, even before a first attempt. Reopen either outcome read-only to compare the answer with the solution. Track progress counts these outcomes separately. Existing Exercise Blocks still open in **Solve** inside Lessons. Exercises never enter Review, even after a failed Check or a solution view.
 
 ## Start a Track again

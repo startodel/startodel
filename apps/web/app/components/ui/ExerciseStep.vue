@@ -13,6 +13,7 @@ import type {
 const props = defineProps<{
   lessonId?: string;
   closed?: boolean;
+  referenceAnswer?: boolean;
   blockId: string;
   hash: string;
   step: StepState;
@@ -31,6 +32,7 @@ const { starters, text, original, edits, changed } = useExerciseDraft(
   props.hash,
   props.step.stepId,
   props.task,
+  props.referenceAnswer,
 );
 const readOnly = computed(() => props.closed || (!props.lessonId && props.step.solved));
 const confirming = ref(false);
@@ -39,8 +41,10 @@ function restore(entry: ExerciseHistoryEntry) {
   edits.value = "files" in entry ? { ...entry.files } : { answer: entry.answer };
 }
 if (saved && (readOnly.value || !changed.value)) restore(saved);
-const files = props.task.files.filter((file) =>
-  ["starter", "readonly", "test"].includes(file.role),
+const files = props.task.files.filter(
+  (file) =>
+    ["starter", "readonly", "test"].includes(file.role) &&
+    !(props.referenceAnswer && file.role === "starter" && !file.content.trim()),
 );
 const sources = computed(() =>
   Object.fromEntries(files.map(({ path, content }) => [path, edits.value[path] ?? content])),
@@ -78,7 +82,8 @@ watch(readOnly, (closed) => {
   if (closed && props.step.latest) restore(props.step.latest);
 });
 const rubric = ref<string[]>();
-const explaining = props.task.kind === "explain";
+const explaining = props.referenceAnswer || props.task.kind === "explain";
+const shownSolution = computed(() => solution.value ?? result.value?.solution);
 const limit = explaining ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
 function openFile(target: Definition) {
@@ -130,6 +135,7 @@ async function reveal(kind: "hint" | "solution") {
   help.value?.scrollIntoView({ block: "nearest" });
 }
 function submission(edits: Record<string, string>, assessment?: "got-it" | "not-yet"): CheckInput {
+  if (props.referenceAnswer) return { answer: edits.answer! };
   if (explaining) return assessment ? { answer: edits.answer!, assessment } : { rubric: true };
   if (text) return { prediction: edits.answer! };
   return { files: edits };
@@ -142,9 +148,13 @@ async function check(assessment?: "got-it" | "not-yet") {
   }
   checking.value = true;
   error.value = undefined;
-  result.value = undefined;
   const submitted = { ...edits.value };
-  const response = await props.actions.check(props.step, submission(submitted, assessment));
+  const input =
+    props.referenceAnswer && assessment && result.value
+      ? { attemptId: result.value.id, assessment }
+      : submission(submitted, assessment);
+  if (!props.referenceAnswer) result.value = undefined;
+  const response = await props.actions.check(props.step, input);
   checking.value = false;
   if (typeof response === "string") error.value = response;
   else if (
@@ -158,7 +168,8 @@ async function check(assessment?: "got-it" | "not-yet") {
     }
   }
   await nextTick();
-  results.value?.scrollIntoView({ block: "nearest" });
+  if (result.value?.solution) help.value?.scrollIntoView({ block: "start" });
+  else results.value?.scrollIntoView({ block: "nearest" });
 }
 </script>
 <template>
@@ -187,17 +198,17 @@ async function check(assessment?: "got-it" | "not-yet") {
                 :label="file.path"
                 :files="sources"
                 :language="file.path.split('.').at(-1)!"
-                :read-only="readOnly || file.role !== 'starter'"
+                :read-only="referenceAnswer || readOnly || file.role !== 'starter'"
                 hide-reset
                 :destination="destination"
-                @change="file.role === 'starter' && (edits[file.path] = $event)"
+                @change="!referenceAnswer && file.role === 'starter' && (edits[file.path] = $event)"
                 @keydown.esc.stop
                 @open="openFile"
                 @positioned="destination = undefined"
               >
                 <span class="s-label">
                   {{
-                    !readOnly && file.role === "starter"
+                    !referenceAnswer && !readOnly && file.role === "starter"
                       ? $t("exercisePractice.starter")
                       : file.role === "test"
                         ? $t("exercisePractice.test")
@@ -233,7 +244,13 @@ async function check(assessment?: "got-it" | "not-yet") {
           :loading="checking"
           :disabled="!!loading || (explaining && !edits.answer?.trim())"
         >
-          {{ text ? $t("exercisePractice.check") : $t("trackExercise.run") }}
+          {{
+            referenceAnswer
+              ? $t("trackExercise.compare")
+              : text
+                ? $t("exercisePractice.check")
+                : $t("trackExercise.run")
+          }}
         </UiButton>
         <UiButton
           v-if="text && !readOnly"
@@ -263,6 +280,7 @@ async function check(assessment?: "got-it" | "not-yet") {
           }}
         </UiButton>
         <UiButton
+          v-if="!result?.solution"
           size="sm"
           icon="eye"
           :disabled="!lessonId && checking"
@@ -300,7 +318,7 @@ async function check(assessment?: "got-it" | "not-yet") {
       </template>
     </UiExerciseWorkbench>
     <div
-      v-if="(showHints && hints.length) || solution || helpError"
+      v-if="(showHints && hints.length) || shownSolution || helpError"
       ref="help"
       class="s-stack s-exercise-step__help"
       aria-live="polite"
@@ -315,16 +333,16 @@ async function check(assessment?: "got-it" | "not-yet") {
           </template>
         </div>
       </div>
-      <template v-if="solution">
+      <template v-if="shownSolution">
         <h3 class="s-eyebrow">{{ $t("lesson.solutionTitle") }}</h3>
         <UiCodeViewer
-          v-for="file in solution.files"
+          v-for="file in shownSolution.files"
           :key="file.path"
           :code="file.content"
           :language="file.path.split('.').at(-1)"
           :title="file.path"
         />
-        <UiProse size="sm" :lang="lang" :markdown="solution.explanation" />
+        <UiProse size="sm" :lang="lang" :markdown="shownSolution.explanation" />
         <UiButton
           v-if="lessonId && (text || starters.length)"
           size="sm"
@@ -337,8 +355,8 @@ async function check(assessment?: "got-it" | "not-yet") {
     </div>
     <div ref="results" aria-live="polite" aria-atomic="true">
       <p v-if="error" role="alert"><UiIcon name="alert" /> {{ error }}</p>
-      <div v-else-if="rubric && !readOnly" class="s-stack">
-        <h3 class="s-eyebrow">{{ $t("exercisePractice.rubric") }}</h3>
+      <div v-else-if="(rubric || result?.solution) && !readOnly" class="s-stack">
+        <h3 v-if="rubric" class="s-eyebrow">{{ $t("exercisePractice.rubric") }}</h3>
         <UiProse
           v-for="(criterion, i) in rubric"
           :key="i"

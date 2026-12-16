@@ -12,3 +12,10 @@ export const exerciseCheck = z.union([
   z.strictObject({ ...target, rubric: z.literal(true) }),
   z.strictObject({ ...target, answer: ExerciseAnswer, assessment: z.enum(["got-it", "not-yet"]) }),
 ]);
+
+// Reference-based Track Exercises save first and assess the saved attempt separately.
+export const trackExerciseCheck = z.union([
+  ...exerciseCheck.options,
+  z.strictObject({ ...target, answer: ExerciseAnswer }),
+  z.strictObject({ attemptId: z.guid(), assessment: z.enum(["got-it", "not-yet"]) }),
+]);

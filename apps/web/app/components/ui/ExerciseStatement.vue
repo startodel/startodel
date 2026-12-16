@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { PublicExercise } from "@startodel/core";
+import type { PublicTrackExercise } from "@startodel/core";
 import type { StepState } from "../../ui-types/exercise";
 defineProps<{
-  statement: PublicExercise["statement"];
+  statement: PublicTrackExercise["statement"];
   steps: StepState[];
   busy: boolean;
   lang?: string;

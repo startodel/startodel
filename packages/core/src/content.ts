@@ -382,6 +382,19 @@ const exerciseCheck = z.strictObject({
   onFail: exerciseText,
 });
 const runtimeId = z.enum([NODE_RUNTIME.id, PYTHON_RUNTIME.id]);
+function exerciseHints(text: typeof exerciseText) {
+  return z
+    .array(z.strictObject({ tier: ExerciseHintTier, text }))
+    .max(3)
+    .refine(
+      (hints) =>
+        hints.every(
+          ({ tier }, i) => !i || hintTiers.indexOf(tier) > hintTiers.indexOf(hints[i - 1]!.tier),
+        ),
+      "Order hints from nudge to concept to near-solution, at most one per tier",
+    );
+}
+
 const exerciseTask = {
   kind: z.enum(["write", "fix", "predict", "explain"]),
   instructions: exerciseText.optional(),
@@ -395,23 +408,14 @@ const exerciseTask = {
     .array(exerciseCheck)
     .max(20)
     .refine(uniqueIds, "Check ids must be unique within a task or Step"),
-  hints: z
-    .array(z.strictObject({ tier: ExerciseHintTier, text: exerciseText }))
-    .max(3)
-    .refine(
-      (hints) =>
-        hints.every(
-          ({ tier }, i) => !i || hintTiers.indexOf(tier) > hintTiers.indexOf(hints[i - 1]!.tier),
-        ),
-      "Order hints from nudge to concept to near-solution, at most one per tier",
-    ),
+  hints: exerciseHints(exerciseText),
   explanation: NonemptyText.max(50_000),
   rubric: criteria.optional(),
 };
 const exerciseStep = z.strictObject({ ...exerciseTask, id, instructions: exerciseText });
 export type ExerciseTask = Omit<z.infer<typeof exerciseStep>, "id" | "instructions">;
 
-export function exerciseTaskForStep(block: ExerciseV2, stepId?: string) {
+export function exerciseTaskForStep(block: ExerciseV2 | MigratedExercise, stepId?: string) {
   return "steps" in block
     ? block.steps.find((step) => step.id === stepId)
     : stepId === undefined
@@ -573,6 +577,42 @@ export const TrackExerciseInput = z.strictObject({
   position: z.int().nonnegative().optional(),
 });
 export type TrackExerciseInput = z.infer<typeof TrackExerciseInput>;
+
+// ADR 0058: only the operator can construct this storage shape. In particular,
+// none of the author schemas, including inline validation, accept these exceptions.
+const referenceFile = exerciseFile.safeExtend({
+  role: z.enum(["starter", "readonly", "solution"]),
+  content: z.string().max(50_000),
+});
+export const MigratedExercise = z
+  .strictObject({
+    type: z.literal("exercise"),
+    title: shortTitle,
+    kind: z.enum(["write", "predict", "explain"]),
+    introduction: NonemptyText.max(50_000),
+    statement: statement.omit({ estimatedMinutes: true }),
+    capstone: z.literal(false),
+    hints: exerciseHints(NonemptyText.max(50_000)),
+    files: z.array(referenceFile).min(1).max(2).superRefine(validatePaths),
+    checks: z.array(z.never()).max(0),
+    explanation: exerciseTask.explanation,
+  })
+  .refine(({ kind, files }) => {
+    const role = kind === "write" ? "starter" : "readonly";
+    return (
+      files.at(-1)?.role === "solution" &&
+      (files.length === 2 ? files[0]?.role === role : kind !== "write")
+    );
+  }, "Supply the source file when required and one reference solution");
+export type MigratedExercise = z.infer<typeof MigratedExercise> & {
+  id?: string;
+  difficulty?: never;
+  runtime?: never;
+  command?: never;
+  rubric?: never;
+  statement: { estimatedMinutes?: never };
+};
+export type StoredExercise = TrackExerciseInput["body"] | MigratedExercise;
 
 const codeFile = z.strictObject({ path: codePath, code: sourceCode, notes: codeNotes });
 const codeFiles = z

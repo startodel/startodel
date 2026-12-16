@@ -1,4 +1,4 @@
-import { ExerciseHintTier, ExerciseV2Input, type Block } from "./content.ts";
+import { ExerciseHintTier, ExerciseV2Input, Block, MigratedExercise } from "./content.ts";
 import { MAX_CODE_FILE_LENGTH } from "./lesson-limits.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { NODE_RUNTIME, runtimeEntry } from "./runner.ts";
@@ -167,4 +167,77 @@ export function draftExerciseMigration(block: LegacyExercise) {
     explanation: explanation.trim() ? explanation : todo("explanation", "Explain the solution."),
   };
   return { draft, notes };
+}
+
+// Do not split a surrogate pair at a storage boundary: jsonb rejects lone surrogates.
+function cut(text: string, limit: number) {
+  return text.slice(0, limit).toWellFormed();
+}
+
+/** Operator-only conversion (ADR 0058). Unlike a draft, it makes no claims about
+ * difficulty, time or automated grading. The entire prompt remains available. */
+export function mapLegacyExercise(source: LegacyExercise) {
+  const notes: string[] = [];
+  if (typeof source.prompt === "string" && !source.prompt.trim()) notes.push("blankIntroduction");
+  if (typeof source.solution === "string" && !source.solution.trim()) notes.push("blankSolution");
+  if (notes.length) return { notes };
+  const title = singleTask.title.safeParse(source.title);
+  if (!title.success) notes.push("titleOmitted");
+  const parsed = Block.safeParse({ ...source, title: title.data });
+  if (!parsed.success || parsed.data.type !== "exercise" || !("prompt" in parsed.data))
+    return { notes: [...notes, "invalidBlock"] };
+
+  const block = parsed.data;
+  if (block.requiredForPracticeCompletion !== undefined)
+    notes.push("requiredForPracticeCompletionDropped");
+  const kind = block.kind ?? "write";
+  const prompt = splitPrompt(block.prompt);
+  const fields = singleTask.statement.shape;
+  const goal =
+    fields.goal.safeParse(prompt.goal).data ??
+    block.prompt
+      .split(/\r\n?|\n/)
+      .find((line) => line.trim())!
+      .trim();
+  if (goal.length > 500) notes.push("goalTruncated");
+  const requirements = prompt.requirements.slice(0, 20).filter((entry) => entry.length <= 5000);
+  if (requirements.length !== prompt.requirements.length) notes.push("requirementsDropped");
+  const examples = prompt.examples
+    .slice(0, 10)
+    .filter(({ input, output }) => input.length <= 5000 && output.length <= 5000);
+  if (examples.length !== prompt.examples.length) notes.push("examplesDropped");
+
+  const original = block.hints ?? [];
+  const hints = original.slice(0, 3).map((value, i) => {
+    const text = i === 2 ? original.slice(i).join("\n\n") : value;
+    if (text.length > 50_000) notes.push("hintsTruncated");
+    return { tier: ExerciseHintTier.options[i]!, text: cut(text, 50_000) };
+  });
+  const split = splitSolution(block);
+  const answer = split.answer?.trim() ? split.answer : block.solution;
+  const write = kind === "write";
+  const files = [];
+  let solutionPath = kind === "explain" ? "solution.md" : "solution.txt";
+  if (write || block.starterCode?.trim()) {
+    const language = block.language ?? (write ? split.language : undefined);
+    const entry = runtimeEntry(language || "js");
+    if (!entry) notes.push("pathUnmapped");
+    const path = entry?.path ?? "main.txt";
+    files.push({ role: write ? "starter" : "readonly", path, content: block.starterCode ?? "" });
+    if (write) solutionPath = path.replace("main", "solution");
+  }
+  files.push({ role: "solution", path: solutionPath, content: answer });
+  const result = MigratedExercise.safeParse({
+    type: "exercise",
+    ...(title.data && { title: title.data }),
+    kind,
+    introduction: block.prompt,
+    statement: { goal: cut(goal, 500), requirements, examples, constraints: [] },
+    capstone: false,
+    hints,
+    files,
+    checks: [],
+    explanation: split.explanation.trim() ? split.explanation : answer,
+  });
+  return result.success ? { body: result.data, notes } : { notes: [...notes, "invalidBody"] };
 }

@@ -16,6 +16,7 @@ import {
   predictionReport,
   type ExerciseV2,
   type ExerciseV2Input,
+  type MigratedExercise,
   type ExerciseTask,
   type RunRequest,
   type RunResult,
@@ -60,7 +61,7 @@ async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, 
 
 export function exerciseVersion(
   hash: string | null,
-  block: Block | ExerciseV2Input | null,
+  block: Block | ExerciseV2Input | MigratedExercise | null,
 ): ExerciseVersionStatus {
   if (hash === null) return "unknown";
   return block?.type === "exercise" && blockHash(block) === hash ? "current" : "outdated";
@@ -191,7 +192,7 @@ export type TrackCheckInput = Submission &
 export async function checkAnswer(
   input: TrackCheckInput,
   task: ExerciseTask,
-  block: ExerciseV2,
+  block: ExerciseV2 | MigratedExercise,
   execute: (request: RunRequest) => Promise<RunResult>,
 ) {
   const { answer, report, assessment: self } = await runAnswer(input, task, block, execute);
@@ -209,7 +210,7 @@ export async function checkAnswer(
 async function runAnswer(
   input: TrackCheckInput,
   task: ExerciseTask,
-  block: ExerciseV2,
+  block: ExerciseV2 | MigratedExercise,
   execute: (request: RunRequest) => Promise<RunResult>,
 ) {
   if ("answer" in input) {

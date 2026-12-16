@@ -9,6 +9,7 @@ import {
   ExerciseAssessmentMethod,
   BlockInput,
   TrackExerciseInput,
+  mapLegacyExercise,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -1408,6 +1409,63 @@ export function learningMcpTests(
       await owner.markLessonRead(lessonId);
       expect(await call("list_exercise_attempts", { exerciseId })).toEqual([]);
       expect(fake.requests).toHaveLength(1);
+    }, 15000);
+
+    test("auto-migrated Track Exercises unlock the reference only after a saved text answer", async () => {
+      const { fake, author, call, ref, id } = await runnerFixture();
+      const db = environment().db;
+      const owner = forUser(db, author.user.id);
+      await owner.markLessonRead(id);
+      // Seed just this Owner's row, never run the operator across concurrent HTTP fixtures.
+      for (const kind of ["write", "predict", "explain"] as const) {
+        const { id: _id, ...ordinary } = exerciseV2;
+        const saved = await call("create_track_exercise", {
+          ...ref,
+          body: ordinary,
+          unlockedBy: [id],
+        });
+        const target = { exerciseId: saved.id };
+        const { body } = mapLegacyExercise({
+          type: "exercise",
+          id: "source",
+          kind,
+          prompt: "Compare values.",
+          solution: "private-reference",
+        });
+        await db.$client.query(
+          "update track_exercises set migration='legacy', body=$1 where user_id=$2 and id=$3",
+          [JSON.stringify(body), author.user.id, saved.id],
+        );
+        const read = () => call("read_track_exercise", target);
+        expect(await read()).toMatchObject({ migration: "legacy", outcome: "not-started" });
+        expect(JSON.stringify(await read())).not.toContain("private-reference");
+        expect(
+          (await call("submit_exercise_attempt", { ...target, prediction: "5" }, true)).error,
+        ).toContain("no executable Checks");
+        const savedAnswer = await call("submit_exercise_attempt", { ...target, answer: "5" });
+        expect(savedAnswer).toMatchObject({
+          assessment: null,
+          solution: {
+            explanation: "private-reference",
+            files: [{ role: "solution", content: "private-reference" }],
+          },
+        });
+        const assessment = { ...target, attemptId: savedAnswer.id };
+        expect((await read()).outcome).toBe("not-started");
+        await call("assess_exercise_attempt", { ...assessment, assessment: "partly" }, true);
+        await call(
+          "assess_exercise_attempt",
+          { ...assessment, assessment: "got-it", assessmentMethod: "test_execution" },
+          true,
+        );
+        await call("assess_exercise_attempt", {
+          ...assessment,
+          assessment: "got-it",
+          assessmentMethod: "agent_review",
+        });
+        expect((await read()).outcome).toBe("solved");
+      }
+      expect(fake.requests).toHaveLength(0);
     }, 15000);
 
     test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {

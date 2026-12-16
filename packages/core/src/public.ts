@@ -2,6 +2,7 @@ import type { ProfileLink } from "./public-profile.ts";
 import type {
   Block,
   ExerciseV2,
+  MigratedExercise,
   LessonTerms,
   TrackLanguage,
   TrackVisibility,
@@ -80,11 +81,28 @@ export type PublicExercise = Pick<
 > &
   (VisibleTask | { steps: (VisibleTask & { id: string })[] });
 
+export type PublicTrackExercise = Pick<
+  ExerciseV2 | MigratedExercise,
+  | "type"
+  | "title"
+  | "introduction"
+  | "statement"
+  | "runtime"
+  | "command"
+  | "difficulty"
+  | "capstone"
+> & { id: string } & (VisibleTask | { steps: (VisibleTask & { id: string })[] });
+
 /** Allowlist for Session, public, enrolled MCP, and write responses. Safe to reapply. */
+export function publicExercise(block: PublicExercise, exclude?: readonly string[]): PublicExercise;
 export function publicExercise(
-  block: PublicExercise,
+  block: PublicTrackExercise,
+  exclude?: readonly string[],
+): PublicTrackExercise;
+export function publicExercise(
+  block: PublicTrackExercise,
   exclude: readonly string[] = [],
-): PublicExercise {
+): PublicTrackExercise {
   const { type, id, title, introduction, statement, difficulty, capstone, runtime, command } =
     block;
   const shared = {

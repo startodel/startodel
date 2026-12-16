@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PublicExercise } from "@startodel/core";
+import type { PublicTrackExercise } from "@startodel/core";
 import type {
   ExerciseLesson,
   StepActions,
@@ -8,7 +8,8 @@ import type {
 } from "../../ui-types/exercise";
 import type { LinkTarget } from "../../ui-types/nav";
 const props = defineProps<{
-  body: PublicExercise;
+  body: PublicTrackExercise;
+  migration?: "legacy" | null;
   track: { title: string; slug: string; language: string };
   hash: string;
   relatedLessons: ExerciseLesson[];
@@ -51,8 +52,10 @@ const closed = computed(() => props.outcome !== "not-started");
       :lang="track.language"
     >
       <template #meta>
-        <UiBadge icon="progress">{{ difficultyLabel(body.difficulty) }}</UiBadge>
-        <UiBadge icon="clock">{{
+        <UiBadge v-if="body.difficulty" icon="progress">{{
+          difficultyLabel(body.difficulty)
+        }}</UiBadge>
+        <UiBadge v-if="body.statement.estimatedMinutes" icon="clock">{{
           $t("lesson.minutes", { n: $n(body.statement.estimatedMinutes) })
         }}</UiBadge>
         <UiBadge v-if="outcome === 'solved'" icon="check" tone="sage">{{
@@ -102,6 +105,7 @@ const closed = computed(() => props.outcome !== "not-started");
         :block-id="body.id"
         :step="step"
         :task="task"
+        :reference-answer="migration === 'legacy'"
         :actions="actions"
         :closed="closed"
         :lang="track.language"

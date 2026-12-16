@@ -10,12 +10,13 @@ export function useExerciseDraft(
   hash: string,
   stepId: string | null,
   task: VisibleTask,
+  referenceAnswer = false,
 ) {
   const prefix = userId ? `startodel:exercise-v2:${userId}:${lessonId}:${blockId}:` : undefined;
   const version = prefix ? prefix + hash + ":" : undefined;
   const key = version ? version + (stepId ?? "") : undefined;
-  const starters = task.files.filter((file) => file.role === "starter");
-  const text = task.kind === "predict" || task.kind === "explain";
+  const starters = referenceAnswer ? [] : task.files.filter((file) => file.role === "starter");
+  const text = referenceAnswer || task.kind === "predict" || task.kind === "explain";
   const original: Record<string, string> = text
     ? { answer: "" }
     : Object.fromEntries(starters.map((file) => [file.path, file.content]));
