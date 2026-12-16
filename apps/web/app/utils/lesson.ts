@@ -30,11 +30,6 @@ export function blockOutlineTitle(
       case "callout":
         title = shortPhrase(markdownOutlinePhrase(block.markdown));
         break;
-      case "exercise":
-        title = shortPhrase(
-          markdownOutlinePhrase("statement" in block ? block.statement.goal : block.prompt),
-        );
-        break;
       case "comparison":
         title = shortPhrase(markdownOutlinePhrase(block.explanation ?? ""));
         break;
@@ -50,7 +45,7 @@ export function blockOutlineTitle(
     }
   }
   if (!title) return t(`block.${block.type}`);
-  return block.type === "exercise" ? t("lesson.exerciseOutline", { title }) : title;
+  return title;
 }
 
 type LessonCrumb = { label: string; to: LinkTarget };

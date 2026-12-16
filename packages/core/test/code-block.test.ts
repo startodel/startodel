@@ -74,7 +74,7 @@ test("patching a Prediction changes the Block Hash and counts the question once 
   });
   expect(lessonTextLength([block])).toBe(24);
   const intro = { type: "theory", markdown: "word ".repeat(196) };
-  expect(lessonEffort([intro, block])).toEqual({ minutes: 2, questions: 0, exercises: 0 });
+  expect(lessonEffort([intro, block])).toEqual({ minutes: 2, questions: 0 });
   const edited = Block.parse(
     applyBlockReplacement(block, {
       path: "prediction",

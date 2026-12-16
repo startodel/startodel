@@ -13,7 +13,6 @@ import {
   unmetLessonSources,
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
-import { lessonExercisePractice } from "./exercise-progress.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
@@ -53,7 +52,6 @@ import {
   validateBlockTranslation,
   validateLessonTranslation,
   withoutExpectedOutput,
-  exerciseTranslationInput,
   type BlockPatchSet,
   type BlockPatchReplace,
   type LessonCharChange,
@@ -120,20 +118,11 @@ async function writeLessonPositions(tx: Transaction, userId: string, ids: readon
   }
 }
 
-function assertExistingExercise(block: Block, previous?: LessonBlocks) {
-  if (
-    block.type === "exercise" &&
-    !previous?.some((item) => item.type === "exercise" && item.id === block.id)
-  )
-    throw new RangeError("Cannot add an Exercise Block to a Lesson. Use create_track_exercise.");
-}
-
 function lessonFields(
   { title, summary, position, blocks, terms }: Partial<LessonInput>,
   previous?: typeof lessons.$inferSelect,
 ) {
   const prepared = blocks === undefined ? undefined : prepareLessonBlocks(blocks, previous?.id);
-  for (const block of prepared ?? []) assertExistingExercise(block, previous?.blocks);
   return {
     title,
     summary,
@@ -523,7 +512,6 @@ function applyLessonBlockEdit(
       const index = blocks.findIndex((item) => item.id === edit.blockId);
       if (index < 0) return undefined;
       const replacement = Block.parse({ ...input, id: edit.blockId });
-      assertExistingExercise(replacement, blocks);
       const next = blocks.slice();
       next[index] = replacement;
       return next;
@@ -532,7 +520,6 @@ function applyLessonBlockEdit(
       if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
       const [prepared] = prepareLessonBlocks([edit.block], lessonId);
       if (!prepared) throw new RangeError("Expected a Block");
-      assertExistingExercise(prepared);
       if (blocks.some((item) => item.id === prepared.id))
         throw new RangeError("Block ids must be unique within a Lesson");
       if (edit.afterBlockId === undefined) return [prepared, ...blocks];
@@ -914,14 +901,7 @@ export function lessonsForUser(db: Connection, userId: string) {
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
               const input =
-                op.op === "patch"
-                  ? patchBlock(
-                      before?.type === "exercise" && "statement" in before
-                        ? exerciseTranslationInput(before)
-                        : withoutExpectedOutput(before!),
-                      op,
-                    )
-                  : op.block;
+                op.op === "patch" ? patchBlock(withoutExpectedOutput(before!), op) : op.block;
               const translated = validateBlockTranslation(original, input, id);
               stored = {
                 ...stored,
@@ -1146,7 +1126,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(readableLesson(userId, id));
       if (!row) return;
       const ranked = rankedTrackTopics(db, userId).as("ranked");
-      const [memberships, siblings, graphs, opened, exercisePractice] = await Promise.all([
+      const [memberships, siblings, graphs, opened] = await Promise.all([
         db
           .select({
             id: tracks.id,
@@ -1170,14 +1150,12 @@ export function lessonsForUser(db: Connection, userId: string) {
           .orderBy(lessons.position, lessons.id),
         lessonTrackGraphs(db, userId, row.topic.id),
         topicOpened(db, userId, row.topic.id),
-        lessonExercisePractice(db, userId, row.lesson),
       ]);
       const index = siblings.findIndex((lesson) => lesson.id === row.lesson.id);
       if (index < 0) return;
       return {
         ...row,
         lesson: visibleTo(userId, row.lesson),
-        exercisePractice,
         tracks: memberships,
         graphs,
         opened,

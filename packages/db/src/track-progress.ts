@@ -7,32 +7,9 @@ import { latestQuizAttempts } from "./lessons.ts";
 import { learningNextStep } from "./next-step.ts";
 import type { CatalogKey, Transaction } from "./owned.ts";
 import { reviewsBefore } from "./practice.ts";
-import { exerciseStepStates } from "./exercise-progress.ts";
 import { lessons } from "./schema.ts";
 
-type ExerciseRef = { topicId: string; lessonId: string; blockId: string; title: string };
 type Material = { id: string; topicId: string; blocks: Block[] };
-
-async function exerciseProgress(tx: Transaction, userId: string, material: Material[]) {
-  const tasks = material.flatMap(({ id: lessonId, topicId, blocks }) =>
-    blocks.flatMap((block) => (block.type === "exercise" ? [{ lessonId, topicId, block }] : [])),
-  );
-  const states = await exerciseStepStates(tx, userId, tasks);
-  const exercises: Record<"solved" | "attempted" | "notStarted", ExerciseRef[]> = {
-    solved: [],
-    attempted: [],
-    notStarted: [],
-  };
-  for (const [index, steps] of states) {
-    const { lessonId, topicId, block } = tasks[index]!;
-    const title = block.title ?? ("statement" in block ? block.statement.goal : block.prompt);
-    const exercise = { lessonId, topicId, blockId: block.id, title };
-    if (steps.every((step) => step.assessment === "got-it")) exercises.solved.push(exercise);
-    else if (steps.some((step) => step.assessment !== null)) exercises.attempted.push(exercise);
-    else exercises.notStarted.push(exercise);
-  }
-  return exercises;
-}
 
 async function quizMistakes(tx: Transaction, userId: string, material: Material[]) {
   const latest = await latestQuizAttempts(
@@ -81,9 +58,7 @@ export async function trackProgressSummary(
     .select({
       id: lessons.id,
       topicId: lessons.topicId,
-      blocks: sql<
-        Block[]
-      >`jsonb_path_query_array(${lessons.blocks}, '$[*] ? (@.type == "quiz" || @.type == "exercise")')`,
+      blocks: sql<Block[]>`jsonb_path_query_array(${lessons.blocks}, '$[*] ? (@.type == "quiz")')`,
     })
     .from(lessons)
     .where(
@@ -127,7 +102,6 @@ export async function trackProgressSummary(
     ],
     perTopic,
     quizMistakes: await quizMistakes(tx, userId, ordered),
-    exercises: await exerciseProgress(tx, userId, ordered),
     dueReviews: reviews.map(({ topicId, title, box, dueAt, hasQuiz }) => ({
       topicId,
       title,

@@ -3,8 +3,6 @@ import { publicLink } from "./public-link";
 import type { forUser } from "@startodel/db";
 import {
   blockShownLanguage,
-  exerciseTaskForStep,
-  blockHash,
   resolveReadingLanguage,
   shownLanguage,
   TranslationLanguage,
@@ -12,23 +10,9 @@ import {
   type TrackVisibility,
 } from "@startodel/core";
 import { parseCookies, type RequestEvent } from "nuxt/server";
-import { found } from "../utils/input";
 import { languageCookie } from "../../shared/locale";
 
 export type UserData = ReturnType<typeof forUser>;
-
-// Assessment evidence and the reported method belong to the agent and Author Analytics.
-export function learnerExerciseAttempt({
-  id,
-  blockId,
-  answer,
-  assessment,
-  feedback,
-  versionStatus,
-  createdAt,
-}: Awaited<ReturnType<UserData["latestExerciseAttempts"]>>[number]) {
-  return { id, blockId, answer, assessment, feedback, versionStatus, createdAt };
-}
 
 export function ownerPublicTrackLink(
   track: { id: string; visibility: TrackVisibility; language: string },
@@ -363,168 +347,6 @@ export async function presentPractice(
       slug: track.slug,
       language: track.language,
       availableLanguages: track.availableLanguages,
-    },
-  };
-}
-
-async function exerciseReading(
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  trackRef: string | undefined,
-  uiLocale: string,
-) {
-  const lesson = await data.getLesson(lessonId);
-  if (!lesson) return;
-  const track = await data.trackForTopic(lesson.topicId, trackRef);
-  const readingLanguage = track ? resolveReadingLanguage(track, uiLocale) : lesson.language;
-  const [presented] = withLang(
-    TranslationLanguage.safeParse(readingLanguage).success
-      ? await data.presentLessons([lesson], readingLanguage)
-      : untranslated([lesson], readingLanguage),
-    readingLanguage,
-  );
-  const block = presented?.blocks.find((item) => item.id === blockId);
-  const original = lesson.blocks.find((item) => item.id === blockId);
-  return { block, hash: original && blockHash(original) };
-}
-
-export async function explanationRubric(
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  trackRef: string | undefined,
-  uiLocale: string,
-  stepId?: string,
-  exerciseHash?: string | null,
-) {
-  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
-  if (exerciseHash !== undefined && exerciseHash !== reading?.hash) return;
-  const block = reading?.block;
-  if (block?.type !== "exercise" || !("statement" in block)) return;
-  return exerciseTaskForStep(block, stepId)?.rubric;
-}
-
-type HistoryAttempt = Awaited<ReturnType<UserData["exerciseHistory"]>>[number];
-
-export async function presentExerciseHistory(
-  event: RequestEvent,
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  attempts: HistoryAttempt[],
-) {
-  return found(
-    await translatedExerciseHistory(
-      data,
-      lessonId,
-      blockId,
-      attempts,
-      requestTrackRef(event),
-      requestUiLocale(event),
-    ),
-  );
-}
-
-export async function translatedExerciseHistory(
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  attempts: HistoryAttempt[],
-  trackRef: string | undefined,
-  uiLocale: string,
-) {
-  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
-  if (!reading || (!attempts.length && !reading.block)) return;
-  const { block, hash } = reading;
-  return attempts.map((attempt) => {
-    const { report, stepId, serverVerified, assessmentMethod } = attempt;
-    const { answer, ...summary } = learnerExerciseAttempt(attempt);
-    const entry = {
-      ...summary,
-      stepId,
-      serverVerified,
-      assessmentMethod,
-      reviewNote: attempt.reviewNote,
-    };
-    if (!report) return { ...entry, answer };
-    const files: Record<string, string> | string = JSON.parse(answer);
-    const { runResults, hiddenChecks } = report;
-    // Positions are stable only on a matching original Block Hash. Older
-    // attempts keep the original titles and clues saved at submission.
-    const task =
-      hash === attempt.exerciseHash && block?.type === "exercise" && "statement" in block
-        ? exerciseTaskForStep(block, stepId ?? undefined)
-        : undefined;
-    // Predictions store a JSON string and one stdout comparison. Code stores a path map.
-    if (typeof files === "string") {
-      const currentGoal =
-        task?.kind === "predict" && block && "statement" in block
-          ? block.statement.goal
-          : undefined;
-      return {
-        ...entry,
-        answer: files,
-        hiddenChecks,
-        runResults: {
-          ...runResults,
-          tests: runResults.tests.map((test) => ({ ...test, name: currentGoal ?? test.name })),
-        },
-      };
-    }
-    if (!task) return { ...entry, files, runResults, hiddenChecks };
-    const visible = task.checks.filter((c) => c.visibility === "visible");
-    const hidden = task.checks.filter((c) => c.visibility === "hidden");
-    return {
-      ...entry,
-      files,
-      runResults: {
-        ...runResults,
-        tests: runResults.tests.map((test, i) => ({ ...test, name: visible[i]!.title })),
-      },
-      hiddenChecks: hiddenChecks.map((check, i) => ({
-        title: hidden[i]!.title,
-        ...(check.onFail !== undefined && { onFail: hidden[i]!.onFail }),
-      })),
-    };
-  });
-}
-
-export async function translatedSolution(
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  trackRef: string | undefined,
-  uiLocale: string,
-  stepId: string | null,
-  request: { kind: "hint"; tier?: string } | { kind: "solution"; allowLegacy?: boolean },
-) {
-  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
-  const block = reading?.block;
-  if (block?.type !== "exercise") return;
-  if (!("statement" in block)) {
-    if (
-      request.kind !== "solution" ||
-      !request.allowLegacy ||
-      stepId !== null ||
-      !(await data.latestExerciseAttempts(lessonId, blockId))[0]
-    )
-      return;
-    return { solution: block.solution };
-  }
-  const task = exerciseTaskForStep(block, stepId ?? undefined);
-  if (!task) return;
-  if (request.kind === "hint") {
-    const hint =
-      request.tier === undefined
-        ? task.hints[0]
-        : task.hints.find((hint) => hint.tier === request.tier);
-    return hint && { hint };
-  }
-  return {
-    solution: {
-      files: task.files.filter((file) => file.role === "solution"),
-      explanation: task.explanation,
     },
   };
 }

@@ -1,6 +1,5 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
+import { referenceBody } from "../../../packages/db/test/exercise-lesson.ts";
 import { randomUUID } from "node:crypto";
-import { mapLegacyExercise } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
@@ -90,6 +89,25 @@ export function readingHttpTests(
       ] as const)
         expect((await request(path + "/" + suffix, session, "POST", body)).status).toBe(404);
     }
+    const retired = "/api/lessons/" + lesson.id + "/exercise/try";
+    for (const [method, suffix] of [
+      ["GET", "solution"],
+      ["GET", "attempts"],
+      ["GET", "attempts/" + randomUUID()],
+      ["POST", "attempts"],
+      ["PATCH", "attempts/" + randomUUID()],
+      ["PUT", "attempts/" + randomUUID() + "/review-note"],
+      ["POST", "check"],
+    ] as const) {
+      expect(
+        (await request(retired + "/" + suffix, cookie, method, method === "GET" ? undefined : {}))
+          .status,
+      ).toBe(404);
+    }
+    const lessonPage = await (await request("/api/lessons/" + lesson.id, cookie)).json();
+    expect(lessonPage.lesson.blocks.map((block: { type: string }) => block.type)).toEqual(["quiz"]);
+    for (const key of ["exercisePractice", "exerciseAttempts", "solutionBlockIds"])
+      expect(lessonPage).not.toHaveProperty(key);
     await denied(cookie);
     await data.markLessonRead(lesson.id);
     await denied(other);
@@ -139,7 +157,7 @@ export function readingHttpTests(
       }))!;
       await owner.markLessonRead(lesson.id);
       // Scope the fixture to this one exercise, never run the operator on a shared test DB.
-      const { body } = mapLegacyExercise({ ...exercise, solution: "reference-token" });
+      const body = referenceBody({ ...exercise, solution: "reference-token" });
       const saved = (await owner.createTrackExercise(track.id, {
         unlockedBy: [lesson.id],
         body: {
@@ -410,11 +428,11 @@ export function readingHttpTests(
     const { user } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
     const topic = await data.upsertTopic({ slug: "lesson-quiz-check", title: "Loops" });
-    const lesson = await seedExerciseLesson(env().db, data, {
+    const lesson = (await data.createLesson({
       topicId: topic.id,
       title: "Loop control",
-      blocks: [quiz, exercise],
-    });
+      blocks: [quiz],
+    }))!;
     const path = "/api/lessons/" + lesson.id;
     const url = path + "/quiz/check";
     const view = async () => (await request(path, cookie)).json();
@@ -951,16 +969,15 @@ export function readingHttpTests(
       summary: "Как остановить цикл.",
     });
     await data.attachTopics(track.id, [topic.slug]);
-    const lesson = await seedExerciseLesson(env().db, data, {
+    const lesson = (await data.createLesson({
       topicId: topic.id,
       title: "Stop",
       blocks: [
         theory("one", "The original paragraph."),
         theory("two", "Still the original."),
         quiz,
-        exercise,
       ],
-    });
+    }))!;
     await data.updateLesson(
       lesson.id,
       {
@@ -1052,9 +1069,8 @@ export function readingHttpTests(
       one: "ru",
       two: "en",
       check: "en",
-      try: "en",
     });
-    expect(viewed.lesson.blocks[3]).not.toHaveProperty("solution");
+    expect(viewed.lesson.blocks).toHaveLength(3);
     expect(viewed.topic.title).toBe("Циклы");
 
     const checkPath = "/api/lessons/" + lesson.id + "/quiz/check/check";
@@ -1205,13 +1221,6 @@ export function readingHttpTests(
     const judgment = await scored.json();
     expect(judgment.perQuestion).toEqual([true]);
     expect(judgment.feedback[0].explanation).toBe("break leaves the loop.");
-    await api("/api/lessons/" + lesson.id + "/exercise/try/attempts", "ru", track.slug, "POST", {
-      answer: "break",
-    });
-    const solution = await (
-      await api("/api/lessons/" + lesson.id + "/exercise/try/solution", "ru", track.slug)
-    ).json();
-    expect(solution.solution).toBe("break");
 
     async function page(path: string) {
       const response = await fetch(env().origin + path, {

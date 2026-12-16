@@ -9,7 +9,7 @@ const task = {
 } as VisibleTask;
 
 function draftKey(userId: string, hash: string) {
-  return `startodel:exercise-v2:${userId}:lesson-1:block-1:${hash}:step-1`;
+  return `startodel:exercise-v2:${userId}:track:exercise-1:${hash}:step-1`;
 }
 
 function installStorage() {
@@ -34,7 +34,7 @@ function installStorage() {
 }
 
 function open(userId: string | undefined, hash = "hash-1") {
-  return useExerciseDraft(userId, "lesson-1", "block-1", hash, "step-1", task);
+  return useExerciseDraft(userId, "exercise-1", hash, "step-1", task);
 }
 
 afterEach(() => {

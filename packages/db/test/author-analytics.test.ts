@@ -1,4 +1,4 @@
-import { seedExerciseLesson } from "./exercise-lesson.ts";
+import { explanation, pastAttempt, sourceExercise } from "./exercise-lesson.ts";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -577,11 +577,10 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   test("leaving preserves study history, and returning resumes the same Enrollment", async () => {
     const topic = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     await author.attachTopics(source.id, [topic.slug]);
-    const lesson = await seedExerciseLesson(db, author, {
+    const lesson = (await author.createLesson({
       topicId: topic.id,
       title: "Scans",
       blocks: [
-        { type: "exercise", id: "ex", prompt: "Explain a scan", solution: "Visit each row" },
         {
           type: "quiz",
           id: "q",
@@ -594,7 +593,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
           ],
         },
       ],
-    });
+    }))!;
     const start = () => learner.enrollTrack(members[0]!.handle, source.slug);
     await expect(author.enrollTrack(members[0]!.handle, source.slug)).rejects.toThrow("own");
     const [first, again] = await Promise.all([start(), start()]);
@@ -613,10 +612,9 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect((await learner.recordQuizAttempt(lesson.id, "q", [0], "ui"))?.lessonOwnerId).toBe(
       members[0]!.id,
     );
-    const submissionId = randomUUID();
-    const submit = () =>
-      learner.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id, submissionId);
-    const saved = await submit();
+    const exercise = await sourceExercise(db, author, source.id, lesson.id, "ex");
+    const saved = await pastAttempt(db, learner, lesson.id, "ex", "Scan rows", source.id);
+    const history = () => learner.trackExerciseHistory(exercise.id);
     expect(saved).toMatchObject({
       lessonOwnerId: members[0]!.id,
       trackOwnerId: members[0]!.id,
@@ -629,9 +627,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
 
     expect(await other.markLessonRead(lesson.id)).toBeUndefined();
     expect(await other.recordQuizAttempt(lesson.id, "q", [0], "ui")).toBeUndefined();
-    expect(
-      await other.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id),
-    ).toBeUndefined();
+    expect(await other.trackExerciseHistory(exercise.id)).toBeUndefined();
     expect(await other.startGrill({ title: "Scans", trackId: source.id })).toBeUndefined();
     for (const [table, column] of [
       ["lesson_progress", "lesson_owner_id"],
@@ -647,7 +643,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const left = await learner.leaveTrack(source.id);
     expect(left?.leftAt).toBeInstanceOf(Date);
     expect(await learner.getLesson(lesson.id)).toBeUndefined();
-    expect(await submit()).toBeUndefined();
+    expect(await history()).toBeUndefined();
     expect((await learner.getProgress()).recentExerciseAttempts).toMatchObject([
       { id: saved!.id, versionStatus: "unknown" },
     ]);
@@ -658,9 +654,8 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     });
     await db.update(tracks).set({ visibility: "public" }).where(eq(tracks.id, source.id));
     expect(await start()).toMatchObject({ id: first!.id, leftAt: null });
-    expect(await submit()).toEqual(saved);
     expect((await learner.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
-    expect((await learner.latestExerciseAttempts(lesson.id))[0]?.answer).toBe("Scan rows");
+    expect(await history()).toMatchObject([{ answer: "Scan rows", versionStatus: "current" }]);
   });
   test("personal Lessons stay separate and an author's Topic earns Mastery on the learner's slug", async () => {
     const t = await author.upsertTopic({ slug: "shared", title: "Author title" });
@@ -746,26 +741,76 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   test("Author Analytics counts each attempted Exercise once", async () => {
     const topic = await author.upsertTopic({ slug: "cost", title: "Cost" });
     await author.attachTopics(source.id, [topic.slug]);
-    const task = { type: "exercise", prompt: "Explain the estimate", solution: "Estimated work" };
-    const required = { ...task, id: "why", requiredForPracticeCompletion: true };
-    const extra = { ...task, id: "extra" };
-    const lesson = await seedExerciseLesson(db, author, {
-      topicId: topic.id,
-      title: "Costs",
-      blocks: [required, extra],
-    });
+    const lesson = (await author.createLesson({ topicId: topic.id, title: "Costs" }))!;
+    const extra = await sourceExercise(db, author, source.id, lesson.id, "extra");
+    const required = await sourceExercise(db, author, source.id, lesson.id, "why");
     await learner.enrollTrack(members[0]!.handle, source.slug);
     const overview = async () => (await author.getTrackAnalytics(source.id))!.topics[0];
-    await learner.saveExerciseAttempt(lesson.id, extra.id, "Work");
-    expect(await overview()).toMatchObject({ exerciseCompletion: 0.5 });
-    const attempt = (await learner.saveExerciseAttempt(lesson.id, required.id, "Work"))!;
-    await learner.assessExerciseAttempt(lesson.id, required.id, attempt.id, "got-it");
-    expect(await overview()).toMatchObject({ exerciseCompletion: 1 });
-    await author.updateLesson(lesson.id, {
-      blocks: [{ ...required, prompt: "Estimate cost" }, extra],
+    await learner.markLessonRead(lesson.id);
+    await learner.checkTrackExercise(extra.id, { answer: "Work" }, async () => {
+      throw new Error("No execution");
     });
-    await learner.saveExerciseAttempt(lesson.id, required.id, "Retry");
+    expect(await overview()).toMatchObject({ exerciseCompletion: 0.5 });
+    await pastAttempt(db, learner, lesson.id, "why", "Work", source.id, { assessment: "got-it" });
     expect(await overview()).toMatchObject({ exerciseCompletion: 1 });
+    await author.updateTrackExercise(required.id, {
+      body: { ...explanation, introduction: "Estimate cost" },
+    });
+    await pastAttempt(db, learner, lesson.id, "why", "Retry");
+    expect(await overview()).toMatchObject({ exerciseCompletion: 1 });
+  });
+
+  test("Topic analytics counts native and migrated Exercises once, independent of Solve credit", async () => {
+    const topic = await author.upsertTopic({ slug: "cost", title: "Cost" });
+    const extra = await author.upsertTopic({ slug: "extra", title: "Extra" });
+    await author.attachTopics(source.id, [topic.slug, extra.slug]);
+    const first = (await author.createLesson({ topicId: topic.id, title: "Plan" }))!;
+    const second = (await author.createLesson({ topicId: topic.id, title: "Scan" }))!;
+    const reading = (await author.createLesson({ topicId: extra.id, title: "More" }))!;
+    const native = (await author.createTrackExercise(source.id, {
+      body: explanation,
+      unlockedBy: [first.id, second.id],
+      relatedLessons: [first.id, reading.id],
+    }))!;
+    const moved = await sourceExercise(db, author, source.id, first.id, "old");
+    await learner.enrollTrack(members[0]!.handle, source.slug);
+    await learner.markLessonRead(first.id);
+    await learner.markLessonRead(second.id);
+    const overview = async () => (await author.getTrackAnalytics(source.id))!.topics;
+    const breakdown = async () => (await author.getTrackAnalytics(source.id, "lesson"))!.lessons;
+    await pastAttempt(db, learner, first.id, "old", "Old answer", source.id, {
+      assessment: "got-it",
+      exerciseHash: null,
+      reviewNote: "private",
+    });
+    expect(await overview()).toMatchObject([
+      { exerciseCompletion: 0.5 },
+      { exerciseCompletion: null },
+    ]);
+    expect(await learner.readTrackExercise(moved.id)).toMatchObject({ outcome: "not-started" });
+    for (const answer of ["First try", "Retry"]) {
+      await learner.checkTrackExercise(native.id, { answer }, async () => {
+        throw new Error("No execution");
+      });
+    }
+    expect(await overview()).toMatchObject([
+      { exerciseCompletion: 1 },
+      { exerciseCompletion: null },
+    ]);
+    const details = await breakdown();
+    expect(details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lessonId: first.id,
+          exercises: expect.objectContaining({ passedLearners: 1 }),
+        }),
+        expect.objectContaining({
+          lessonId: second.id,
+          exercises: expect.objectContaining({ submittedLearners: 0 }),
+        }),
+      ]),
+    );
+    expect(JSON.stringify(details)).not.toMatch(/private|Old answer|First try|Retry/);
   });
 
   test("Lesson breakdown follows study order and counts only the Track's Enrollment cohort", async () => {
@@ -784,14 +829,11 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         },
       ],
     };
-    const exercise = {
-      type: "exercise",
-      prompt: "Explain the estimate",
-      solution: "Estimated work",
+    const createLesson = async (topicId: string, title: string, position: number) => {
+      const lesson = (await author.createLesson({ topicId, title, position, blocks: [quiz] }))!;
+      for (const block of ["a", "b"]) await sourceExercise(db, author, source.id, lesson.id, block);
+      return lesson.id;
     };
-    const blocks = [quiz, { ...exercise, id: "a" }, { ...exercise, id: "b" }];
-    const createLesson = async (topicId: string, title: string, position: number) =>
-      (await seedExerciseLesson(db, author, { topicId, title, position, blocks })).id;
     const last = await createLesson(joins.id, "Hash joins", 0);
     const second = await createLesson(plans.id, "Scans", 1);
     const first = await createLesson(plans.id, "Costs", 0);
@@ -823,7 +865,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     for (const reader of [author, outside]) {
       expect(await reader.markLessonRead(first)).toBeDefined();
       expect(await reader.recordQuizAttempt(first, quiz.id, [1], "ui")).toBeDefined();
-      expect(await reader.saveExerciseAttempt(first, "a", "My answer")).toBeDefined();
+      await pastAttempt(db, reader, first, "a", "My answer");
       expect(await reader.submitFlag(target, { kind: "error" })).toBeDefined();
     }
     await learner.markLessonRead(first);
@@ -846,9 +888,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       assessment?: ExerciseAssessment,
       trackId = source.id,
     ) {
-      const attempt = await reader.saveExerciseAttempt(lessonId, blockId, "Work", trackId);
-      if (assessment)
-        await reader.assessExerciseAttempt(lessonId, blockId, attempt!.id, assessment);
+      await pastAttempt(db, reader, lessonId, blockId, "Work", trackId, { assessment });
     }
     await submit(learner, first, "a", "not-yet");
     await submit(learner, first, "a", "got-it");
@@ -941,7 +981,10 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         flags: { unclear: 0, tooHard: 0, error: 0, outdated: 0, openTotal: 0 },
       },
     ]);
-    await author.deleteLessonBlock(first, "a");
+    await db.$client.query(
+      "delete from track_exercises where id=(select exercise_id from track_exercise_sources where lesson_id=$1 and block_id='a' and track_id=$2)",
+      [first, source.id],
+    );
     expect((await breakdown())?.lessons?.[0]?.exercises).toMatchObject({
       submittedLearners: 2,
       passedLearners: 1,
@@ -1059,46 +1102,28 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   });
   test("the original author sees only results for this Enrollment and no account or Profile fields", async () => {
     const topic = await author.upsertTopic({ slug: "estimates", title: "Estimates" });
-    const task = {
-      type: "exercise" as const,
-      id: "explain",
-      prompt: "What can skew an estimate?",
-      solution: "Skewed data.",
-    };
-    const lesson = await seedExerciseLesson(db, author, {
-      topicId: topic.id,
-      title: "Cardinality",
-      blocks: [task],
-    });
+    const lesson = (await author.createLesson({ topicId: topic.id, title: "Cardinality" }))!;
     await author.attachTopics(source.id, [topic.slug]);
     const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
     const anchor = await learner.upsertTopic({ slug: topic.slug, title: "My estimates" });
     const unrelated = await learner.createTrack({ title: "Other work" });
     await learner.attachTopics(unrelated.id, [anchor.slug]);
-    const answer = (await learner.saveExerciseAttempt(
-      lesson.id,
-      task.id,
-      "Uneven distribution",
-      source.id,
-    ))!;
+    const exercise = await sourceExercise(db, author, source.id, lesson.id, "explain");
     const assessment = {
       feedback: "Explain how the skew affects the estimate.",
       assessmentMethod: "agent_review" as const,
       evidence: "Identified skew without explaining the effect.",
     };
-    const result = await learner.assessExerciseAttempt(
+    const result = await pastAttempt(
+      db,
+      learner,
       lesson.id,
-      task.id,
-      answer.id,
-      "partly",
-      assessment,
+      "explain",
+      "Uneven distribution",
+      source.id,
+      { ...assessment, assessment: "partly", assessedAt: new Date() },
     );
-    await learner.saveExerciseAttempt(
-      lesson.id,
-      task.id,
-      "Unrelated exercise answer",
-      unrelated.id,
-    );
+    await pastAttempt(db, learner, lesson.id, "explain", "Unrelated exercise answer", unrelated.id);
     for (const [trackId, prompt] of [
       [source.id, "How did the estimate differ?"],
       [unrelated.id, "Unrelated Grill prompt"],
@@ -1120,12 +1145,14 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         assessment: "partly",
         serverVerified: false,
         ...assessment,
-        assessedAt: result!.attempt.assessedAt!.toISOString(),
+        assessedAt: result.assessedAt!.toISOString(),
         versionStatus: "current",
         outdated: false,
       },
     ]);
-    await author.updateLesson(lesson.id, { blocks: [] });
+    await author.updateTrackExercise(exercise.id, {
+      body: { ...explanation, introduction: "Updated." },
+    });
     expect((await author.getLearnerAnalytics(source.id, enrollment.id))?.exercises).toMatchObject([
       { ...assessment, versionStatus: "outdated", outdated: true },
     ]);

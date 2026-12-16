@@ -1,0 +1,2 @@
+ALTER TABLE "lesson_translations" ADD CONSTRAINT "lesson_translations_no_exercise_blocks" CHECK (not ("lesson_translations"."blocks" @? '$.* ? (@.type == "exercise")'));--> statement-breakpoint
+ALTER TABLE "lessons" ADD CONSTRAINT "lessons_no_exercise_blocks" CHECK (not ("lessons"."blocks" @> '[{"type":"exercise"}]'::jsonb));

@@ -1,6 +1,6 @@
 # Exercise quality bar
 
-Use `create_track_exercise` for new practice. When designing a Track Exercise or revising an existing Exercise v2 Block, pick one concept from the Lesson. Give the learner a fresh reason to use it. If the Lesson rounded a journey time up to whole minutes, ask them to pack a bakery order into whole trays.
+Use `create_track_exercise` for new practice. When designing or revising a Track Exercise, pick one concept from the Lesson. Give the learner a fresh reason to use it. If the Lesson rounded a journey time up to whole minutes, ask them to pack a bakery order into whole trays.
 
 ## Self-review checklist
 

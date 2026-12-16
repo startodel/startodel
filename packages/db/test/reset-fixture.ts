@@ -1,4 +1,4 @@
-import { seedExerciseLesson } from "./exercise-lesson.ts";
+import { pastAttempt } from "./exercise-lesson.ts";
 import { forUser, type Database } from "@startodel/db";
 import { randomUUID } from "node:crypto";
 
@@ -11,7 +11,7 @@ export async function nodeTrack(db: Database, ownerId: string) {
   });
   const topic = await author.upsertTopic({ slug: "backpressure", title: "Backpressure" });
   await author.attachTopics(track.id, [topic.slug]);
-  const lesson = await seedExerciseLesson(db, author, {
+  const lesson = (await author.createLesson({
     topicId: topic.id,
     title: "Pause a writable stream",
     blocks: [
@@ -31,25 +31,25 @@ export async function nodeTrack(db: Database, ownerId: string) {
           },
         ],
       },
-      { type: "exercise", id: "pause", prompt: "Pause the producer.", solution: "Wait for drain." },
     ],
-  });
+  }))!;
   await db.$client.query("update tracks set visibility='public' where id=$1 and user_id=$2", [
     track.id,
     ownerId,
   ]);
-  return { track, topic, lesson };
+  return { track, topic, lesson, db };
 }
 
 export async function studyNode(
   reader: ReturnType<typeof forUser>,
-  { track, topic, lesson }: Awaited<ReturnType<typeof nodeTrack>>,
+  { track, topic, lesson, db }: Awaited<ReturnType<typeof nodeTrack>>,
 ) {
   await reader.openTopic(topic.id);
   await reader.markLessonRead(lesson.id);
   await reader.recordQuizAttempt(lesson.id, "buffer", [{ choice: 0 }], "mcp");
-  const attempt = await reader.saveExerciseAttempt(lesson.id, "pause", "Wait for drain.", track.id);
-  await reader.assessExerciseAttempt(lesson.id, "pause", attempt!.id, "got-it");
+  await pastAttempt(db, reader, lesson.id, "pause", "Wait for drain.", track.id, {
+    assessment: "got-it",
+  });
   const anchor = (await reader.getMastery(topic.id))!.topicId;
   const revision = (await reader.getPractice(anchor))!.revision;
   await reader.submitPractice(anchor, revision, [

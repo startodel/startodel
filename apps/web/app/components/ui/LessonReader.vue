@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { exerciseMarkdown } from "../../../shared/exercise";
 import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
 import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
@@ -7,8 +6,7 @@ import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
 /** A Lesson laid out for reading: the trail, the heading, every Block and the contents list.
- * A Quiz or an Exercise goes through the `quiz` or `exercise` slot, so the caller decides what
- * it may show. Without the slot it is read-only.
+ * The Quiz slot is interactive only in a signed-in Lesson. Without it, the Quiz is read-only.
  */
 const props = defineProps<{
   lessonId: string;
@@ -253,21 +251,6 @@ useStudyOutline(() => props.study);
         </template>
         <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
           <UiQuiz :name="b.id" :questions="b.questions" read-only />
-        </slot>
-        <slot v-else-if="b.type === 'exercise' && 'statement' in b" name="exercise-v2" :block="b">
-          <UiProse :markdown="exerciseMarkdown(b)" />
-        </slot>
-        <slot v-else-if="b.type === 'exercise'" name="exercise" :block="b">
-          <UiExercise
-            :lesson-id="lessonId"
-            :block-id="b.id"
-            :kind="b.kind"
-            :prompt="b.prompt"
-            :starter-code="b.starterCode"
-            :language="b.language"
-            :hints="b.hints"
-            read-only
-          />
         </slot>
       </UiLessonBlock>
       <section v-if="terms?.length" class="lesson__terms" :aria-label="$t('lesson.terms')">

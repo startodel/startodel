@@ -5,8 +5,6 @@ import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
-  sampleExerciseV2,
-  useSampleExercisePractice,
   sampleBoardTopics,
   sampleProgramme,
   sampleEdges,
@@ -26,13 +24,8 @@ const topics = sampleBoardTopics(useIndexTag());
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
-const blocks: PublicBlock[] = [...lesson.blocks, sampleExerciseV2];
-const exercisePractice = useSampleExercisePractice();
+const blocks: PublicBlock[] = lesson.blocks;
 const quiz = lesson.blocks.find((b) => b.type === "quiz") as Extract<SampleBlock, { type: "quiz" }>;
-const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
-  SampleBlock,
-  { type: "exercise" }
->;
 const parentScreen = screenPath(props.state === "public" ? "public-track" : "track");
 const crumbs = lessonCrumbs(
   {
@@ -88,42 +81,7 @@ const study = computed(() => ({
   topics,
   edges: sampleEdges,
 }));
-const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
-if (props.state === "answered") {
-  attempt.value = {
-    answer: `export function measureLag(intervalMs, report) {
-  let due = performance.now() + intervalMs;
-  return setInterval(() => {
-    report(performance.now() - due);
-    due = performance.now() + intervalMs;
-  }, intervalMs);
-}`,
-    assessment: "partly",
-    feedback: exercise.hints[1]!,
-    versionStatus: "outdated",
-    createdAt: "2026-12-03T11:00:00Z",
-  };
-}
-function saveAnswer(answer: string) {
-  attempt.value = {
-    answer,
-    assessment: null,
-    feedback: null,
-    versionStatus: "current",
-    createdAt: new Date().toISOString(),
-  };
-}
-const solution = ref<string>();
-const revealing = ref(false);
-function reveal() {
-  revealing.value = true;
-  setTimeout(() => {
-    solution.value = exercise.solution;
-    revealing.value = false;
-  }, 500);
-}
-const done = (id: string) =>
-  id === quiz.id ? quizPassed.value : id === exercise.id ? !!solution.value : undefined;
+const done = (id: string) => (id === quiz.id ? quizPassed.value : undefined);
 const read = ref(props.state === "answered");
 function advance(target: "next" | "review") {
   read.value = true;
@@ -228,25 +186,6 @@ const lock = computed(() =>
           :busy="busy"
           :check="check"
           @finish="submit"
-        />
-      </template>
-      <template #exercise-v2="{ block: b }">
-        <UiExerciseAnnouncement :exercise="b" v-bind="exercisePractice" />
-      </template>
-      <template #exercise="{ block: b }">
-        <UiExercise
-          :lesson-id="lesson.id"
-          :block-id="b.id"
-          :prompt="b.prompt"
-          :hints="b.hints"
-          can-save
-          has-solution
-          :attempt="attempt"
-          @save="saveAnswer($event)"
-          @assess="attempt && (attempt.assessment = $event)"
-          :solution="solution"
-          :revealing="revealing"
-          @reveal="reveal"
         />
       </template>
       <template #end>

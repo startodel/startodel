@@ -11,12 +11,6 @@ export function registerTrackExercises(register: Register, data: UserData) {
   }
 
   register(
-    "migrate_lesson_exercises",
-    "Move Exercise v2 Blocks from your original Lesson to every Track containing it. Pass lessonId and dryRun (required). Start with dryRun true to preview conversions, destination Tracks, zero-based positions and skipped Blocks without writing. Review all destinations before using false. The Tool appends eligible Exercises in order, copies Translations, links learner history and removes the converted Blocks atomically. Use draft_exercise_migration for legacy Exercises first. See read_guide with name lessons-and-blocks.",
-    z.strictObject({ lessonId: id, dryRun: z.boolean() }),
-    ({ lessonId, dryRun }) => data.migrateLessonExercises(lessonId, dryRun),
-  );
-  register(
     "create_track_exercise",
     "Create a Track Exercise on your original Track. Use Track Exercises for new practice. Supply the Exercise v2 body with type exercise and no Block id. Every write and fix task needs executable Checks. Supply one or more distinct Lesson ids in unlockedBy. All must belong to this Track. relatedLessons defaults to unlockedBy. Omit position to append or supply a zero-based position. Returns a summary. Call validate_exercise with the returned id as exerciseId. See read_guide with name lessons-and-blocks.",
     TrackExerciseInput.extend({ trackId: id }),

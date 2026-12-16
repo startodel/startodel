@@ -50,19 +50,15 @@ test("the guide or Tool description documents every current check_track issue co
   ).toEqual([]);
 });
 
-test("the Track report and Lesson guide explain migration for both Exercise formats", () => {
+test("the guide and the Track report do not send authors to retired Lesson APIs", () => {
   const descriptions = new Map<string, string>();
   registerCatalog((name, description) => descriptions.set(name, description), {} as UserData, "");
-  const guide = workflow("lessons-and-blocks");
-  for (const text of [descriptions.get("check_track"), guide]) {
-    expect(text).toContain("exercise_block_not_migrated");
-    expect(text).toContain("exercise_legacy_format");
-    expect(text).toContain("hasRequiredForPracticeCompletion");
-    expect(text).toContain("draft_exercise_migration");
+  for (const text of [descriptions.get("check_track"), workflow("lessons-and-blocks")]) {
+    expect(text).not.toMatch(
+      /exercise_block_not_migrated|exercise_legacy_format|draft_exercise_migration|migrate_lesson_exercises/,
+    );
   }
-  const tool = descriptions.get("draft_exercise_migration");
-  expect(tool).toMatch(/lessonId.*blockId.*draft.*notes.*validate_exercise/);
-  expect(tool).toContain("read_guide with name lessons-and-blocks");
+  expect(workflow("lessons-and-blocks")).toContain("create_track_exercise");
 });
 
 test("the Lesson workflow links to every worked reference as an MCP resource", () => {
@@ -167,7 +163,7 @@ test("every worked reference payload passes its content write schema", () => {
         TopicObjectives.min(3).max(6).parse(payload.objectives);
         continue;
       }
-      if (payload.type === "exercise" && id !== "references/legacy-exercise-migration") {
+      if (payload.type === "exercise") {
         expect(() => TrackExerciseInput.shape.body.parse(payload), id).not.toThrow();
         continue;
       }
@@ -180,10 +176,6 @@ test("every worked reference payload passes its content write schema", () => {
         LessonTermInputs.parse(payload.terms);
       }
       const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
-      expect(
-        blocks.some((block) => block.type === "exercise"),
-        id,
-      ).toBe(false);
       expect(lessonSizeWarnings(blocks), id).toEqual([]);
       for (const block of blocks) {
         if (block.type !== "code" || !block.runnable) continue;
@@ -199,7 +191,6 @@ test("every worked reference payload passes its content write schema", () => {
 const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "block_too_many_new_terms",
   "teaching_forward_reference",
-  "predict_exercise_without_code",
   "code_without_trace",
   "code_retold_in_following_theory",
   "run_instruction_in_prose",
@@ -522,7 +513,7 @@ test("the program is visible before a prediction and caveats match the Track Aud
   expect(lesson).toMatch(/unscored Prediction.*`prediction`.*runnable Code Block/i);
   expect(lesson).toContain("Skip and just run");
   expect(lesson).toContain("prediction_in_prose");
-  expect(lesson).toMatch(/legacy `predict`.*`starterCode`.*directly above/i);
+  expect(lesson).toMatch(/Reserve `predict` for checked practice.*`readonly`/);
   expect(lesson).toMatch(/runnable: true.*runtime: "node-26"/);
   expect(lesson).toMatch(/omit local setup and run instructions/i);
   expect(lesson).toMatch(/2 to 8.*files.*entry/);

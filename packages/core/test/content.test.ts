@@ -2,7 +2,6 @@ import { expect, test } from "vite-plus/test";
 import {
   Block,
   BlockInput,
-  blockHash,
   LessonBlocks,
   lessonSizeMetrics,
   prepareLessonBlocks,
@@ -151,34 +150,11 @@ test.each([
     { title: "Talk", url: "https://youtube.com.example/watch?v=abc" },
   ],
   ["quiz", { questions: [question] }, { questions: [{ ...question, correctIndex: 2 }] }],
-  ["exercise", { prompt: "Try it", solution: "Done", hints: ["Hint"] }, { prompt: "Try it" }],
 ])("validates %s Blocks", (type, valid, invalid) => {
   expect(Block.safeParse({ id: "one", type, ...valid }).success).toBe(true);
   const titled = Block.parse({ id: "one", type, ...valid, title: "Timer callbacks" });
   expect(publicLessonBlock(titled)).toMatchObject({ title: "Timer callbacks" });
   expect(Block.safeParse({ id: "one", type, ...invalid }).success).toBe(false);
-});
-
-test("Exercise editor fields survive validation and the learner-facing projection", () => {
-  const exercise = { id: "e", type: "exercise", prompt: "Edit this.", solution: "Answer" };
-  for (const fields of [
-    {},
-    { starterCode: "" },
-    { language: "css" },
-    { starterCode: "x", language: "ts" },
-    { requiredForPracticeCompletion: true },
-    { requiredForPracticeCompletion: false },
-  ]) {
-    const block = Block.parse({ ...exercise, ...fields });
-    expect(publicLessonBlock(block)).toMatchObject({ prompt: exercise.prompt, ...fields });
-    expect(publicLessonBlock(block)).not.toHaveProperty("solution");
-  }
-  expect(BlockInput.safeParse({ ...exercise, requiredForPracticeCompletion: "true" }).success).toBe(
-    false,
-  );
-  expect(blockHash(Block.parse({ ...exercise, requiredForPracticeCompletion: true }))).not.toBe(
-    blockHash(Block.parse(exercise)),
-  );
 });
 
 test("recognizes only the supported YouTube video URLs", () => {
