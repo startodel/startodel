@@ -172,6 +172,7 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
   const keyVoice: Voice = pocket ? "pocketKeys" : style === 2 ? "string" : "rhodes";
   const lead: Voice = style === 0 ? "felt" : style === 1 ? "vibes" : "string";
   const accents = style < 3 && seed % 3 !== 0;
+  const leadGain = pocket ? 1.22 : 1;
   const events: Event[] = [];
   function push(event: Event) {
     const grid = style === 0 ? 1 : 0.5;
@@ -317,7 +318,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
     if (!isSparse && bar % 4 === 3 && !outro) {
       add("snare", style, position + 3.62, 0.22, drums * 0.046, -0.25);
     }
-    if (outro && accents) add(lead, nearest(key, 69), position + 0.04, 2.5, 0.027, 0.15, true);
+    if (outro && accents)
+      add(lead, nearest(key, 69), position + 0.04, 2.5, 0.027 * leadGain, 0.15, true);
     if (!accents || bar % 2 || bar >= last - 2) continue;
     const response = bar % 4 === 2;
     const group: readonly (readonly [number, number])[] = intro
@@ -351,9 +353,10 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       previous = midi;
       const voice = bridgeBar ? "felt" : lead;
       if (hold > 1.2 && i > 0 && rand() < 0.18)
-        add(voice, midi - 1, position + at - 0.135, 0.085, 0.01, 0.13, true);
+        add(voice, midi - 1, position + at - 0.135, 0.085, 0.01 * leadGain, 0.13, true);
       const strength =
         (bridgeBar ? 0.024 : 0.043) *
+        leadGain *
         (0.85 + 0.19 * Math.sin((Math.PI * (i + 0.5)) / group.length));
       add(voice, midi, position + at + lag, hold * (0.97 + rand() * 0.05), strength, 0.13, true);
     });
