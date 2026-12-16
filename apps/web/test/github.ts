@@ -82,6 +82,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "step-calendar",
       "exercise-reader",
       "exercise-answer",
+      "exercise-sequence",
       "exercise-stranger",
       "exercise-browser",
       "exercise-migrated",
