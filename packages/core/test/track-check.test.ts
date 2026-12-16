@@ -799,11 +799,7 @@ test.each([
 ])("only a question missing its own snippet warns for the prompt %s", (prompt) => {
   const prediction = asked(prompt, 1, ["0", "1"]);
   const result = report([
-    lesson([
-      { type: "code", language: "js", code: "return 1" },
-      theory(),
-      quiz([{ ...prediction, code: { language: "js", source: "return 1" } }, prediction]),
-    ]),
+    lesson([quiz([{ ...prediction, code: { language: "js", source: "return 1" } }, prediction])]),
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
@@ -827,11 +823,7 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
   (option) => {
     const prediction = asked("Which callback runs twice?", 1, [option, "Neither"]);
     const result = report([
-      lesson([
-        { type: "code", language: "js", code: "callback();" },
-        theory(),
-        quiz([{ ...prediction, code: { language: "js", source: "  " } }]),
-      ]),
+      lesson([quiz([{ ...prediction, code: { language: "js", source: "  " } }])]),
       lesson([quiz([question(1)])], "lesson-2"),
     ]);
     expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
@@ -924,6 +916,49 @@ test.each([
     "questions[2].code",
   ]);
 });
+
+test.each([
+  ["en", "What does this example describe?"],
+  ["ru", "Что описывает этот пример?"],
+])(
+  "B02 (%s): only real snippets provide context for other questions in the same Quiz",
+  (_language, prompt) => {
+    const question = asked(prompt, 0, ["a", "b"]);
+    const fixture = (language: string, source: string) => [
+      quiz([{ ...question, code: { language, source } }, question]),
+      quiz([question], "another-quiz"),
+    ];
+    for (const language of ["text", "unknown-label"]) {
+      expect(snippetFindings(fixture(language, "A prose example"))).toEqual([]);
+    }
+    expect(snippetFindings(fixture("python", "  ")).map((i) => i.patchPath)).toEqual([
+      "questions[0].code",
+    ]);
+    expect(
+      snippetFindings(fixture("python", "print('a')")).map((i) => [i.blockId, i.patchPath]),
+    ).toEqual([["check", "questions[1].code"]]);
+  },
+);
+
+test.each([
+  [
+    "en",
+    "What does this example describe?",
+    "What does this code return?",
+    "What happens to combined?",
+  ],
+  ["ru", "Что описывает этот пример?", "Что вернёт этот код?", "Как изменится combined?"],
+])(
+  "B01 and B02 (%s): a prose Comparison wins over unrelated code for generic references",
+  (_language, generic, explicit, identifier) => {
+    const findings = snippetFindings([
+      { type: "code", id: "sample", language: "js", code: "const combined = 1 + 2" },
+      comparison("text", "An official governs.", "An elected archon governs."),
+      quiz([generic, explicit, identifier].map((prompt) => asked(prompt, 0, ["a", "b"]))),
+    ]);
+    expect(findings.map((i) => i.patchPath)).toEqual(["questions[1].code", "questions[2].code"]);
+  },
+);
 
 const temperaturePrompt = "Какая температура выше?";
 
