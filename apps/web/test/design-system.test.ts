@@ -267,6 +267,11 @@ test("Lesson readers and the feedback showcase offer the same Lesson clarity pro
   expect(sourceOf("components/showcase/sections/Feedback.vue")).toContain("<UiLessonClarity");
 });
 
+// Nuxt's Lazy prefix changes how the component is loaded, not which component is rendered.
+function componentTags(source: string) {
+  return [...source.matchAll(/<(?:Lazy)?((?:Ui|Showcase)\w+)\b/g)].map(([, tag]) => tag!);
+}
+
 test("every UI component is rendered by a showcase specimen", () => {
   const components = new Map(
     vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),
@@ -278,8 +283,8 @@ test("every UI component is rendered by a showcase specimen", () => {
     const file = pending.pop()!;
     if (visited.has(file)) continue;
     visited.add(file);
-    for (const [, tag] of sourceOf(file).matchAll(/<(Ui\w+)\b/g)) {
-      const component = components.get(tag!);
+    for (const tag of componentTags(sourceOf(file))) {
+      const component = components.get(tag);
       if (component) pending.push(component);
     }
   }
@@ -302,11 +307,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     ...vueFiles("components/showcase/planned/"),
     ...sections,
   ];
-  const direct = new Set(
-    pages.flatMap((page) =>
-      [...sourceOf(page).matchAll(/<((?:Ui|Showcase)\w+)\b/g)].map(([, tag]) => tag!),
-    ),
-  );
+  const direct = new Set(pages.flatMap((page) => componentTags(sourceOf(page))));
 
   // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
   // components page lists the component with a link to that screen instead.
@@ -402,12 +403,12 @@ test("every UI component has its own specimen, a mock screen or a host that show
       continue;
     }
     const mock = id.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
-    if (!new RegExp(`<${name}\\b`).test(sourceOf(`components/showcase/screens/${mock}.vue`)))
+    if (!componentTags(sourceOf(`components/showcase/screens/${mock}.vue`)).includes(name))
       problems.push(`${name}: the mock screen "${id}" does not render it`);
   }
   for (const [name, host] of Object.entries(parts)) {
     const file = components.get(host) ?? host.replace("Showcase", "components/showcase/") + ".vue";
-    if (!new RegExp(`<${name}\\b`).test(sourceOf(file)))
+    if (!componentTags(sourceOf(file)).includes(name))
       problems.push(`${name}: ${host} does not render it`);
     if (!direct.has(host) && !(host in parts) && !(host in screens))
       problems.push(`${name}: ${host} has no specimen`);
