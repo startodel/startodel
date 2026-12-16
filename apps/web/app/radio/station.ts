@@ -13,7 +13,6 @@ type Run = {
   ctx: AudioContext;
   master: GainNode;
   worker?: Worker;
-  compact: boolean;
   number: number;
   seed: number;
   key?: number;
@@ -93,7 +92,7 @@ export function createLearningRadio() {
     const job: Request = {
       seed,
       preset: choosePreset(genres.value, seed, r.current?.preset ?? r.last),
-      seconds: r.compact || r.number++ % 2 === 0 ? 120 : 180,
+      seconds: r.number++ % 2 === 0 ? 120 : 180,
       key: r.key,
     };
     r.pending = job;
@@ -248,12 +247,9 @@ export function createLearningRadio() {
       const master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
-      // Cap narrow views at two minutes, including when a mouse is connected.
-      const compact = window.matchMedia("(max-width: 39rem)").matches;
       const r: Run = {
         ctx,
         master,
-        compact,
         number: 0,
         seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
         wantsPlayback: true,
@@ -272,6 +268,11 @@ export function createLearningRadio() {
         if (!run) phase.value = "error";
       }
     }
+  }
+
+  function suspend() {
+    // Includes a resize during the first render or while resume() is in flight.
+    if (run?.wantsPlayback) pause(run);
   }
 
   function toggle() {
@@ -329,7 +330,7 @@ export function createLearningRadio() {
       r.worker?.terminate();
       r.worker = undefined;
       r.pending = undefined;
-      if (!r.compact) r.number--;
+      r.number--;
       next(r);
     } else if (
       queued.value &&
@@ -343,7 +344,7 @@ export function createLearningRadio() {
       r.current?.gain.gain.cancelScheduledValues(r.next.starts);
       disconnect(r.next);
       r.next = undefined;
-      if (!r.compact) r.number--;
+      r.number--;
       next(r);
     }
   }
@@ -353,6 +354,7 @@ export function createLearningRadio() {
     genres,
     start,
     toggle,
+    suspend,
     canSkip,
     skip,
     stop,

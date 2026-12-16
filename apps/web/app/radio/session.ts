@@ -7,7 +7,8 @@ function learningRadioSession() {
   const { user } = useUserSession();
   const flag = String(useRuntimeConfig().public.learningRadio) === "true";
   const owner = computed(() => (flag ? user.value?.id : undefined));
-  const enabled = computed(() => Boolean(owner.value));
+  const desktop = ref(false);
+  const enabled = computed(() => Boolean(owner.value && desktop.value));
   const route = useRoute();
   const radio = shallowRef<LearningRadio>();
   const stop = () => radio.value?.stop();
@@ -27,8 +28,22 @@ function learningRadioSession() {
         if (layout !== "app") stop();
       },
     );
-    onMounted(() => window.addEventListener("pagehide", stop));
+    // Match the rail breakpoint in AppShell. Width alone would also enable
+    // landscape phones. Any fine pointer + hover allows a hybrid with a mouse.
+    const screen = window.matchMedia(
+      "(width > 52rem) and (any-pointer: fine) and (any-hover: hover)",
+    );
+    const updateScreen = () => {
+      desktop.value = screen.matches;
+      if (!desktop.value) radio.value?.suspend();
+    };
+    onMounted(() => {
+      updateScreen();
+      screen.addEventListener("change", updateScreen);
+      window.addEventListener("pagehide", stop);
+    });
     onBeforeUnmount(() => {
+      screen.removeEventListener("change", updateScreen);
       window.removeEventListener("pagehide", stop);
       stop();
     });
@@ -39,7 +54,7 @@ function learningRadioSession() {
     radio,
     stop,
     activate(create: () => LearningRadio) {
-      if (!import.meta.client || !owner.value || route.meta.layout !== "app") return;
+      if (!import.meta.client || !enabled.value || route.meta.layout !== "app") return;
       if (!radio.value) {
         radio.value = create();
         radio.value.preferences(owner.value);

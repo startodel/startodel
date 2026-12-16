@@ -479,39 +479,68 @@ try {
     );
   }
 
-  const mobile = await browser.newContext({
-    viewport: { width: 390, height: 740 },
+  // A phone can be wider than the rail breakpoint in landscape. A narrow
+  // desktop can have a mouse. Neither may fetch controls or start audio.
+  for (const [width, height, touch] of [
+    [390, 740, true],
+    [932, 430, true],
+    [832, 740, false],
+  ]) {
+    const device = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    await strictLocal(device, origin);
+    await signInFixture(device.request, origin, accounts.learner.login);
+    const probe = await device.newPage();
+    const seen = requests(probe, origin);
+    probe.on("pageerror", (e) => errors.push(e.message));
+    await probe.goto(origin + href, { waitUntil: "networkidle" });
+    await account(probe).scrollIntoViewIfNeeded();
+    await account(probe).focus();
+    await probe.keyboard.press("Enter");
+    await probe.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+    await probe.waitForLoadState("networkidle");
+    assert.equal(await probe.locator(".s-nav-radio").count(), 0);
+    assert.equal(await panel(probe).count(), 0);
+    await noPlayback(probe, "ineligible device");
+    noRadioResources(seen, "ineligible device");
+    await device.close();
+  }
+  console.log("Narrow desktop, portrait and landscape touch-only: no radio or radio assets.");
+
+  const reduced = await browser.newContext({
+    viewport: { width: 980, height: 740 },
     colorScheme: "dark",
-    hasTouch: true,
-    isMobile: true,
     reducedMotion: "reduce",
   });
-  await strictLocal(mobile, origin);
-  await signInFixture(mobile.request, origin, accounts.learner.login);
-  await mobile.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
-  const phone = await mobile.newPage();
-  const mobileRequests = requests(phone, origin);
-  phone.on("pageerror", (e) => errors.push(e.message));
-  await phone.goto(origin + href, { waitUntil: "networkidle" });
-  await noPlayback(phone, "fresh authenticated page, before menu");
-  noRadioResources(mobileRequests, "fresh authenticated page, before menu", ["navigation"]);
-  await phone.locator(".s-topbar").getByRole("button", { name: "Радио для учёбы" }).click();
-  await panel(phone).waitFor();
-  await noPlayback(phone, "mobile radio open, before Play");
-  noRadioResources(mobileRequests, "mobile radio open, before Play", loaded);
-  const rect = await panel(phone).boundingBox();
-  assert(rect && rect.x >= 0 && rect.x + rect.width <= 390 && rect.y + rect.height <= 740);
-  assert(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  const trackBox = await panel(phone).locator(".s-learning-radio-station__slider").boundingBox();
+  await strictLocal(reduced, origin);
+  await signInFixture(reduced.request, origin, accounts.learner.login);
+  await reduced.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
+  const desk = await reduced.newPage();
+  const reducedRequests = requests(desk, origin);
+  desk.on("pageerror", (e) => errors.push(e.message));
+  await desk.goto(origin + href, { waitUntil: "networkidle" });
+  await noPlayback(desk, "fresh authenticated page, before menu");
+  noRadioResources(reducedRequests, "fresh authenticated page, before menu", ["navigation"]);
+  await desk.locator(".s-rail").getByRole("button", { name: "Радио для учёбы" }).click();
+  await panel(desk).waitFor();
+  await noPlayback(desk, "desktop radio open, before Play");
+  noRadioResources(reducedRequests, "desktop radio open, before Play", loaded);
+  const rect = await panel(desk).boundingBox();
+  assert(rect && rect.x >= 0 && rect.x + rect.width <= 980 && rect.y + rect.height <= 740);
+  assert(await desk.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const trackBox = await panel(desk).locator(".s-learning-radio-station__slider").boundingBox();
   assert(trackBox && trackBox.height >= 44);
-  await phone.touchscreen.tap(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height / 2);
-  assert.equal(await volume(phone), "50%");
-  await panel(phone).getByRole("button", { name: "Включить" }).click();
-  await phone.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
-  assert.deepEqual(await phone.evaluate(() => radioProbe.samples), [120 * 24000, 120 * 24000]);
-  assert.equal(await signal(phone).count(), 5);
+  await desk.mouse.click(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height / 2);
+  assert.equal(await volume(desk), "50%");
+  await panel(desk).getByRole("button", { name: "Включить" }).click();
+  await desk.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
+  assert.deepEqual(await desk.evaluate(() => radioProbe.samples), [120 * 24000, 180 * 24000]);
+  assert.equal(await signal(desk).count(), 5);
   assert(
-    await signal(phone)
+    await signal(desk)
       .first()
       .evaluate((bar) => bar.getAnimations().length === 0),
   );
@@ -519,104 +548,125 @@ try {
   // Chromium context's event path with the state Safari reports, then let its native
   // suspend/resume and clock verify that the UI and transport agree.
   const interrupted = () =>
-    phone.evaluate(() => {
+    desk.evaluate(() => {
       const audio = radioProbe.audio[0];
       Object.defineProperty(audio, "state", { value: "interrupted", configurable: true });
       audio.dispatchEvent(new Event("statechange"));
     });
   const externalReturn = () =>
-    phone.evaluate(async () => {
+    desk.evaluate(async () => {
       const audio = radioProbe.audio[0];
       Reflect.deleteProperty(audio, "state");
       await audio.resume();
     });
-  const resume = panel(phone).getByRole("button", { name: "Продолжить" });
+  const resume = panel(desk).getByRole("button", { name: "Продолжить" });
+  await desk.setViewportSize({ width: 832, height: 740 });
+  await station(desk).waitFor({ state: "hidden" });
+  await panel(desk).waitFor({ state: "hidden" });
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.setViewportSize({ width: 833, height: 740 });
+  await station(desk).click();
+  await resume.waitFor();
+  assert.equal(await desk.evaluate(() => radioProbe.audio[0].state), "suspended");
+  assert.equal(await signal(desk).count(), 0);
+  assert.equal(await volume(desk), "50%");
+  await resume.click();
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
   await interrupted();
   await resume.waitFor();
   await externalReturn();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   assert(await resume.isVisible());
-  assert.equal(await phone.evaluate(() => radioProbe.started.length), 2);
+  assert.equal(await desk.evaluate(() => radioProbe.started.length), 2);
   await resume.click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
-  await panel(phone).getByRole("button", { name: "Пауза" }).click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await panel(desk).getByRole("button", { name: "Пауза" }).click();
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   await interrupted();
   await externalReturn();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   assert(await resume.isVisible());
   await resume.click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
   console.log(
     "Simulated interruption and OS return preserve explicit Resume and deliberate pause.",
   );
 
-  const genres = panel(phone).getByRole("button", { name: /Жанры/ });
+  const genres = panel(desk).getByRole("button", { name: /Жанры/ });
   await genres.click();
-  const ambient = panel(phone).getByRole("checkbox", { name: "Эмбиент" });
-  const beats = panel(phone).getByRole("checkbox", { name: "Мягкие биты" });
+  const ambient = panel(desk).getByRole("checkbox", { name: "Эмбиент" });
+  const beats = panel(desk).getByRole("checkbox", { name: "Мягкие биты" });
   assert(await beats.isDisabled());
   await ambient.click();
   assert.match(await genres.innerText(), /Микс · 2/);
-  await phone.setViewportSize({ width: 320, height: 568 });
-  const popup = phone.getByRole("dialog").filter({ has: panel(phone) });
+  await desk.setViewportSize({ width: 833, height: 365 });
+  const popup = desk.getByRole("dialog").filter({ has: panel(desk) });
+  await station(desk).scrollIntoViewIfNeeded();
+  await desk.waitForFunction(() => {
+    const rect = document
+      .querySelector(".s-learning-radio-station")
+      ?.closest('[role="dialog"]')
+      ?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
   const small = await popup.boundingBox();
   assert(
     small &&
       small.x >= 0 &&
       small.y >= 0 &&
-      small.x + small.width <= 320 &&
-      small.y + small.height <= 568,
+      small.x + small.width <= 833 &&
+      small.y + small.height <= 365,
   );
   assert(await popup.evaluate((e) => e.scrollWidth <= e.clientWidth));
-  await phone.screenshot({
+  await desk.screenshot({
     path: ".screenshots/radio/Study-radio-expanded-dark.png",
     animations: "disabled",
   });
-  await panel(phone).getByRole("checkbox", { name: "Мягкий хаус" }).scrollIntoViewIfNeeded();
+  await panel(desk).getByRole("checkbox", { name: "Мягкий хаус" }).scrollIntoViewIfNeeded();
   await beats.click();
-  await phone.setViewportSize({ width: 390, height: 740 });
-  await phone.waitForFunction(
-    () => radioProbe.jobs.length === 3 && radioProbe.started.length === 3,
-  );
-  assert.deepEqual(await phone.evaluate(() => radioProbe.jobs.map((job) => job.preset)), [
+  await desk.setViewportSize({ width: 980, height: 740 });
+  await desk.waitForFunction(() => radioProbe.jobs.length === 3 && radioProbe.started.length === 3);
+  assert.deepEqual(await desk.evaluate(() => radioProbe.jobs.map((job) => job.preset)), [
     "pocket",
     "pocket",
     "ambient",
   ]);
-  assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
+  assert.equal(await desk.evaluate(() => radioProbe.audio.length), 1);
   assert(await ambient.isDisabled());
   await genres.click();
-  await phone.screenshot({
-    path: ".screenshots/radio/Study-radio-mobile-dark.png",
+  await desk.screenshot({
+    path: ".screenshots/radio/Study-radio-desktop-dark.png",
     animations: "disabled",
   });
-  await nextTrack(phone).click();
-  await phone.waitForFunction(() => radioProbe.started.length === 5);
-  assert.deepEqual(await phone.evaluate(() => radioProbe.jobs.map(({ preset }) => preset)), [
+  await nextTrack(desk).click();
+  await desk.waitForFunction(() => radioProbe.started.length === 5);
+  assert.deepEqual(await desk.evaluate(() => radioProbe.jobs.map(({ preset }) => preset)), [
     "pocket",
     "pocket",
     "ambient",
     "ambient",
   ]);
-  assert(await phone.evaluate(() => radioProbe.jobs.every((job) => job.seconds === 120)));
-  await signInFixture(mobile.request, origin, accounts.owner.login);
-  const ownerId = await refreshSession(phone);
+  assert.deepEqual(
+    await desk.evaluate(() => radioProbe.jobs.map((job) => job.seconds)),
+    [120, 180, 180, 120],
+  );
+  await signInFixture(reduced.request, origin, accounts.owner.login);
+  const ownerId = await refreshSession(desk);
   assert.notEqual(ownerId, learnerId);
-  await phone.waitForFunction(
+  await desk.waitForFunction(
     () => radioProbe.audio.length === 1 && radioProbe.audio[0].state === "closed",
   );
-  assert.match(await panel(phone).innerText(), /Мягкие биты/);
-  assert.equal(await volume(phone), "20%");
-  await level(phone).press("ArrowRight");
-  assert.equal(await volume(phone), "21%");
-  await signInFixture(mobile.request, origin, accounts.learner.login);
-  assert.equal(await refreshSession(phone), learnerId);
-  assert.match(await panel(phone).innerText(), /Эмбиент/);
-  assert.equal(await volume(phone), "50%");
-  assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
+  assert.match(await panel(desk).innerText(), /Мягкие биты/);
+  assert.equal(await volume(desk), "20%");
+  await level(desk).press("ArrowRight");
+  assert.equal(await volume(desk), "21%");
+  await signInFixture(reduced.request, origin, accounts.learner.login);
+  assert.equal(await refreshSession(desk), learnerId);
+  assert.match(await panel(desk).innerText(), /Эмбиент/);
+  assert.equal(await volume(desk), "50%");
+  assert.equal(await desk.evaluate(() => radioProbe.audio.length), 1);
   assert.deepEqual(
-    await phone.evaluate(
+    await desk.evaluate(
       ([owner, learner]) => [
         JSON.parse(localStorage.getItem("startodel-study-music:" + owner)),
         JSON.parse(localStorage.getItem("startodel-study-music:" + learner)),
@@ -631,28 +681,28 @@ try {
   console.log("Same-document account switch stopped the Worker and isolated both preference keys.");
   // Delay the next piece's delivery to the app through logout. The current
   // source is playing, with one render pending and no skippable buffer.
-  await phone.evaluate(() => (radioProbe.holdSample = radioProbe.samples.length + 2));
-  await panel(phone).getByRole("button", { name: "Включить" }).click();
-  await phone.waitForFunction(() => radioProbe.audio.length === 2);
+  await desk.evaluate(() => (radioProbe.holdSample = radioProbe.samples.length + 2));
+  await panel(desk).getByRole("button", { name: "Включить" }).click();
+  await desk.waitForFunction(() => radioProbe.audio.length === 2);
   await interrupted(); // The first context was closed on account switch.
-  await panel(phone).getByRole("button", { name: "Пауза" }).waitFor();
-  assert.equal(await phone.evaluate(() => radioProbe.audio[1].state), "running");
-  await phone.evaluate(() => Reflect.deleteProperty(radioProbe.audio[0], "state"));
+  await panel(desk).getByRole("button", { name: "Пауза" }).waitFor();
+  assert.equal(await desk.evaluate(() => radioProbe.audio[1].state), "running");
+  await desk.evaluate(() => Reflect.deleteProperty(radioProbe.audio[0], "state"));
 
-  await phone.waitForFunction(() => !!radioProbe.held, null, { timeout: 25_000 });
-  assert(await nextTrack(phone).isDisabled());
-  await account(phone).click();
-  await panel(phone).waitFor({ state: "hidden" });
-  assert.equal(await station(phone).getAttribute("aria-expanded"), "false");
-  assert.equal(await phone.getByRole("dialog").count(), 1);
-  await phone.getByRole("button", { name: "Выйти", exact: true }).click();
-  await phone.waitForFunction(
+  await desk.waitForFunction(() => !!radioProbe.held, null, { timeout: 25_000 });
+  assert(await nextTrack(desk).isDisabled());
+  await account(desk).click();
+  await panel(desk).waitFor({ state: "hidden" });
+  assert.equal(await station(desk).getAttribute("aria-expanded"), "false");
+  assert.equal(await desk.getByRole("dialog").count(), 1);
+  await desk.getByRole("button", { name: "Выйти", exact: true }).click();
+  await desk.waitForFunction(
     () => !radioProbe.audio.length || radioProbe.audio.every((audio) => audio.state === "closed"),
   );
-  await panel(phone).waitFor({ state: "hidden" });
-  await station(phone).waitFor({ state: "hidden" });
+  await panel(desk).waitFor({ state: "hidden" });
+  await station(desk).waitFor({ state: "hidden" });
   assert(
-    await phone.evaluate(() => {
+    await desk.evaluate(() => {
       const p = radioProbe;
       p.held.dispatchEvent(new MessageEvent("message", { data: null }));
       return p.workers.length === 2 && p.closed === 2 && p.audio.every((a) => a.state === "closed");
@@ -660,7 +710,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "Narrow 120s guard, volume, genre and queue replacement, logout, no page errors: pass.",
+    "Rail resize, deliberate resume, volume, genre and queue replacement, logout, no page errors: pass.",
   );
 } finally {
   await browser?.close();

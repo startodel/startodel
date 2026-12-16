@@ -13,11 +13,17 @@ does not need.
 ## Decision
 
 Offer Study music behind `NUXT_PUBLIC_LEARNING_RADIO=true` (off by default)
-in the signed-in learning shell. A dedicated button in the rail or narrow top
-bar opens a compact player. The button signals audible playback with a moving
+only in the signed-in desktop learning shell. A dedicated rail button
+opens a compact player. The button signals audible playback with a moving
 waveform (static with reduced motion). Opening either popover never starts audio.
 Only opening the radio downloads the player. Guests and flag-off sessions do
 not download the radio controls. Play loads a separate Worker.
+
+Desktop eligibility requires a viewport wider than 52rem, a fine pointer and
+hover support. This excludes touch-only devices in landscape without inspecting
+the user agent. A tablet with a mouse may qualify. The top bar has no player.
+Hiding the rail suspends playback, even during the first render. Returning to
+desktop never resumes it automatically.
 
 Play and Pause control playback; leaving the learning shell, changing accounts,
 signing out or reloading stops the station. Switching routes inside the shell or
@@ -43,9 +49,8 @@ piece fixed the key. It uses the same Worker request and queue; appending the
 preset leaves the five existing choices, renders and saved subsets unchanged.
 
 The station alternates two- and three-minute pieces of 24 kHz stereo PCM.
-On narrow displays it always requests two minutes: two decoded stereo float32
-buffers are 46.08 MB (about 44 MiB). Elsewhere, the largest persistent pair
-(120 + 180 seconds) is 57.6 MB (about 55 MiB). Temporary Worker render and
+The two persistent stereo float32 buffers (120 + 180 seconds) are 57.6 MB
+(about 55 MiB), including while paused. Temporary Worker render and
 transfer buffers, Web Audio resources, and render CPU add overhead. The Worker
 transfers its buffers. Pausing suspends the audio clock; stopping the session
 terminates the Worker and closes the audio context. No buffer is stored on disk.
@@ -55,7 +60,7 @@ terminates the Worker and closes the audio context. No buffer is stored on disk.
 There is no network audio request or dependency beyond the app assets. Actual
 CPU and battery cost on lower-powered phones and behavior on a physical iPhone
 remain unverified. Keep the flag off by default and verify on hardware before
-making the feature generally available. This is a separate synthesis implementation
+considering mobile support. This is a separate synthesis implementation
 in TypeScript, not a byte-compatible port of the earlier Python renderer.
 
 ## Review

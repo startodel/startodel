@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useLearningRadioSession } from "../../radio/session";
 
-const props = defineProps<{ topBar?: boolean; preview?: boolean }>();
+const props = defineProps<{ preview?: boolean }>();
 const session = useLearningRadioSession();
 const { t } = useI18n();
 const station = computed(() => (props.preview ? undefined : session?.radio.value));
@@ -16,20 +16,23 @@ const label = computed(() => {
 });
 const open = ref(false);
 const trigger = useTemplateRef("trigger");
-// The rail and the top bar swap at the shell's container breakpoint. Never
-// leave an orphaned portal pointing at a hidden trigger after rotating a device.
-watch(open, (visible, _, onCleanup) => {
-  if (!visible || !trigger.value) return;
+// AppShell uses a container query, so the rail can disappear slightly
+// before the viewport breakpoint (for example with a wide scrollbar).
+watch(trigger, (button, _, onCleanup) => {
+  if (!button || props.preview) return;
   const observer = new ResizeObserver(([entry]) => {
-    if (entry?.contentRect.width === 0) open.value = false;
+    if (entry?.contentRect.width === 0) {
+      open.value = false;
+      station.value?.suspend();
+    }
   });
-  observer.observe(trigger.value);
+  observer.observe(button);
   onCleanup(() => observer.disconnect());
 });
 </script>
 
 <template>
-  <UiPopover v-model:open="open" compact :side="topBar ? 'bottom' : 'right'" align="end">
+  <UiPopover v-model:open="open" compact side="right" align="end">
     <template #trigger>
       <button
         ref="trigger"
