@@ -102,11 +102,11 @@ Proposed fix: `make optional`. Allow a neutral paired layout and author titles f
 
 [#435](https://github.com/startodel/startodel/issues/435) changes guide sources and generated copies only. The findings below describe the pinned snapshot. Tool descriptions in `tools/list` come from TypeScript, not the guide build. They and the section routing are left as is to keep this change within the guide-only scope.
 
-**M01 · high · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `create_lesson`'s compact teaching contract leads with the smallest example's `prediction` and Code Notes. Create/update and Block-edit blurbs disproportionately illustrate code and run behavior, although the schema accepts a prose Lesson.
+**M01 · high · fixed in [#438](https://github.com/startodel/startodel/issues/438).** `create_lesson`'s compact teaching contract leads with the smallest example's `prediction` and Code Notes. Create/update and Block-edit blurbs disproportionately illustrate code and run behavior, although the schema accepts a prose Lesson.
 
 Location: [apps/web/server/mcp/catalog.ts:423–426](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L423-L426), [apps/web/server/mcp/catalog.ts:519–524](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L519-L524), [apps/web/server/mcp/lesson-blocks.ts:41–49](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L41-L49), [apps/web/server/mcp/lesson-blocks.ts:163–168](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L163-L168).
 
-The Lesson contract now opens with a question and evidence. The hard-coded Lesson and Block Tool descriptions still lead with code.
+The Lesson and Block Tool descriptions now ask for evidence before discussing programming. Output Prediction, snippets and Code Notes apply to programs only.
 
 **M02 · high · fixed in [#435](https://github.com/startodel/startodel/issues/435).** MCP initialization's general instructions are the first paragraph of the platform guide, including a runnable Prediction and Code Notes as the generic contract. This reaches the agent even before `read_guide`.
 
@@ -114,29 +114,29 @@ Location: [apps/web/server/mcp/guide.ts:40](https://github.com/startodel/startod
 
 The first platform paragraph now sets a general Lesson contract for MCP initialization. A runnable example is conditional on the subject.
 
-**M03 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** First-track and author-check routing select the ‘technology’ chapter; the first-track response also recommends the repository chapter generically. The visible ‘Design and verify a Track’ heading is neutral but its body is not. No subject selector is required.
+**M03 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** First-track and author-check routing select the ‘technology’ chapter; the first-track response also recommends the repository chapter generically. The visible ‘Design and verify a Track’ heading is neutral but its body is not. No subject selector is required.
 
 Location: [apps/web/server/lib/next-step.ts:17–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/lib/next-step.ts#L17-L26), [apps/web/server/mcp/guide.ts:78–92](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L78-L92), [apps/web/server/mcp/guide.ts:213–228](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L213-L228), [apps/web/server/mcp/guide.ts:266–271](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L266-L271).
 
-The default chapter now covers any subject under its stable id. Both chapters limit the repository workflow to a specific codebase. The first-Track response still includes that chapter unconditionally.
+A first Track starts at `first-steps` unless the learner names software in their goals. The repository chapter is offered for a repository or a named technology, not for a Profile stack. Author checks point to the general rules by default. The “Design and verify a Track” chapter keeps its stable resource id.
 
-**M04 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `get_profile` says to teach in the requested ‘technology’ and suggests project examples; the general `learnerContext` reuses legacy software signals (B11).
+**M04 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** `get_profile` says to teach in the requested ‘technology’ and suggests project examples; the general `learnerContext` reuses legacy software signals (B11).
 
 Location: [apps/web/server/mcp/tools.ts:59–63](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L59-L63), [apps/web/server/mcp/guide.ts:257–287](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L257-L287).
 
-The guide asks for goals and prior knowledge. Legacy software fields are optional context only. The static `get_profile` description and `learnerContext` mapping still expose the old software framing.
+The Profile is unchanged. The guide now returns stack, experience, years and level hint only for programming. The selected or current Track takes precedence over previous goals. Neither the Next Step nor the dashboard substitutes the stack for a learning goal.
 
-**M05 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** General Track-check documentation tells agents to call `validate_exercise` separately ‘for Runner findings on each Track Exercise’, lists code-only signals alongside ordinary coverage, and calls the optional write check ‘write exercise’. Output evaluation itself only runs when a qualifying Code Block exists.
+**M05 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** General Track-check documentation tells agents to call `validate_exercise` separately ‘for Runner findings on each Track Exercise’, lists code-only signals alongside ordinary coverage, and calls the optional write check ‘write exercise’. Output evaluation itself only runs when a qualifying Code Block exists.
 
 Location: [apps/web/server/mcp/catalog.ts:278–291](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L278-L291), [apps/web/server/mcp/lesson-blocks.ts:44–49](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L44-L49), [apps/web/server/mcp/expected-output.ts:27–54](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/expected-output.ts#L27-L54).
 
-The Track checks chapter separates optional output and code-writing checks from general coverage. The static `check_track` description still points every Exercise to Runner findings.
+The `check_track` description now distinguishes general checks, optional code-writing coverage and Runner findings for executable Steps only.
 
-**M06 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `validate_exercise`'s prose concentrates on unfinished starters, passing Checks and Runner diagnostics. Code task contracts are correct, but the live description omits the `explain` no-run path that the dispatcher implements. Tool Help and the errors steer ‘predict’ to stdout, not historical reasoning.
+**M06 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** `validate_exercise`'s prose concentrates on unfinished starters, passing Checks and Runner diagnostics. Code task contracts are correct, but the live description omits the `explain` no-run path that the dispatcher implements. Tool Help and the errors steer ‘predict’ to stdout, not historical reasoning.
 
 Location: [apps/web/server/mcp/validate-exercise.ts:218–259](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/validate-exercise.ts#L218-L259), [apps/web/server/mcp/track-exercises.ts:12–23](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/track-exercises.ts#L12-L23), [apps/web/server/mcp/exercises.ts:58–97](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/exercises.ts#L58-L97).
 
-The guide leads with written answers and rubric validation without execution. The static `validate_exercise` description still omits that branch; the executable Tool contracts remain unchanged.
+Exercise Tools now describe `explain` as a written answer with a rubric and no execution. `predict` remains a prediction of program output.
 
 **M07 · low.** Code in `get_lesson`'s field list and optional `QuizCode` metadata is descriptive; `record_quiz_result` needs only choices in question order, not a program.
 
@@ -150,11 +150,11 @@ Location: [apps/web/server/mcp/expected-output.ts:27–57](https://github.com/st
 
 Proposed fix: `leave as is`. Preserve their safety, limits, and tool-specific contracts. They should not be required readings for every author.
 
-**M09 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `create_track` describes ‘versioned’ references as a GitHub repo plus documentation links, not dated primary evidence, editions, or artifacts. The repo is not required and the URL list accepts other HTTP(S) sources.
+**M09 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** `create_track` describes ‘versioned’ references as a GitHub repo plus documentation links, not dated primary evidence, editions, or artifacts. The repo is not required and the URL list accepts other HTTP(S) sources.
 
 Location: [apps/web/server/mcp/tools.ts:145–153](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L145-L153), [apps/web/server/mcp/tools.ts:163–180](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L163-L180), [packages/core/src/content.ts:38–55](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L38-L55).
 
-The guide shows how to cite readings and editions with `sources.docs` and reserves `sources.repo` for relevant repositories. The static `create_track` description still gives software sources only.
+Both Track creation and editing describe `sources.docs` for readings, primary sources, editions or documentation and reserve `sources.repo` for a relevant GitHub repository.
 
 ## Agent guide
 

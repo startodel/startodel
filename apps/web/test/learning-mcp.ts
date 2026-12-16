@@ -2531,13 +2531,13 @@ export function learningMcpTests(
         }
         return guide;
       }
-      await step("build-track-technology");
+      await step("first-steps");
       await call("update_profile", {
         stack: ["TypeScript"],
         yearsOfExperience: 0,
         experience: "junior",
       });
-      await step("build-track-technology");
+      await step("first-steps");
       expect(
         await call("update_profile", {
           goals: ["Explain timers"],
@@ -2551,7 +2551,7 @@ export function learningMcpTests(
       expect(await call("update_profile", { markOnboarded: true })).toMatchObject({
         onboardedAt: expect.any(String),
       });
-      await step("build-track-technology");
+      await step("first-steps");
       const sources = {
         repo: "https://github.com/nodejs/node",
         docs: ["https://nodejs.org/api/timers.html"],
@@ -2763,9 +2763,56 @@ export function learningMcpTests(
       expect((await call("get_track_graph", { trackId })).topics).toHaveLength(1);
     });
 
-    test("get_guide exposes the learner's teaching context from the Profile", async () => {
+    test("tools/list starts with evidence and scopes code guidance to programming", async () => {
+      const { client } = await connect();
+      const { tools } = await client.listTools();
+      const help = (name: string) => tools.find((tool) => tool.name === name)!.description!;
+      for (const name of ["create_lesson", "update_lesson"]) {
+        expect(help(name)).toMatch(
+          /learner’s problem.*passage or a calculation.*evidence.*For surprising program output only.*Code Notes/,
+        );
+      }
+      for (const name of ["insert_lesson_block", "update_lesson_block", "edit_lesson_blocks"]) {
+        expect(help(name)).toMatch(
+          /claim a passage supports.*Only for a question about code.*questions\[i\].code/,
+        );
+        expect(help(name)).not.toContain("What will this print?");
+      }
+      for (const name of ["create_lesson", "update_lesson", "edit_lesson_blocks"]) {
+        expect(help(name)).toMatch(
+          /For programming examples only.*runnable: true.*node-26.*python-3.15/,
+        );
+      }
+      expect(help("get_profile")).toMatch(
+        /prior knowledge of the subject.*optional software context/,
+      );
+      expect(help("get_profile")).not.toMatch(/project examples|requested technology/);
+      for (const name of ["create_track", "update_track"]) {
+        expect(help(name)).toMatch(
+          /Sources are optional.*primary sources.*sources.docs.*sources.repo only/,
+        );
+      }
+      expect(help("check_track")).toMatch(
+        /explain Step uses a rubric and runs nothing.*only to executable Steps.*Only when checking code-writing coverage/,
+      );
+      expect(help("check_track")).not.toContain("Runner findings on each Track Exercise");
+      expect(help("validate_exercise")).toMatch(
+        /explain Step needs a rubric and runs nothing.*only to write, fix and predict.*unfinished starter/,
+      );
+    });
+
+    test("get_guide uses the current subject, not a legacy developer Profile", async () => {
       const { call } = await connect();
-      expect((await call("get_guide")).learnerContext.levelHint).toBeNull();
+      const repo = "build-track-from-repo";
+      const chapters = (guide: { guideSections: { id: string }[] }) =>
+        guide.guideSections.map((s) => s.id);
+      const empty = await call("get_guide");
+      expect(empty.nextSteps[0]).toMatchObject({
+        id: "first-steps",
+        tools: ["get_profile", "list_topics", "create_track"],
+      });
+      expect(chapters(empty)).not.toContain(repo);
+      expect(empty.learnerContext).not.toHaveProperty("levelHint");
       const answers = {
         stack: ["SQL"],
         goals: ["Understand indexes"],
@@ -2775,10 +2822,104 @@ export function learningMcpTests(
         preferredLanguage: "en",
       };
       await call("update_profile", answers);
-      expect((await call("get_guide")).learnerContext).toEqual({
-        ...answers,
-        levelHint: "intermediate",
+      const personal = { goals: answers.goals, notes: answers.notes, preferredLanguage: "en" };
+      const software = { ...answers, levelHint: "intermediate" };
+      expect((await call("get_guide")).learnerContext).toEqual(personal);
+      expect(await call("get_profile")).toMatchObject(answers);
+
+      for (const goal of ["Learn Node.js", "React 19 с нуля", "https://github.com/nodejs/node"]) {
+        await call("update_profile", { goals: [goal] });
+        const guide = await call("get_guide");
+        expect(guide.nextSteps[0].id).toBe("build-track-technology");
+        expect(chapters(guide)).toContain(repo);
+        expect(guide.learnerContext).toEqual({ ...software, goals: [goal] });
+      }
+      await call("update_profile", { goals: ["Learn Node.js", "Read a historical account"] });
+      expect(chapters(await call("get_guide"))).not.toContain(repo);
+      const goals = ["Learn Node.js"];
+      await call("update_profile", { goals });
+      const history = await call("create_track", {
+        title: "How did the Greeks react to the vote?",
+        sources: { docs: ["https://example.org/assembly"] },
       });
+      const runtime = await call("create_track", {
+        title: "Timers",
+        sources: { repo: "https://github.com/nodejs/node" },
+      });
+      await call("upsert_topics", { topics: [{ slug: "council", title: "Council" }] });
+      await call("attach_topics_to_track", { trackId: history.id, slugs: ["council"] });
+      await call("create_lesson", {
+        topic: "council",
+        title: "Assembly",
+        blocks: [{ type: "theory", markdown: "Who casts a vote?" }],
+      });
+      for (const args of [{}, { track: history.slug }]) {
+        const neutral = await call("get_guide", args);
+        expect(neutral.nextSteps[0]).toMatchObject({ trackId: history.id, id: "agent-workflow" });
+        expect(neutral.learnerContext).toEqual({ ...personal, goals });
+        expect(chapters(neutral)).not.toContain(repo);
+      }
+      for (const mode of ["learn", "author"]) {
+        const neutral = await call("get_guide", { track: history.id, mode });
+        expect(chapters(neutral)).not.toContain(repo);
+        expect(JSON.stringify(neutral.nextSteps)).not.toMatch(
+          /repository|runner|software|code block/i,
+        );
+        const coding = await call("get_guide", { track: runtime.slug, mode });
+        expect(chapters(coding)).toContain(repo);
+        if (mode === "learn") expect(coding.learnerContext).toEqual({ ...software, goals });
+        else {
+          expect(coding).not.toHaveProperty("learnerContext");
+          expect(coding.nextSteps.at(-1)).toMatchObject({
+            id: "build-track-technology",
+            tools: ["check_track"],
+          });
+          expect(neutral.nextSteps.at(-1)).toMatchObject({ id: "rules", tools: ["check_track"] });
+        }
+      }
+    });
+
+    test("get_guide detects actual code, not prose, without inventing a repository", async () => {
+      const { call } = await connect();
+      await call("update_profile", {
+        stack: ["TypeScript"],
+        experience: "senior",
+        goals: ["Read a historical account"],
+      });
+      const { id: trackId } = await call("create_track", { title: "Timers" });
+      await call("upsert_topics", { topics: [{ slug: "timers", title: "Timers" }] });
+      await call("attach_topics_to_track", { trackId, slugs: ["timers"] });
+      const { id } = await call("create_lesson", {
+        topic: "timers",
+        title: "Trace a timer",
+        blocks: [{ type: "code", language: "js", code: "setTimeout(() => {}, 1);" }],
+      });
+      for (const args of [{}, { track: trackId }]) {
+        const coding = await call("get_guide", args);
+        expect(coding.learnerContext).toMatchObject({ stack: ["TypeScript"], levelHint: "senior" });
+        expect(coding.guideSections).not.toContainEqual(
+          expect.objectContaining({ id: "build-track-from-repo" }),
+        );
+      }
+      await call("update_lesson", {
+        id,
+        blocks: [{ type: "theory", markdown: "Observe the hourglass." }],
+      });
+      const subject = async () => (await call("get_guide", { track: trackId })).learnerContext;
+      expect(await subject()).not.toHaveProperty("stack");
+      const stranger = await connect();
+      expect(
+        await forUser(environment().db, stranger.user.id).getGuideSubject(trackId),
+      ).toBeUndefined();
+      const { id: exerciseId } = await call("create_track_exercise", {
+        trackId,
+        unlockedBy: [id],
+        body: explanation,
+      });
+      expect(await subject()).not.toHaveProperty("stack");
+      const { id: _id, ...body } = exerciseV2;
+      await call("update_track_exercise", { exerciseId, body });
+      expect(await subject()).toMatchObject({ stack: ["TypeScript"], levelHint: "senior" });
     });
 
     test("authoring hints follow Track membership from the roadmap to the last Lesson", async () => {
@@ -2925,7 +3066,7 @@ export function learningMcpTests(
       const { call } = await connect();
       const guide = await call("get_guide", { mode: "author" });
       expect(guide.nextSteps).toMatchObject([
-        { tools: ["list_tracks"], why: expect.stringMatching(/own/) },
+        { id: "first-steps", tools: ["list_tracks"], why: expect.stringMatching(/own/) },
       ]);
     });
 

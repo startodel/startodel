@@ -5,6 +5,20 @@ import type { forUser } from "@startodel/db";
 
 type NextStepState = Awaited<ReturnType<ReturnType<typeof forUser>["getNextStepState"]>>;
 
+// A first Track has no content yet. Prefer a neutral guide to guessing from an
+// old stack, grade or login. Ambiguous names need a software cue or version.
+export function namesTechnology(text: string) {
+  return (
+    /\b(?:node\.?js|javascript|typescript|react\.js|vue\.js|nuxt|sql|postgresql|golang|csharp|kotlin|rustlang)\b/iu.test(
+      text,
+    ) ||
+    /^(?:react|python|vue|java|rust|go)$/iu.test(text.trim()) ||
+    /\b(?:react|python|vue|java|rust|go)\s+(?:\d|programming\b)/iu.test(text) ||
+    /(?:^|\s)(?:learn|study|изучить|освоить)\s+(?:react|python|vue|java|rust)\b/iu.test(text) ||
+    /https:\/\/github\.com\/[\w-]+\/[\w.-]+/iu.test(text)
+  );
+}
+
 export function nextStep({
   state,
   nextStep: step,
@@ -16,10 +30,14 @@ export function nextStep({
   const context = { state, secondaryReview };
   switch (step.kind) {
     case "first-track": {
-      const interests = profile?.goals.join(", ") || profile?.stack.join(", ");
+      const goals = profile?.goals.filter((goal) => goal.trim()) ?? [];
+      const interests = goals.join(", ");
       return {
         ...context,
-        id: "build-track-technology" as const,
+        id:
+          goals.length && goals.every(namesTechnology)
+            ? ("build-track-technology" as const)
+            : ("first-steps" as const),
         why: "You have no Tracks yet. Start a Public Track or tell me what you want to learn.",
         prompt: interests
           ? en.next.buildPrompt.replace("{goals}", () => interests)

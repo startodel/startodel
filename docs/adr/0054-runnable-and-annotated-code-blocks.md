@@ -48,7 +48,7 @@ Show one tab per file. In `edit-code` mode, edit the selected file and retain ed
 
 ### Trace the example
 
-Keep the six beats of [ADR 0008](0008-lesson-blocks.md). Present the problem, ask for a prediction on visible code, run the smallest example, trace it, name the idea and offer practice. Keep the practical tip and checkable recap. Moving the trace into the Code Block supersedes the requirement for an immediate Theory Block after every example. Theory names the idea and explains the mental model without retelling each line.
+For programming examples, apply the six beats of [ADR 0008](0008-lesson-blocks.md) to visible code. Present the problem, ask for a Prediction when the output may surprise the learner, run the smallest example, trace it, name the idea and offer practice. Other subjects can use a passage or calculation and trace the reasoning without running a program. Keep the practical tip and checkable recap. Moving the trace into the Code Block supersedes the requirement for an immediate Theory Block after every example. Theory names the idea and explains the mental model without retelling each line.
 
 Reuse the optional one-sentence `explanation` as the lead. Put an ordered `notes` array beside `code` on the Block or inside each file. Each note is `{ line, text }` or `{ from, to, text }` with up to 500 characters of nonempty Markdown. Allow up to 20 notes per Block across all files. Validate one-based inclusive anchors against the displayed lines of that file's authored code, excluding a final newline. Require `from <= to`. Keep notes attached to the original when the learner edits a copy.
 

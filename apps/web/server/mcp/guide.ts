@@ -1,7 +1,7 @@
 import { canonicalHash, type ProfileQuestionnaire } from "@startodel/core";
 import ru from "../../i18n/locales/ru.json";
 import { primaryReviewCount } from "../../shared/next-step";
-import { nextStep } from "../lib/next-step";
+import { namesTechnology, nextStep } from "../lib/next-step";
 import sections from "./guide.generated.json";
 import { resolveTrack, type ToolCatalog, type UserData } from "./register";
 export { sections };
@@ -59,6 +59,7 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
     return "Можно изучать: " + step.suggestions.map((t) => `${t.title} (${t.slug})`).join(", ");
   if ("authorTopic" in step) return `Напишите уроки для темы ${step.authorTopic}.`;
   switch (step.id) {
+    case "first-steps":
     case "build-track-technology":
       return "У вас пока нет треков. Начните публичный трек или расскажите, что хотите изучить.";
     case "review-loop":
@@ -72,6 +73,12 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
   }
 }
 
+async function trackGuidance(data: UserData, trackId: string) {
+  const subject = await data.getGuideSubject(trackId);
+  const offerRepository = !!subject && (subject.repo || namesTechnology(subject.title));
+  return { offerRepository, programming: offerRepository || !!subject?.hasCode };
+}
+
 async function authorGuide(
   data: UserData,
   contractVersion: string,
@@ -82,13 +89,13 @@ async function authorGuide(
       contractVersion,
       nextSteps: [
         {
-          id: "build-track-technology",
+          id: "first-steps",
           title: "Choose a Track",
           why: "Choose a Track you own (enrolled is false). Call get_guide again in author mode with its slug or UUID.",
           tools: ["list_tracks"],
         },
       ],
-      guideSections: [section("build-track-technology"), section("rules")],
+      guideSections: [section("first-steps"), section("rules")],
     };
   }
   if (selected.enrolled) {
@@ -107,10 +114,11 @@ async function authorGuide(
     };
   }
   const { id: trackId, audience } = selected;
-  const [authoring, [flag], audits] = await Promise.all([
+  const [authoring, [flag], audits, guidance] = await Promise.all([
     data.getTrackAuthoring(trackId),
     data.listFlags("open", trackId).limit(1),
     data.getGuideAudits(selected),
+    trackGuidance(data, trackId),
   ]);
   if (!authoring) return;
   const { track, next, totalTopics, emptyTopics } = authoring;
@@ -213,7 +221,7 @@ async function authorGuide(
     });
   }
   nextSteps.push({
-    id: "build-track-technology",
+    id: guidance.programming ? "build-track-technology" : "rules",
     title: "Check the Track",
     trackId,
     why: nextSteps.some((step) => step.id === "content-audit")
@@ -221,11 +229,14 @@ async function authorGuide(
       : "Check the Track after edits. Fix every error and fix or justify each warning.",
     tools: ["check_track"],
   });
+  const chapters = new Set(nextSteps.map((step) => step.id));
+  if (guidance.offerRepository) chapters.add("build-track-from-repo");
+  chapters.add("rules");
   return {
     contractVersion,
     authoring: { track: { ...track, audience }, totalTopics, emptyTopics, nextTopics: next },
     nextSteps,
-    guideSections: Array.from(new Set([...nextSteps.map((step) => step.id), "rules"]), section),
+    guideSections: Array.from(chapters, section),
   };
 }
 
@@ -262,28 +273,42 @@ export async function guide(
     notes = null,
     preferredLanguage = null,
   } = profile ?? {};
+  // Never apply an old software goal to a different Track. An unscoped study
+  // step still identifies the actual Track the learner is about to open.
+  const trackId = selected?.id ?? ("trackId" in step ? step.trackId : undefined);
+  const firstSoftwareTrack = id === "build-track-technology";
+  const { offerRepository, programming } = trackId
+    ? await trackGuidance(data, trackId)
+    : { offerRepository: firstSoftwareTrack, programming: firstSoftwareTrack };
   const current = section(id);
   const related: Record<string, string[]> = {
-    "build-track-technology": ["build-track-from-repo", "lessons-and-blocks", "first-steps"],
+    "first-steps": ["build-track-technology"],
+    "build-track-technology": ["lessons-and-blocks", "first-steps"],
     "agent-workflow": ["lessons-and-blocks"],
   };
   const relatedSections = new Set(related[id]);
   if (selected && (!state.topics || first)) relatedSections.add("build-track-technology");
+  if (offerRepository) relatedSections.add("build-track-from-repo");
   relatedSections.delete(id);
-  const tools = [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
+  const tools =
+    id === "first-steps"
+      ? ["get_profile", "list_topics", "create_track"]
+      : [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
   if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
   return {
     contractVersion,
     state,
     secondaryReview: step.secondaryReview,
     learnerContext: {
-      experience,
-      yearsOfExperience,
-      stack,
       goals,
       notes,
       preferredLanguage,
-      levelHint: levelHint(experience, yearsOfExperience),
+      ...(programming && {
+        experience,
+        yearsOfExperience,
+        stack,
+        levelHint: levelHint(experience, yearsOfExperience),
+      }),
     },
     nextSteps: [
       {

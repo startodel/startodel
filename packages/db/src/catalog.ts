@@ -63,6 +63,7 @@ import {
   topicTranslations,
   topics,
   tracks,
+  trackExercises,
   trackTopics,
   users,
 } from "./schema.ts";
@@ -546,6 +547,50 @@ export function catalogForUser(db: Connection, userId: string) {
         .map((group) => group[0]!);
     },
     nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
+    // A guide needs evidence of programming, not Lesson contents or Exercise solutions.
+    async getGuideSubject(trackId: string) {
+      const codeExample = db
+        .select({ id: lessons.id })
+        .from(trackTopics)
+        .innerJoin(
+          lessons,
+          and(eq(lessons.userId, trackTopics.userId), eq(lessons.topicId, trackTopics.topicId)),
+        )
+        .where(
+          and(
+            eq(trackTopics.userId, tracks.userId),
+            eq(trackTopics.trackId, tracks.id),
+            or(
+              sql`${lessons.blocks} @> '[{"type":"code"}]'`,
+              sql`${lessons.blocks} @? '$[*].questions[*].code.source'`,
+              sql`${lessons.blocks} @? '$[*].questions[*].variants[*].code.source'`,
+            ),
+          ),
+        );
+      const codeExercise = db
+        .select({ id: trackExercises.id })
+        .from(trackExercises)
+        .where(
+          and(
+            eq(trackExercises.userId, tracks.userId),
+            eq(trackExercises.trackId, tracks.id),
+            isNull(trackExercises.migration),
+            or(
+              sql`${trackExercises.body} ->> 'kind' in ('write', 'fix', 'predict')`,
+              sql`${trackExercises.body} @? '$.steps[*] ? (@.kind != "explain")'`,
+            ),
+          ),
+        );
+      const [subject] = await db
+        .select({
+          title: tracks.title,
+          repo: sql<boolean>`${tracks.sources} ->> 'repo' is not null`,
+          hasCode: sql<boolean>`${or(exists(codeExample), exists(codeExercise))}`,
+        })
+        .from(tracks)
+        .where(and(eq(tracks.id, trackId), readableTrack(userId)));
+      return subject;
+    },
     getTrackAuthoring(trackId: string, limit = 5) {
       return db.transaction(
         async (tx) => {

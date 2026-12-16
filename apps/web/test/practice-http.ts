@@ -694,12 +694,16 @@ export function practiceHttpTests(
     }
     try {
       await data.updateProfile({ onboardedAt: new Date() });
-      expect((await step("build-track-technology")).prompt).toContain("Public Track");
+      expect((await step("first-steps")).prompt).toContain("Public Track");
+      await data.updateProfile({ stack: ["TypeScript"], experience: "lead" });
+      expect((await step("first-steps")).prompt).not.toContain("TypeScript");
+      await data.updateProfile({ goals: ["Learn Node.js"] });
+      expect((await step("build-track-technology")).prompt).toContain("Learn Node.js");
 
       await data.updateProfile({ goals: ["Understand internals", "queues"] });
       const dashboard = await (await request("/ru/dashboard", cookie)).text();
       expect(dashboard).toContain(ru.onboarding.internals + ", queues");
-      expect((await step("build-track-technology")).prompt).toContain("queues");
+      expect((await step("first-steps")).prompt).toContain("queues");
       const track = await data.createTrack("Delivery");
       expect((await step("agent-workflow")).why).toContain("No Track Topics");
       const topic = await data.upsertTopic({ slug: "queues", title: "Queues" });
