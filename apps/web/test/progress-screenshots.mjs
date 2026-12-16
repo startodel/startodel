@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { checkCascade } from "./cascade.mjs";
@@ -45,7 +44,7 @@ async function seed(db, owner, locale) {
   const levels = [4, 3, 2, 1, 0, 1, 2, 0, 0, 3];
   let first;
   for (const [i, topic] of topics.entries()) {
-    const lesson = await seedExerciseLesson(db, owner, {
+    const lesson = await owner.createLesson({
       topicId: topic.id,
       title: i === 0 ? (ru ? "Как работает стек вызовов" : "How the call stack works") : titles[i],
       blocks: [
@@ -56,16 +55,6 @@ async function seed(db, owner, locale) {
             ? "Вызов функции добавляет в стек новый кадр. Когда функция возвращает значение, её кадр снимается со стека."
             : "A function call adds a frame to the stack. Returning from the function removes that frame and resumes its caller.",
         },
-        ...(i === 0
-          ? [
-              {
-                type: "exercise",
-                id: "frames",
-                prompt: ru ? "Нарисуйте стек вызовов" : "Draw the call stack",
-                solution: ru ? "По одному кадру на вызов." : "One frame per call.",
-              },
-            ]
-          : []),
       ],
     });
     first ??= lesson;

@@ -1,4 +1,4 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
+import { pastAttempt, sourceExercise } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
@@ -54,20 +54,14 @@ export async function checkAuthorAnalytics({
     variants: [{ prompt: "Two plans have different costs. Which quantity is being compared?" }],
   };
   const quiz = { type: "quiz", id: "cost", questions: [question] };
-  const exercise = {
-    type: "exercise",
-    kind: "explain",
-    id: "scans",
-    prompt: "Why might a sequential scan cost less?",
-    solution: "Reading most pages in order can be cheaper than looking them up separately.",
-  };
+  let firstLesson;
   for (const [slug, title, lesson] of programme) {
     const topic = await author.upsertTopic({
       slug,
       title,
       summary: slug === "scan-cost" ? "Read a scan in a query plan." : null,
     });
-    await seedExerciseLesson(db, author, {
+    const item = await author.createLesson({
       topicId: topic.id,
       title: lesson,
       ...(slug === "scan-cost" && {
@@ -76,7 +70,7 @@ export async function checkAuthorAnalytics({
       }),
       blocks:
         slug === "scan-cost"
-          ? [quiz, exercise]
+          ? [quiz]
           : [
               {
                 id: "read",
@@ -85,11 +79,13 @@ export async function checkAuthorAnalytics({
               },
             ],
     });
+    if (slug === "scan-cost") firstLesson = item.id;
   }
   await author.attachTopics(
     track.id,
     programme.map(([slug]) => slug),
   );
+  await sourceExercise(db, author, track.id, firstLesson, "scans");
   await author.addEdges([
     { from: "scan-cost", to: "estimates" },
     { from: "estimates", to: "join-strategy" },
@@ -127,13 +123,15 @@ export async function checkAuthorAnalytics({
         },
       ]);
       await own.recordQuizAttempt(lesson.id, quiz.id, [1], "ui");
-      const attempt = await own.saveExerciseAttempt(
+      await pastAttempt(
+        db,
+        own,
         lesson.id,
-        exercise.id,
+        "scans",
         "Reading the whole table in order avoids repeated index lookups.",
         track.id,
+        { assessment: "got-it" },
       );
-      await own.assessExerciseAttempt(lesson.id, exercise.id, attempt.id, "got-it");
       const grill = await own.startGrill({ title: "Choosing a scan", trackId: track.id });
       const prompt = await own.addGrillQuestion(grill.id, {
         topicId: t.id,

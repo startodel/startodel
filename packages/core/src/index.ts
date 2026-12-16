@@ -82,4 +82,3 @@ export * from "./lesson-terms.ts";
 export * from "./practice-queue.ts";
 export * from "./runner.ts";
 export * from "./exercise-results.ts";
-export * from "./exercise-migration.ts";

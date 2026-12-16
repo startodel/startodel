@@ -80,9 +80,6 @@ const word = computed(() =>
 [data-kind="quiz"] .s-block__kind {
   color: var(--s-gold);
 }
-[data-kind="exercise"] .s-block__kind {
-  color: var(--s-rose);
-}
 [data-kind="callout"] .s-block__kind {
   color: var(--s-amber);
 }
@@ -106,9 +103,5 @@ const word = computed(() =>
 }
 .s-block__body :deep(.s-quiz) {
   padding: 0;
-}
-.s-block__body :deep(.s-exercise) {
-  --_exercise-pad: 0;
-  gap: var(--s-4);
 }
 </style>

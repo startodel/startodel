@@ -54,7 +54,6 @@ const previewBlocks = sql<PublicBlock[]>`(select coalesce(jsonb_agg(case b->>'ty
   when 'quiz' then jsonb_strip_nulls(jsonb_build_object('type','quiz','id',b->'id','title',b->'title','questions',
     (select jsonb_agg(jsonb_build_object('prompt',q->'prompt','options',jsonb_path_query_array(q,'$.options[*].text'),'code',q->'code','sourceHash',quiz_translation_hash(q)) order by qi)
      from jsonb_array_elements(b->'questions') with ordinality as questions(q,qi))))
-  when 'exercise' then b - 'solution'
   else b end order by bi),'[]'::jsonb)
   from jsonb_array_elements(${lessons.blocks}) with ordinality as blocks(b,bi))`;
 function trackLessons<T extends SelectedFields>(db: Connection, fields: T) {

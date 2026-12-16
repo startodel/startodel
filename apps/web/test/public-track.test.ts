@@ -5,7 +5,7 @@ const tag = (_: string, n: number) => "T" + n;
 const lesson = (id: string, minutes?: number) => ({
   id,
   title: "Lesson " + id,
-  effort: minutes ? { minutes, questions: 2, exercises: 1 } : undefined,
+  effort: minutes ? { minutes, questions: 2 } : undefined,
 });
 const topics = [
   {
@@ -35,17 +35,16 @@ test("Public Track Topics come in study order with their Lessons, links and stud
     ["timers", "T3"],
   ]);
   expect(ordered[1]!.summary).toBe("Read in chunks.");
-  expect(ordered[0]!.effort).toEqual({ minutes: 12, questions: 4, exercises: 2 });
+  expect(ordered[0]!.effort).toEqual({ minutes: 12, questions: 4 });
   expect(ordered[0]!.lessons).toEqual([
     { id: "a", title: "Lesson a", minutes: 5, to: "/lessons/a" },
     { id: "b", title: "Lesson b", minutes: 7, to: "/lessons/b" },
     { id: "draft", title: "Lesson draft", minutes: undefined, to: "/lessons/draft" },
   ]);
-  expect(ordered[2]!.effort).toEqual({ minutes: 0, questions: 0, exercises: 0 });
+  expect(ordered[2]!.effort).toEqual({ minutes: 0, questions: 0 });
   expect(totalEffort(ordered.map((topic) => topic.effort))).toEqual({
     minutes: 21,
     questions: 6,
-    exercises: 3,
   });
 });
 

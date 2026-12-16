@@ -1,0 +1,245 @@
+import { randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { TrackExerciseInput } from "@startodel/core";
+import { createDatabase, forUser } from "@startodel/db";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { pastAttempt, referenceBody, sourceExercise } from "./exercise-lesson.ts";
+
+const authored: TrackExerciseInput["body"] = {
+  type: "exercise",
+  kind: "explain",
+  introduction: "Explain the sequence.",
+  statement: {
+    goal: "Describe the events.",
+    requirements: [],
+    examples: [],
+    constraints: [],
+    estimatedMinutes: 5,
+  },
+  difficulty: "easy",
+  capstone: false,
+  files: [],
+  checks: [],
+  hints: [],
+  rubric: ["Names both events."],
+  explanation: "Send then receive.",
+};
+const write = {
+  type: "exercise",
+  id: "send",
+  prompt: "Send one message.",
+  solution: "send()",
+} as const;
+const explain = {
+  ...write,
+  id: "explain",
+  kind: "explain",
+  solution: "This invokes send.",
+} as const;
+const predict = {
+  ...write,
+  id: "predict",
+  kind: "predict",
+  starterCode: "console.log(5)",
+  solution: "5",
+} as const;
+
+describe.skipIf(!process.env.DATABASE_URL_TEST)("stored migrated Exercises (ADR 0058)", () => {
+  const schema = "legacy_" + randomUUID().replaceAll("-", "");
+  const alice = randomUUID();
+  const bob = randomUUID();
+  let db: ReturnType<typeof createDatabase>;
+  let owner: ReturnType<typeof forUser>;
+  let url: string;
+  beforeAll(async () => {
+    const testUrl = new URL(process.env.DATABASE_URL_TEST!);
+    testUrl.searchParams.set("options", "-c search_path=" + schema);
+    url = testUrl.href;
+    db = createDatabase(url);
+    await db.$client.query("create schema " + schema);
+    const migrations = new URL("../migrations/", import.meta.url);
+    for (const file of (await readdir(migrations)).filter((file) => file.endsWith(".sql")).sort()) {
+      const sql = await readFile(new URL(file, migrations), "utf8");
+      await db.$client.query(sql.replaceAll('"public".', '"' + schema + '".'));
+    }
+    owner = forUser(db, alice);
+  });
+  beforeEach(async () => {
+    await db.$client.query("delete from users");
+    await db.$client.query(
+      "insert into users(id,handle,login) values ($1,'alice','alice'),($2,'bob','bob')",
+      [alice, bob],
+    );
+  });
+  afterAll(async () => {
+    try {
+      await db.$client.query("drop schema " + schema + " cascade");
+    } finally {
+      await db.$client.end();
+    }
+  });
+
+  async function seed() {
+    const topic = await owner.upsertTopic({ slug: "events", title: "Events", language: "en" });
+    const track = await owner.createTrack("Queues");
+    await owner.attachTopics(track.id, [topic.slug]);
+    const lesson = (await owner.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [{ type: "theory", id: "text", markdown: "Explain events." }],
+    }))!;
+    for (const input of [write, explain, predict]) {
+      const exercise = await sourceExercise(db, owner, track.id, lesson.id, input.id);
+      await db.$client.query("update track_exercises set migration='legacy',body=$1 where id=$2", [
+        JSON.stringify(referenceBody(input)),
+        exercise.id,
+      ]);
+    }
+    return { track, lesson, topic };
+  }
+
+  test("warnings and the mark survive placement only", async () => {
+    const { track, lesson, topic } = await seed();
+    const next = await owner.createLesson({
+      topicId: topic.id,
+      title: "Follow-up",
+      blocks: [{ type: "theory", id: "more", markdown: "Next." }],
+    });
+
+    const [first, second, third] = (await owner.listTrackExercises(track.id))!;
+    const report = (await owner.checkTrack(track.id))!;
+    expect(report.ok).toBe(true);
+    const warnings = report.issues.filter(({ code }) => code === "exercise_auto_migrated");
+    expect(warnings).toHaveLength(3);
+    for (const row of [first!, second!, third!]) {
+      const writing = row.id === first!.id;
+      expect(warnings).toContainEqual(
+        expect.objectContaining({
+          exerciseId: row.id,
+          severity: "warning",
+          patchPath: writing ? "checks" : "statement.goal",
+          message: writing
+            ? "This Exercise was auto-migrated from a legacy Block and has no executable Checks. Add Checks so the server can assess it."
+            : "This Exercise was auto-migrated from a legacy Block. It is still assessed against the reference. Checks do not apply to this kind.",
+        }),
+      );
+    }
+    const codes = report.issues.filter((i) => i.exerciseId === first!.id).map((i) => i.code);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "exercise_too_few_checks",
+        "exercise_no_hints",
+        "exercise_without_examples",
+      ]),
+    );
+    expect(codes).not.toContain("exercise_too_long");
+    await expect(
+      db.$client.query("update track_exercises set migration='other'"),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(
+      TrackExerciseInput.safeParse({ body: authored, migration: "legacy", unlockedBy: [lesson.id] })
+        .success,
+    ).toBe(false);
+    expect(TrackExerciseInput.shape.body.safeParse(first!.body).success).toBe(false);
+    await expect(
+      owner.updateTrackExercise(first!.id, { body: { ...authored, rubric: [] } }),
+    ).rejects.toThrow();
+    expect(await owner.updateTrackExercise(first!.id, { position: 1 })).toMatchObject({
+      migration: "legacy",
+      hash: first!.hash,
+      position: 1,
+    });
+    expect(
+      await owner.updateTrackExercise(first!.id, { unlockedBy: [next!.id], relatedLessons: [] }),
+    ).toMatchObject({ migration: "legacy", hash: first!.hash });
+    expect(await owner.updateTrackExercise(first!.id, { body: authored })).toMatchObject({
+      migration: null,
+      body: authored,
+    });
+    expect(
+      (await owner.checkTrack(track.id))!.issues.some(
+        (i) => i.exerciseId === first!.id && i.code === "exercise_auto_migrated",
+      ),
+    ).toBe(false);
+  });
+
+  test("old assessments, notes and views remain history; all migrated kinds use text before assessment", async () => {
+    const { track, lesson } = await seed();
+    const flags = { solutionViewed: true };
+    const prior = await pastAttempt(db, owner, lesson.id, write.id, "old", undefined, {
+      ...flags,
+      reviewNote: "private",
+      assessment: "got-it",
+      assessmentMethod: "agent_review",
+    });
+    const partly = await pastAttempt(db, owner, lesson.id, explain.id, "old", undefined, {
+      ...flags,
+      assessment: "partly",
+    });
+    await owner.markLessonRead(lesson.id);
+    const list = (await owner.listTrackExercises(track.id))!;
+    expect(await owner.trackExerciseHistory(list[0]!.id)).toMatchObject([
+      { id: prior.id, assessment: "got-it", reviewNote: "private", versionStatus: "outdated" },
+    ]);
+    expect(await owner.trackExerciseHistory(list[1]!.id)).toMatchObject([
+      { id: partly.id, assessment: "partly", versionStatus: "outdated" },
+    ]);
+    expect(
+      (
+        await db.$client.query(
+          "select * from exercise_attempts where exercise_id is null and track_id is null and solution_viewed",
+        )
+      ).rowCount,
+    ).toBe(2);
+    const run = vi.fn();
+    for (const { id, body } of list) {
+      const read = () => owner.readTrackExercise(id);
+      const initial = await read();
+      expect(initial).toMatchObject({
+        migration: "legacy",
+        steps: [{ solved: false }],
+        outcome: "not-started",
+      });
+      expect(initial!.body).not.toHaveProperty("explanation");
+      expect(await forUser(db, bob).readTrackExercise(id)).toBeUndefined();
+      for (const input of [{ files: { "main.js": "send()" } }, { prediction: "5" }])
+        await expect(owner.checkTrackExercise(id, input, run)).rejects.toThrow(
+          "This Step has no executable Checks.",
+        );
+      const submission = { answer: "my answer", submissionId: randomUUID() };
+      const attempt = (await owner.checkTrackExercise(id, submission, run))!;
+      if ("steps" in body) throw Error("Unexpected Steps");
+      expect(attempt).toMatchObject({
+        assessment: null,
+        serverVerified: false,
+        solution: {
+          explanation: body.explanation,
+          files: body.files.filter((f) => f.role === "solution"),
+        },
+      });
+      expect(await owner.checkTrackExercise(id, submission, run)).toEqual(attempt);
+      expect((await read())!.outcome).toBe("not-started");
+      expect(
+        (
+          await db.$client.query("select run_results from exercise_attempts where id=$1", [
+            attempt.id,
+          ])
+        ).rows,
+      ).toEqual([{ run_results: null }]);
+      if (body.kind === "predict") {
+        expect(await owner.revealTrackExerciseSolution(id)).toMatchObject({
+          outcome: "solved-with-help",
+        });
+        await expect(owner.assessTrackExercise(id, attempt.id, "got-it")).rejects.toThrow();
+      } else {
+        await owner.assessTrackExercise(id, attempt.id, "not-yet");
+        expect((await read())!.outcome).toBe("not-started");
+        await owner.assessTrackExercise(id, attempt.id, "got-it", {
+          assessmentMethod: body.kind === "write" ? "agent_review" : "self",
+        });
+        expect(await read()).toMatchObject({ outcome: "solved", steps: [{ solved: true }] });
+      }
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+});

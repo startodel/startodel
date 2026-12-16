@@ -3,7 +3,6 @@ import {
   ExerciseV2Input,
   MIN_WRITE_CHECKS,
   compareExpectedOutput,
-  draftExerciseMigration,
   executableTask,
   exerciseRunRequest,
   exerciseValidationResults,
@@ -26,17 +25,12 @@ export const writeStepWarnings = `For each write Step, exercise_too_few_checks f
 const input = z
   .strictObject({
     exerciseId: id.optional(),
-    lessonId: id.optional(),
-    blockId: BlockId.optional(),
     stepId: BlockId.optional(),
     exercise: ExerciseV2Input.optional(),
   })
   .refine(
-    ({ exerciseId, lessonId, blockId, exercise }) =>
-      lessonId || blockId
-        ? !!lessonId && !!blockId && !exercise && !exerciseId
-        : !!exercise !== !!exerciseId,
-    "Supply exerciseId, lessonId with blockId, or an inline Exercise v2 Block.",
+    ({ exerciseId, exercise }) => !!exercise !== !!exerciseId,
+    "Supply exerciseId or an inline Exercise v2 body.",
   );
 
 // Use the same per-call budget as check_track, in addition to the shared User limit.
@@ -222,24 +216,12 @@ async function validateTask(
 
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
-    "draft_exercise_migration",
-    "Pass lessonId and blockId for a legacy Exercise in your own original Lesson. Returns a proposed Exercise v2 draft and notes. Replace every TODO object and pass the completed Block as exercise to validate_exercise. This read-only Tool never saves or runs the draft. See read_guide with name lessons-and-blocks.",
-    z.strictObject({ lessonId: id, blockId: BlockId }),
-    async ({ lessonId, blockId }) => {
-      const block = await data.ownedExercise(lessonId, blockId);
-      if (block && "prompt" in block) return draftExerciseMigration(block);
-    },
-    { readOnlyHint: true },
-  );
-  register(
     "validate_exercise",
-    `Call validate_exercise after creating or editing a Track Exercise or editing an existing Exercise v2 Block. Pass exerciseId for your Track Exercise, lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. ${writeStepWarnings} A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. ${writeStepWarnings} A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
-    async ({ exerciseId, lessonId, blockId, stepId, exercise }) => {
-      const block = exerciseId
-        ? (await data.getTrackExercise(exerciseId))?.body
-        : (exercise ?? (await data.ownedExercise(lessonId!, blockId!)));
-      if (!block || !("statement" in block)) return;
+    async ({ exerciseId, stepId, exercise }) => {
+      const block = exerciseId ? (await data.getTrackExercise(exerciseId))?.body : exercise;
+      if (!block) return;
       const tasks =
         "steps" in block
           ? block.steps.map((task, i) => ({ task, stepId: task.id, prefix: `steps[${i}].` }))
@@ -248,7 +230,7 @@ export function registerExerciseValidation(register: Register, data: UserData) {
       if (!selected.length) return;
       const programs = selected.filter(({ task }) => task.kind !== "explain");
       const findings = [];
-      const place = { exerciseId, lessonId, blockId: block.id, severity: "warning" };
+      const place = { exerciseId, severity: "warning" };
       for (const warning of exerciseV2Issues(block)) {
         if (stepId && warning.stepId && warning.stepId !== stepId) continue;
         if (warning.code === "exercise_without_examples" && !programs.length) continue;

@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { blockHash, type LessonBlocks } from "@startodel/core";
 import { signAccess } from "../server/lib/oauth-jwt";
 import {
@@ -656,7 +655,7 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
         { prompt: "Two?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 },
       ],
     },
-    { id: "red", type: "exercise", prompt: "Explain", solution: "Because" },
+    { id: "red", type: "theory", markdown: "Explain" },
     { id: "stale", type: "theory", markdown: "Edited" },
     { id: "new", type: "theory", markdown: "New" },
   ];
@@ -676,11 +675,11 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
     insert into lessons(user_id,topic_id,title,language,position)
       select user_id,id,title,'en',0 from topics where slug='private'`);
   const topic = (await author.getTopicBySlug("public"))!;
-  const lesson = await seedExerciseLesson(db, author, {
+  const lesson = (await author.createLesson({
     topicId: topic.id,
     title: "Shared",
     blocks,
-  });
+  }))!;
   await db.$client.query(
     `insert into lesson_progress(user_id,lesson_owner_id,lesson_id,created_at,read_at)
     values ($1,$1,$3,current_date-40,current_date-2), ($2,$1,$3,current_date-1,current_date)`,

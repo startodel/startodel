@@ -1,5 +1,4 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
-import { checkExercisePanel, checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
+import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
@@ -53,7 +52,6 @@ const flows = [
   "--dashboard",
   "--progress",
   "--lesson-blocks",
-  "--exercise-check",
   "--track-exercise",
   "--code-run",
   "--editor",
@@ -755,14 +753,9 @@ async function exercise() {
     assert.deepEqual(errors, []);
     return;
   }
-  if (flow === "--exercise-check") {
-    await checkExercisePanel({ db, page, owner, visit, shot, runner, cascade });
-    assert.deepEqual(errors, []);
-    return;
-  }
   if (flow === "--lesson-blocks") {
     await owner.updateProfile({ onboardedAt: new Date() });
-    await checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic });
+    await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
     assert.deepEqual(errors, []);
     return;
   }
@@ -969,29 +962,7 @@ async function exercise() {
       markdown: "Compare two performance.now() readings to measure how late the callback ran.",
     },
   );
-  const trace = {
-    type: "exercise",
-    id: "trace",
-    kind: "explain",
-    title: "Move the save",
-    prompt:
-      "Where would you move the save so it records 1? Explain why the current version saves 0 and how the move changes which task reads the counter.",
-    language: "js",
-    starterCode:
-      "const snapshots = [];\nlet count = 0;\nsetTimeout(() => { count += 1; }, 0);\nsnapshots.push(count);",
-    solution:
-      "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",
-    hints: ["Which line first has the value you want to save?"],
-  };
-  blocks.push(trace);
-  const traceBlock = page.locator("#lesson-block-" + trace.id);
-  const answerField = (messages) =>
-    traceBlock.getByRole("textbox", { name: messages.exerciseWorkbench.answer, exact: true });
-  const traceAnswer = "My answer";
   async function checkLesson(prefix, isPublic) {
-    // Only the private reader accepts an answer. It keeps the one saved earlier in the walk.
-    if (isPublic) assert.equal(await traceBlock.getByRole("textbox").count(), 0);
-    else assert.equal(await answerField(prefix ? ru : en).inputValue(), traceAnswer);
     const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
@@ -1093,7 +1064,6 @@ async function exercise() {
       blocks.find((b) => b.id === "docs").title,
       blocks.find((b) => b.id === "talk").title,
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
-      (prefix ? ru : en).lesson.exerciseOutline.replace("{title}", trace.title),
     ]);
     assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
     assert.equal(
@@ -1190,7 +1160,7 @@ async function exercise() {
     ]);
   }
   // The dashboard specimen above shows a ready Topic that still needs its first Lesson.
-  const lesson = await seedExerciseLesson(db, owner, {
+  const lesson = await owner.createLesson({
     topicId: by.tasks.id,
     title: "When does a timer run?",
     summary: "Trace a timer callback through a single browser task.",
@@ -1348,16 +1318,10 @@ async function exercise() {
   await shot("track-graph");
   const lessonApi = "/api/lessons/" + lesson.id;
   let enriched = false;
-  let reveals = 0;
-  page.on("request", (request) => {
-    if (request.url().includes(lessonApi + "/exercise/") && request.url().endsWith("/solution"))
-      reveals++;
-  });
   await page.route("**" + lessonApi, async (route) => {
     const response = await route.fetch();
     const json = await response.json();
     for (const block of json.lesson.blocks) {
-      if (block.type === "exercise") block.solution = "Preloaded solution";
       if (block.type === "quiz") {
         for (const q of block.questions)
           Object.assign(q, { correctIndex: 0, explanation: "Preloaded explanation" });
@@ -1385,21 +1349,12 @@ async function exercise() {
           assert.deepEqual(keys, [...optional, "lang", "options", "prompt"].sort());
         }
       }
-      if (block.type === "exercise") assert.ok(!("solution" in block));
     }
   }
   checkReadingBlocks(projected);
   const rendered = await page.locator("main").innerText();
-  assert.doesNotMatch(rendered, /Preloaded solution|Preloaded explanation/);
-  assert.ok(!rendered.includes(trace.solution));
+  assert.doesNotMatch(rendered, /Preloaded explanation/);
   assert.equal(await page.locator(".s-quiz .is-correct, .s-quiz__feedback").count(), 0);
-  await answerField(en).fill(traceAnswer);
-  assert.equal(reveals, 0);
-  await traceBlock
-    .getByRole("button", { name: en.exerciseWorkbench.saveAnswer, exact: true })
-    .click();
-  await traceBlock.locator(".s-exercise__solution.is-open").getByText(trace.solution).waitFor();
-  assert.equal(reveals, 1);
   const quizSnippet = blocks.find((block) => block.id === "timers").questions[0].code;
   const codeView = timersQuiz.locator(".s-code__pre--numbered");
   await codeView.locator(".s-code__line > span[style]").first().waitFor();
@@ -2078,7 +2033,6 @@ async function exercise() {
           for (const q of block.questions)
             Object.assign(q, { correctIndex: 1, explanation: "Hidden explanation" });
         }
-        if (block.type === "exercise") block.solution = "Hidden solution";
       }
       enrichedPreview = true;
       await route.fulfill({ response, json });
@@ -2534,7 +2488,7 @@ async function exercise() {
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11")) {
     await checkCodePanel({ page, owner, visit, shot, runner });
-    await checkLessonInteractions({ db, page, owner, visit, shot });
+    await checkLessonInteractions({ page, owner, visit, shot });
     await checkTopicCompletion({ page, owner, visit, shot });
     await checkQuizSignals({ page, owner, visit, shot });
   }
@@ -2610,7 +2564,7 @@ async function exercise() {
     }
   }
   await checkSidebarProgress(page, owner, origin, shot);
-  await checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic });
+  await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
   if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
     await signIn("publisher");
     const account = await (await request.get(origin + "/api/me")).json();
@@ -2655,8 +2609,7 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
-  if (!flow || flow === "--code-run" || flow === "--exercise-check" || flow === "--track-exercise")
-    runner = await fakeRunner();
+  if (!flow || flow === "--code-run" || flow === "--track-exercise") runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;

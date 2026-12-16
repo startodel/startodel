@@ -17,35 +17,6 @@ export function distinctiveHiddenTestLines(source: string) {
     .filter((line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !testImport.test(line));
 }
 
-export function exerciseFences(source: string) {
-  if (!/`{3}|~{3}/.test(source)) return [];
-  return markdown
-    .parse(source, {})
-    .filter((token) => token.type === "fence")
-    .map((token) => token.content.trim())
-    .filter(Boolean);
-}
-
-const programMention =
-  /(?<!\p{L})(?:example|program|code|snippet|пример[ае]?|код[ае]?|фрагмент[ае]?|программ[аыуе])(?!\p{L})/iu;
-const programReferences = [
-  /\b(?:in\s+the|this|next|following)\s+(?:example|program|code|snippet)\b/i,
-  /\b(?:(?:example|program|code|snippet)\s+below|before\s+(?:running|you\s+run))\b/i,
-  /(?<!\p{L})(?:в\s+(?:(?:этом|следующем)\s+)?(?:примере|коде|фрагменте)|до\s+запуска)(?!\p{L})/iu,
-  /(?<!\p{L})(?:(?:этот|следующий)\s+(?:пример|код|фрагмент)|(?:эта|следующая)\s+программа|(?:пример|код|фрагмент|программа)\s+ниже)(?!\p{L})/iu,
-];
-
-function exerciseNeedsCode(block: Record<string, unknown>, index: number, firstCode: number) {
-  if (block.kind !== "predict" && block.kind !== "explain") return false;
-  if (firstCode >= 0 && firstCode < index) return false;
-  if (typeof block.starterCode === "string" && block.starterCode.trim()) return false;
-  const prompt = typeof block.prompt === "string" ? block.prompt : "";
-  const beforeProgram =
-    index < firstCode && (block.kind === "predict" || programMention.test(prompt));
-  const needsCode = beforeProgram || programReferences.some((pattern) => pattern.test(prompt));
-  return needsCode && !exerciseFences(prompt).length;
-}
-
 // Match an author's promise to teach, including short references without a verb.
 const forwardReferences = [
   /(?<!\p{L})(?:разбер[её]м|рассмотрим|объясним|проверим)(?:\s+(?:это|его|е[её]|их))?\s+(?:позже|позднее|отдельно|следующим|через\s+урок|в\s+(?:следующем\s+уроке|теме))(?!\p{L})/iu,
@@ -161,31 +132,14 @@ export function lessonTeachingIssues(
   declarations: ReadonlySet<string>,
 ) {
   const issues: BlockWarning[] = [];
-  const firstCode = blocks.findIndex((b) => b?.type === "code");
   const lastTheory = blocks.findLastIndex((b) => b?.type === "theory");
-  const endsWithRecap = blocks
-    .slice(lastTheory + 1)
-    .every((b) => b?.type === "quiz" || b?.type === "exercise");
+  const endsWithRecap = blocks.slice(lastTheory + 1).every((b) => b?.type === "quiz");
   for (const [index, block] of blocks.entries()) {
     if (!block) continue;
     const location = {
       blockId: typeof block.id === "string" ? block.id : undefined,
       blockIndex: index,
     };
-    if (
-      block.type === "exercise" &&
-      !("statement" in block) &&
-      exerciseNeedsCode(block, index, firstCode)
-    )
-      issues.push({
-        code: "predict_exercise_without_code",
-        ...location,
-        patchPath: "starterCode",
-        message:
-          block.kind === "predict"
-            ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
-            : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
-      });
     const runtime = block.type === "code" && plainExample(block);
     if (runtime)
       issues.push({

@@ -1408,125 +1408,6 @@ test("duplicate warnings keep the earliest eligible question and the inclusive b
   expect(duplicates[1]?.message).toContain("(item-0)");
 });
 
-test("checkWriteExercise warns once per Topic with only predictions or explanations", () => {
-  const exercise = { type: "exercise", id: "task", prompt: "Trace the export." };
-  const predict = lesson([{ ...exercise, kind: "predict" }], "before");
-  const explain = lesson([{ ...exercise, kind: "explain" }], "after");
-  const options = { checkWriteExercise: true };
-  for (const lessons of [[predict], [explain], [predict, explain]]) {
-    const baseline = report(lessons);
-    expect(report(lessons, { checkWriteExercise: false })).toEqual(baseline);
-    const checked = report(lessons, options);
-    expect(checked.ok).toBe(true);
-    const code = "topic_without_write_exercise";
-    expect(checked.issues.filter((issue) => issue.code === code)).toEqual([
-      {
-        code,
-        severity: "warning",
-        topicId: topic.topicId,
-        slugs: [topic.slug],
-        message: expect.stringContaining(topic.slug),
-      },
-    ]);
-    expect(checked.issues.filter((issue) => issue.code !== code)).toEqual(baseline.issues);
-  }
-  for (const write of [exercise, { ...exercise, kind: "write" }]) {
-    const lessons = [predict, lesson([write]), explain];
-    expect(report(lessons, options)).toEqual(report(lessons));
-  }
-  const noExercises = [lesson([theory()])];
-  expect(report(noExercises, options)).toEqual(report(noExercises));
-  expect(report([], options)).toEqual(report([]));
-});
-
-test("only write Exercises need an unfinished starter and a fenced programming solution", () => {
-  const block = {
-    type: "exercise",
-    id: "output",
-    prompt: "Predict the output.",
-    language: "js",
-    starterCode: "work()",
-    solution: "work()",
-  };
-  const warnings = (fields: object) =>
-    report([lesson([{ ...block, ...fields }])], { checkStarterTodo: true })
-      .issues.map((issue) => issue.code)
-      .filter((code) => code.startsWith("exercise_"));
-  for (const kind of ["predict", "explain"]) {
-    expect(warnings({ kind })).toEqual(["exercise_legacy_format"]);
-    expect(warnings({ kind, prompt: "?" })).toEqual([
-      "exercise_legacy_format",
-      "exercise_empty_prompt",
-    ]);
-  }
-  for (const fields of [{ kind: "write" }, {}])
-    expect(warnings(fields)).toEqual([
-      "exercise_legacy_format",
-      "exercise_solution_without_code",
-      "exercise_starter_equals_solution",
-      "exercise_starter_without_todo",
-    ]);
-});
-
-test("Exercise warnings locate short prompts, copied solutions and missing fences", () => {
-  const blocks = [
-    {
-      type: "exercise",
-      id: "plain",
-      prompt: " Go ",
-      language: "Ada",
-      starterCode: " pass",
-      solution: "pass ",
-    },
-    {
-      type: "exercise",
-      id: "fenced",
-      prompt: "Implement the next step.",
-      language: "ts",
-      starterCode: "run()",
-      solution: "Example:\n\n~~~ts\nrun()\n~~~",
-    },
-    {
-      type: "exercise",
-      id: "prose",
-      prompt: "Explain the result.",
-      language: "text",
-      solution: "A short essay.",
-    },
-    {
-      type: "exercise",
-      id: "distinct",
-      prompt: "Implement the next step.",
-      language: "python",
-      starterCode: "raise NotImplementedError",
-      solution: "```py\nreturn 1\n```",
-    },
-  ];
-  const checked = report([lesson(blocks)]);
-  expect(checked.ok).toBe(true);
-  const warnings = checked.issues.filter((issue) => issue.code.startsWith("exercise_"));
-  expect(warnings.map(({ code, blockId, patchPath }) => [code, blockId, patchPath])).toEqual([
-    ["exercise_legacy_format", "plain", "prompt"],
-    ["exercise_legacy_format", "fenced", "prompt"],
-    ["exercise_legacy_format", "prose", "prompt"],
-    ["exercise_legacy_format", "distinct", "prompt"],
-    ["exercise_empty_prompt", "plain", "prompt"],
-    ["exercise_solution_without_code", "plain", "solution"],
-    ["exercise_starter_equals_solution", "plain", "starterCode"],
-    ["exercise_starter_equals_solution", "fenced", "starterCode"],
-  ]);
-  expect(
-    warnings.every((issue) => issue.lessonId === lessonId && issue.severity === "warning"),
-  ).toBe(true);
-  const strict = report([lesson(blocks)], { checkStarterTodo: true });
-  expect(
-    strict.issues.filter((issue) => issue.code === "exercise_starter_without_todo"),
-  ).toMatchObject([
-    { blockId: "plain", patchPath: "starterCode" },
-    { blockId: "fenced", patchPath: "starterCode" },
-  ]);
-});
-
 test.each(["", "*", "**", "`"])("formatting a Term with %j gives the same seen set", (markup) => {
   const markdown = `${markup}AbortController${markup} принимает решение`;
   const terms = [
@@ -1576,7 +1457,6 @@ test("only teaching prose can introduce a Term for check_track", () => {
     quiz([
       { prompt: "What is a timer?", options: [{ text: "a" }, { text: "b" }], correctIndex: 0 },
     ]),
-    { type: "exercise", id: "work", prompt: "Create a `timer`." },
   ];
   const terms = [
     { id: "controller", term: "AbortController", definition: "Cancels an operation." },
@@ -2034,20 +1914,13 @@ test("includes learner-facing Block fields and excludes markup destinations and 
     { type: "callout", markdown: "CalloutTerm" },
     { type: "code", code: "CodeTerm", explanation: "ExplainTerm" },
     { type: "comparison", before: "BeforeTerm", after: "AfterTerm", explanation: "DiffTerm" },
-    {
-      type: "exercise",
-      prompt: "PromptTerm",
-      hints: ["HintTerm"],
-      starterCode: "StartTerm",
-      solution: "```\nSolveTerm\n```",
-    },
     { type: "diagram", caption: "CaptionTerm", source: "flowchart LR\nA[NodeTerm] --> B" },
     { type: "link", note: "NoteTerm" },
     {
       ...quiz([
         {
           ...asked(
-            "HeadingTerm LabelTerm CalloutTerm CodeTerm ExplainTerm BeforeTerm AfterTerm DiffTerm PromptTerm HintTerm StartTerm SolveTerm CaptionTerm NodeTerm NoteTerm TitleTerm HiddenTerm FeedbackTerm",
+            "HeadingTerm LabelTerm CalloutTerm CodeTerm ExplainTerm BeforeTerm AfterTerm DiffTerm CaptionTerm NodeTerm NoteTerm TitleTerm HiddenTerm FeedbackTerm",
             0,
             ["One", "Two"],
           ),

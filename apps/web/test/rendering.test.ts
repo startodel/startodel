@@ -1,21 +1,12 @@
-import { exerciseV2 } from "./exercise-v2";
-import { exerciseMarkdown } from "../shared/exercise";
-import { blockOutlineTitle } from "../app/utils/lesson";
 import { h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
-import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { editorLanguage } from "../app/utils/exercise-editor";
 import { lessonTermOccurrences, publicLessonBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps, practiceSubmissions } from "../app/utils/practice-quiz";
-import {
-  renderExercisePrompt,
-  inlineTextNodes,
-  renderTermProse,
-  renderMarkdown,
-} from "../app/utils/markdown";
+import { inlineTextNodes, renderTermProse, renderMarkdown } from "../app/utils/markdown";
 import { quizScore, lessonQuizPassed } from "../app/ui-types/quiz";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
 
@@ -54,113 +45,6 @@ test("Quiz inline text renders emphasis and code while escaping author HTML", as
   );
   expect(await render("__word__ or ``word``")).toBe("<span>__word__ or ``word``</span>");
   expect(await render("my_snake_case [docs](url)")).toBe("<span>my_snake_case [docs](url)</span>");
-});
-
-test("an Exercise lifts its first fenced starter into the editor and keeps the surrounding Markdown", () => {
-  const prompt = [
-    "Edit the [handler][docs].",
-    "~~~~tsx",
-    "const view = <button>Save</button>;",
-    "~~~~",
-    "Expected output:",
-    "```text",
-    "Saved",
-    "```",
-    "[docs]: https://example.org/",
-  ].join("\r\n");
-  const result = renderExercisePrompt(prompt, "Image:");
-  expect(result.language).toBe("tsx");
-  expect(result.code).toBe("const view = <button>Save</button>;");
-  expect(result.before).toContain('href="https://example.org/"');
-  expect(result.before).not.toContain("<pre");
-  expect(result.after).toContain("Expected output:");
-  expect(result.after).toContain('<code class="language-text">Saved');
-});
-
-test("structured Exercise fields override the fenced starter and language independently", () => {
-  const source = "Read this example.\n\n```py\nprint(1)\n```";
-  const task = (fields: { starterCode?: string; language?: string }) =>
-    renderExercisePrompt(source, "Image:", fields);
-  expect(task({ starterCode: "select 1", language: "sql" })).toMatchObject({
-    code: "select 1",
-    language: "sql",
-    before: expect.stringContaining("print(1)"),
-  });
-  expect(task({ starterCode: "" })).toMatchObject({ code: "", language: "python" });
-  expect(task({ language: "ts" })).toMatchObject({ code: "print(1)", language: "typescript" });
-});
-
-test("Exercise starters preserve explicit Node module extensions", () => {
-  for (const language of ["mjs", "cjs", "mts", "cts"]) {
-    expect(renderExercisePrompt("Edit the file.", "Image:", { language }).language).toBe(language);
-  }
-  expect(renderExercisePrompt("Edit the file.", "Image:", { language: "node" }).language).toBe(
-    "javascript",
-  );
-});
-
-test("an Exercise without a fence starts with an empty JavaScript editor", () => {
-  expect(renderExercisePrompt("Try `answer()`.", "Image:")).toEqual({
-    before: "<p>Try <code>answer()</code>.</p>\n",
-    after: "",
-    code: "",
-    language: "javascript",
-  });
-});
-
-test("an Exercise keeps a nested starter's list intact and unknown languages editable as text", () => {
-  const result = renderExercisePrompt(
-    "- Edit this:\n\n  ```rust\n  fn main() {}\n  ```\n\nThen explain.",
-    "Image:",
-  );
-  expect(result.before).toContain("</li>\n</ul>");
-  expect(result.before).not.toContain("<pre");
-  expect(result.after).toContain("Then explain.");
-  expect(result.code).toBe("fn main() {}");
-  expect(result.language).toBe("text");
-});
-
-test("an unlabelled JSX starter and a TypeScript fence containing JSX select the JSX grammars", () => {
-  const view = "return <Counter />;";
-  for (const [info, language] of [
-    ["", "jsx"],
-    ["TS", "tsx"],
-  ]) {
-    expect(renderExercisePrompt("```" + info + "\n" + view + "\n```", "Image:").language).toBe(
-      language,
-    );
-  }
-});
-
-test("the editor highlights its supported fence languages and opens other fences as plain text", async () => {
-  const examples = {
-    js: "const x = 1;",
-    ts: "let x: number = 1;",
-    jsx: "<Counter />",
-    tsx: "const x: View = <Counter />;",
-    html: "<b>count</b>",
-    css: "b { color: red; }",
-    py: "def count(): return 1",
-    sql: "SELECT 1;",
-    json: '{"count": 1}',
-  };
-  for (const [info, code] of Object.entries(examples)) {
-    const prompt = renderExercisePrompt("```" + info + "\n" + code + "\n```", "Image:");
-    const state = EditorState.create({
-      doc: prompt.code,
-      extensions: await editorLanguage(prompt.language),
-    });
-    const highlights: string[] = [];
-    highlightTree(syntaxTree(state), classHighlighter, (from, to) =>
-      highlights.push(state.sliceDoc(from, to)),
-    );
-    expect(highlights.length, info).toBeGreaterThan(0);
-  }
-  for (const info of ["go", "rust", "bash", "unknown"]) {
-    const prompt = renderExercisePrompt("```" + info + "\nexample\n```", "Image:");
-    expect(prompt.language).toBe("text");
-    expect(await editorLanguage(prompt.language)).toEqual([]);
-  }
 });
 
 test("Track Source labels show host and path while the link keeps its query and fragment", () => {
@@ -314,23 +198,10 @@ test("the Lesson Block projection drops keys, explanations and solutions from en
       },
     ],
   };
-  const exercise = {
-    id: "e",
-    type: "exercise" as const,
-    prompt: "Build",
-    hints: ["Start here"],
-    solution: "private",
-  };
   expect(publicLessonBlock(quiz)).toEqual({
     id: "q",
     type: "quiz",
     questions: [{ prompt: "Choose", options: ["a", "b"] }],
-  });
-  expect(publicLessonBlock(exercise)).toEqual({
-    id: "e",
-    type: "exercise",
-    prompt: "Build",
-    hints: ["Start here"],
   });
 });
 
@@ -341,7 +212,6 @@ test("only the first eligible spelling in Lesson reading order opens each defini
     { id: "task", term: "task queue", definition: "Pending tasks." },
   ];
   const blocks = [
-    { type: "exercise", id: "work", prompt: "queue", solution: "callback" },
     {
       type: "quiz",
       id: "quiz",
@@ -449,27 +319,6 @@ test("hyphenated Terms and regex punctuation are literal Unicode spellings", () 
     terms,
   );
   expect([...seen]).toEqual(["0", "1", "2"]);
-});
-
-test("the Exercise v2 reader renders a read-only Statement, escaped learner files and the goal in the outline", () => {
-  const block = publicLessonBlock(exerciseV2);
-  if (block.type !== "exercise" || !("statement" in block)) throw new Error("Missing Statement");
-  const html = renderMarkdown(exerciseMarkdown(block), "Image:");
-  for (const text of [
-    "Practice addition.",
-    "Increment a number.",
-    "Return the result.",
-    "2 → 3",
-    "Use a pure function.",
-    "Correct the increment.",
-    "inc.js",
-    "inc.test.js",
-    "fixture.js",
-    "export const inc = n =&gt; n",
-  ])
-    expect(html).toContain(text);
-  expect(html).not.toContain("private-");
-  expect(blockOutlineTitle(block, (_, args) => String(args?.title))).toBe("Increment a number.");
 });
 
 test("the .py Exercise file extension selects Python syntax highlighting", async () => {

@@ -26,7 +26,7 @@ test("warnings locate raw tags and malformed backticks in authored prose", () =>
   }
 });
 
-test("checks Quiz and Exercise Markdown and leaves literal code alone", () => {
+test("checks Quiz Markdown and leaves literal code alone", () => {
   const warnings = lessonWarnings({
     blocks: [
       {
@@ -41,19 +41,11 @@ test("checks Quiz and Exercise Markdown and leaves literal code alone", () => {
           },
         ],
       },
-      {
-        type: "exercise",
-        id: "edit",
-        prompt: "Edit <App />",
-        hints: ["Try <div>"],
-        solution: "Return <main />",
-        starterCode: "<aside />",
-      },
       { type: "code", id: "sample", language: "html", code: "<aside />" },
     ],
   });
-  expect(warnings).toHaveLength(6);
-  for (const field of ["prompt", "options", "explanation", "hints", "solution"]) {
+  expect(warnings).toHaveLength(3);
+  for (const field of ["prompt", "options", "explanation"]) {
     expect(warnings.some((warning) => warning.includes(field))).toBe(true);
   }
 });

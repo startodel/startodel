@@ -309,8 +309,7 @@ export type SampleBlock =
       id: string;
       type: "quiz";
       questions: (PublicQuizQuestion & { correct: number; explanation: string })[];
-    }
-  | { id: string; type: "exercise"; prompt: string; hints: string[]; solution: string };
+    };
 
 export const sampleLessonQuestions = [
   {
@@ -555,30 +554,6 @@ console.log("sync done", since());`,
         correct: q.correctIndex,
         explanation: q.explanation,
       })),
-    },
-    {
-      id: "b07",
-      type: "exercise",
-      prompt:
-        "Write `measureLag(intervalMs, report)`. It reports how late each tick of a repeating timer fires, so that you can chart event loop lag. A late tick must not shift every later tick.\n\n```js\nexport function measureLag(intervalMs, report) {\n  const start = performance.now();\n}\n```",
-      hints: [
-        "Compare `performance.now()` with the time the tick was due, not with the previous tick.",
-        "Schedule each tick from its planned time, not from the time the callback ran.",
-      ],
-      solution: `\`\`\`js
-export function measureLag(intervalMs, report) {
-  let due = performance.now() + intervalMs;
-  let timer = setTimeout(function tick() {
-    const now = performance.now();
-    report(now - due);
-    due += intervalMs;
-    timer = setTimeout(tick, Math.max(0, due - now));
-  }, intervalMs);
-  return () => clearTimeout(timer);
-}
-\`\`\`
-
-In production, prefer \`perf_hooks.monitorEventLoopDelay()\`. It samples in native code and costs less.`,
     },
   ] satisfies SampleBlock[] as SampleBlock[],
 };
@@ -1110,7 +1085,7 @@ export const sampleSyllabus = [
   lessons: lessons.map((title, j) => ({
     id: sampleTopics[i]!.id + "-" + (j + 1),
     title,
-    effort: { minutes: 6 + ((i * 3 + j * 2) % 7), questions: 2 + (j % 2), exercises: j ? 0 : 1 },
+    effort: { minutes: 6 + ((i * 3 + j * 2) % 7), questions: 2 + (j % 2) },
   })),
 }));
 

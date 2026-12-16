@@ -3,7 +3,6 @@ import { publicLessonBlock, quizAnswerFeedback, matchesQuiz, type Block } from "
 import { defineHandler } from "nuxt/server";
 import { userData } from "../../lib/database";
 import {
-  learnerExerciseAttempt,
   presentLessonPage,
   requestTrackRef,
   requestUiLocale,
@@ -39,9 +38,8 @@ function reviewForAttempt(
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const details = found(await data.getLessonDetails(rowId(event)));
-  const [page, exerciseAttempts, quizAttempts] = await Promise.all([
+  const [page, quizAttempts] = await Promise.all([
     presentLessonPage(data, details, requestTrackRef(event), requestUiLocale(event)),
-    data.latestExerciseAttempts(details.lesson.id),
     data.latestQuizAttempts(details.lesson.id),
   ]);
   const originals = quizzesById(details.lesson.blocks);
@@ -49,15 +47,11 @@ export default defineHandler(async (event) => {
   return {
     ...page,
     runnerAvailable: runnerConfigured(useRuntimeConfig()),
-    exerciseAttempts: exerciseAttempts.map(learnerExerciseAttempt),
     quizAttempts: quizAttempts.flatMap((attempt) => {
       const original = originals.get(attempt.blockId);
       const quiz = presented.get(attempt.blockId);
       return original && quiz ? [reviewForAttempt(original, quiz, attempt)] : [];
     }),
-    solutionBlockIds: page.lesson.blocks.flatMap((block) =>
-      block.type === "exercise" && ("statement" in block || block.solution) ? [block.id] : [],
-    ),
     lesson: { ...page.lesson, blocks: page.lesson.blocks.map(publicLessonBlock) },
   };
 });

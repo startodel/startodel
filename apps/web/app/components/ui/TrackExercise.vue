@@ -72,7 +72,7 @@ const closed = computed(() => props.outcome !== "not-started");
     </p>
     <div class="s-track-exercise__layout">
       <section class="s-stack">
-        <h2 class="s-eyebrow">{{ $t("trackExercise.statement") }}</h2>
+        <h2 class="s-eyebrow s-track-exercise__label">{{ $t("trackExercise.statement") }}</h2>
         <UiProse :markdown="body.statement.goal" :lang="track.language" />
         <UiExerciseStatement
           :statement="body.statement"
@@ -114,6 +114,10 @@ const closed = computed(() => props.outcome !== "not-started");
   </div>
 </template>
 <style scoped>
+.s-track-exercise__label {
+  color: var(--s-rose);
+}
+
 .s-track-exercise {
   container: exercise / inline-size;
   --s-gap: var(--s-4);

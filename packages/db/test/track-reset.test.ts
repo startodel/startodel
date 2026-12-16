@@ -1,3 +1,4 @@
+import { pastAttempt } from "./exercise-lesson.ts";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -34,38 +35,34 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       await db.$client.end();
     }
   });
-  test("a rejected review note creates no learner Topic in an untouched Enrollment", async () => {
+  test("a private note from another reader stays invisible", async () => {
     const { lesson, track } = fixture;
     await learner.enrollTrack(members[0]!.handle, track.slug);
-    const other = (await author.saveExerciseAttempt(lesson.id, "pause", "Wait.", track.id))!;
-    expect(
-      await learner.saveExerciseReviewNote(lesson.id, "pause", other.id, "No."),
-    ).toBeUndefined();
-    const { rows } = await db.$client.query("select id from topics where user_id=$1", [
-      members[1]!.id,
-    ]);
-    expect(rows).toEqual([]);
+    await pastAttempt(db, author, lesson.id, "pause", "Wait.", track.id, {
+      reviewNote: "Private.",
+    });
+    expect((await learner.getProgress()).recentExerciseAttempts).toEqual([]);
+    expect((await preview(learner)).impact.counts.exercises).toBe(0);
   });
 
   test("a private review note invalidates an exclusive reset preview and leaves with the attempt", async () => {
     const { lesson, track } = fixture;
     await learner.enrollTrack(members[0]!.handle, track.slug);
-    const attempt = (await learner.saveExerciseAttempt(lesson.id, "pause", "Wait.", track.id))!;
+    const attempt = await pastAttempt(db, learner, lesson.id, "pause", "Wait.", track.id);
     const before = await preview(learner);
     const note = "Name the stream event.";
-    expect(
-      await author.saveExerciseReviewNote(lesson.id, "pause", attempt.id, note),
-    ).toBeUndefined();
-    await learner.saveExerciseReviewNote(lesson.id, "pause", attempt.id, note);
-    expect(await learner.getExerciseAttempt(attempt.id)).toMatchObject({
-      reviewNote: note,
-      assessment: null,
-    });
+    await db.$client.query("update exercise_attempts set review_note=$1 where id=$2", [
+      note,
+      attempt.id,
+    ]);
+    expect((await learner.getProgress()).recentExerciseAttempts[0]).not.toHaveProperty(
+      "reviewNote",
+    );
     const after = await preview(learner);
     expect(after.impact).toEqual(before.impact);
     expect(await commit(before.snapshot, learner)).toBeUndefined();
     expect(await commit(after.snapshot, learner)).toMatchObject({ id: track.id });
-    expect(await learner.getExerciseAttempt(attempt.id)).toBeUndefined();
+    expect((await learner.getProgress()).recentExerciseAttempts).toEqual([]);
   });
 
   test("clears personal results, pending judgments and Practice while preserving the author and Enrollment", async () => {
@@ -252,17 +249,12 @@ describe.skipIf(!url)("exclusive Track progress", () => {
     const { lesson, topic } = fixture;
     const other = await author.createTrack({ title: "More streams", slug: "more-streams" });
     await author.attachTopics(other.id, [topic.slug]);
-    const attempt = await author.saveExerciseAttempt(
-      lesson.id,
-      "pause",
-      "Wait for drain.",
-      other.id,
-    );
+    const attempt = await pastAttempt(db, author, lesson.id, "pause", "Wait for drain.", other.id);
     await author.detachTopicFromTrack(other.id, topic.id);
     const plan = await preview();
     expect(plan.impact.conflicts).toContainEqual({ reason: "exercise_context", slug: topic.slug });
     expect(await commit(plan.snapshot)).toBeUndefined();
-    expect(await author.latestExerciseAttempts(lesson.id)).toMatchObject([{ id: attempt!.id }]);
+    expect((await author.getProgress()).recentExerciseAttempts).toMatchObject([{ id: attempt.id }]);
   });
 
   test.each(["trackless", "mixed"])("a %s Grill cannot be assigned exclusively", async (kind) => {

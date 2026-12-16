@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { quizAnswersMessage } from "@startodel/core";
@@ -162,7 +161,7 @@ export function practiceHttpTests(
     await data.attachTopicToTrack(track.id, prerequisite.id, 1);
     await data.addEdge(prerequisite.id, topic.id);
     await data.setMastery(prerequisite.id, 2);
-    const lesson = await seedExerciseLesson(env().db, data, {
+    const lesson = (await data.createLesson({
       topicId: topic.id,
       title: "Redelivery",
       blocks: [
@@ -179,16 +178,8 @@ export function practiceHttpTests(
             { prompt: "Choose again", options: [{ text: "X" }, { text: "Y" }], correctIndex: 1 },
           ],
         },
-        {
-          id: "exercise",
-          type: "exercise",
-          prompt: "Build",
-          starterCode: "select 42",
-          language: "sql",
-          solution: "Private solution",
-        },
       ],
-    });
+    }))!;
     const grill = (await data.startGrill({ title: "Delivery recall", trackId: track.id }))!;
     const question = (await data.addGrillQuestion(grill.id, {
       topicId: topic.id,
@@ -224,7 +215,7 @@ export function practiceHttpTests(
     );
     expect(initialQuizForm(lessonPage)).not.toContain("Choose again");
     expect(lessonPage).toContain(en.lesson.markHint);
-    expect(lessonPage).toMatch(/<pre\b[^>]*\bs-editor__fallback\b[^>]*>select 42<\/pre>/);
+    expect(lessonPage).not.toContain("s-editor__fallback");
     expect(lessonPage).not.toMatch(/Private explanation|Private solution|class="s-quiz__feedback"/);
     expect((await request("/api/lessons/" + lesson.id + "/read", cookie, "POST")).status).toBe(200);
     const readPage = await page(lessonPath);
@@ -1068,7 +1059,7 @@ export function practiceHttpTests(
     await b.data.attachTopicToTrack(track.id, topic.id, 0);
     const otherTrack = await b.data.createTrack("Shared Topic");
     await b.data.attachTopicToTrack(otherTrack.id, topic.id, 0);
-    const lesson = await seedExerciseLesson(env().db, b.data, {
+    const lesson = (await b.data.createLesson({
       topicId: topic.id,
       title: "Delivery modes",
       blocks: [
@@ -1095,9 +1086,8 @@ export function practiceHttpTests(
             },
           ],
         },
-        { type: "exercise", id: "exercise", prompt: "Explain", solution: "private solution" },
       ],
-    });
+    }))!;
     const grill = (await b.data.startGrill({ title: "Private grill", trackId: track.id }))!;
     const question = (await b.data.addGrillQuestion(grill.id, {
       topicId: topic.id,
@@ -1107,7 +1097,6 @@ export function practiceHttpTests(
     await b.data.recordReviewResult(topic.id, "weak", "initial");
     const practiceUrl = (id: string) => `/api/reviews/${id}/practice`;
     const answerUrl = (g: string, q: string) => `/api/grills/${g}/questions/${q}/answer`;
-    const solutionUrl = (id: string) => `/api/lessons/${id}/exercise/exercise/solution`;
     const quiz = await (await request(practiceUrl(topic.id), b.cookie)).json();
     expect(quiz.questions).toHaveLength(2);
     const answer = { answer: "The message" };
@@ -1118,15 +1107,14 @@ export function practiceHttpTests(
         { lessonId: lesson.id, blockId: "second", answers: [1] },
       ],
     };
-    const routes = (g: string, q: string, t: string, l: string) =>
+    const routes = (g: string, q: string, t: string) =>
       [
         ["/api/grills/" + g, "GET"],
         [answerUrl(g, q), "POST", answer],
         [practiceUrl(t), "GET"],
         [practiceUrl(t), "POST", submission],
-        [solutionUrl(l), "GET"],
       ] as const;
-    const own = routes(grill.id, question.id, topic.id, lesson.id);
+    const own = routes(grill.id, question.id, topic.id);
     const lists = ["/api/next-step", "/api/grills", "/api/reviews", "/api/progress"];
     for (const [url, method, body] of [
       ...lists.map((url) => [url, "GET", undefined] as const),
@@ -1141,7 +1129,7 @@ export function practiceHttpTests(
     const missing = crypto.randomUUID();
     for (const [url, method, body] of [
       ...own,
-      ...routes(missing, missing, missing, missing),
+      ...routes(missing, missing, missing),
       [answerUrl(mine.id, question.id), "POST", answer],
     ] as const)
       expect((await request(url, a.cookie, method, body)).status, url).toBe(404);
@@ -1182,49 +1170,8 @@ export function practiceHttpTests(
         /"correctIndex"|"explanation"|"solution"|private key|private solution/,
       );
     }
-    const exercise = "/api/lessons/" + lesson.id + "/exercise/exercise";
-    expect((await request(solutionUrl(lesson.id), b.cookie)).status).toBe(404);
-    for (const [cookie, status] of [
-      ["", 401],
-      [a.cookie, 404],
-    ] as const) {
-      expect((await request(exercise + "/attempts", cookie, "POST", answer)).status).toBe(status);
-    }
-    expect(
-      (await request(exercise + "/attempts", b.cookie, "POST", { answer: "x".repeat(10001) }))
-        .status,
-    ).toBe(400);
-    const save = async (text: string) => {
-      const response = await request(exercise + "/attempts", b.cookie, "POST", { answer: text });
-      expect(response.status).toBe(200);
-      return response.json();
-    };
-    await save("First answer");
-    const latest = await save("My revised answer");
-    const assess = (cookie: string) =>
-      request(exercise + "/attempts/" + latest.id, cookie, "PATCH", { assessment: "got-it" });
-    expect((await assess(a.cookie)).status).toBe(404);
-    const self = await (await assess(b.cookie)).json();
-    expect(self.attempt).not.toHaveProperty("evidence");
-    expect((await b.data.getProgress()).recentExerciseAttempts[0]).toMatchObject({
-      id: latest.id,
-      assessmentMethod: "self",
-    });
-    expect(
-      (await (await request("/api/lessons/" + lesson.id, b.cookie)).json()).exerciseAttempts,
-    ).toMatchObject([{ id: latest.id, answer: "My revised answer", assessment: "got-it" }]);
-    await b.data.updateProfile({ onboardedAt: new Date() });
-    const revisit = (await (await request("/lessons/" + lesson.id, b.cookie)).text()).split(
-      '<script type="application/json"',
-    )[0]!;
-    expect(revisit).toContain("My revised answer");
-    expect(revisit).not.toContain("First answer");
-    expect(revisit).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Got it/);
     expect((await b.data.getMastery(topic.id))?.level ?? 0).toBeLessThan(2);
     expect((await request("/api/lessons/" + lesson.id, a.cookie)).status).toBe(404);
-    expect(await (await request(solutionUrl(lesson.id), b.cookie)).json()).toEqual({
-      solution: "private solution",
-    });
     const path = answerUrl(grill.id, question.id);
     const simultaneous = await Promise.all([
       request(path, b.cookie, "POST", answer),

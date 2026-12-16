@@ -104,15 +104,11 @@ test("Lesson headers and Quiz and Exercise outlines follow the interface locale"
       },
       global.t,
     );
-  const exercise = () =>
-    blockOutlineTitle({ type: "exercise", id: "e", title: "Timers", prompt: "Try it" }, global.t);
   expect(global.t("lesson.minutes", { n: 3 })).toBe("3 мин");
   expect([1, 2, 5].map(quiz)).toEqual(["Тест · 1 вопрос", "Тест · 2 вопроса", "Тест · 5 вопросов"]);
-  expect(exercise()).toBe("Задача: Timers");
   global.locale.value = "en";
   expect(global.t("lesson.minutes", { n: 3 })).toBe("3 min");
   expect([1, 2].map(quiz)).toEqual(["Quiz · 1 question", "Quiz · 2 questions"]);
-  expect(exercise()).toBe("Exercise: Timers");
 });
 
 test("the outline uses authored titles, Markdown headings or compact opening text for legacy Blocks", () => {
@@ -157,12 +153,6 @@ test("the outline uses authored titles, Markdown headings or compact opening tex
       t,
     ),
   ).toBe("What prints first?");
-  expect(
-    blockOutlineTitle(
-      { type: "exercise", id: "e", prompt: "Measure the **lag**. Then compare." },
-      t,
-    ),
-  ).toBe("Exercise: Measure the lag.");
   expect(
     blockOutlineTitle(
       { type: "callout", id: "c", variant: "tip", markdown: "Try a timer\nNext line" },

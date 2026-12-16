@@ -1,4 +1,8 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
+import {
+  pastAttempt,
+  sourceExercise,
+  explanation,
+} from "../../../packages/db/test/exercise-lesson.ts";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import en from "../i18n/locales/en.json";
@@ -30,17 +34,10 @@ export function analyticsHttpTests(
       type: "quiz",
       questions: [q, { ...q, prompt: "Which unit is relative?" }],
     };
-    const exercise = {
-      id: "ex",
-      type: "exercise",
-      kind: "explain",
-      prompt: "Explain cost.",
-      solution: "Estimated work.",
-    };
-    await seedExerciseLesson(db, author, {
+    await author.createLesson({
       topicId: topic.id,
       title: "Costs",
-      blocks: [quiz, exercise],
+      blocks: [quiz],
     });
     await author.attachTopics(track.id, [topic.slug]);
     await db.$client.query("update tracks set visibility='public' where id=$1", [track.id]);
@@ -57,36 +54,30 @@ export function analyticsHttpTests(
       "mcp",
       [{ questionIndex: 0, variant: null, response: { choice: 1 } }],
     );
-    const attempt = (await learner.saveExerciseAttempt(lesson!.id, exercise.id, "Work", track.id))!;
-    await author.updateLesson(lesson!.id, {
-      blocks: [quiz, { ...exercise, prompt: "Compare costs." }],
-    });
+    const exercise = await sourceExercise(db, author, track.id, lesson!.id, "ex");
     const details = {
       feedback: "Explain why <cost> is relative.",
       assessmentMethod: "agent_review" as const,
       evidence: "Two sample plans had equal cost.",
     };
-    const result = (await learner.assessExerciseAttempt(
-      lesson!.id,
-      exercise.id,
-      attempt.id,
-      "partly",
-      details,
-    ))!;
+    const result = await pastAttempt(db, learner, lesson!.id, "ex", "Work", track.id, {
+      assessment: "partly",
+      ...details,
+      assessedAt: new Date(),
+    });
+    await author.updateTrackExercise(exercise.id, {
+      body: { ...explanation, introduction: "Compare costs." },
+    });
     const lessonPath = "/lessons/" + lesson!.id;
     const page = await (await request("/api" + lessonPath, b)).json();
-    expect(page.exerciseAttempts).toMatchObject([
-      { id: attempt.id, feedback: details.feedback, versionStatus: "outdated" },
-    ]);
-    expect(page.exerciseAttempts[0]).not.toHaveProperty("evidence");
-    expect(page.exerciseAttempts[0]).not.toHaveProperty("assessmentMethod");
-    expect((await (await request("/api" + lessonPath, a)).json()).exerciseAttempts).toEqual([]);
+    expect(page).not.toHaveProperty("exerciseAttempts");
+    expect(await (await request("/api" + lessonPath, a)).json()).not.toHaveProperty(
+      "exerciseAttempts",
+    );
     await learner.updateProfile({ onboardedAt: new Date() });
     const html = await (await request(lessonPath, b)).text();
     expect(html).not.toContain(details.evidence);
-    const body = html.split('<script type="application/json"')[0]!;
-    expect(body).toContain("Explain why &lt;cost&gt; is relative.");
-    expect(body).toContain(en.exerciseWorkbench.outdated);
+    expect(html).not.toContain("Explain why &lt;cost&gt; is relative.");
 
     const path = "/api/tracks/" + track.id + "/analytics";
     for (const suffix of ["", "/" + enrollment.id]) {
@@ -161,7 +152,7 @@ export function analyticsHttpTests(
         ...details,
         assessment: "partly",
         serverVerified: false,
-        assessedAt: result.attempt.assessedAt!.toISOString(),
+        assessedAt: result.assessedAt!.toISOString(),
         outdated: true,
         versionStatus: "outdated",
       },

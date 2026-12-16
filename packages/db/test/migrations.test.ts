@@ -144,12 +144,11 @@ test.skipIf(!url)(
           { ...legacy, answer: "B", assessment: "partly", assessmentMethod: "test_execution" },
         ]);
         const noted = attempts.find((attempt) => attempt.answer === "B")!;
-        const detail = await data.getExerciseAttempt(noted.id);
-        expect(detail).toMatchObject({ reviewNote: "Try again" });
+        expect(
+          (await tx.execute("select review_note from exercise_attempts where answer='B'")).rows,
+        ).toEqual([{ review_note: "Try again" }]);
+        expect(noted).not.toHaveProperty("reviewNote");
         expect(noted).not.toHaveProperty("solutionViewed");
-        expect(detail).not.toHaveProperty("solutionViewed");
-        const latest = attempts[0]!;
-        await data.assessExerciseAttempt(latest.lessonId!, latest.blockId!, latest.id, "got-it");
         const progress = await data.getProgress();
         expect(progress.perTopic).toMatchObject([{ level: 2 }]);
         expect((await data.listReviews()).upcoming).toHaveLength(1);

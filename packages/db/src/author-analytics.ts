@@ -1,7 +1,7 @@
 import {
   isTopicComplete,
   studyOrder,
-  type Block,
+  type StoredExercise,
   type ExerciseAssessment,
   type ExerciseAssessmentMethod,
   type QuizConfidence,
@@ -35,6 +35,9 @@ function scope(author: string, sourceId: string, enrollmentId?: string) {
   ), member_lessons as (
     select m.*,l.id as lesson_id,l.title as lesson_title,l.blocks from members m
     join lessons l on l.user_id=${author} and l.topic_id=m.topic_id
+  ), member_sources as (
+    select l.enrollment_id,l.user_id,l.topic_id,l.lesson_id,l.track_id,s.block_id,s.exercise_id
+    from member_lessons l join track_exercise_sources s on s.lesson_id=l.lesson_id and s.track_id=l.track_id
   )`;
 }
 
@@ -59,19 +62,18 @@ async function topicProgress(db: Connection, base: SQL) {
         max(p.read_at) as stamp from member_lessons l left join lesson_progress p
         on p.user_id=l.user_id and p.lesson_id=l.lesson_id group by 1,2
     ), exercise_counts as (
-      select l.user_id,l.topic_id,count(*)::int as exercises,
+      select e.user_id,e.topic_id,count(*)::int as exercises,
         count(*) filter (where exists (
-          select 1 from exercise_attempts a where a.user_id=l.user_id and a.lesson_id=l.lesson_id
-            and a.block_id=b->>'id' and (a.run_results is null) = (not (b ? 'statement'))
-            and (a.track_id is null or a.track_id=l.track_id)
-        ))::int as attempted
-      from member_lessons l cross join lateral jsonb_array_elements(l.blocks) b
-      where b->>'type'='exercise' group by l.user_id,l.topic_id
+          select 1 from exercise_attempts a where a.user_id=e.user_id and
+          (a.exercise_id=e.exercise_id or (a.lesson_id=e.lesson_id and a.block_id=e.block_id
+             and (a.track_id is null or a.track_id=e.track_id)))
+        ))::int as attempted from member_sources e group by e.user_id,e.topic_id
     ), events as (
       select l.enrollment_id,l.topic_id,a.created_at as stamp from member_lessons l join quiz_attempts a
         on a.user_id=l.user_id and a.lesson_id=l.lesson_id
-      union all select l.enrollment_id,l.topic_id,a.updated_at from member_lessons l join exercise_attempts a
-        on a.user_id=l.user_id and a.lesson_id=l.lesson_id and (a.track_id is null or a.track_id=l.track_id)
+      union all select e.enrollment_id,e.topic_id,a.updated_at from member_sources e join exercise_attempts a
+        on a.user_id=e.user_id and (a.exercise_id=e.exercise_id or
+        (a.lesson_id=e.lesson_id and a.block_id=e.block_id and (a.track_id is null or a.track_id=e.track_id)))
       union all select m.enrollment_id,m.topic_id,r.created_at from members m join review_results r
         on r.user_id=m.user_id and r.topic_id=m.anchor_id
       union all select m.enrollment_id,m.topic_id,greatest(q.judged_at,q.answered_at) from members m
@@ -249,11 +251,11 @@ async function lessonBreakdown(
       from source_lessons l join lesson_progress p using(lesson_id) join cohort c on c.user_id=p.user_id
       where p.read_at is not null group by p.lesson_id
     ), latest as (
-      select distinct on (a.user_id,a.lesson_id,a.block_id) a.user_id,a.lesson_id,a.assessment
-      from source_lessons l join exercise_attempts a using(lesson_id)
-      join cohort c on c.user_id=a.user_id and (a.track_id is null or a.track_id=c.track_id)
-      where l.blocks @> jsonb_build_array(jsonb_build_object('type','exercise','id',a.block_id))
-      order by a.user_id,a.lesson_id,a.block_id,a.created_at desc,a.id desc
+      select distinct on (e.user_id,e.lesson_id,e.block_id) e.user_id,e.lesson_id,a.assessment
+      from member_sources e join exercise_attempts a on a.user_id=e.user_id and
+        (a.exercise_id=e.exercise_id or (a.lesson_id=e.lesson_id and a.block_id=e.block_id
+         and (a.track_id is null or a.track_id=e.track_id)))
+      order by e.user_id,e.lesson_id,e.block_id,a.created_at desc,a.id desc
     ), assessments as (
       select lesson_id,user_id,
         case when bool_or(assessment is null) then null
@@ -434,14 +436,15 @@ async function learnerResults(db: Connection, base: SQL) {
     evidence: string | null;
     assessedAt: string | null;
     exerciseHash: string | null;
-    block: Block | null;
+    block: StoredExercise | null;
     at: string;
   }>(sql`
     with ${base} select a.id,l.lesson_title as lesson,a.block_id as "blockId",a.answer,a.assessment,a.created_at as at,
       a.feedback,a.assessment_method as "assessmentMethod",a.server_verified as "serverVerified",a.evidence,a.assessed_at as "assessedAt",
-      a.exercise_hash as "exerciseHash",b as block
+      a.exercise_hash as "exerciseHash",e.body as block
     from member_lessons l join exercise_attempts a on a.lesson_id=l.lesson_id and a.user_id=l.user_id
-    left join lateral jsonb_array_elements(l.blocks) b on b->>'id'=a.block_id
+    left join track_exercise_sources s on s.lesson_id=a.lesson_id and s.block_id=a.block_id and s.track_id=l.track_id
+    left join track_exercises e on e.id=s.exercise_id
     where (a.track_id=l.track_id or a.track_id is null)
     order by a.created_at,a.id`);
   const { rows: grills } = await db.execute<{

@@ -168,14 +168,13 @@ const blockTitles: Record<SampleBlock["type"], string> = {
   link: "The Node.js event loop guide",
   video: "Talk: the event loop in depth",
   quiz: "Quiz · 2 questions",
-  exercise: "Exercise: measure the lag",
 };
 
 /** The parts list of the sample Lesson. The ids do not match an element on the specimen page. */
 export const sampleLessonIndex = sampleLesson.blocks.map((block) => ({
   id: "sample-" + block.id,
   title: blockTitles[block.type],
-  done: block.type === "quiz" ? true : block.type === "exercise" ? false : undefined,
+  done: block.type === "quiz" ? true : undefined,
 }));
 
 export const sampleHeatmapEmpty = { through: "2026-11-01", days: [], total: 0 };
@@ -316,9 +315,5 @@ export const sampleTrackProgress = {
       chosen: "The timer",
     },
   ],
-  exercises: {
-    solved: [{ lessonId: "timers", blockId: "timeout", title: "Schedule a timer" }],
-    attempted: [{ lessonId: "timers", blockId: "lag", title: "Measure timer lag" }],
-    notStarted: [{ lessonId: "timers", blockId: "interval", title: "Cancel a timer" }],
-  },
+  trackExercises: { total: 3, solved: 1, solvedWithHelp: 1 },
 } satisfies import("../../ui-types/track").TrackProgress;

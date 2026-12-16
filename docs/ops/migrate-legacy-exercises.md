@@ -1,6 +1,24 @@
-# Move legacy Exercises to Track Exercises
+# Move legacy Exercises to Track Exercises (upgrade through 0050)
 
-[ADR 0058](../adr/0058-auto-migrate-legacy-exercises.md) defines this one-time operator job. Run from a trusted checkout of the deployed revision with the pinned Node and pnpm, workspace dependencies installed, migration 0050 applied and the patched application ready. It is not a startup action, an MCP Tool or an author command. There is no Owner filter. It covers **all** remaining Legacy Exercises, including public Tracks. One Block can produce more than one Track Exercise.
+**Before upgrading to 0051**, stop content writes and run both verification queries below. If either count is nonzero, stay on #429. Follow this runbook for legacy Blocks, and have the original Owner migrate Exercise v2 Blocks with `migrate_lesson_exercises` on that version. Investigate any orphan Translation rather than deleting it. Verify both counts again before continuing. Migration 0051 enforces both gates with constraints, never by rewriting content. The old command and the old Tools are not available after the upgrade. A new installation needs no manual migration.
+
+[ADR 0058](../adr/0058-auto-migrate-legacy-exercises.md) defines this one-time operator job. Run from a trusted checkout of [#429](https://github.com/startodel/startodel/tree/f74d9b5f2891354adde553f1a1dc9b679646d3ee) (`f74d9b5f2891354adde553f1a1dc9b679646d3ee`) with the pinned Node and pnpm, workspace dependencies installed, migration 0050 applied and the patched application ready. It is not a startup action, an MCP Tool or an author command. There is no Owner filter. It covers **all** remaining Legacy Exercises, including public Tracks. One Block can produce more than one Track Exercise.
+
+## Check whether the operator command is safe here
+
+On #429 a legacy Translation containing only prompt, hints or solution does not have the structured Exercise fields used for copying. **Stop before apply** if the following query reports a nonzero count. Preserve the originals and resolve them in a separate reviewed migration first. The command removes the source entry even when it cannot copy its text.
+
+```sql
+select count(*) as unsafe_translations
+from lesson_translations t
+join lessons l on l.id=t.lesson_id and l.user_id=t.user_id
+cross join lateral jsonb_array_elements(l.blocks) b
+join lateral jsonb_each(t.blocks) e on e.key=b->>'id'
+where b->>'type'='exercise' and b ? 'prompt'
+  and (e.value->>'sourceHash' is null or e.value->>'exercise' is null);
+```
+
+Proceed only when this count is zero.
 
 ## Back up and review privately
 

@@ -1,17 +1,16 @@
-import { exerciseMarkdown, fenced } from "../../shared/exercise";
+import { fenced } from "../../shared/exercise";
 import {
   type Block,
   type CodeNote,
   type LessonTerm,
   hasCodeNotes,
-  publicExercise,
   withoutExpectedOutput,
 } from "@startodel/core";
 
-export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
+export const fieldGroups = ["solutions", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
 
-function projectBlock(block: Block, exclude: readonly FieldGroup[], owner: boolean) {
+function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
   switch (block.type) {
     case "code":
       return exclude.includes("code")
@@ -32,23 +31,6 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[], owner: boole
     case "link":
     case "video":
       return exclude.includes("links") ? { ...block, url: undefined } : block;
-    case "exercise":
-      if ("statement" in block) {
-        if (
-          owner &&
-          !exclude.includes("solutions") &&
-          !exclude.includes("code") &&
-          !exclude.includes("starterCode")
-        )
-          return block;
-        return publicExercise(block, exclude);
-      }
-      return {
-        ...block,
-        kind: block.kind ?? "write",
-        solution: exclude.includes("solutions") ? undefined : block.solution,
-        starterCode: exclude.includes("starterCode") ? undefined : block.starterCode,
-      };
     case "quiz":
       return {
         ...block,
@@ -156,18 +138,6 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
         parts.push(lines.join("\n"));
       }
       break;
-    case "exercise":
-      if ("statement" in block) {
-        parts.push(exerciseMarkdown(block));
-        break;
-      }
-      parts.push(`**Kind**: ${block.kind}`);
-      parts.push(block.prompt);
-      if (block.starterCode !== undefined)
-        parts.push("**Starter code**", fenced(block.starterCode, block.language));
-      if (block.hints?.length) parts.push("**Hints**", ...block.hints);
-      if (block.solution) parts.push("**Solution**", block.solution);
-      break;
   }
   return parts.filter(Boolean).join("\n\n");
 }
@@ -181,18 +151,14 @@ export function projectLessonContent(
     terms: (LessonTerm & Partial<AuditStamp>)[];
   },
   blocks: Block[],
-  options: { format?: "json" | "markdown"; exclude?: FieldGroup[]; owner?: boolean },
+  options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
   audits?: Map<string, AuditStamp>,
   summaryAudit?: AuditStamp,
   flowAudit?: AuditStamp,
 ) {
   const { exclude = [] } = options;
   const projected = blocks.map((block) =>
-    projectBlock(
-      exclude.includes("solutions") ? withoutExpectedOutput(block) : block,
-      exclude,
-      !!options.owner,
-    ),
+    projectBlock(exclude.includes("solutions") ? withoutExpectedOutput(block) : block, exclude),
   );
   if (options.format === "markdown") {
     const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();

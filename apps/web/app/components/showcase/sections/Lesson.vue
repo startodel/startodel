@@ -4,7 +4,6 @@ import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
   type SampleBlock,
   sampleLesson,
-  sampleExerciseV2,
   sampleExerciseReport,
   useSampleExercisePractice,
   sampleLessonQuestions,
@@ -29,7 +28,6 @@ function blockOf<K extends SampleBlock["type"]>(type: K) {
   return sampleLesson.blocks.find((b) => b.type === type) as Extract<SampleBlock, { type: K }>;
 }
 const quiz = blockOf("quiz");
-const exercise = blockOf("exercise");
 const { title: linkTitle, url: linkUrl, note: linkNote } = blockOf("link");
 const linkBlock = { title: linkTitle, url: linkUrl, note: linkNote };
 const { title: videoTitle, url: videoUrl, note: videoNote } = blockOf("video");
@@ -37,12 +35,6 @@ const videoBlock = { title: videoTitle, url: videoUrl, note: videoNote };
 const theoryMarkdown = blockOf("theory").markdown;
 const calloutMarkdown = blockOf("callout").markdown;
 const quizQuestions = quiz.questions;
-const {
-  id: exerciseId,
-  prompt: exercisePrompt,
-  hints: exerciseHints,
-  solution: exerciseSolution,
-} = exercise;
 const lessonRead = ref(false);
 function advance(target: "next" | "review") {
   lessonRead.value = true;
@@ -72,17 +64,6 @@ const quizResult: QuizResult = {
     quizAnswerFeedback(q, quizDone.value[i]?.choice ?? null),
   ),
 };
-const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
-function saveAnswer(answer: string) {
-  attempt.value = {
-    answer,
-    assessment: null,
-    feedback: null,
-    versionStatus: "current",
-    createdAt: new Date().toISOString(),
-  };
-}
-const solution = ref<string>();
 const lessons = sampleTopicLessons.map((l, i) => ({
   id: l.id,
   title: l.title,
@@ -100,7 +81,7 @@ const prompt =
 <template>
   <ShowcaseSection id="lesson" title="Lesson" :index="11" :screens="lessonScreens">
     <template #lead
-      >A Lesson is a column of Blocks. Each of the nine Block types has one renderer. Content
+      >A Lesson is a column of Blocks. Each of the eight Block types has one renderer. Content
       written by an agent is untrusted: Markdown is escaped, links are HTTP(S) only, and a video
       loads nothing until it is played.</template
     >
@@ -200,49 +181,6 @@ const prompt =
       layout="block"
     >
       <UiQuiz name="specimen-read" :questions="quizQuestions" read-only />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-exercise"
-      label="Exercise"
-      note="Hints open one at a time. The solution is fetched on request"
-      layout="block"
-    >
-      <UiExercise
-        lesson-id="design-components"
-        :block-id="exerciseId"
-        :prompt="exercisePrompt"
-        :hints="exerciseHints"
-        can-save
-        has-solution
-        :attempt="attempt"
-        @save="saveAnswer($event)"
-        @assess="attempt && (attempt.assessment = $event)"
-        :solution="solution"
-        @reveal="solution = exerciseSolution"
-      />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-exercise-read-only"
-      label="Exercise · read only"
-      note="On a Public Track the task and the hints are shown. The solution stays with the Owner"
-      layout="block"
-    >
-      <UiExercise
-        lesson-id="design-components"
-        block-id="exercise-read-only"
-        :prompt="exercisePrompt"
-        :hints="exerciseHints"
-        read-only
-      />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-exercise-v2"
-      label="Exercise v2 · Solve and Later"
-      layout="block"
-    >
-      <UiLessonBlock :index="3" :block="sampleExerciseV2">
-        <UiExerciseAnnouncement :exercise="sampleExerciseV2" v-bind="exercisePractice" />
-      </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-exercise-history"
@@ -345,7 +283,7 @@ const prompt =
         kind="Study"
         title="Streams and backpressure"
         why="Both prerequisites are complete. The Topic has no Lessons yet, so the next step is your agent's."
-        prompt="Write the first Lesson for the Topic node/streams-backpressure. Include a Quiz and one Exercise."
+        prompt="Write the first Lesson for the Topic node/streams-backpressure. Include a Quiz. Add one Track Exercise unlocked by the Lesson."
         tool="create_lesson"
       />
     </ShowcaseSpecimen>

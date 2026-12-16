@@ -49,12 +49,12 @@
 | “I don’t know”           | An explicit Quiz answer signal that identifies a gap and carries no Confidence.                                                                                                                                                                  |
 | Confidence               | The learner’s assessment of a chosen Quiz option, reported at submit with “I'm sure” (`sure`) or “I think so” (`unsure`). An agent records only reported Confidence.                                                                             |
 | Quiz Attempt             | One submission covering every question of a Quiz, scored on first responses, with separate Re-ask results, choices or “I don’t know”, any reported Confidence, its Answer Source, score and Quiz Attempt context.                                |
-| Exercise                 | An optional task. Authors create new tasks only as Track Exercises. Existing in-Lesson Exercise Blocks are deprecated and remain available until migration.                                                                                      |
+| Exercise                 | An optional task. Authors create new tasks only as Track Exercises. Each one has its own ID and a set of required Lessons.                                                                                                                       |
 | Track Exercise           | An Exercise owned by one original Track, with its own position, required Lessons and related Lessons. All required Lessons must be read before it opens. [ADR 0056](adr/0056-track-exercises.md)                                                 |
 | Solved with help         | The final outcome when a learner reveals a solution before solving a Track Exercise. It closes the Exercise without adding to the solved count.                                                                                                  |
-| Legacy Exercise          | An Exercise with a Markdown prompt and solution, optional starter code and hints, and no structured Statement.                                                                                                                                   |
+| Legacy Exercise          | A retired Lesson task with a prompt and solution. The migrated Track Exercise keeps the reference answer and its source IDs.                                                                                                                     |
 | Exercise v2              | An Exercise with an introduction, a Statement, a difficulty and one task or several ordered Steps serving the same goal.                                                                                                                         |
-| Exercise validation      | An author’s dry run of a Track Exercise or Exercise v2 Block. It reports findings for the starter, solution, examples and Hidden Tests without recording Exercise Attempts or changing learner progress.                                         |
+| Exercise validation      | An author’s dry run of a Track Exercise. It reports findings for the starter, solution, examples and Hidden Tests without recording Exercise Attempts or changing learner progress.                                                              |
 | Statement                | The goal, requirements, examples, constraints and estimated minutes for the whole Exercise.                                                                                                                                                      |
 | Exercise File            | A named file with a role. A `starter` is editable, `test` and `readonly` files are visible, a `solution` holds a reference answer and a `hiddenTest` stays on the server.                                                                        |
 | Check                    | One independently tested condition with a stable id, title, visibility and a clue for failure.                                                                                                                                                   |
@@ -136,7 +136,7 @@ The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Revie
 
 ## Exercise outcomes
 
-A Track Exercise closes as Solved when every Step has passed on the current Block Hash, or Solved with help on the first solution reveal. Neither outcome changes on later views or edits. For an in-Lesson Exercise, the latest assessed attempt on the current Block Hash determines each Step’s solved status.
+A Track Exercise closes as Solved when every Step has passed on the current Block Hash, or Solved with help on the first solution reveal. Neither outcome changes on later views or edits.
 
 Exercises never enter Review. Viewing a solution, failing a Check or assessing an Exercise Attempt leaves Topic ReviewItems unchanged. [ADR 0056](adr/0056-track-exercises.md)
 

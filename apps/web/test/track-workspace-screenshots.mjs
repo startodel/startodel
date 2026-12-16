@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -68,7 +67,7 @@ export async function checkTrackWorkspace({
     const topic = await author.upsertTopic({ slug: "nodejs/topic-" + i, title, language: "ru" });
     topics.push(topic);
     for (const [position, name] of names.entries()) {
-      const lesson = await seedExerciseLesson(db, author, {
+      const lesson = await author.createLesson({
         topicId: topic.id,
         title: name,
         position,
@@ -79,7 +78,6 @@ export async function checkTrackWorkspace({
             type: "theory",
             markdown: "Поставьте два таймера и сравните порядок вызовов.",
           },
-          ...(i === programme.length - 1 && position === names.length - 1 ? [exerciseV2] : []),
         ],
       });
       lessons.push(lesson);
@@ -91,6 +89,8 @@ export async function checkTrackWorkspace({
     track.id,
     topics.map((t) => t.slug),
   );
+  const { id: _id, ...body } = exerciseV2;
+  await author.createTrackExercise(track.id, { body, unlockedBy: [lessons.at(-1).id] });
   await author.addEdges(
     [
       [0, 1],

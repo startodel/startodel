@@ -35,26 +35,16 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
-  const exerciseRef = z.strictObject({
-    topicId: id,
-    lessonId: id,
-    blockId: z.string(),
-    title: z.string(),
-  });
   register(
     "get_progress",
-    "Without a filter, read perTopic Mastery, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic Mastery, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), in-Lesson Exercises grouped as solved, attempted but unsolved or not started, due Reviews and Next Step. Exercises never enter Review or affect Mastery or Track completion. See read_guide with name agent-workflow.",
+    "Without a filter, read perTopic Mastery, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic Mastery, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), due Reviews and Next Step. Exercises never enter Review or affect Mastery or Track completion. See read_guide with name agent-workflow.",
     z.strictObject({ track: trackRef.optional() }),
     async ({ track }) =>
       track ? resolveTrack(track, (ref) => data.getTrackProgress(ref)) : data.getProgress(),
     { readOnlyHint: true },
     z.looseObject({
-      exercises: z
-        .strictObject({
-          solved: z.array(exerciseRef),
-          attempted: z.array(exerciseRef),
-          notStarted: z.array(exerciseRef),
-        })
+      trackExercises: z
+        .strictObject({ total: z.int(), solved: z.int(), solvedWithHelp: z.int() })
         .optional(),
       quizMistakes: z
         .array(

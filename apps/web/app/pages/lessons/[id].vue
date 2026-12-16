@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import type { ExerciseActions, StepState } from "../../ui-types/exercise";
 import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
-import { publicBlock, type QuizResponse, type ExerciseAssessment } from "@startodel/core";
+import { publicBlock, type QuizResponse } from "@startodel/core";
 import { lessonEndAction } from "../../ui-types/lesson";
 import { lessonLock } from "../../utils/lesson-lock";
 
@@ -194,9 +193,7 @@ const loadedAttempts = loadAttempts(data.value?.quizAttempts);
 const answers = reactive<Record<string, QuizDraft[]>>(loadedAttempts.drafts);
 const submissionIds = new Map<string, string>();
 const results = reactive(loadedAttempts.next);
-const solutions = reactive(new Map<string, string>());
 const pending = reactive(new Set<string>());
-const failed = reactive(new Set<string>());
 const staleQuizzes = reactive(new Set<string>());
 const quizErrors = reactive(new Map<string, string>());
 function quizFailure(id: string, error: unknown, fallback: string) {
@@ -257,147 +254,10 @@ function retry(id: string) {
   results.delete(id);
   delete answers[id];
 }
-async function reveal(id: string) {
-  if (pending.has(id) || solutions.has(id)) return;
-  pending.add(id);
-  failed.delete(id);
-  try {
-    const result = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
-      headers: headers.value,
-    });
-    if ("solution" in result && typeof result.solution === "string")
-      solutions.set(id, result.solution);
-  } catch {
-    failed.add(id);
-  } finally {
-    pending.delete(id);
-  }
-}
-const attempts = computed(() => new Map(data.value?.exerciseAttempts.map((a) => [a.blockId, a])));
-const practice = computed(
-  () => new Map(data.value?.exercisePractice.map((step) => [step.blockId, step])),
-);
-function exerciseActions(id: string): ExerciseActions {
-  const base = `${url}/exercise/${encodeURIComponent(id)}` as const;
-  const stepHeaders = ({ stepId }: StepState) => ({
-    ...headers.value,
-    ...(stepId && { "x-startodel-step": stepId }),
-  });
-  return {
-    async hint(step, tier) {
-      try {
-        const result = await $fetch(`${base}/solution`, {
-          headers: { ...stepHeaders(step), "x-startodel-hint": tier },
-        });
-        if ("hint" in result) return result.hint.text;
-      } catch {
-        return;
-      }
-    },
-    async solution(step) {
-      try {
-        const result = await $fetch(`${base}/solution`, { headers: stepHeaders(step) });
-        if ("solution" in result && typeof result.solution === "object") return result.solution;
-      } catch {
-        return;
-      }
-    },
-    async check(step, input) {
-      try {
-        const result = await $fetch(`${base}/check`, {
-          method: "POST",
-          headers: headers.value,
-          body: { stepId: step.stepId ?? undefined, ...input, submissionId: crypto.randomUUID() },
-        });
-        if ("rubric" in result) return result;
-        if (result.versionStatus !== "current") return t("exerciseWorkbench.outdated");
-        if (result.assessment) step.solved = result.assessment === "got-it";
-        return result;
-      } catch (error) {
-        const failure = error as { status?: number; data?: { data?: { code?: string } } };
-        if (failure.status === 429) return t("run.limited");
-        if (failure.status === 400) return t("run.invalid");
-        if (failure.data?.data?.code === "runner_busy") return t("run.busy");
-        return t("run.unavailable");
-      }
-    },
-    async review(attemptId, reviewNote) {
-      try {
-        return await $fetch(`${base}/attempts/${attemptId}/review-note`, {
-          method: "PUT",
-          body: { reviewNote },
-        });
-      } catch {
-        return;
-      }
-    },
-    async history(step) {
-      try {
-        const entries = await $fetch(`${base}/attempts`, {
-          headers: step ? stepHeaders(step) : headers.value,
-        });
-        return step ? entries.filter((entry) => entry.stepId === step.stepId) : entries;
-      } catch {
-        return;
-      }
-    },
-  };
-}
-const saving = reactive(new Set<string>());
-const saveFailed = reactive(new Set<string>());
-async function saveExercise(id: string, answer: string) {
-  const details = data.value;
-  if (!details || saving.has(id)) return;
-  saving.add(id);
-  saveFailed.delete(id);
-  try {
-    const attempt = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/attempts`, {
-      method: "POST",
-      body: { answer },
-      headers: headers.value,
-    });
-    details.exerciseAttempts = [
-      ...details.exerciseAttempts.filter((a) => a.blockId !== id),
-      attempt,
-    ];
-    if (details.solutionBlockIds.includes(id)) await reveal(id);
-  } catch {
-    saveFailed.add(id);
-  } finally {
-    saving.delete(id);
-  }
-}
-async function assessExercise(id: string, assessment: ExerciseAssessment) {
-  const details = data.value;
-  const previous = attempts.value.get(id);
-  if (!details || !previous || saving.has(id)) return;
-  saving.add(id);
-  saveFailed.delete(id);
-  try {
-    const result = await $fetch(
-      `${url}/exercise/${encodeURIComponent(id)}/attempts/${previous.id}`,
-      {
-        method: "PATCH",
-        body: { assessment },
-        headers: headers.value,
-      },
-    );
-    details.exerciseAttempts = details.exerciseAttempts.map((a) =>
-      a.id === previous.id ? result.attempt : a,
-    );
-    await refresh();
-  } catch {
-    saveFailed.add(id);
-  } finally {
-    saving.delete(id);
-  }
-}
 const done = (id: string) => {
-  const exercise = practice.value.get(id);
-  if (exercise) return exercise.steps.every((step) => step.solved);
   const stored = data.value?.quizAttempts.find((attempt) => attempt.blockId === id);
   const result = results.get(id) ?? stored;
-  return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
+  return lessonQuizPassed(result);
 };
 const endAction = computed(() => {
   const details = data.value;
@@ -470,44 +330,6 @@ const feedback = useLessonFeedback(
         @finish="(_, index) => submit(b.id, index)"
       />
       <UiButton v-if="staleQuizzes.has(b.id)" @click="refresh()">{{ $t("quiz.retry") }}</UiButton>
-    </template>
-    <template #exercise-v2="{ block: b }">
-      <UiExerciseAnnouncement
-        :exercise="b"
-        :lang="data.lesson.blockLanguages[b.id]"
-        :key="practice.get(b.id)!.hash"
-        :lesson-id="lessonId"
-        :practice="practice.get(b.id)!"
-        :actions="exerciseActions(b.id)"
-      />
-    </template>
-    <template #exercise="{ block: b }">
-      <UiExercise
-        :lesson-id="data.lesson.id"
-        :block-id="b.id"
-        can-save
-        :kind="b.kind"
-        :attempt="attempts.get(b.id)"
-        :actions="exerciseActions(b.id)"
-        :saving="saving.has(b.id)"
-        :has-solution="data.solutionBlockIds.includes(b.id)"
-        :prompt="b.prompt"
-        :starter-code="b.starterCode"
-        :language="b.language"
-        :hints="b.hints"
-        :solution="solutions.get(b.id)"
-        :revealing="pending.has(b.id)"
-        :error="
-          saveFailed.has(b.id)
-            ? $t('exerciseWorkbench.saveError')
-            : failed.has(b.id)
-              ? $t('lesson.solutionError')
-              : undefined
-        "
-        @save="saveExercise(b.id, $event)"
-        @assess="assessExercise(b.id, $event)"
-        @reveal="reveal(b.id)"
-      />
     </template>
     <template #end>
       <UiLessonEnd
