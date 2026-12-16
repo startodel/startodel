@@ -1,6 +1,7 @@
 import {
   blockHash,
   canonicalHash,
+  itemsInOrder,
   TrackExerciseInput,
   type ExerciseTranslation,
   type StoredExercise,
@@ -36,6 +37,22 @@ export function exerciseVersionData(body: StoredExercise, rows: Row[]) {
   return { translations, hash };
 }
 
+type StepKinds = { kind: string } | { steps: { kind: string }[] };
+export function hasOrder(body: StepKinds) {
+  return ("steps" in body ? body.steps : [body]).some((step) => step.kind === "order");
+}
+
+// A content digest of a small permutation can be exhaustively matched to
+// an Owner's otherwise complete body. Expose a revision token instead.
+export function visibleVersion(row: {
+  body: StepKinds;
+  id: string;
+  revision: number;
+  hash: string;
+}) {
+  return hasOrder(row.body) ? canonicalHash({ id: row.id, revision: row.revision }) : row.hash;
+}
+
 type WithKeys = { acceptedAnswers?: string[]; value?: number; tolerance?: number };
 function removeKeys(task: WithKeys) {
   delete task.acceptedAnswers;
@@ -46,6 +63,9 @@ function removeKeys(task: WithKeys) {
 export function ownerBody<T extends StoredExercise | ExerciseTranslation>(body: T) {
   const copy = structuredClone(body);
   for (const step of "steps" in copy && copy.steps ? copy.steps : [copy]) {
+    if ("items" in step && step.items)
+      step.items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if ("correctOrder" in step) delete step.correctOrder;
     if ("acceptedAnswers" in step || "value" in step || "tolerance" in step) removeKeys(step);
   }
   return copy;
@@ -56,19 +76,28 @@ export function ownerBody<T extends StoredExercise | ExerciseTranslation>(body: 
 export function completeKeys(body: Body, current: StoredExercise) {
   const next = structuredClone(body);
   for (const task of "steps" in next ? next.steps : [next]) {
-    if (
-      task.kind !== "answer" ||
-      task.acceptedAnswers !== undefined ||
-      task.value !== undefined ||
-      task.tolerance !== undefined
-    )
-      continue;
+    if (task.kind !== "answer" && task.kind !== "order") continue;
     const previous =
       "steps" in current
         ? current.steps.find((step) => step.id === task.id)
         : "steps" in next
           ? undefined
           : current;
+    if (task.kind === "order") {
+      const order =
+        task.correctOrder ??
+        (previous?.kind === "order" ? previous.items.map((item) => item.id) : undefined);
+      if (!order) throw new RangeError("Supply correctOrder for a new order Step.");
+      task.items = itemsInOrder(task.items, order);
+      delete task.correctOrder;
+      continue;
+    }
+    if (
+      task.acceptedAnswers !== undefined ||
+      task.value !== undefined ||
+      task.tolerance !== undefined
+    )
+      continue;
     if (previous?.kind !== "answer" || previous.mode !== task.mode)
       throw new RangeError("Supply the complete key for a new or changed answer Step.");
     if (task.mode === "text") task.acceptedAnswers = previous.acceptedAnswers;
@@ -92,6 +121,14 @@ function overlayTask(
       throw new RangeError("Translate acceptedAnswers for every text answer Step.");
   } else if (fields.acceptedAnswers !== undefined)
     throw new RangeError("Only text answers have translated keys.");
+  if (task.kind === "order") {
+    if (!fields.items) throw new RangeError("Translate all order items by id.");
+    task.items = itemsInOrder(
+      fields.items,
+      task.items.map((item) => item.id),
+    );
+  } else if (fields.items !== undefined)
+    throw new RangeError("Only order Steps have translated items.");
   if (fields.instructions !== undefined) task.instructions = fields.instructions;
   if (fields.explanation !== undefined) task.explanation = fields.explanation;
   if (fields.hints) {

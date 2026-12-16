@@ -265,7 +265,7 @@ Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every
 - For `mode: "text"`, supply `acceptedAnswers: ["Athens", "Athína"]`. Include at least one nonblank spelling. Comparison ignores case, repeated whitespace and trailing punctuation and treats е and ё alike.
 - For `mode: "number"`, supply a numeric `value` and absolute `tolerance` (zero for an exact match). For example, `value: 1.5, tolerance: 0.1` accepts 1.4 through 1.6 inclusive. Name the unit in the prompt. The learner submits a decimal string with a dot or comma and no unit.
 
-**Planned, not yet available.** Do not create `order` Steps. They will check a sequence of items.
+**Sequences.** Choose `kind: "order"` when there is one defensible sequence, such as a timeline or the stages of a process. Name the direction in the prompt. On creation supply 3 to 10 `items` in the correct order, for example `[{ id: "bud", text: "A bud forms" }, { id: "bloom", text: "A flower opens" }, { id: "fruit", text: "A fruit develops" }]`. Use stable, unique ids that do not encode position. Supply `hints` and a worked `explanation`. Omit files, Checks, rubric and Runner settings for this task. Learners see a stable shuffle. Only an exact sequence passes. A wrong attempt reports the number in place, never which ones.
 
 A learner can ask for one Hint at a time. Revealing any solution closes the whole Exercise as **Solved with help**.
 
@@ -291,7 +291,7 @@ Only the Owner reading original JSON receives private authoring details. Even th
 
 For a Track Exercise Translation, pass `translation: { language: "ru", exercise: { title: "Столица", acceptedAnswers: ["Афины"] } }` alongside the original body on create, or with `expectedRevision` on update. Choose an Available Language other than the original. For stepped work, put translated fields under `exercise.steps`, pairing every Step by id. Include at least one translated spelling for every text answer. Never translate numeric keys. The server accepts the original variants and the current Translation for the learner’s Reading Language only.
 
-Besides accepted text answers, translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
+For `order`, translate every item’s `text` once under its original `id`. Supply `items` in any order. Never translate the key. Besides accepted text answers and item text, translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each other translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
 
 `check_track` and `validate_exercise` share these static warnings. Each points to a `patchPath` and, for a named Step, its `stepId`. For a saved Track Exercise, use the warning’s `exerciseId`, not a Lesson or Block ID. Warnings allow publishing.
 
@@ -306,6 +306,7 @@ Besides accepted text answers, translate only the title, introduction, Statement
 Before publishing, check every new or edited Track Exercise with `validate_exercise` and `exerciseId`. Only the original Owner can validate a saved Exercise. To try a draft before saving it, pass the whole body as `exercise`, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It leaves Exercise execution to `validate_exercise`.
 
 - For `answer`, an inline draft must include the complete keys. Use the saved `exerciseId` after a redacted edit. Neither mode runs a program.
+- For `order`, validate the item count, unique ids and nonblank texts. Check the sequence against your source yourself. No program runs.
 - For `explain`, only structure and the rubric are checked. No program runs. Judge the learner’s actual answer against the rubric yourself.
 
 - For `write` and `fix`, supply one solution file per starter in the same order. The Runner uses the starter paths and the same visible tests and Hidden Tests for both runs. A starter is unfinished if any Check fails or errors in a complete report. For example, the function under test can throw `new Error('TODO')`. If you see `exercise_starter_passes_all_checks`, leave the starter unfinished or strengthen a Check.
@@ -323,6 +324,7 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 - `list_track_exercises` takes `trackId` and returns summaries in Track order. Pass an `id` as `exerciseId` to `get_track_exercise` for the original body, current `translations` and revision, without answer keys.
 - `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
 - To edit an `answer`, pass `expectedRevision` and the returned body. **Omit the entire key to keep it.** A stable Step id and the same mode are required. A single task must stay single with the same mode. To replace the key, supply all of `acceptedAnswers` or both `value` and `tolerance`. New or changed Steps need complete keys. The same rule applies within a current Translation in the same language. Send the reviewed Translation with a source edit to keep it current. Otherwise, refresh it with fresh variants after the source changes.
+- To edit `order` items, use `expectedRevision` and the returned body. Owners see items sorted by id, not by solution. Keep the Step id and the item ids to edit text in any order without changing the key. To replace the sequence, add or remove items, or introduce a new `order` Step during an edit, include `correctOrder` on that task with every item id exactly once in the intended order. Refresh the Translation with the edit.
 - `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
 ### Auto-migrated Track Exercises

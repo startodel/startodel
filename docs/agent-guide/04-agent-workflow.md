@@ -38,6 +38,7 @@ Call `submit_exercise_attempt` with exactly one input from the table. Generate a
 | Exercise                    | Input                                                                                       | What to do with the result                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `answer`                    | `answer` is the learner’s text or decimal string without units.                             | Show the server’s verdict. Never self-assess this Step.                              |
+| `order`                     | `order` lists every item id exactly once, in the learner’s sequence.                        | Show only the verdict and count in place. Never mark individual items.               |
 | `explain`                   | `answer` is the learner’s explanation.                                                      | Show the returned `rubric` and assess the saved answer against its criteria.         |
 | Executable `write` or `fix` | `files` maps every starter path to the learner’s edited text, including unchanged starters. | Read `runResults.status` and discuss each visible test’s message and program output. |
 | `predict`                   | `prediction` is the learner’s exact output, including newlines.                             | Compare it with the visible program’s stdout in the Check result.                    |
@@ -48,7 +49,7 @@ For an explanation or auto-migrated answer, call `assess_exercise_attempt` with 
 
 ### Resume from history
 
-Use `list_exercise_attempts` with `exerciseId` for your history, newest first. Add `stepId` to filter it. Read submitted files or answers, assessment, feedback, private `reviewNote` and available Run Results. Older private notes remain visible to the learner. Historical claims with `serverVerified: false` remain unverified.
+Use `list_exercise_attempts` with `exerciseId` for your history, newest first. Add `stepId` to filter it. Read submitted files, item sequences or answers, assessment, feedback, private `reviewNote` and available Run Results. Older private notes remain visible to the learner. Historical claims with `serverVerified: false` remain unverified.
 
 `get_progress.recentExerciseAttempts` summarizes the learner’s five latest attempts. Compare `versionStatus` with the chosen Track Exercise before discussing old work. History with a missing hash, ambiguous Track or lost access is `unknown`. Follow the specific Exercise’s history for version comparisons on shared historical attempts.
 

@@ -458,6 +458,63 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  async function waitForAuthorLock(tx: Pick<typeof db, "execute">) {
+    await vi.waitFor(
+      async () => {
+        const {
+          rows: [state],
+        } = await tx.execute<{ waiting: boolean }>(
+          sql`select exists(select 1 from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting`,
+        );
+        expect(state?.waiting).toBe(true);
+      },
+      { timeout: 3000 },
+    );
+  }
+
+  test("an order Step cannot record a pass during concurrent key replacement", async () => {
+    const { track, send, receive } = await enrolledExercise();
+    await bob.markLessonRead(receive.id);
+    const order = ["c", "a", "b"];
+    const body = {
+      type: "exercise" as const,
+      kind: "order" as const,
+      introduction: "Sort the stops.",
+      difficulty: "easy" as const,
+      capstone: false,
+      statement: explanation.statement,
+      files: [],
+      checks: [],
+      hints: [],
+      explanation: "Read the route.",
+      items: order.map((id) => ({ id, text: id.toUpperCase() })),
+    };
+    const exercise = (await alice.createTrackExercise(track.id, {
+      body,
+      unlockedBy: [send.id, receive.id],
+    }))!;
+    const submit = () =>
+      bob.checkTrackExercise(exercise.id, { order }, async () => {
+        throw new Error("Unexpected Runner");
+      });
+    const { pending } = await db.transaction(async (tx) => {
+      await forUser(tx, owners[0]!).updateTrackExercise(
+        exercise.id,
+        { body: { ...body, correctOrder: order.toReversed() } },
+        exercise.revision,
+      );
+      const pending = Promise.allSettled([submit()]);
+      await waitForAuthorLock(tx);
+      return { pending };
+    });
+    expect((await pending)[0]).toMatchObject({
+      status: "rejected",
+      reason: new RangeError("The Exercise changed. Reload before checking again."),
+    });
+    expect(await bob.trackExerciseHistory(exercise.id)).toEqual([]);
+    expect(await submit()).toMatchObject({ assessment: "not-yet", inPlace: 1 });
+  });
+
   test("a translated answer Step cannot commit an old key after a concurrent translation-only edit", async () => {
     const { track, send, receive } = await enrolledExercise();
     await alice.updateTrack(track.id, { language: "en", availableLanguages: ["en", "ru"] });
@@ -510,17 +567,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         exercise.revision,
       ))!;
       const pending = Promise.allSettled([submit("Афины")]);
-      await vi.waitFor(
-        async () => {
-          const {
-            rows: [state],
-          } = await tx.execute<{ waiting: boolean }>(
-            sql`select exists(select 1 from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting`,
-          );
-          expect(state?.waiting).toBe(true);
-        },
-        { timeout: 3000 },
-      );
+      await waitForAuthorLock(tx);
       return { updated, pending };
     });
     expect(updated.hash).not.toEqual(exercise.hash);

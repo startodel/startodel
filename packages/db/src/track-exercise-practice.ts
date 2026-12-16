@@ -2,6 +2,8 @@ import {
   exerciseTranslations,
   exerciseVersionData,
   localizedExercise,
+  visibleVersion,
+  hasOrder,
 } from "./exercise-translation.ts";
 import {
   resolveReadingLanguage,
@@ -19,7 +21,7 @@ import {
   ExerciseAnswer,
 } from "@startodel/core";
 import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
-import { checkAnswer, deliver, type TrackCheckInput } from "./exercises.ts";
+import { checkAnswer, deliver, orderResult, type TrackCheckInput } from "./exercises.ts";
 import { lockIdentity } from "./sign-in.ts";
 import type { Transaction } from "./owned.ts";
 import { readableTrack } from "./enrollment.ts";
@@ -94,6 +96,8 @@ function present(
   const versionStatus: ExerciseVersionStatus =
     exerciseHash === null ? "unknown" : exerciseHash === hash ? "current" : "outdated";
   const summary = { ...entry, exerciseId: id, versionStatus };
+  if (!report && entry.serverVerified && entry.feedback?.startsWith("order:"))
+    return { ...summary, ...orderResult(answer, entry.feedback) };
   if (!report) return { ...summary, answer };
   const submitted: string | Record<string, string> = JSON.parse(answer);
   return {
@@ -111,7 +115,7 @@ function passedStep(body: ExerciseV2Input | MigratedExercise, migration: "legacy
       id === null ? isNull(attempts.stepId) : eq(attempts.stepId, id),
       migration === "legacy" || kind === "explain"
         ? sql`${attempts.report} is null and ${attempts.assessmentMethod} is distinct from 'test_execution'`
-        : kind === "answer"
+        : kind === "answer" || kind === "order"
           ? and(
               eq(attempts.serverVerified, true),
               isNull(attempts.report),
@@ -151,12 +155,17 @@ export function recordSolves(
     group by user_id having count(distinct coalesce(step_id, '')) = ${steps}`);
 }
 
-export function trackExercisesForLearner(db: Connection, userId: string) {
+export function trackExercisesForLearner(
+  db: Connection,
+  userId: string,
+  orderSeed = (id: string) => userId + "/" + id,
+) {
   async function unlocked(connection: Connection, id: string, uiLocale?: string) {
     const [row] = await connection
       .select({
         id: exercises.id,
         owner: exercises.userId,
+        revision: exercises.revision,
         source: { lessonId: sources.lessonId, blockId: sources.blockId },
         body: exercises.body,
         availableLanguages: tracks.availableLanguages,
@@ -294,9 +303,9 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
             };
           });
           return {
-            body: publicExercise(body),
+            body: publicExercise(body, [], hasOrder(body) ? orderSeed(id) : undefined),
             migration: exercise.migration,
-            hash,
+            hash: visibleVersion(exercise),
             track: { ...track, language: exercise.language },
             relatedLessons,
             steps,
@@ -373,7 +382,12 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
             if (
               saved.exerciseId !== exercise.id ||
               saved.stepId !== (stepId ?? null) ||
-              (saved.report === null) !== "answer" in input
+              (saved.report === null) !== ("answer" in input || "order" in input) ||
+              (saved.report === null &&
+                saved.serverVerified &&
+                saved.feedback?.startsWith("order:") === true) !==
+                "order" in input ||
+              ("order" in input && saved.answer !== JSON.stringify(input.order))
             )
               throw new ExerciseSubmissionConflict();
             return submissionResult(saved, exercise);

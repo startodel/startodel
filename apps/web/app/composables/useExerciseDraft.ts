@@ -1,3 +1,4 @@
+import { itemsInOrder, ExerciseOrder } from "@startodel/core";
 import { computed, ref, watch } from "vue";
 import type { VisibleTask } from "../ui-types/exercise";
 
@@ -17,9 +18,12 @@ export function useExerciseDraft(
   const starters = referenceAnswer ? [] : task.files.filter((file) => file.role === "starter");
   const text =
     referenceAnswer || task.kind === "predict" || task.kind === "explain" || task.kind === "answer";
-  const original: Record<string, string> = text
-    ? { answer: "" }
-    : Object.fromEntries(starters.map((file) => [file.path, file.content]));
+  const items = task.items;
+  const original: Record<string, string> = items
+    ? { answer: JSON.stringify(items.map((item) => item.id)) }
+    : text
+      ? { answer: "" }
+      : Object.fromEntries(starters.map((file) => [file.path, file.content]));
   const edits = ref({ ...original });
   try {
     if (prefix && version && key) {
@@ -28,6 +32,11 @@ export function useExerciseDraft(
           localStorage.removeItem(stored);
       }
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (items && saved) {
+        // Ignore invalid or incomplete saved permutations.
+        const order = ExerciseOrder.parse(JSON.parse(saved.answer));
+        itemsInOrder(items, order);
+      }
       for (const path of Object.keys(original)) {
         if (typeof saved?.[path] === "string") edits.value[path] = saved[path];
       }

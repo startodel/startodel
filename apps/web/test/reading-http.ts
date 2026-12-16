@@ -41,6 +41,7 @@ export function readingHttpTests(
   env: () => { db: Database; origin: string },
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
+  rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
 ) {
   test("short answers in a Session are verified privately, with unlimited Attempts and explicit help", async () => {
     const cookie = (await signIn("exercise-answer", "ru")) + "; startodel_language=ru";
@@ -151,6 +152,85 @@ export function readingHttpTests(
       solution: { explanation: "Follow the map.", files: [] },
     });
     expect((await post(second + "/check", { stepId: "distance", answer: "249" })).status).toBe(409);
+  }, 15000);
+
+  test("an order Step rejects invalid submissions without attempts and closes on explicit help", async () => {
+    const cookie = await signIn("exercise-sequence");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const owner = forUser(env().db, user.id);
+    const track = await owner.createTrack("Itinerary");
+    const topic = await owner.upsertTopic({ slug: "stops", title: "Stops" });
+    await owner.attachTopics(track.id, [topic.slug]);
+    const lesson = (await owner.createLesson({
+      topicId: topic.id,
+      title: "Route",
+      blocks: [quiz],
+    }))!;
+    const order = ["park", "lake", "bridge", "square"];
+    const exercise = (await owner.createTrackExercise(track.id, {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise",
+        kind: "order",
+        difficulty: "easy",
+        capstone: false,
+        introduction: "Follow the path.",
+        statement: {
+          goal: "Put the stops in order.",
+          estimatedMinutes: 3,
+          requirements: [],
+          examples: [],
+          constraints: [],
+        },
+        files: [],
+        checks: [],
+        items: order.map((id) => ({ id, text: id.toUpperCase() })),
+        hints: [{ tier: "nudge", text: "Look at the map." }],
+        explanation: "Follow the arrows.",
+      },
+    }))!;
+    const url = "/api/exercises/" + exercise.id;
+    const post = (path: string, body: unknown) => request(url + path, cookie, "POST", body);
+    expect((await post("/check", { order })).status).toBe(404);
+    await owner.markLessonRead(lesson.id);
+    const view = await (await request(url, cookie)).json();
+    expect(view.body.items.map((item: { id: string }) => item.id)).not.toEqual(order);
+    const { token } = await owner.mcpTokens.create("Order learner");
+    const read = await rpc(
+      "tools/call",
+      { name: "read_track_exercise", arguments: { exerciseId: exercise.id } },
+      { authorization: "Bearer " + token },
+    );
+    expect((await read.json()).result.structuredContent.body.items).toEqual(view.body.items);
+    for (const invalid of [
+      { order: order.slice(1) },
+      { order: [...order, "extra"] },
+      { order: [...order.slice(1), "square"] },
+      { order: [...order.slice(1), "unknown"] },
+      { order, answer: "foo" },
+      { order, assessment: "got-it" },
+      { answer: JSON.stringify(order) },
+    ])
+      expect((await post("/check", invalid)).status).toBe(400);
+    expect(await (await request(url + "/attempts", cookie)).json()).toEqual([]);
+    const input = { order: [...order].reverse(), submissionId: randomUUID() };
+    const wrong = await (await post("/check", input)).json();
+    expect(wrong).toMatchObject({
+      inPlace: 0,
+      order: input.order,
+      assessment: "not-yet",
+      feedback: "0 of 4 in place",
+    });
+    expect((await post("/check", { ...input, order })).status).toBe(409);
+    expect(await (await request(url + "/attempts", cookie)).json()).toEqual([wrong]);
+    expect(await (await post("/hint", { tier: "nudge" })).json()).toMatchObject({
+      hint: { text: "Look at the map." },
+    });
+    expect(await (await post("/solution", { confirmed: true })).json()).toEqual({
+      outcome: "solved-with-help",
+      solution: { explanation: "Follow the arrows.", files: [] },
+    });
+    expect((await post("/check", { order })).status).toBe(409);
   }, 15000);
 
   test("Track Exercise Session routes require access and all reads, keep help private and reject new work after closure", async () => {

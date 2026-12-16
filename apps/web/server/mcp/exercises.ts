@@ -1,6 +1,7 @@
 import {
   BlockId,
   ExerciseAnswer,
+  ExerciseOrder,
   ExerciseHintTier,
   PreferredLanguage,
   ExerciseAssessment,
@@ -24,14 +25,14 @@ export function registerExercisePractice(register: Register, data: UserData) {
   );
   register(
     "read_track_exercise",
-    "Read an unlocked Track Exercise as the learner. Use exerciseId from get_track_graph. Returns the introduction, Statement, visible files and Checks, related Lessons, available Hint tiers, Step progress and outcome. When migration is legacy, submit answer for any kind and assess it against the returned solution. Closed Exercises are read-only.",
+    "Read an unlocked Track Exercise as the learner. Use exerciseId from get_track_graph. Returns the introduction, Statement, stably shuffled order items, visible files and Checks, related Lessons, available Hint tiers, Step progress and outcome. When migration is legacy, submit answer for any kind and assess it against the returned solution. Closed Exercises are read-only.",
     z.strictObject({ exerciseId: id, language }),
     ({ exerciseId, language }) => data.readTrackExercise(exerciseId, language),
     { readOnlyHint: true },
   );
   register(
     "list_exercise_attempts",
-    "Read your Solve history newest first by exerciseId. Optionally filter by stepId. Returns submitted files or answer, assessment, feedback, private reviewNote, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide with name agent-workflow.",
+    "Read your Solve history newest first by exerciseId. Optionally filter by stepId. Returns your submitted files, order or answer, assessment, feedback, private reviewNote, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide with name agent-workflow.",
     exercise,
     ({ exerciseId, stepId }) => data.trackExerciseHistory(exerciseId, stepId),
     { readOnlyHint: true },
@@ -61,11 +62,12 @@ export function registerExercisePractice(register: Register, data: UserData) {
   );
   register(
     "submit_exercise_attempt",
-    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. For an answer Step send the learner’s text or decimal string in answer and the same language as on read. The server verifies it without running code. Send answer for explain. It returns the rubric for assess_exercise_attempt. For code, send files mapping every starter path to edited text for write or fix, or prediction for the program output in predict. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Only executable Steps use the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
+    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. For an answer Step send the learner’s text or decimal string in answer and the same language as on read. The server verifies it without running code. For an order Step send order with every item id exactly once in the learner’s sequence. A mismatch reports only how many items are in place. Send answer for explain. It returns the rubric for assess_exercise_attempt. For code, send files mapping every starter path to edited text for write or fix, or prediction for the program output in predict. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Only executable Steps use the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
     exercise
       .safeExtend({
         language,
         answer: ExerciseAnswer.optional(),
+        order: ExerciseOrder.optional(),
         // A plain z.record would silently discard a submitted "__proto__" path.
         files: z
           .unknown()
@@ -81,14 +83,14 @@ export function registerExercisePractice(register: Register, data: UserData) {
         ),
       })
       .refine(
-        ({ files, prediction, answer }) =>
-          [files, prediction, answer].filter((value) => value !== undefined).length === 1,
-        "Supply exactly one of files, prediction or answer.",
+        ({ files, prediction, answer, order }) =>
+          [files, prediction, answer, order].filter((value) => value !== undefined).length === 1,
+        "Supply exactly one of files, prediction, order or answer.",
       ),
-    async ({ exerciseId, stepId, files, prediction, answer, submissionId, language }) => {
+    async ({ exerciseId, stepId, files, prediction, answer, order, submissionId, language }) => {
       const execute = (request: Parameters<typeof runForUser>[1]) =>
         runForUser(data.userId, request, "learn");
-      const input = files ? { files } : { prediction: prediction! };
+      const input = order ? { order } : files ? { files } : { prediction: prediction! };
       const attempt = await data.checkTrackExercise(
         exerciseId,
         {

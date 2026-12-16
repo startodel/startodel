@@ -1,4 +1,9 @@
-import { ExerciseAnswer, MAX_CODE_FILE_LENGTH, ExerciseSubmissionId } from "@startodel/core";
+import {
+  ExerciseOrder,
+  ExerciseAnswer,
+  MAX_CODE_FILE_LENGTH,
+  ExerciseSubmissionId,
+} from "@startodel/core";
 import { z } from "zod";
 import { runnerFiles } from "./runner";
 
@@ -7,6 +12,7 @@ const target = {
   submissionId: ExerciseSubmissionId.optional(),
 };
 export const trackExerciseCheck = z.union([
+  z.strictObject({ ...target, order: ExerciseOrder }),
   z.strictObject({ ...target, files: runnerFiles }),
   z.strictObject({ ...target, prediction: z.string().max(MAX_CODE_FILE_LENGTH) }),
   z.strictObject({ ...target, rubric: z.literal(true) }),

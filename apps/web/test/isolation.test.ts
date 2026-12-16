@@ -81,7 +81,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   publicHttpTests(() => ({ db, origin, featured, sessionSecret }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn, setServerTime);
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
-  readingHttpTests(() => ({ db, origin }), request, signIn);
+  readingHttpTests(() => ({ db, origin }), request, signIn, rpc);
   topicSelectionHttpTests(() => ({ db, origin }), request, signIn);
 
   async function signIn(login: string, language?: string) {

@@ -1064,6 +1064,11 @@
     "withHelp": "Solved with help {count}"
   },
   "exercisePractice": {
+    "sequence": "Item order",
+    "reorder": "Drag items or use the arrows to reorder them.",
+    "moveUp": "Move item {n} up: {text}",
+    "moveDown": "Move item {n} down: {text}",
+    "inPlace": "{placed} of {total} in place",
     "numericAnswer": "Your answer (number)",
     "correct": "Correct",
     "incorrect": "Incorrect",

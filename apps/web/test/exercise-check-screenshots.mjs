@@ -286,5 +286,111 @@ export async function checkTrackExercisePage({
   await check.click();
   await page.getByText(copy.trackExercise.closed, { exact: true }).waitFor();
   assert.equal(await field.isEditable(), false);
+  const items = [
+    { id: "lake", text: russian ? "Озеро: −8 °C" : "Lake: −8 °C" },
+    { id: "bridge", text: russian ? "Мост: −3 °C" : "Bridge: −3 °C" },
+    { id: "square", text: russian ? "Площадь: 0 °C" : "Square: 0 °C" },
+    { id: "park", text: russian ? "Парк: +2 °C" : "Park: +2 °C" },
+  ];
+  const sequence = await owner.createTrackExercise(track.id, {
+    unlockedBy: [start.id],
+    body: {
+      type: "exercise",
+      title: russian ? "Утро в городе" : "A morning in town",
+      difficulty: "easy",
+      capstone: false,
+      introduction: russian
+        ? "Четыре метеостанции измерили температуру воздуха в восемь утра."
+        : "Four weather stations measured the air temperature at eight in the morning.",
+      statement: {
+        goal: russian
+          ? "Расположите места от самого холодного к самому тёплому."
+          : "Arrange the places from coldest to warmest.",
+        estimatedMinutes: 2,
+        requirements: [],
+        constraints: [],
+        examples: [],
+      },
+      kind: "order",
+      items,
+      hints: [
+        {
+          tier: "nudge",
+          text: russian ? "Найдите самое маленькое число." : "Find the smallest number.",
+        },
+      ],
+      explanation: russian
+        ? "Чем левее число на числовой прямой, тем холоднее."
+        : "Further left on the number line means colder.",
+    },
+  });
+  const url = prefix + "/exercises/" + sequence.id;
+  await visit(url);
+  const rows = page.locator(".s-exercise-step__order li");
+  const values = () => rows.locator("span[lang]").allTextContents();
+  const control = (row, direction) => rows.nth(row).getByRole("button").nth(direction);
+  const keyOrder = items.map((item) => item.text);
+  await rows.first().waitFor();
+  const initial = await values();
+  assert.deepEqual(initial.toSorted(), keyOrder.toSorted());
+  assert.notDeepEqual(initial, keyOrder);
+  await visit(url);
+  assert.deepEqual(await values(), initial);
+  await capture("order-initial");
+
+  // Moving to either edge disables the control just used. Reverse via
+  // keyboard alone to prove focus followed the item to its enabled control.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const controls = rows.getByRole("button");
+  assert.equal(await controls.count(), 8);
+  assert.ok(
+    await controls.evaluateAll((buttons) =>
+      buttons.every(
+        (b) => b.getAttribute("aria-label") && b.offsetWidth >= 44 && b.offsetHeight >= 44,
+      ),
+    ),
+  );
+  for (const [from, to, direction] of [
+    [1, 0, 0],
+    [2, 3, 1],
+  ]) {
+    await control(from, direction).press("Enter");
+    assert.equal((await values())[to], initial[from]);
+    assert.ok(await control(to, 1 - direction).evaluate((b) => b === document.activeElement));
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await values(), initial);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Pick a move that leaves a real mistake for every learner's initial draw.
+  const moved = initial.slice();
+  const to =
+    keyOrder[0] === initial[1] && keyOrder[1] === initial[2] && keyOrder[2] === initial[0] ? 3 : 2;
+  moved.splice(to, 0, ...moved.splice(0, 1));
+  await rows.first().dragTo(rows.nth(to));
+  assert.deepEqual(await values(), moved);
+  await capture("order-moved");
+  const count = moved.filter((text, i) => text === keyOrder[i]).length;
+  const message = copy.exercisePractice.inPlace
+    .replace("{placed}", String(count))
+    .replace("{total}", String(items.length));
+  await check.click();
+  await page.getByText(message, { exact: true }).first().waitFor();
+  await capture("order-wrong");
+  await visit(url);
+  assert.deepEqual(await values(), moved);
+  await page.getByText(message, { exact: true }).first().waitFor();
+  for (const [to, text] of keyOrder.entries()) {
+    for (let from = (await values()).indexOf(text); from > to; from--)
+      await control(from, 0).click();
+  }
+  assert.deepEqual(await values(), keyOrder);
+  await check.click();
+  await page.getByText(copy.trackExercise.closed, { exact: true }).waitFor();
+  assert.equal(await controls.count(), 0);
+  assert.equal(await check.count(), 0);
+  await capture("order-solved");
+  await visit(url);
+  assert.deepEqual(await values(), keyOrder);
+  assert.equal(await controls.count(), 0);
   assert.equal(runner.requests.length, calls);
 }

@@ -423,12 +423,7 @@ const acceptedAnswers = z
   )
   .min(1)
   .max(100);
-const answerTask = {
-  kind: z.literal("answer"),
-  mode: z.enum(["text", "number"]),
-  acceptedAnswers: acceptedAnswers.optional(),
-  value: z.number().optional(),
-  tolerance: z.number().nonnegative().optional(),
+const verifiedTask = {
   instructions: exerciseTask.instructions,
   hints: exerciseTask.hints,
   explanation: exerciseTask.explanation,
@@ -437,15 +432,37 @@ const answerTask = {
   checks: z.array(exerciseCheck).max(0).default([]),
   rubric: z.never().optional(),
 };
+const answerTask = {
+  ...verifiedTask,
+  kind: z.literal("answer"),
+  mode: z.enum(["text", "number"]),
+  acceptedAnswers: acceptedAnswers.optional(),
+  value: z.number().optional(),
+  tolerance: z.number().nonnegative().optional(),
+};
+const orderItems = z
+  .array(z.strictObject({ id, text: NonemptyText.max(1000) }))
+  .min(3, "Supply at least 3 items")
+  .max(10, "Supply at most 10 items")
+  .refine(uniqueIds, "Item ids must be unique");
+export type OrderItem = z.infer<typeof orderItems>[number];
+export const ExerciseOrder = z.array(id).min(3).max(10);
+const orderTask = {
+  ...verifiedTask,
+  kind: z.literal("order"),
+  items: orderItems,
+  // Edit-only instruction; persisted bodies contain just the ordered items.
+  correctOrder: ExerciseOrder.optional(),
+};
 const stepFields = { id, instructions: exerciseText };
 const exerciseStep = z.discriminatedUnion("kind", [
   z.strictObject({ ...exerciseTask, ...stepFields }),
   z.strictObject({ ...answerTask, ...stepFields }),
+  z.strictObject({ ...orderTask, ...stepFields }),
 ]);
 export type AnswerTask = Extract<z.infer<typeof exerciseStep>, { kind: "answer" }>;
-export type ExerciseTask =
-  | Omit<AnswerTask, "id" | "instructions">
-  | Omit<Exclude<z.infer<typeof exerciseStep>, AnswerTask>, "id" | "instructions">;
+type TaskFields<T> = T extends unknown ? Omit<T, "id" | "instructions"> : never;
+export type ExerciseTask = TaskFields<z.infer<typeof exerciseStep>>;
 
 export function programTask(task: ExerciseTask) {
   return task.kind === "write" || task.kind === "fix" || task.kind === "predict";
@@ -485,6 +502,11 @@ function validateExercise(
   let executable = false;
   for (const [i, task] of ("steps" in block ? block.steps : [block]).entries()) {
     const prefix = "steps" in block ? ["steps", i] : [];
+    if (task.kind === "order") {
+      if (!editing && task.correctOrder !== undefined)
+        issue([...prefix, "correctOrder"], "On creation put items in the correct order instead");
+      continue;
+    }
     if (task.kind === "answer") {
       const { acceptedAnswers, value, tolerance } = task;
       if (
@@ -603,6 +625,7 @@ function exerciseBodies<T extends z.ZodType>(idSchema: T, editing = false) {
   return [
     z.strictObject({ ...shared, ...exerciseTask }).superRefine(validate),
     z.strictObject({ ...shared, ...answerTask }).superRefine(validate),
+    z.strictObject({ ...shared, ...orderTask }).superRefine(validate),
     z
       .strictObject({
         ...shared,
@@ -619,6 +642,15 @@ function exerciseBodies<T extends z.ZodType>(idSchema: T, editing = false) {
 export { id as BlockId };
 function answerIssue(issue: z.core.$ZodRawIssue) {
   if (issue.code !== "invalid_union") return;
+  // Only surface errors from a matching kind, not a missing items
+  // field from the order branch of an unrelated union.
+  for (const branch of issue.errors) {
+    if (branch.some((e) => e.path[0] === "kind")) continue;
+    for (const nested of branch) {
+      if (nested.path.includes("items") || nested.path.includes("correctOrder"))
+        return nested.path.join(".") + ": " + nested.message;
+    }
+  }
   for (const nested of issue.errors.flat()) {
     if (
       nested.path.some(
@@ -640,6 +672,7 @@ const translatedTask = z
   .strictObject({
     instructions: exerciseText,
     acceptedAnswers,
+    items: orderItems,
     checks: z.array(exerciseCheck.omit({ visibility: true })).max(20),
     hints: exerciseTask.hints,
     explanation: exerciseTask.explanation,

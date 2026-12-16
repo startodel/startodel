@@ -643,3 +643,57 @@ test("only complete, mode-specific answer keys are valid, and public Steps never
   expect(report.issues.map((i) => i.code)).not.toContain("topic_without_write_exercise");
   expect(exerciseV2Issues(pair)).toEqual([]);
 });
+
+test("ordered items have a stable learner-specific shuffle, never the key even with unlucky draws", () => {
+  const items = ["lake", "park", "bridge"].map((id) => ({ id, text: id.toUpperCase() }));
+  const order = { ...shared, kind: "order", items, hints: [], explanation: "Private." };
+  for (const change of [
+    { items: items.slice(1) },
+    { items: [...items, items[0]] },
+    { items: items.map((item) => ({ ...item, text: " " })) },
+    { items: Array.from({ length: 11 }, (_, i) => ({ id: String(i), text: String(i) })) },
+    { correctOrder: items.map((item) => item.id) },
+    { files: [solution] },
+    { checks: [check] },
+    { rubric: ["x"] },
+    runtime,
+  ])
+    expect(ExerciseV2Input.safeParse({ ...order, ...change }).success).toBe(false);
+  const seen = new Set<string>();
+  const source = TrackExerciseInput.shape.body.parse({ ...order, id: undefined });
+  const parsed = { ...source, id: shared.id };
+  for (let i = 0; i < 256; i++) {
+    const view = publicExercise(parsed, [], String(i));
+    if (!("items" in view) || !view.items) throw new Error("Missing items");
+    expect(view.items).not.toEqual(items);
+    expect(view.items).toHaveLength(3);
+    expect(view.items).toEqual(expect.arrayContaining(items));
+    expect(JSON.stringify(view)).not.toMatch(/Private|correctOrder|explanation|hints/);
+    expect(publicExercise(parsed, [], String(i))).toEqual(view);
+    expect(publicExercise(view)).toEqual(view);
+    seen.add(view.items.map((item) => item.id).join());
+  }
+  expect(seen.size).toBe(5);
+  const report = checkTrack({
+    topics: ["history"],
+    edges: [],
+    checkWriteExercise: true,
+    topicsContent: [
+      {
+        topicId: "topic",
+        slug: "history",
+        lessons: [
+          {
+            id: "lesson",
+            title: "Places",
+            blocks: [{ type: "theory", id: "idea", markdown: "Places." }],
+          },
+        ],
+      },
+    ],
+    exercises: [
+      { id: shared.id, body: source, unlockedBy: ["lesson"], relatedLessons: ["lesson"] },
+    ],
+  });
+  expect(report.issues.map((i) => i.code)).not.toContain("topic_without_write_exercise");
+});

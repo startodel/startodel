@@ -4,6 +4,7 @@ import {
   exerciseVersionData,
   localizedExercise,
   ownerBody,
+  visibleVersion,
 } from "./exercise-translation.ts";
 import {
   blockHash,
@@ -53,6 +54,7 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
   function forAuthor(row: ReturnType<typeof withHash>) {
     return {
       ...row,
+      hash: visibleVersion(row),
       body: ownerBody(row.body),
       translations: row.translations.map(({ language, exercise }) => ({
         language,
@@ -98,13 +100,17 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
       if ("exerciseId" in target) {
         if (!current) return;
         checkRevision("Track Exercise", current, target.expectedRevision);
-        const hasAnswer = (body: typeof current.body) =>
-          ("steps" in body ? body.steps : [body]).some((step) => step.kind === "answer");
+        const hasKey = (body: typeof current.body) =>
+          ("steps" in body ? body.steps : [body]).some(
+            (step) => step.kind === "answer" || step.kind === "order",
+          );
         if (
           target.expectedRevision === undefined &&
-          (patch.translation || (patch.body && (hasAnswer(current.body) || hasAnswer(patch.body))))
+          (patch.translation || (patch.body && (hasKey(current.body) || hasKey(patch.body))))
         ) {
-          throw new RangeError("Pass expectedRevision when editing an answer or Translation.");
+          throw new RangeError(
+            "Pass expectedRevision when editing an answer, order or Translation.",
+          );
         }
       }
       // Validate placement independently. Never feed an operator body back
