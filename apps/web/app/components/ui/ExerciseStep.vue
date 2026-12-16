@@ -74,8 +74,13 @@ const nextTier = computed(() => props.step.hintTiers[hints.value.length]);
 const solution = ref<Solution>();
 const loading = ref<"hint" | "solution">();
 const helpError = ref<string>();
+// A saved answer unlocks this learner's current-version reference even when
+// the draft changes. Only the matching saved answer can still be assessed.
+const reference = ref(props.referenceAnswer ? saved?.solution : undefined);
+const sameAnswer =
+  reference.value && saved && "answer" in saved && saved.answer === edits.value.answer;
 const result = ref<ExerciseHistoryEntry | undefined>(
-  changed.value && !readOnly.value ? undefined : saved,
+  changed.value && !readOnly.value && !sameAnswer ? undefined : saved,
 );
 // A Check can close the Exercise while a local edit is still in progress.
 watch(readOnly, (closed) => {
@@ -83,7 +88,7 @@ watch(readOnly, (closed) => {
 });
 const rubric = ref<string[]>();
 const explaining = props.referenceAnswer || props.task.kind === "explain";
-const shownSolution = computed(() => solution.value ?? result.value?.solution);
+const shownSolution = computed(() => solution.value ?? reference.value);
 const limit = explaining ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
 function openFile(target: Definition) {
@@ -156,6 +161,13 @@ async function check(assessment?: "got-it" | "not-yet") {
   if (!props.referenceAnswer) result.value = undefined;
   const response = await props.actions.check(props.step, input);
   checking.value = false;
+  if (
+    props.referenceAnswer &&
+    typeof response !== "string" &&
+    "solution" in response &&
+    response.solution
+  )
+    reference.value = response.solution;
   if (typeof response === "string") error.value = response;
   else if (
     readOnly.value ||
@@ -280,7 +292,7 @@ async function check(assessment?: "got-it" | "not-yet") {
           }}
         </UiButton>
         <UiButton
-          v-if="!result?.solution"
+          v-if="!reference"
           size="sm"
           icon="eye"
           :disabled="!lessonId && checking"
@@ -355,7 +367,10 @@ async function check(assessment?: "got-it" | "not-yet") {
     </div>
     <div ref="results" aria-live="polite" aria-atomic="true">
       <p v-if="error" role="alert"><UiIcon name="alert" /> {{ error }}</p>
-      <div v-else-if="(rubric || result?.solution) && !readOnly" class="s-stack">
+      <div
+        v-else-if="(rubric || (result?.solution && !result.assessment)) && !readOnly"
+        class="s-stack"
+      >
         <h3 v-if="rubric" class="s-eyebrow">{{ $t("exercisePractice.rubric") }}</h3>
         <UiProse
           v-for="(criterion, i) in rubric"
