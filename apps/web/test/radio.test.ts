@@ -76,6 +76,36 @@ describe("learning radio synthesis", () => {
     }
   });
 
+  test("gives jazz different two-hand touches and keeps the downtempo answer in the keys", () => {
+    for (const seconds of [120, 180] as const) {
+      const weights = new Set<number>();
+      const replies = new Set<number>();
+      for (const seed of [307, 308, 309]) {
+        const jazz = arrangement({ preset: "cafe", seed, key: 7, seconds });
+        const hands = jazz.events.filter((e) => e.voice === "rhodes").slice(0, 4);
+        expect(hands[1]!.pan).toBeLessThan(0);
+        expect(hands[2]!.pan).toBeGreaterThan(0);
+        expect(hands[2]!.time - hands[1]!.time).toBeGreaterThan(0);
+        expect(hands[2]!.time - hands[1]!.time).toBeLessThan(0.06);
+        weights.add(hands.indexOf(hands.reduce((a, b) => (a.strength > b.strength ? a : b))));
+        const down = arrangement({ preset: "downtempo", seed, key: 7, seconds });
+        const timePerBeat = 60 / down.bpm;
+        const phrase = (bar: number) =>
+          down.events.filter(
+            (e) => e.voice === "rhodes" && Math.floor(e.time / (timePerBeat * 4)) === bar,
+          );
+        const answer = phrase(5);
+        expect(answer.length).toBeGreaterThanOrEqual(3);
+        expect(answer.every((e) => e.duration < timePerBeat && e.strength < 0.13)).toBe(true);
+        expect(phrase(5).at(-1)!.duration).toBeGreaterThan(0.6 * timePerBeat);
+        expect(down.events.some((e) => e.voice === "vibes" || e.voice === "string")).toBe(false);
+        replies.add(answer.at(-1)!.note);
+      }
+      expect(weights.size).toBeGreaterThanOrEqual(2);
+      expect(replies.size).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   test("renders bounded stereo PCM at 60, 120 and 180 seconds", () => {
     const hashes = new Set();
     for (const [i, seconds] of ([60, 120, 180, 60, 60, 120] as const).entries()) {

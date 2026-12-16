@@ -69,6 +69,20 @@ const comp = [
     [2.75, 0.61],
   ],
 ] as const;
+// Two-hand piano touch: emphasise a bass-side note, an inner finger, or
+// the top of the voicing. These are section gestures, not extra hit jitter.
+const jazzTouch = [
+  [1.1, 0.94, 0.93, 1.03],
+  [0.94, 1.08, 1.06, 0.92],
+  [1.0, 0.93, 0.95, 1.12],
+] as const;
+// Three related arcs for the existing soft Rhodes figure. The pad, kick and
+// bass stay the same; only the played key strokes carry the answer.
+const downtempoTouch = [
+  [1.04, 0.91, 0.99, 0.84, 0.94],
+  [0.95, 1.05, 0.94, 1.01, 0.86],
+  [0.94, 0.85, 1.03, 0.91, 1.07],
+] as const;
 const roots = [60, 62, 63, 65, 67, 68, 70];
 export type Piece = {
   left: Float32Array<ArrayBuffer>;
@@ -222,16 +236,23 @@ export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest
         .slice(1)
         .forEach((note, i) => add("pad", note, position, 3.85, 0.037, i % 2 ? -0.58 : 0.58));
       const arpeggio = isSparse ? [0, pulse.arp[2], pulse.arp[4]] : pulse.arp;
-      arpeggio.forEach((at, i) =>
+      const phrase = ((seed % 3) + Math.floor(bar / 8)) % 3;
+      const answerBar = !isSparse && bar % 8 === 5;
+      const touch = downtempoTouch[phrase]!;
+      arpeggio.forEach((at, i) => {
+        // Keep the first strike on the beat. A brief upper-voicing reply and
+        // longer held accents are followed by the familiar lower figure.
+        const tone = (pulse.notes[i]! + bar + (answerBar && i > 1 ? 1 : 0)) % 4;
+        const strength = touch[i]!;
         add(
           "rhodes",
-          voicing[(pulse.notes[i]! + bar) % 4]!,
-          position + at,
-          0.66,
-          i % 2 ? 0.058 : 0.089,
+          voicing[tone]!,
+          position + at + (i ? 0.012 + (i % 2 ? 0.011 : 0) : 0),
+          0.63 + (strength - 0.9) * 0.44 + (answerBar ? 0.055 : 0),
+          (i % 2 ? 0.058 : 0.089) * strength,
           i % 2 ? -0.29 : 0.29,
-        ),
-      );
+        );
+      });
       const low = 32 + ((pc + 4) % 12);
       add("bass", low, position, 1.38, 0.2);
       if (!isSparse) add("bass", low, position + pulse.bass, 1.25, 0.164);
@@ -245,16 +266,34 @@ export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest
       : isSparse
         ? ([[bar % 2 ? groove * 0.25 : 0, 2.4]] as const)
         : comp[(bar + groove) % comp.length]!) {
-      voicing.forEach((note, i) =>
-        add(
-          keyVoice,
-          note,
-          position + at + i * (style === 2 ? 0.017 : 0.009),
-          outro ? hold : hold * sustain,
-          (style === 2 ? 0.139 : 0.104) * (at ? 0.72 : 1),
-          -0.2 + i * 0.09,
-        ),
-      );
+      const gesture = ((seed % 3) + Math.floor(bar / 8) + (at ? 1 : 0)) % 3;
+      voicing.forEach((note, i) => {
+        const base = (style === 2 ? 0.139 : 0.104) * (at ? 0.72 : 1);
+        const length = outro ? hold : hold * sustain;
+        if (cafe && !outro) {
+          const right = i >= 2;
+          const touch = jazzTouch[gesture]![i]!;
+          // A left-hand pair, a short space, then a different right-hand
+          // weight for the lighter pickup. Preserve the chord and beat.
+          add(
+            keyVoice,
+            note,
+            position + at + (right ? 0.026 + gesture * 0.009 : 0) + (i % 2) * 0.008,
+            length * (right ? 0.99 + (touch - 1) * 0.64 : 0.94),
+            base * touch,
+            [-0.28, -0.17, 0.12, 0.21][i],
+          );
+        } else {
+          add(
+            keyVoice,
+            note,
+            position + at + i * (style === 2 ? 0.017 : 0.009),
+            length,
+            base,
+            -0.2 + i * 0.09,
+          );
+        }
+      });
     }
     if (bridgeBar && !outro) {
       voicing
