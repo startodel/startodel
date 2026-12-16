@@ -102,7 +102,7 @@ const closed = computed(() => props.outcome !== "not-started");
         v-model:checking="checking"
         :form="form"
         :hash="hash"
-        :block-id="body.id"
+        :exercise-id="body.id"
         :step="step"
         :task="task"
         :reference-answer="migration === 'legacy'"

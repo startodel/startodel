@@ -70,7 +70,15 @@ export async function checkAuthorAnalytics({
       }),
       blocks:
         slug === "scan-cost"
-          ? [quiz]
+          ? [
+              quiz,
+              {
+                id: "cost-factors",
+                type: "theory",
+                markdown:
+                  "The planner compares relative work, including pages read and rows examined.",
+              },
+            ]
           : [
               {
                 id: "read",
@@ -152,6 +160,9 @@ export async function checkAuthorAnalytics({
   const blocks = audit.lessons.flatMap((lesson) =>
     lesson.blocks.map(({ blockId, hash }) => ({ lessonId: lesson.id, blockId, hash })),
   );
+  // One green, one yellow, one red and one unchecked Lesson Block.
+  // The migrated Track Exercise must not contribute another Block.
+  assert.equal(blocks.length, 4);
   await author.recordBlockAudits(
     run.id,
     findings.map((finding, i) => ({ ...blocks[i], ...finding })),

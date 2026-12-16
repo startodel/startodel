@@ -5,14 +5,13 @@ import type { VisibleTask } from "../ui-types/exercise";
 // Drafts saved before the learner was part of the key are ignored. Without a learner id, nothing is stored.
 export function useExerciseDraft(
   userId: string | undefined,
-  lessonId: string,
-  blockId: string,
+  exerciseId: string,
   hash: string,
   stepId: string | null,
   task: VisibleTask,
   referenceAnswer = false,
 ) {
-  const prefix = userId ? `startodel:exercise-v2:${userId}:${lessonId}:${blockId}:` : undefined;
+  const prefix = userId ? `startodel:exercise-v2:${userId}:track:${exerciseId}:` : undefined;
   const version = prefix ? prefix + hash + ":" : undefined;
   const key = version ? version + (stepId ?? "") : undefined;
   const starters = referenceAnswer ? [] : task.files.filter((file) => file.role === "starter");

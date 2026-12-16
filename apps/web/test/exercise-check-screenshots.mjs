@@ -203,7 +203,7 @@ export async function checkTrackExercisePage({
   await page.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
   await page.locator('.cm-content[aria-readonly="true"]').waitFor();
   assert.equal(await run.count(), 0);
-  assert.equal(await button(copy.exercisePractice.insert).count(), 0);
+  assert.equal(await button(russian ? "Вставить в редактор" : "Insert into editor").count(), 0);
   await visit(path);
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
   await capture("outcomes");

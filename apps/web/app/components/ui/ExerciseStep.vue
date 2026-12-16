@@ -11,10 +11,9 @@ import type {
 } from "../../ui-types/exercise";
 
 const props = defineProps<{
-  lessonId?: string;
   closed?: boolean;
   referenceAnswer?: boolean;
-  blockId: string;
+  exerciseId: string;
   hash: string;
   step: StepState;
   task: VisibleTask;
@@ -27,14 +26,13 @@ const { t, locale } = useI18n();
 const { user } = useUserSession();
 const { starters, text, original, edits, changed } = useExerciseDraft(
   user.value?.id,
-  props.lessonId ?? "track",
-  props.blockId,
+  props.exerciseId,
   props.hash,
   props.step.stepId,
   props.task,
   props.referenceAnswer,
 );
-const readOnly = computed(() => props.closed || (!props.lessonId && props.step.solved));
+const readOnly = computed(() => props.closed || props.step.solved);
 const confirming = ref(false);
 const saved = props.step.latest;
 function restore(entry: ExerciseHistoryEntry) {
@@ -97,15 +95,10 @@ function openFile(target: Definition) {
   destination.value = target;
   active.value = String(index);
 }
-function replaceFiles(answer?: Solution) {
-  if (text)
-    edits.value = {
-      answer: answer ? (explaining ? answer.explanation : answer.files[0]!.content) : "",
-    };
+function resetFiles() {
+  if (text) edits.value = { answer: "" };
   else {
-    edits.value = Object.fromEntries(
-      starters.map(({ path }, i) => [path, answer?.files[i]?.content ?? original[path]!]),
-    );
+    edits.value = Object.fromEntries(starters.map(({ path }) => [path, original[path]!]));
     active.value = initialTab;
     destination.value = { path: files[Number(initialTab)]!.path, position: 0 };
     version.value++;
@@ -185,12 +178,7 @@ async function check(assessment?: "got-it" | "not-yet") {
 }
 </script>
 <template>
-  <form
-    :id="form"
-    class="s-stack s-exercise-step"
-    :class="{ 's-exercise-step--page': !lessonId }"
-    @submit.prevent="check()"
-  >
+  <form :id="form" class="s-stack s-exercise-step s-exercise-step--page" @submit.prevent="check()">
     <UiProse v-if="task.instructions" :lang="lang" :markdown="task.instructions" />
     <UiExerciseWorkbench>
       <template #editor>
@@ -233,7 +221,7 @@ async function check(assessment?: "got-it" | "not-yet") {
                   size="sm"
                   icon="review"
                   :disabled="!changed"
-                  @click="replaceFiles()"
+                  @click="resetFiles()"
                   >{{ $t("lesson.reset") }}</UiButton
                 >
               </UiExerciseEditor>
@@ -249,7 +237,7 @@ async function check(assessment?: "got-it" | "not-yet") {
       </template>
       <template #actions>
         <UiButton
-          v-if="!lessonId && !readOnly"
+          v-if="!readOnly"
           variant="primary"
           icon="play"
           type="submit"
@@ -270,7 +258,7 @@ async function check(assessment?: "got-it" | "not-yet") {
           size="sm"
           icon="review"
           :disabled="!changed"
-          @click="replaceFiles()"
+          @click="resetFiles()"
           >{{ $t("lesson.reset") }}</UiButton
         >
         <UiButton
@@ -295,21 +283,16 @@ async function check(assessment?: "got-it" | "not-yet") {
           v-if="!reference"
           size="sm"
           icon="eye"
-          :disabled="!lessonId && checking"
+          :disabled="checking"
           :loading="loading === 'solution'"
           :aria-expanded="!!solution"
           @click="
-            solution
-              ? (solution = undefined)
-              : !lessonId && !closed
-                ? (confirming = true)
-                : reveal('solution')
+            solution ? (solution = undefined) : !closed ? (confirming = true) : reveal('solution')
           "
         >
           {{ solution ? $t("exercisePractice.hideSolution") : $t("lesson.solution") }}
         </UiButton>
         <UiModal
-          v-if="!lessonId"
           v-model:open="confirming"
           size="sm"
           :title="$t('lesson.solution')"
@@ -355,14 +338,6 @@ async function check(assessment?: "got-it" | "not-yet") {
           :title="file.path"
         />
         <UiProse size="sm" :lang="lang" :markdown="shownSolution.explanation" />
-        <UiButton
-          v-if="lessonId && (text || starters.length)"
-          size="sm"
-          icon="copy"
-          class="s-exercise-step__insert"
-          @click="replaceFiles(solution)"
-          >{{ $t("exercisePractice.insert") }}</UiButton
-        >
       </template>
     </div>
     <div ref="results" aria-live="polite" aria-atomic="true">
@@ -426,9 +401,6 @@ async function check(assessment?: "got-it" | "not-yet") {
 .s-exercise-step :deep(.s-editor__bar) {
   min-height: var(--s-control-md);
 }
-.s-exercise-step :deep(.cm-scroller) {
-  max-height: 38dvh;
-}
 .s-exercise-step.s-exercise-step--page :deep(.cm-scroller) {
   max-height: 70dvh;
 }
@@ -447,8 +419,5 @@ async function check(assessment?: "got-it" | "not-yet") {
   padding: var(--s-3);
   background: var(--s-surface);
   border-radius: var(--s-radius-sm);
-}
-.s-exercise-step__insert {
-  justify-self: start;
 }
 </style>
