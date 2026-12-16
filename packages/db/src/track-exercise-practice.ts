@@ -1,5 +1,11 @@
 import {
-  blockHash,
+  exerciseTranslations,
+  exerciseVersionData,
+  localizedExercise,
+} from "./exercise-translation.ts";
+import {
+  resolveReadingLanguage,
+  type TrackExerciseInput,
   publicExercise,
   exerciseTaskForStep,
   ExerciseSubmissionConflict,
@@ -105,7 +111,13 @@ function passedStep(body: ExerciseV2Input | MigratedExercise, migration: "legacy
       id === null ? isNull(attempts.stepId) : eq(attempts.stepId, id),
       migration === "legacy" || kind === "explain"
         ? sql`${attempts.report} is null and ${attempts.assessmentMethod} is distinct from 'test_execution'`
-        : sql`${attempts.serverVerified} and ${attempts.report} #>> '{runResults,status}' = 'pass'`,
+        : kind === "answer"
+          ? and(
+              eq(attempts.serverVerified, true),
+              isNull(attempts.report),
+              eq(attempts.assessmentMethod, "test_execution"),
+            )
+          : sql`${attempts.serverVerified} and ${attempts.report} #>> '{runResults,status}' = 'pass'`,
     ),
   );
   return sql<boolean>`(${attempts.assessment} = 'got-it' and ${or(...matches)}) is true`;
@@ -140,13 +152,16 @@ export function recordSolves(
 }
 
 export function trackExercisesForLearner(db: Connection, userId: string) {
-  async function unlocked(connection: Connection, id: string) {
+  async function unlocked(connection: Connection, id: string, uiLocale?: string) {
     const [row] = await connection
       .select({
         id: exercises.id,
         owner: exercises.userId,
         source: { lessonId: sources.lessonId, blockId: sources.blockId },
         body: exercises.body,
+        availableLanguages: tracks.availableLanguages,
+        readingLanguage: tracks.readingLanguage,
+        localized: exerciseTranslations,
         migration: exercises.migration,
         track: { id: tracks.id, slug: tracks.slug, title: tracks.title, language: tracks.language },
         relatedLessons: lessonLinks(userId, "relatedLessons"),
@@ -162,7 +177,28 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       .leftJoin(outcomes, outcomeFor(userId))
       .where(and(eq(exercises.id, id), readableTrack(userId)));
     if (!row || row.remaining.length) return;
-    return { ...row, body: { ...row.body, id: row.id }, hash: blockHash(row.body) };
+    const { hash, translations } = exerciseVersionData(row.body, row.localized);
+    const language = resolveReadingLanguage(
+      {
+        language: row.track.language,
+        availableLanguages: row.availableLanguages,
+        readingLanguage: row.owner === userId ? row.readingLanguage : null,
+      },
+      uiLocale ?? row.track.language,
+    );
+    const translated =
+      language !== row.track.language &&
+      row.migration !== "legacy" &&
+      translations.find((t) => t.language === language);
+    const body = translated
+      ? localizedExercise(row.body as TrackExerciseInput["body"], translated.exercise)
+      : row.body;
+    return {
+      ...row,
+      body: { ...body, id: row.id },
+      hash,
+      language: translated ? language : row.track.language,
+    };
   }
 
   type Exercise = NonNullable<Awaited<ReturnType<typeof unlocked>>>;
@@ -197,7 +233,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
 
   // Run outside the transaction. Serialize just the decision, then recheck access,
   // the current body and the outcome after any concurrent edit, reveal or Check.
-  async function lock(tx: Transaction, id: string) {
+  async function lock(tx: Transaction, id: string, uiLocale?: string) {
     await lockIdentity(tx, "exercise:" + userId + ":" + id.toLowerCase());
     const [parent] = await tx
       .select({ id: tracks.id, owner: tracks.userId })
@@ -220,7 +256,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
         .for("share");
       if (!active) return;
     }
-    return unlocked(tx, id);
+    return unlocked(tx, id, uiLocale);
   }
 
   function close(
@@ -234,10 +270,10 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
   }
 
   return {
-    readTrackExercise(id: string) {
+    readTrackExercise(id: string, uiLocale?: string) {
       return db.transaction(
         async (tx) => {
-          const exercise = await unlocked(tx, id);
+          const exercise = await unlocked(tx, id, uiLocale);
           if (!exercise) return;
           const { body, hash, track, relatedLessons, outcome } = exercise;
           const passed = passedStep(body, exercise.migration);
@@ -261,7 +297,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
             body: publicExercise(body),
             migration: exercise.migration,
             hash,
-            track,
+            track: { ...track, language: exercise.language },
             relatedLessons,
             steps,
             outcome: outcome ?? ("not-started" as const),
@@ -287,24 +323,24 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       return rows.map((row) => present(row, exercise));
     },
 
-    async trackExerciseHint(id: string, stepId?: string, tier?: string) {
-      const exercise = await unlocked(db, id);
+    async trackExerciseHint(id: string, stepId?: string, tier?: string, uiLocale?: string) {
+      const exercise = await unlocked(db, id, uiLocale);
       if (!exercise) return;
       const task = exerciseTaskForStep(exercise.body, stepId);
       const hint = task?.hints.find((h) => tier === undefined || tier === h.tier);
       return hint && { hint };
     },
 
-    async trackExerciseRubric(id: string, stepId?: string) {
-      const exercise = await unlocked(db, id);
+    async trackExerciseRubric(id: string, stepId?: string, uiLocale?: string) {
+      const exercise = await unlocked(db, id, uiLocale);
       if (!exercise) return;
       const rubric = exerciseTaskForStep(exercise.body, stepId)?.rubric;
       return rubric && { rubric };
     },
 
-    revealTrackExerciseSolution(id: string, stepId?: string) {
+    revealTrackExerciseSolution(id: string, stepId?: string, uiLocale?: string) {
       return db.transaction(async (tx) => {
-        const exercise = await lock(tx, id);
+        const exercise = await lock(tx, id, uiLocale);
         if (!exercise) return;
         const task = exerciseTaskForStep(exercise.body, stepId);
         if (!task) return;
@@ -320,10 +356,11 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       id: string,
       input: TrackCheckInput,
       execute: (request: RunRequest) => Promise<RunResult>,
+      uiLocale?: string,
     ) {
       const { stepId, submissionId } = input;
       return deliver(db, userId, submissionId, async (connection) => {
-        const exercise = await unlocked(connection, id);
+        const exercise = await unlocked(connection, id, uiLocale);
         if (!exercise) return;
         if (exercise.migration === "legacy" && !("answer" in input))
           throw new RangeError("This Step has no executable Checks.");
@@ -356,10 +393,10 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
               }
             : await checkAnswer(input, task, exercise.body, execute);
         return connection.transaction(async (tx) => {
-          const current = await lock(tx, id);
+          const current = await lock(tx, id, uiLocale);
           if (!current) return;
           open(current);
-          if (current.hash !== exercise.hash)
+          if (current.hash !== exercise.hash || current.language !== exercise.language)
             throw new RangeError("The Exercise changed. Reload before checking again.");
           const [saved] = await tx
             .insert(attempts)
@@ -418,6 +455,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
               eq(attempts.id, attemptId),
               eq(attempts.exerciseHash, exercise.hash),
               isNull(attempts.report),
+              eq(attempts.serverVerified, false),
               sql`${attempts.assessment} is distinct from 'got-it'`,
             ),
           )

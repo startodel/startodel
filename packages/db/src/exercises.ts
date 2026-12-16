@@ -1,6 +1,8 @@
+import { exerciseTranslations, exerciseVersionData } from "./exercise-translation.ts";
 import { enrolledTrack } from "./enrollment.ts";
 import {
   blockHash,
+  acceptsAnswer,
   exerciseRunRequest,
   exerciseRunResults,
   executableTask,
@@ -36,7 +38,11 @@ export function exerciseVersion(
 
 export async function recentExerciseAttempts(db: Connection, userId: string) {
   const rows = await db
-    .select({ ...exerciseAttemptColumns, body: trackExercises.body })
+    .select({
+      ...exerciseAttemptColumns,
+      localized: exerciseTranslations,
+      body: trackExercises.body,
+    })
     .from(exerciseAttempts)
     .leftJoin(
       trackExercises,
@@ -50,9 +56,14 @@ export async function recentExerciseAttempts(db: Connection, userId: string) {
     .limit(5);
   // Do not infer a Track for old, possibly shared attempts. Only a specific
   // Track Exercise history can resolve those through track_exercise_sources.
-  return rows.map(({ body, trackOwnerId: _owner, ...attempt }) => ({
+  return rows.map(({ body, localized, trackOwnerId: _owner, ...attempt }) => ({
     ...attempt,
-    versionStatus: body ? exerciseVersion(attempt.exerciseHash, body) : ("unknown" as const),
+    versionStatus:
+      !body || !attempt.exerciseHash
+        ? ("unknown" as const)
+        : exerciseVersionData(body, localized).hash === attempt.exerciseHash
+          ? ("current" as const)
+          : ("outdated" as const),
   }));
 }
 
@@ -96,6 +107,18 @@ export async function checkAnswer(
   block: ExerciseV2 | MigratedExercise,
   execute: (request: RunRequest) => Promise<RunResult>,
 ) {
+  if (task.kind === "answer") {
+    if (!("answer" in input) || input.assessment !== undefined)
+      throw new RangeError("Submit just the answer for server verification.");
+    const answer = ExerciseAnswer.parse(input.answer);
+    return {
+      answer,
+      report: null,
+      assessment: acceptsAnswer(task, answer) ? "got-it" : "not-yet",
+      serverVerified: true,
+      assessmentMethod: "test_execution",
+    } as const;
+  }
   const { answer, report, assessment: self } = await runAnswer(input, task, block, execute);
   const status = report?.runResults.status;
   const assessment = self ?? (status === "pass" ? "got-it" : status === "fail" ? "not-yet" : null);

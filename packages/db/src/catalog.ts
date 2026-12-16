@@ -578,7 +578,7 @@ export function catalogForUser(db: Connection, userId: string) {
             isNull(trackExercises.migration),
             or(
               sql`${trackExercises.body} ->> 'kind' in ('write', 'fix', 'predict')`,
-              sql`${trackExercises.body} @? '$.steps[*] ? (@.kind != "explain")'`,
+              sql`${trackExercises.body} @? '$.steps[*] ? (@.kind == "write" || @.kind == "fix" || @.kind == "predict")'`,
             ),
           ),
         );

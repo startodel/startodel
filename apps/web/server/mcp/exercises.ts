@@ -2,6 +2,7 @@ import {
   BlockId,
   ExerciseAnswer,
   ExerciseHintTier,
+  PreferredLanguage,
   ExerciseAssessment,
   ExerciseAssessmentMethod,
   ExerciseSubmissionId,
@@ -18,11 +19,14 @@ const allowHelp = perMinute(30);
 
 export function registerExercisePractice(register: Register, data: UserData) {
   const exercise = z.strictObject({ exerciseId: id, stepId: BlockId.optional() });
+  const language = PreferredLanguage.optional().describe(
+    "Use the same reading locale for read, help and submission. Only current, available Translations apply.",
+  );
   register(
     "read_track_exercise",
     "Read an unlocked Track Exercise as the learner. Use exerciseId from get_track_graph. Returns the introduction, Statement, visible files and Checks, related Lessons, available Hint tiers, Step progress and outcome. When migration is legacy, submit answer for any kind and assess it against the returned solution. Closed Exercises are read-only.",
-    z.strictObject({ exerciseId: id }),
-    ({ exerciseId }) => data.readTrackExercise(exerciseId),
+    z.strictObject({ exerciseId: id, language }),
+    ({ exerciseId, language }) => data.readTrackExercise(exerciseId, language),
     { readOnlyHint: true },
   );
   register(
@@ -33,33 +37,34 @@ export function registerExercisePractice(register: Register, data: UserData) {
     { readOnlyHint: true },
   );
   async function help(
-    { exerciseId, stepId }: z.infer<typeof exercise>,
+    { exerciseId, stepId, language }: z.infer<typeof exercise> & { language?: string },
     request: { kind: "hint"; tier?: string } | { kind: "solution" },
   ) {
     if (!allowHelp(data.userId))
       throw new RangeError("Exercise help rate limit exceeded. Try again in a minute.");
     return request.kind === "hint"
-      ? data.trackExerciseHint(exerciseId, stepId, request.tier)
-      : data.revealTrackExerciseSolution(exerciseId, stepId);
+      ? data.trackExerciseHint(exerciseId, stepId, request.tier, language)
+      : data.revealTrackExerciseSolution(exerciseId, stepId, language);
   }
   register(
     "get_next_exercise_hint",
-    "Offer one Exercise v2 hint before the solution by default. Supply exerciseId. Include stepId for stepped Exercises. Omit tier for the first available hint or pass nudge, concept or near-solution in order. Returns hint with tier and text. Track Exercises use the original language. No hint history is kept. See read_guide with name agent-workflow.",
-    exercise.safeExtend({ tier: ExerciseHintTier.optional() }),
+    "Offer one Exercise v2 hint before the solution by default. Supply exerciseId. Include stepId for stepped Exercises. Omit tier for the first available hint or pass nudge, concept or near-solution in order. Returns hint with tier and text. Pass the same language as for read_track_exercise. No hint history is kept. See read_guide with name agent-workflow.",
+    exercise.safeExtend({ language, tier: ExerciseHintTier.optional() }),
     ({ tier, ...target }) => help(target, { kind: "hint", tier }),
     { readOnlyHint: true },
   );
   register(
     "reveal_exercise_solution",
-    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true and exerciseId. Include stepId for stepped Exercises. Warn first that revealing any Step closes an open Track Exercise as solved with help. Returns solution files and explanation. Track Exercises use the original language. See read_guide with name agent-workflow.",
-    exercise.safeExtend({ learnerRequested: z.literal(true) }),
+    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true and exerciseId. Include stepId for stepped Exercises. Warn first that revealing any Step closes an open Track Exercise as solved with help. Returns solution files and explanation. Pass the same language as for read_track_exercise. See read_guide with name agent-workflow.",
+    exercise.safeExtend({ language, learnerRequested: z.literal(true) }),
     (target) => help(target, { kind: "solution" }),
   );
   register(
     "submit_exercise_attempt",
-    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. Send answer for explain. It returns the rubric for assess_exercise_attempt. For code, send files mapping every starter path to edited text for write or fix, or prediction for the program output in predict. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Only executable Steps use the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
+    "Check one Track Exercise Step by exerciseId. Include stepId for stepped Exercises. Track Exercises close permanently on solving every Step or revealing any solution. For an answer Step send the learner’s text or decimal string in answer and the same language as on read. The server verifies it without running code. Send answer for explain. It returns the rubric for assess_exercise_attempt. For code, send files mapping every starter path to edited text for write or fix, or prediction for the program output in predict. For a Track Exercise with migration legacy use answer for every kind. Compare it with the returned solution, then assess it. Only executable Steps use the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Exercise and Step. See read_guide with name agent-workflow.",
     exercise
       .safeExtend({
+        language,
         answer: ExerciseAnswer.optional(),
         // A plain z.record would silently discard a submitted "__proto__" path.
         files: z
@@ -80,7 +85,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
           [files, prediction, answer].filter((value) => value !== undefined).length === 1,
         "Supply exactly one of files, prediction or answer.",
       ),
-    async ({ exerciseId, stepId, files, prediction, answer, submissionId }) => {
+    async ({ exerciseId, stepId, files, prediction, answer, submissionId, language }) => {
       const execute = (request: Parameters<typeof runForUser>[1]) =>
         runForUser(data.userId, request, "learn");
       const input = files ? { files } : { prediction: prediction! };
@@ -92,9 +97,16 @@ export function registerExercisePractice(register: Register, data: UserData) {
           ...(answer === undefined ? input : { answer }),
         },
         execute,
+        language,
       );
-      if (!attempt || answer === undefined || attempt.versionStatus !== "current") return attempt;
-      return { ...attempt, ...(await data.trackExerciseRubric(exerciseId, stepId)) };
+      if (
+        !attempt ||
+        attempt.serverVerified ||
+        answer === undefined ||
+        attempt.versionStatus !== "current"
+      )
+        return attempt;
+      return { ...attempt, ...(await data.trackExerciseRubric(exerciseId, stepId, language)) };
     },
   );
   const assessmentNote = NonemptyText.max(5000).optional();

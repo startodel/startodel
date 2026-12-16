@@ -9,6 +9,7 @@ import { distinctiveHiddenTestLines, lessonTeachingIssues } from "./lesson-quali
 import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
+  programTask,
   type ExerciseV2Input,
   type StoredExercise,
   ReadableBlock,
@@ -971,7 +972,7 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         );
     }
   }
-  if (!statement.examples.length && tasks.some((t) => t.kind !== "explain"))
+  if (!statement.examples.length && tasks.some(programTask))
     warn("exercise_without_examples", "statement.examples", "Show an example input and output.");
   const hidden = new Set<string>();
   for (const task of tasks)
@@ -1074,8 +1075,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
   for (const { body, migration, unlockedBy } of input.exercises ?? []) {
     if (migration === "legacy") continue;
     const steps = "steps" in body ? body.steps : [body];
-    if (steps.some((step) => step.kind !== "explain"))
-      for (const id of unlockedBy) codeLessons.add(id);
+    if (steps.some(programTask)) for (const id of unlockedBy) codeLessons.add(id);
   }
   let codeTrack = codeLessons.size > 0;
   const topics = input.topicsContent ?? [];
@@ -1472,6 +1472,12 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       );
       if (
         tasks?.length &&
+        (codeTopic ||
+          !tasks.some(({ body }) =>
+            "steps" in body
+              ? body.steps.some((step) => step.kind === "answer")
+              : body.kind === "answer",
+          )) &&
         !tasks.some(({ body }) =>
           "steps" in body
             ? body.steps.some((step) => step.kind === "write")

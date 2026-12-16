@@ -1,3 +1,4 @@
+import { requestUiLocale } from "../../../lib/reading";
 import { ExerciseClosed, ExerciseSubmissionConflict } from "@startodel/core";
 import { createError, defineHandler } from "nuxt/server";
 import { userData } from "../../../lib/database";
@@ -9,7 +10,8 @@ export default defineHandler(async (event) => {
   const data = await userData(event);
   const id = rowId(event);
   const input = await readTrackInput(event, trackExerciseCheck);
-  if ("rubric" in input) return found(await data.trackExerciseRubric(id, input.stepId));
+  if ("rubric" in input)
+    return found(await data.trackExerciseRubric(id, input.stepId, requestUiLocale(event)));
   try {
     if ("attemptId" in input)
       return found(
@@ -18,7 +20,12 @@ export default defineHandler(async (event) => {
         }),
       ).attempt;
     return found(
-      await data.checkTrackExercise(id, input, (request) => runForSession(event, request)),
+      await data.checkTrackExercise(
+        id,
+        input,
+        (request) => runForSession(event, request),
+        requestUiLocale(event),
+      ),
     );
   } catch (error) {
     if (error instanceof RangeError)

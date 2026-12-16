@@ -1064,6 +1064,9 @@
     "withHelp": "Solved with help {count}"
   },
   "exercisePractice": {
+    "numericAnswer": "Your answer (number)",
+    "correct": "Correct",
+    "incorrect": "Incorrect",
     "note": "Review note",
     "addNote": "Add review note",
     "editNote": "Edit review note",

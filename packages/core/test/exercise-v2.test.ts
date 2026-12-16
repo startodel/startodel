@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { distinctiveHiddenTestLines } from "../src/lesson-quality.ts";
 import {
   Block,
+  acceptsAnswer,
   BlockInput,
   BlockPatchSet,
   checkTrack,
@@ -505,4 +506,140 @@ test("Python Checks name unittest methods in the matching visible or hidden test
     { image: "python" },
   ])
     expect(ExerciseV2Input.safeParse({ ...block, ...change }).success).toBe(false);
+});
+
+const shortAnswer = {
+  ...shared,
+  statement: { ...shared.statement, examples: [] },
+  kind: "answer",
+  mode: "text",
+  acceptedAnswers: ["  Белое   озеро ", "Озёра"],
+  explanation: "Look at the map.",
+  hints: [],
+};
+
+test("short answers normalize text without dropping internal punctuation, and decimals use inclusive boundaries", () => {
+  function verify(body: unknown, positive: string[], negative: string[]) {
+    const parsed = ExerciseV2Input.parse(body);
+    if (!("kind" in parsed) || parsed.kind !== "answer") throw new Error("Expected an answer");
+    for (const input of positive) expect(acceptsAnswer(parsed, input), input).toBe(true);
+    for (const input of negative) expect(acceptsAnswer(parsed, input), input).toBe(false);
+  }
+  verify(
+    shortAnswer,
+    [" белое\tозеро ...!  ", "ОЗЕРА", "озёра…"],
+    ["озеро", "Озе ра", "Белое-озеро", "Озёра 2", "?!"],
+  );
+  const number = {
+    ...shortAnswer,
+    acceptedAnswers: undefined,
+    mode: "number",
+    value: 1.5,
+    tolerance: 0,
+  };
+  verify(
+    number,
+    ["1,5", "1.5", "  +1.500 "],
+    [
+      "",
+      " ",
+      "1.5%",
+      "1.5 km",
+      "1.50.0",
+      "1,5.0",
+      "-1.5",
+      "1.5000000000000001",
+      "0x01",
+      "NaN",
+      "Infinity",
+    ],
+  );
+  verify(
+    { ...number, value: 0.3, tolerance: 0.1 },
+    ["0.2", "0,4", ".3"],
+    [".4000001", ".1999999", "0x0"],
+  );
+  verify(
+    { ...number, value: -0.0000001, tolerance: 1e-8 },
+    ["-0,00000011", "-0.00000009"],
+    ["-0.000000111", "0"],
+  );
+});
+
+test("only complete, mode-specific answer keys are valid, and public Steps never expose them", () => {
+  const { id, ...body } = shortAnswer;
+  const number = {
+    kind: "answer",
+    mode: "number",
+    value: 5,
+    tolerance: 0,
+    explanation: "Count.",
+    hints: [],
+  };
+  const textStep = { ...body, id: "lake", instructions: "Name the lake." };
+  const draft = ExerciseV2Input.parse(body);
+  expect(draft).toMatchObject({
+    acceptedAnswers: ["Белое   озеро", "Озёра"],
+    files: [],
+    checks: [],
+  });
+  for (const change of [
+    { acceptedAnswers: [] },
+    { acceptedAnswers: ["a", "  "] },
+    { acceptedAnswers: undefined },
+    { mode: "number" },
+    { value: 1 },
+    { rubric: ["x"] },
+    { files: [solution] },
+    { checks: [check] },
+    runtime,
+    { ...number, acceptedAnswers: undefined, tolerance: -1 },
+    { ...number, acceptedAnswers: undefined, tolerance: undefined },
+    { ...number, acceptedAnswers: undefined, value: undefined },
+  ])
+    expect(
+      TrackExerciseInput.shape.body.safeParse({ ...body, ...change }).success,
+      JSON.stringify(change),
+    ).toBe(false);
+  const fields = {
+    kind: textStep.kind,
+    mode: textStep.mode,
+    acceptedAnswers: textStep.acceptedAnswers,
+    explanation: textStep.explanation,
+    hints: textStep.hints,
+    id: "lake",
+    instructions: textStep.instructions,
+  };
+  const pair = TrackExerciseInput.shape.body.parse({
+    ...shared,
+    id: undefined,
+    statement: body.statement,
+    steps: [fields, { ...number, id: "count", instructions: "How many?" }],
+  });
+  const visible = publicExercise({ ...pair, id });
+  expect(visible).toMatchObject({ steps: [{ mode: "text" }, { mode: "number" }] });
+  expect(JSON.stringify(visible)).not.toMatch(
+    /acceptedAnswers|Озёра|tolerance|"value"|explanation/,
+  );
+  const report = checkTrack({
+    topics: ["lakes"],
+    edges: [],
+    checkWriteExercise: true,
+    topicsContent: [
+      {
+        topicId: "topic",
+        slug: "lakes",
+        lessons: [
+          {
+            id: "lesson",
+            title: "Lakes",
+            blocks: [{ type: "theory", id: "idea", markdown: "Lakes." }],
+          },
+        ],
+      },
+    ],
+    exercises: [{ id, body: pair, unlockedBy: ["lesson"], relatedLessons: ["lesson"] }],
+  });
+  expect(report.issues.map((i) => i.code)).not.toContain("topic_without_write_exercise");
+  expect(exerciseV2Issues(pair)).toEqual([]);
 });

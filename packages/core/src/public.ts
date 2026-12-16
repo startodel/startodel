@@ -62,6 +62,7 @@ export function publicLessonBlock(block: Block): PublicBlock {
 
 type SingleExercise = Extract<ExerciseV2, { kind: string }>;
 type VisibleTask = Pick<SingleExercise, "kind" | "instructions" | "files"> & {
+  mode?: "text" | "number";
   checks: Omit<SingleExercise["checks"][number], "onFail">[];
 };
 export type PublicExercise = Pick<
@@ -113,9 +114,10 @@ export function publicExercise(
     runtime,
     command,
   };
-  function visible({ kind, instructions, files, checks }: VisibleTask) {
+  function visible({ kind, instructions, files, checks, mode }: VisibleTask) {
     return {
       kind,
+      ...(kind === "answer" && { mode }),
       instructions,
       files: files.filter((file) =>
         file.role === "starter"

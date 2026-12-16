@@ -214,7 +214,12 @@ Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every
 
 **Pick the Step kind for your subject.** Choose `explain` for a written argument or interpretation. Give the criteria in `rubric` and the model answer in `explanation`. A text-only task uses `files: []` and `checks: []`, with no runtime or command. The learner submits text in the `answer` field, not a program. `validate_exercise` checks the structure, not the reasoning. Only use `predict` for exact program output or `write` and `fix` for executable Checks.
 
-**Planned, not yet available.** Do not create `answer` or `order` Steps. `answer` will check a short text response or a number. `order` will check a sequence of items.
+**Short answers.** Use `kind: "answer"` when the learner can name a fact or compute a number without defending the reasoning. Keep the question in the Statement or Step instructions. Supply `hints` and a worked `explanation` for explicit reveal. Omit files, Checks, rubric and Runner settings for this task. A separate code Step in the same Exercise can still require a runtime and command.
+
+- For `mode: "text"`, supply `acceptedAnswers: ["Athens", "Athína"]`. Include at least one nonblank spelling. Comparison ignores case, repeated whitespace and trailing punctuation and treats е and ё alike.
+- For `mode: "number"`, supply a numeric `value` and absolute `tolerance` (zero for an exact match). For example, `value: 1.5, tolerance: 0.1` accepts 1.4 through 1.6 inclusive. Name the unit in the prompt. The learner submits a decimal string with a dot or comma and no unit.
+
+**Planned, not yet available.** Do not create `order` Steps. They will check a sequence of items.
 
 A learner can ask for one Hint at a time. Revealing any solution closes the whole Exercise as **Solved with help**.
 
@@ -236,9 +241,11 @@ See [the Python Exercise](references/python.md) for a complete Check and its mat
 
 Each test file runs in its own process with a fresh copy of the program. Use one named test per Check and include every Check exactly once. Avoid extra, skipped or pending tests. Use separate files when Checks need distinct output. The visible results show Check titles, assertion differences or error diagnostics and up to 500 characters of program output per file. For a hidden Check the learner receives only its title and, on failure, its `onFail` clue. Hidden failures affect the overall result. An incomplete report or errors in every Check leave the attempt unassessed. A completed pass or fail records a server assessment with `test_execution`. Agents cannot submit that method.
 
-Only the Owner reading original JSON receives the complete Block. Public, Session, translated and enrolled Lesson reads, Markdown, previews and write responses omit Hidden Tests, hidden Checks, all `onFail` messages, hints, solutions, explanations and rubrics. Search and `textChars` use the title, introduction, Statement prose, instructions and visible Check titles. Search indexes learner files as code and `codeChars` counts only those files. For edits, read the original first. Patch paths such as `statement.goal`, `steps[0].files[1].content` and `steps[0].checks[0].title` use original indexes.
+Only the Owner reading original JSON receives private authoring details. Even the Owner never receives answer keys. Public, Session, translated and enrolled Lesson reads, Markdown, previews and write responses omit Hidden Tests, hidden Checks, all `onFail` messages, hints, solutions, explanations and rubrics. Search and `textChars` use the title, introduction, Statement prose, instructions and visible Check titles. Search indexes learner files as code and `codeChars` counts only those files. For edits, read the original first. Patch paths such as `statement.goal`, `steps[0].files[1].content` and `steps[0].checks[0].title` use original indexes.
 
-Translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
+For a Track Exercise Translation, pass `translation: { language: "ru", exercise: { title: "Столица", acceptedAnswers: ["Афины"] } }` alongside the original body on create, or with `expectedRevision` on update. Choose an Available Language other than the original. For stepped work, put translated fields under `exercise.steps`, pairing every Step by id. Include at least one translated spelling for every text answer. Never translate numeric keys. The server accepts the original variants and the current Translation for the learner’s Reading Language only.
+
+Besides accepted text answers, translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
 
 `check_track` and `validate_exercise` share these static warnings. Each points to a `patchPath` and, for a named Step, its `stepId`. For a saved Track Exercise, use the warning’s `exerciseId`, not a Lesson or Block ID. Warnings allow publishing.
 
@@ -252,6 +259,7 @@ Translate only the title, introduction, Statement prose including both example s
 
 Before publishing, check every new or edited Track Exercise with `validate_exercise` and `exerciseId`. Only the original Owner can validate a saved Exercise. To try a draft before saving it, pass the whole body as `exercise`, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It leaves Exercise execution to `validate_exercise`.
 
+- For `answer`, an inline draft must include the complete keys. Use the saved `exerciseId` after a redacted edit. Neither mode runs a program.
 - For `explain`, only structure and the rubric are checked. No program runs. Judge the learner’s actual answer against the rubric yourself.
 
 - For `write` and `fix`, supply one solution file per starter in the same order. The Runner uses the starter paths and the same visible tests and Hidden Tests for both runs. A starter is unfinished if any Check fails or errors in a complete report. For example, the function under test can throw `new Error('TODO')`. If you see `exercise_starter_passes_all_checks`, leave the starter unfinished or strengthen a Check.
@@ -266,8 +274,9 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 **Use Track Exercises for new practice.** Save the Lessons first. Choose the smallest set of required Lessons that teaches the task. Add extra reading to `relatedLessons` without delaying access. Learners see locked Exercises on the Track and can open the dedicated page once they have read every required Lesson. A solve or solution reveal closes the Exercise permanently. Give a different problem a new ID. See [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).
 
 - `create_track_exercise` takes `trackId`, a v2 `body` without a Block id and at least one Lesson id in `unlockedBy`. Both Lesson lists must use distinct ids from this Track. `relatedLessons` defaults to `unlockedBy`. Every `write` or `fix` Step requires executable Checks.
-- `list_track_exercises` takes `trackId` and returns summaries in Track order. Pass an `id` as `exerciseId` to `get_track_exercise` for the full private body and revision.
+- `list_track_exercises` takes `trackId` and returns summaries in Track order. Pass an `id` as `exerciseId` to `get_track_exercise` for the original body, current `translations` and revision, without answer keys.
 - `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
+- To edit an `answer`, pass `expectedRevision` and the returned body. **Omit the entire key to keep it.** A stable Step id and the same mode are required. A single task must stay single with the same mode. To replace the key, supply all of `acceptedAnswers` or both `value` and `tolerance`. New or changed Steps need complete keys. The same rule applies within a current Translation in the same language. Send the reviewed Translation with a source edit to keep it current. Otherwise, refresh it with fresh variants after the source changes.
 - `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
 ### Auto-migrated Track Exercises

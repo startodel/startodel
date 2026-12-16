@@ -87,7 +87,8 @@ watch(readOnly, (closed) => {
 const rubric = ref<string[]>();
 const explaining = props.referenceAnswer || props.task.kind === "explain";
 const shownSolution = computed(() => solution.value ?? reference.value);
-const limit = explaining ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
+const answering = props.task.kind === "answer";
+const limit = explaining || answering ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
 function openFile(target: Definition) {
   const index = files.findIndex((file) => file.path === target.path);
@@ -133,13 +134,13 @@ async function reveal(kind: "hint" | "solution") {
   help.value?.scrollIntoView({ block: "nearest" });
 }
 function submission(edits: Record<string, string>, assessment?: "got-it" | "not-yet"): CheckInput {
-  if (props.referenceAnswer) return { answer: edits.answer! };
+  if (props.referenceAnswer || answering) return { answer: edits.answer! };
   if (explaining) return assessment ? { answer: edits.answer!, assessment } : { rubric: true };
   if (text) return { prediction: edits.answer! };
   return { files: edits };
 }
 async function check(assessment?: "got-it" | "not-yet") {
-  if (checking.value || readOnly.value) return;
+  if (checking.value || readOnly.value || (answering && !edits.value.answer?.trim())) return;
   if (text && edits.value.answer!.length > limit) {
     error.value = t("exerciseWorkbench.limit", { limit: limit.toLocaleString(locale.value) });
     return;
@@ -228,7 +229,23 @@ async function check(assessment?: "got-it" | "not-yet") {
             </template>
           </UiTabs>
           <UiField
-            v-if="text"
+            v-if="answering"
+            :label="
+              task.mode === 'number'
+                ? $t('exercisePractice.numericAnswer')
+                : $t('exerciseWorkbench.answer')
+            "
+          >
+            <UiInput
+              v-model="edits.answer"
+              :readonly="readOnly"
+              :maxlength="limit"
+              :inputmode="task.mode === 'number' ? 'decimal' : 'text'"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-else-if="text"
             :label="explaining ? $t('exerciseWorkbench.answer') : $t('run.prediction')"
           >
             <UiTextarea :readonly="readOnly" v-model="edits.answer" :maxlength="limit" />
@@ -242,7 +259,7 @@ async function check(assessment?: "got-it" | "not-yet") {
           icon="play"
           type="submit"
           :loading="checking"
-          :disabled="!!loading || (explaining && !edits.answer?.trim())"
+          :disabled="!!loading || ((explaining || answering) && !edits.answer?.trim())"
         >
           {{
             referenceAnswer
@@ -368,11 +385,22 @@ async function check(assessment?: "got-it" | "not-yet") {
           </UiButton>
         </div>
       </div>
+      <UiBadge
+        v-else-if="answering && result"
+        :tone="result.assessment === 'got-it' ? 'sage' : 'oxide'"
+        :icon="result.assessment === 'got-it' ? 'check' : 'alert'"
+      >
+        {{
+          result.assessment === "got-it"
+            ? $t("exercisePractice.correct")
+            : $t("exercisePractice.incorrect")
+        }}
+      </UiBadge>
       <UiBadge v-else-if="explaining && result" :icon="step.solved ? 'check' : 'pad'">
         {{ step.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
       </UiBadge>
       <UiTestRunner
-        v-else-if="!explaining && (!text || result || checking)"
+        v-else-if="!answering && !explaining && (!text || result || checking)"
         :running="checking"
         :report="result && 'runResults' in result ? result : undefined"
         :checks="task.checks"

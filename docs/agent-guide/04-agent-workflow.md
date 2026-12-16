@@ -16,7 +16,7 @@ Use `get_profile`, `get_progress`, `list_tracks` and `get_track_graph` to find a
 
 ### Track Exercises
 
-Read `get_track_graph.exercises` in Track order. Each entry gives its `id`, title, `locked`, `remaining` Lessons and `outcome` (`not-started`, `solved` or `solved-with-help`). Wait until the learner has read every required Lesson. Call `read_track_exercise` with that `exerciseId` for the learner view, including Step ids, available Hint tiers and related Lessons. The content uses the Track’s original language. Reserve `get_track_exercise` for private authoring.
+Read `get_track_graph.exercises` in Track order. Each entry gives its `id`, title, `locked`, `remaining` Lessons and `outcome` (`not-started`, `solved` or `solved-with-help`). Wait until the learner has read every required Lesson. Call `read_track_exercise` with that `exerciseId` for the learner view, including Step ids, available Hint tiers and related Lessons. Pass the same optional `language` (ru or en) for reading, hints, solution and submission. A saved Reading Language takes priority for the Owner. Missing or stale Translations fall back to the original. Reserve `get_track_exercise` for private authoring.
 
 Use `exerciseId` for `list_exercise_attempts`, `get_next_exercise_hint`, `reveal_exercise_solution`, `submit_exercise_attempt` and `assess_exercise_attempt`. Include `stepId` for help or submissions on a stepped Exercise. Assess an explanation by its saved `attemptId`. Use the same submission UUID on delivery retries.
 
@@ -37,6 +37,7 @@ Call `submit_exercise_attempt` with exactly one input from the table. Generate a
 
 | Exercise                    | Input                                                                                       | What to do with the result                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `answer`                    | `answer` is the learner’s text or decimal string without units.                             | Show the server’s verdict. Never self-assess this Step.                              |
 | `explain`                   | `answer` is the learner’s explanation.                                                      | Show the returned `rubric` and assess the saved answer against its criteria.         |
 | Executable `write` or `fix` | `files` maps every starter path to the learner’s edited text, including unchanged starters. | Read `runResults.status` and discuss each visible test’s message and program output. |
 | `predict`                   | `prediction` is the learner’s exact output, including newlines.                             | Compare it with the visible program’s stdout in the Check result.                    |
