@@ -15,6 +15,7 @@ Before saving, check the draft against these questions.
 - **One concept.** What decision must the learner make that they cannot copy from the Lesson?
 - **Clear arc.** Does the introduction give someone a concrete problem? Can the learner see where to start, what to change and how to recognize success?
 - **Written reasoning.** For `explain`, does the rubric distinguish evidence from inference? Try the criteria on an answer that reaches the right conclusion for the wrong reason.
+- **Examples.** Supply Statement examples only for `write` and `fix`. `check_track` and `validate_exercise` warn with `exercise_without_examples` if either kind is present and the array is empty. Leave `predict` without examples because its stdout is the answer.
 - **Tests.** For `write` and `fix`, do visible Checks demonstrate the rule? Do Hidden Tests catch plausible mistakes? Cover ordinary inputs, boundaries and error paths. Test each requirement even when you already have three Checks.
 - **Hints.** Does `nudge` point to an observation, `concept` explain the approach and `near-solution` show how to start a response or suggest a useful code edit? Never give the full solution before the last tier.
 - **Dry run.** Pass the body as `exercise` to `validate_exercise`. For `explain`, check the rubric yourself. For `predict`, verify the exact output. For `write` and `fix`, confirm the starter fails at least one Check, the solution passes all of them and the examples match. Investigate unverified results.
