@@ -86,7 +86,13 @@ try {
   const account = (page) => page.locator("button.s-account:visible").first();
   const panel = (page) => page.locator(".s-radio");
   const level = (page) => panel(page).getByRole("slider", { name: "Громкость" });
-  const volume = (page) => level(page).getAttribute("aria-valuetext");
+  const volume = async (page) => {
+    const slider = level(page);
+    const value = await slider.getAttribute("aria-valuetext");
+    assert.equal(await slider.getAttribute("aria-valuemax"), "70");
+    assert.equal((await slider.getAttribute("aria-valuenow")) + "%", value);
+    return value;
+  };
   // Use real sealed Session cookies, then apply the same browser Session refresh as auth-utils
   // without a page reload, to exercise app-level owner changes rather than just SSR/hydration.
   const refreshSession = (page) =>

@@ -108,11 +108,16 @@ function setLevel(levels?: number[]) {
           <SliderTrack class="s-radio__track">
             <SliderRange class="s-radio__fill" />
           </SliderTrack>
-          <SliderThumb
-            class="s-radio__thumb"
-            :aria-label="$t('radio.volume')"
-            :aria-valuetext="volume + '%'"
-          />
+          <!-- Six uneven gain steps. Announce real percentages even when AT ignores valuetext. -->
+          <SliderThumb as-child>
+            <span
+              class="s-radio__thumb"
+              :aria-label="$t('radio.volume')"
+              :aria-valuenow="volume"
+              :aria-valuemax="loudness.at(-1)"
+              :aria-valuetext="volume + '%'"
+            />
+          </SliderThumb>
         </SliderRoot>
         <span aria-hidden="true">{{ volume }}%</span>
       </div>
