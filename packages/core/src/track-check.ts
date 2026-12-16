@@ -1,4 +1,9 @@
-import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
+import {
+  collectLessonVocabulary,
+  exampleParser,
+  quizTermWarning,
+  type UntaughtQuizTerm,
+} from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { distinctiveHiddenTestLines, lessonTeachingIssues } from "./lesson-quality.ts";
 import { lessonEffort } from "./lesson-effort.ts";
@@ -8,10 +13,11 @@ import {
   type StoredExercise,
   ReadableBlock,
   type LessonTerms,
+  parseHttpUrl,
+  type TrackSources,
 } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
-import { parser } from "@lezer/javascript";
-import { runtimeEntry } from "./runner.ts";
+import { isCodeLanguage } from "./code-language.ts";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
@@ -365,77 +371,13 @@ const CODE_REFERENCES = [
 
 const IDENTIFIER = /(?<![$\p{ID_Continue}])[$_\p{ID_Start}][$\p{ID_Continue}]*/gu;
 
-const typescriptParser = parser.configure({ dialect: "ts" });
-const exampleParsers = new Map([
-  ["javascript", parser],
-  ["js", parser],
-  ["cjs", parser],
-  ["mjs", parser],
-  ["typescript", typescriptParser],
-  ["ts", typescriptParser],
-  ["cts", typescriptParser],
-  ["mts", typescriptParser],
-  ["jsx", parser.configure({ dialect: "jsx" })],
-  ["tsx", parser.configure({ dialect: "ts jsx" })],
-]);
-
-// A Comparison can hold prose and its language is free-form. Require a known code
-// language rather than assuming any label other than "text" means code.
-const comparisonCodeLanguages = new Set([
-  "asm",
-  "assembly",
-  "bash",
-  "c",
-  "c++",
-  "cpp",
-  "c#",
-  "cs",
-  "csharp",
-  "css",
-  "dart",
-  "elixir",
-  "go",
-  "golang",
-  "haskell",
-  "html",
-  "java",
-  "json",
-  "kotlin",
-  "lua",
-  "perl",
-  "php",
-  "powershell",
-  "ps1",
-  "r",
-  "rb",
-  "rs",
-  "ruby",
-  "rust",
-  "scala",
-  "sh",
-  "shell",
-  "sql",
-  "swift",
-  "vue",
-  "xml",
-  "yaml",
-  "yml",
-  "zsh",
-]);
-
-export function isCodeLanguage(language: unknown) {
-  if (typeof language !== "string") return false;
-  const name = language.trim().toLowerCase();
-  return exampleParsers.has(name) || !!runtimeEntry(name) || comparisonCodeLanguages.has(name);
-}
-
 function isCodeExample(block: Record<string, unknown> | undefined) {
   return block?.type === "code" || (block?.type === "comparison" && isCodeLanguage(block.language));
 }
 
 function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
   if (typeof block.language !== "string") return;
-  const languageParser = exampleParsers.get(block.language.trim().toLowerCase());
+  const languageParser = exampleParser(block.language);
   if (!languageParser) return;
   const sources =
     block.type === "comparison"
@@ -496,6 +438,23 @@ function hasCodeTag(code: unknown) {
 function suppliesCode(row: unknown) {
   const item = asRecord(row);
   return hasCodeTag(item?.code) && hasSnippet(item?.code);
+}
+
+function questionHasCode(question: unknown) {
+  const variants = asRecord(question)?.variants;
+  return suppliesCode(question) || (Array.isArray(variants) && variants.some(suppliesCode));
+}
+
+function hasAnnotatedExample(block: Record<string, unknown> | undefined) {
+  if (block?.type !== "comparison" && block?.type !== "video") return false;
+  const parsed = ReadableBlock.safeParse(block).data;
+  if (parsed?.type === "video") return !!parsed.note?.trim();
+  return (
+    parsed?.type === "comparison" &&
+    !isCodeLanguage(parsed.language) &&
+    parsed.before.trim() !== parsed.after.trim() &&
+    !!parsed.explanation?.trim()
+  );
 }
 
 type CodeContext = {
@@ -759,10 +718,7 @@ function quizIssues(
     return issues;
   }
   // An authored snippet can establish code context within its Quiz (not the whole Lesson).
-  const inQuiz = questions.some((question) => {
-    const variants = asRecord(question)?.variants;
-    return suppliesCode(question) || (Array.isArray(variants) && variants.some(suppliesCode));
-  });
+  const inQuiz = questions.some(questionHasCode);
   for (const [index, question] of questions.entries()) {
     const row = asRecord(question);
     const options = optionList(row);
@@ -1114,6 +1070,14 @@ function contentIssues(input: TrackCheckInput): Draft[] {
   let trackMaxOptions = 0;
   const seenQuestions: SeenQuestion[] = [];
   let hasLink = false;
+  const codeLessons = new Set<string>();
+  for (const { body, migration, unlockedBy } of input.exercises ?? []) {
+    if (migration === "legacy") continue;
+    const steps = "steps" in body ? body.steps : [body];
+    if (steps.some((step) => step.kind !== "explain"))
+      for (const id of unlockedBy) codeLessons.add(id);
+  }
+  let codeTrack = codeLessons.size > 0;
   const topics = input.topicsContent ?? [];
   if (input.exercises?.length) {
     const members = new Set(topics.flatMap((topic) => topic.lessons.map(({ id }) => id)));
@@ -1232,6 +1196,8 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       continue;
     }
     const blockTypes = new Set<string>();
+    let codeTopic = topic.lessons.some(({ id }) => codeLessons.has(id));
+    let workedExample = false;
     const count = topic.lessons.length;
     if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
       const noun = count === 1 ? "Lesson" : "Lessons";
@@ -1325,6 +1291,12 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       }
       const records = (blocks ?? []).map(asRecord);
       const hasCodeExample = records.some(isCodeExample);
+      codeTopic ||=
+        hasCodeExample ||
+        records.some(
+          (b) =>
+            b?.type === "quiz" && Array.isArray(b.questions) && b.questions.some(questionHasCode),
+        );
       const exampleIdentifiers = new Set<string>();
       for (const [blockIndex, record] of records.entries()) {
         if (typeof record?.type === "string") blockTypes.add(record.type);
@@ -1368,12 +1340,14 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           });
         }
       }
-      for (const issue of lessonTeachingIssues(
+      const teaching = lessonTeachingIssues(
         records,
         teachingWords,
         vocabulary.byBlock,
         exampleIdentifiers,
-      ))
+      );
+      if (!codeTopic) workedExample ||= teaching.workedSteps || records.some(hasAnnotatedExample);
+      for (const issue of teaching.issues)
         issues.push(
           draft({ ...place, ...issue, severity: "warning" }, topicIndex + 1, lessonIndex),
         );
@@ -1509,7 +1483,8 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           `Use create_track_exercise for writing practice after Topic ${topic.slug}.`,
         );
     }
-    if (!blockTypes.has("diagram"))
+    codeTrack ||= codeTopic;
+    if (!blockTypes.has("diagram") && (codeTopic || !workedExample))
       issues.push(
         draft(
           {
@@ -1517,7 +1492,9 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             severity: "warning",
             slugs: [topic.slug],
             topicId: topic.topicId,
-            message: `Add a Diagram to a Lesson in Topic ${topic.slug} to show a relationship or sequence.`,
+            message: codeTopic
+              ? `Add a Diagram to a Lesson in Topic ${topic.slug} to show a relationship or sequence.`
+              : "Show the relationship or sequence in a Diagram, ordered Theory steps, an explained text Comparison or a Video with a note.",
           },
           topicIndex + 1,
         ),
@@ -1534,13 +1511,18 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         message: `Track ${input.track.slug} has no audience.`,
       }),
     );
-  if (!hasLink && hasLessons)
+  const docs = input.track?.sources?.docs;
+  const cited =
+    Array.isArray(docs) && docs.some((url) => typeof url === "string" && parseHttpUrl(url));
+  if (!hasLink && hasLessons && (codeTrack || !cited))
     issues.push(
       draft({
         code: "track_without_links",
         severity: "warning",
         slugs: [],
-        message: "Add a Link Block to a Lesson and give the learner a task for the resource.",
+        message: codeTrack
+          ? "Add a Link Block to a Lesson and give the learner a task for the resource."
+          : "Cite a document in Track Sources or add a Link Block to a Lesson.",
       }),
     );
   issues.push(...duplicateQuestionIssues(seenQuestions));
@@ -1603,7 +1585,7 @@ interface TrackCheckInput {
   proposedEdges?: readonly TrackGraphEdge[];
   /** Pass null or "" when the Track has no description. Omit to skip this warning. */
   description?: string | null;
-  track?: { slug: string; audience: string | null };
+  track?: { slug: string; audience: string | null; sources?: TrackSources };
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
   exercises?: readonly {

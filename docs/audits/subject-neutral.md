@@ -32,13 +32,13 @@ Location: [packages/core/src/lesson-quality.ts:30–40](https://github.com/start
 
 Proposed fix: `make optional`. Scope the directive to an associated supported code example or unambiguous programming directions; preserve non-code activity directions. Pin a prose-only regression fixture.
 
-**B05 · medium.** Quiz and teaching vocabulary treat Markdown inline spans through a JavaScript parser without a Track subject or language signal. This can hide or reclassify notation or labels treated as code even in non-code content.
+**B05 · medium · fixed in [#440](https://github.com/startodel/startodel/issues/440).** Quiz and teaching vocabulary treat Markdown inline spans through a JavaScript parser without a Track subject or language signal. This can hide or reclassify notation or labels treated as code even in non-code content.
 
 Location: [packages/core/src/quiz-terms.ts:47–101](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/quiz-terms.ts#L47-L101), [packages/core/src/quiz-terms.ts:104–119](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/quiz-terms.ts#L104-L119), [packages/core/src/quiz-terms.ts:207–237](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/quiz-terms.ts#L207-L237).
 
 Proposed fix: `make optional`. Use JavaScript-aware filtering only for actual JS/TS snippets or explicitly code-marked context; otherwise analyze inline span text as subject vocabulary. Do not relax the ordinary prose coverage check.
 
-**B06 · low.** Topic coverage prefers a Diagram Block (Mermaid) and Track coverage wants a Link Block. A prose process or cited primary source in Track Sources alone does not satisfy these advisories. This is format pressure, not a demand to teach code.
+**B06 · low · fixed in [#440](https://github.com/startodel/startodel/issues/440).** Topic coverage prefers a Diagram Block (Mermaid) and Track coverage wants a Link Block. A prose process or cited primary source in Track Sources alone does not satisfy these advisories. This is format pressure, not a demand to teach code.
 
 Location: [packages/core/src/track-check.ts:1415–1449](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L1415-L1449), [packages/core/src/content.ts:749–766](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L749-L766), [docs/agent-guide/07-lessons-and-blocks.md:46–46](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L46).
 
@@ -68,7 +68,9 @@ Location: [packages/core/src/content.ts:38–55](https://github.com/startodel/st
 
 Proposed fix: `leave as is`. Keep the repository optimization; teach authors to use `docs` for any source, without inventing a repository.
 
-**B11 · medium.** Legacy questionnaire data calls interests a stack and maps developer-grade/years fields into a global level hint. The first-Track prompt can use the stack when there is no explicit goal. The questionnaire itself is retired, not a signup gate.
+**B11 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** Legacy questionnaire data calls interests a stack and maps developer-grade/years fields into a global level hint. The first-Track prompt can use the stack when there is no explicit goal. The questionnaire itself is retired, not a signup gate.
+
+Verified in #440: the first-Track prompt reads only goals, the guide gates software hints on programming context, and the questionnaire schema only preserves compatible Profile data.
 
 Location: [packages/core/src/content.ts:58–66](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L58-L66), [apps/web/server/mcp/guide.ts:39–52](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L39-L52), [apps/web/server/mcp/guide.ts:257–287](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L257-L287), [apps/web/app/composables/useFirstTrackPrompt.ts:5–10](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/composables/useFirstTrackPrompt.ts#L5-L10), [apps/web/server/lib/next-step.ts:17–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/lib/next-step.ts#L17-L26).
 
@@ -92,7 +94,7 @@ Location: [packages/core/src/content.ts:735–769](https://github.com/startodel/
 
 Proposed fix: `leave as is`. Keep typed structure; demonstrate a non-code source comparison or diagram in the generic guide.
 
-**B15 · low.** A prose Comparison can only choose ‘before/after’ or ‘bad/good’; the browser represents its two texts as removed/added lines (observed). That is useful for revising a passage, but makes parallel historical evidence look like a patch rather than two equal sources.
+**B15 · low · fixed in [#440](https://github.com/startodel/startodel/issues/440).** A prose Comparison can only choose ‘before/after’ or ‘bad/good’; the browser represents its two texts as removed/added lines (observed). That is useful for revising a passage, but makes parallel historical evidence look like a patch rather than two equal sources.
 
 Location: [packages/core/src/content.ts:735–748](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L735-L748), [apps/web/app/components/ui/LessonDiff.vue:65–89](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/ui/LessonDiff.vue#L65-L89), [apps/web/app/components/ui/LessonDiff.vue:142–149](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/ui/LessonDiff.vue#L142-L149), [apps/web/i18n/locales/en.json:989–1001](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L989-L1001), [apps/web/i18n/locales/ru.json:989–1001](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L989-L1001).
 

@@ -187,6 +187,16 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         "| " + Array(18).fill("Invoice").join(" | ") + " |",
       ].join("\n"),
     },
+    {
+      id: "records",
+      type: "comparison",
+      language: "text",
+      title: "Two accounts of delivery",
+      beforeTitle: "Dispatch log",
+      before: "Invoice 42 left the queue at noon.",
+      after: "The worker saved invoice 42 at 12:01.",
+      explanation: "Which record establishes the time of storage?",
+    },
     { id: "worker", type: "code", language: "js", code: longLine },
     { id: "short", type: "code", language: "js", code: "publish(invoice);" },
     { id: "source", type: "link", title: "Queue reference", url: "https://example.test/queue" },
@@ -303,7 +313,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         await checkFades(code, 0, false, true);
         await checkFades(page.locator("#lesson-block-short pre"), 0, false, false);
         const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
-        for (const id of ["publish", "ack", "delivery"]) {
+        for (const id of ["publish", "ack", "delivery", "records"]) {
           const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
           assert.equal(body.x, rail.x, id + " starts on the Code Block rail");
           assert.equal(body.width, rail.width, id + " fits the Code Block rail");
@@ -459,6 +469,45 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
           else assert.ok(after.top >= before.bottom - 1, "narrow stacked view");
         }
         await checkSplit(diff);
+        const revision = page.locator("#lesson-block-ack .s-diff");
+        for (const [kind, sign] of [
+          ["removed", "−"],
+          ["added", "+"],
+        ]) {
+          const line = revision.locator(".is-" + kind).first();
+          assert.ok(
+            await line.evaluate(
+              (el, mark) => getComputedStyle(el, "::before").content.includes(mark),
+              sign,
+            ),
+          );
+        }
+        const pair = page.locator("#lesson-block-records .s-diff");
+        await checkSplit(pair);
+        const second = locale === "ru" ? "Текст 2" : "Text 2";
+        for (const name of ["Dispatch log", second])
+          assert.ok(await pair.getByRole("region", { name }).isVisible());
+        assert.equal(await pair.locator("pre, .s-segmented, .is-removed, .is-added").count(), 0);
+        const widths = await pair
+          .locator(".s-diff__pane")
+          .evaluateAll((panes) => panes.map((p) => p.getBoundingClientRect().width));
+        assert.ok(Math.abs(widths[0] - widths[1]) <= 1, "equal reading columns");
+        if (width === 390) {
+          const wrapped = await pair
+            .locator(".s-diff__passage p")
+            .last()
+            .evaluate(
+              (el) =>
+                el.scrollWidth <= el.clientWidth &&
+                el.clientHeight > parseFloat(getComputedStyle(el).lineHeight) * 1.5,
+            );
+          assert.ok(wrapped, "the second passage wraps without horizontal scrolling");
+        }
+        if (reader === "public" && locale === "en") {
+          await pair.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await shot("lesson-pair-light-" + width, { fullPage: false });
+        }
         assert.ok(
           await pre.evaluate((el) => el.scrollWidth > el.clientWidth),
           "wide code scrolls inside its pane",

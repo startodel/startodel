@@ -52,6 +52,7 @@ block: hash, audit`;
           <div class="s-stack">
             <UiLessonDiff
               class="s-story-ownership__fields"
+              mode="before-after"
               :before="before"
               :after="after"
               :switcher="false"

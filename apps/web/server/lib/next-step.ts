@@ -11,11 +11,15 @@ export function namesTechnology(text: string) {
   // Repository and document paths can mention a technology without teaching it.
   const value = text.replace(/https?:\/\/\S+/giu, "").trim();
   return (
-    /\b(?:node\.?js|javascript|typescript|react\.js|vue\.js|nuxt|sql|postgresql|golang|csharp|kotlin|rustlang)\b/iu.test(
+    /\b(?:node\.?js|javascript|typescript|react\.js|vue\.js|nuxt|golang|csharp|rustlang)\b/iu.test(
       value,
     ) ||
-    /^(?:(?:learn|study|изучить|освоить)\s+)?(?:react|python|vue|java|rust|go)$/iu.test(value) ||
-    /\b(?:react|python|vue|java|rust|go)\s+(?:\d{1,2}\b|programming\b)/iu.test(value)
+    /^(?:(?:learn|study|изучить|освоить)\s+)?(?:react|python|vue|java|rust|go|sql|postgresql|kotlin)$/iu.test(
+      value,
+    ) ||
+    /\b(?:react|python|vue|java|rust|go|sql|postgresql|kotlin)\s+(?:\d{1,2}\b|programming\b)/iu.test(
+      value,
+    )
   );
 }
 

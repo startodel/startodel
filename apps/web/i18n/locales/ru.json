@@ -1013,6 +1013,7 @@
     "diagram": "Схема"
   },
   "lessonDiff": {
+    "text": "Текст {number}",
     "before": "До",
     "after": "После",
     "bad": "Плохо",

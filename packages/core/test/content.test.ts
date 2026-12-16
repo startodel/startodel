@@ -287,6 +287,26 @@ test("Comparison Blocks preserve each version and label mode in the public Lesso
     expect(Block.safeParse({ ...comparison, ...fields }).success).toBe(false);
 });
 
+test("parallel passages have optional bounded titles and need no revision labels", () => {
+  const pair = {
+    type: "comparison",
+    id: "records",
+    before: "Listed",
+    after: "Deferred",
+    language: "text",
+  };
+  for (const fields of [
+    {},
+    { beforeTitle: "Agenda" },
+    { beforeTitle: "Agenda", afterTitle: "Minutes" },
+  ]) {
+    const block = { ...pair, ...fields };
+    expect(publicLessonBlock(Block.parse(block))).toEqual(block);
+  }
+  for (const fields of [{ beforeTitle: " " }, { afterTitle: "x".repeat(121) }])
+    expect(Block.safeParse({ ...pair, ...fields }).success).toBe(false);
+});
+
 test("Diagram Blocks require bounded Mermaid source, a title and a readable text alternative", () => {
   const diagram = {
     type: "diagram",

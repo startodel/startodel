@@ -242,6 +242,35 @@ test("Translations reject question count, Block id, code and correct answer chan
   ).toThrow(/cannot change correctIndex/);
 });
 
+test("both readers translate parallel headings and prose but never translate recognized source code", () => {
+  const pair = {
+    type: "comparison" as const,
+    id: "pair",
+    language: "Ancient Greek",
+    before: "A",
+    after: "B",
+    beforeTitle: "Agenda",
+    afterTitle: "Minutes",
+  };
+  const headings = { beforeTitle: "Повестка", afterTitle: "Протокол" };
+  const text = { ...headings, before: "Предложение", after: "Решение" };
+  for (const [original, fields] of [
+    [pair, text],
+    [{ ...pair, language: " TSX " }, headings],
+  ] as const) {
+    const overlay = { pair: validateBlockTranslation(original, fields) };
+    const expected = [{ ...original, ...fields }];
+    expect(applyLessonTranslation([original], overlay)).toEqual(expected);
+    expect(overlayPublicBlocks([publicLessonBlock(original)], overlay)).toEqual(expected);
+  }
+  expect(() => validateBlockTranslation(pair, { labels: "before-after" })).toThrow(
+    /cannot change labels/,
+  );
+  expect(() => validateBlockTranslation({ ...pair, language: " TSX " }, text)).toThrow(
+    /cannot change before/,
+  );
+});
+
 test("prose comparisons and diagram labels translate, while code and the diagram type stay", () => {
   const prose = {
     type: "comparison" as const,

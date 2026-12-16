@@ -4,6 +4,7 @@ import {
   type CodeNote,
   type LessonTerm,
   hasCodeNotes,
+  isCodeLanguage,
   withoutExpectedOutput,
 } from "@startodel/core";
 
@@ -23,7 +24,7 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
           }
         : block;
     case "comparison":
-      return exclude.includes("code") && block.language !== "text"
+      return exclude.includes("code") && isCodeLanguage(block.language)
         ? { ...block, before: undefined, after: undefined }
         : block;
     case "diagram":
@@ -89,16 +90,23 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       parts.push(fenced(block.source, "mermaid"), block.caption);
       break;
     case "comparison": {
-      const [left, right] = block.labels === "bad-good" ? ["Bad", "Good"] : ["Before", "After"];
-      for (const [label, value] of [
-        [left, block.before],
-        [right, block.after],
+      const code = isCodeLanguage(block.language);
+      const paired = !code && !block.labels;
+      const [left, right] = paired
+        ? ["Text 1", "Text 2"]
+        : block.labels === "bad-good"
+          ? ["Bad", "Good"]
+          : ["Before", "After"];
+      for (const [label, title, value] of [
+        [left, block.beforeTitle, block.before],
+        [right, block.afterTitle, block.after],
       ] as const) {
-        if (value !== undefined)
-          parts.push(
-            `**${label}**`,
-            block.language === "text" ? value : fenced(value, block.language),
-          );
+        if (value === undefined) continue;
+        const heading = title ? (paired ? title : label + ": " + title) : label;
+        parts.push(
+          "**" + heading.replace(/\s+/g, " ") + "**",
+          code ? fenced(value, block.language) : value,
+        );
       }
       parts.push(block.explanation);
       break;

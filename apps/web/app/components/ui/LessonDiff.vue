@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { isCodeLanguage } from "@startodel/core";
 import type { CodeToken } from "../../utils/code-tokens";
 import { lineDiff, textLines, type DiffLine } from "../../utils/line-diff";
 /**
  * A Lesson Block that compares two versions of one snippet. The split view shows each version
  * whole, side by side in a wide container. The unified view lists removed lines, then added ones.
- * A language of "text" compares prose line by line in the reading voice.
+ * Without an explicit revision mode, passages have equal weight and no patch controls.
  */
 export interface LessonDiffProps {
   before: string;
@@ -22,14 +23,18 @@ export interface LessonDiffProps {
 
 const props = withDefaults(defineProps<LessonDiffProps>(), {
   language: "text",
-  mode: "before-after",
   switcher: true,
 });
 const view = defineModel<"split" | "unified">("view", { default: "split" });
 const { t } = useI18n();
 const { state, copy } = useCopy();
 type Side = "before" | "after";
-const prose = computed(() => props.language === "text");
+const prose = computed(() => !isCodeLanguage(props.language));
+const paired = computed(() => prose.value && !props.mode);
+const passages = computed(() => [
+  { title: props.beforeTitle || t("lessonDiff.text", { number: 1 }), text: props.before },
+  { title: props.afterTitle || t("lessonDiff.text", { number: 2 }), text: props.after },
+]);
 const words = computed(() =>
   props.mode === "bad-good"
     ? { before: t("lessonDiff.bad"), after: t("lessonDiff.good") }
@@ -46,7 +51,7 @@ onMounted(() =>
     const { before, after, language } = props;
     let current = true;
     onCleanup(() => (current = false));
-    if (language === "text") {
+    if (prose.value) {
       tokens.value = undefined;
       return;
     }
@@ -91,8 +96,29 @@ const panes = computed(() => {
 });
 </script>
 <template>
-  <div class="s-diff" :class="['s-diff--' + view, 's-diff--' + mode, { 's-diff--prose': prose }]">
-    <div class="s-diff__plate" role="group" :aria-label="t('lessonDiff.label', words)">
+  <div
+    class="s-diff"
+    :class="
+      paired
+        ? 's-diff--split'
+        : ['s-diff--' + view, 's-diff--' + (mode || 'before-after'), { 's-diff--prose': prose }]
+    "
+  >
+    <div v-if="paired" class="s-diff__plate" role="group" :aria-label="t('block.comparison')">
+      <div v-if="$slots.actions" class="s-diff__bar s-diff__actions"><slot name="actions" /></div>
+      <div class="s-diff__panes">
+        <section
+          v-for="(passage, i) in passages"
+          :key="i"
+          class="s-diff__pane s-diff__passage"
+          :aria-label="passage.title"
+        >
+          <h4 class="s-diff__heading" dir="auto">{{ passage.title }}</h4>
+          <p dir="auto">{{ passage.text }}</p>
+        </section>
+      </div>
+    </div>
+    <div v-else class="s-diff__plate" role="group" :aria-label="t('lessonDiff.label', words)">
       <div v-if="!prose || switcher || $slots.actions" class="s-diff__bar">
         <span v-if="!prose" class="s-diff__lang">{{ language }}</span>
         <UiSegmented
@@ -197,12 +223,35 @@ const panes = computed(() => {
 .s-diff__pane {
   min-width: 0;
 }
+.s-diff__actions {
+  justify-content: flex-end;
+}
+.s-diff__passage {
+  display: grid;
+  align-content: start;
+  gap: var(--s-2);
+  padding: var(--s-4);
+  overflow-wrap: anywhere;
+  color: var(--s-ink);
+  font: 400 var(--s-text-lg) / 1.6 var(--s-font-read);
+}
+.s-diff__heading {
+  color: var(--s-muted);
+  font: 560 var(--s-text-xs) / 1.4 var(--s-font-mono);
+}
+.s-diff__passage p {
+  white-space: pre-wrap;
+}
 .s-diff__pane + .s-diff__pane {
   border-top: 1px solid var(--s-line);
 }
 @container s-diff (min-width: 32rem) {
   .s-diff--split .s-diff__panes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .s-diff__passage {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
   }
   .s-diff--split .s-diff__pane + .s-diff__pane {
     border-top: 0;

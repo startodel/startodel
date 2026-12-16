@@ -1,5 +1,6 @@
 import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
 import { parser } from "@lezer/javascript";
+import { javascriptDialect } from "./code-language.ts";
 import { normalizedTerm, type LessonTerms } from "./content.ts";
 import { visitBlockFields } from "./lesson-limits.ts";
 import { lessonMarkdownText, lessonTermOccurrences } from "./lesson-terms.ts";
@@ -44,8 +45,26 @@ const codeRoles = tagHighlighter([
 
 type CodeSpan = { from: number; to: number; role: string };
 
-function parseQuizCode(source: string) {
-  const tree = parser.parse(source);
+const parsers = new Map([
+  ["", parser],
+  ["ts", parser.configure({ dialect: "ts" })],
+  ["jsx", parser.configure({ dialect: "jsx" })],
+  ["ts jsx", parser.configure({ dialect: "ts jsx" })],
+]);
+
+export function exampleParser(language: unknown) {
+  const dialect = javascriptDialect(language);
+  return dialect === undefined ? undefined : parsers.get(dialect);
+}
+
+// Backticks alone are not a language signal. Inline declarations and arrow
+// functions can introduce their own bindings even without a separate snippet.
+const inlineScript =
+  /^(?:(?:export|async)\s+)*(?:(?:const|let|var)\s+(?:[\w$]+|[[{])|function\s*\*?\s*[\w$]*\s*\(|class\s+[\w$]+\s*\{|(?:[\w$]+|\([^)]*\))\s*=>)/;
+const shellCommand = /^(?:node|python3?)\s+\S+\.(?:[cm]?[jt]s|py)(?:\s|$)/;
+
+function parseQuizCode(source: string, languageParser: typeof parser) {
+  const tree = languageParser.parse(source);
   const cursor = tree.cursor();
   do {
     if (cursor.type.isError) return;
@@ -53,7 +72,7 @@ function parseQuizCode(source: string) {
   return tree;
 }
 
-function parseWording(tokens: ReturnType<typeof quizInlineTokens>) {
+function parseWording(tokens: ReturnType<typeof quizInlineTokens>, context?: typeof parser) {
   const bindings = new Set<string>();
   const parts: { text: string; code?: CodeSpan[] }[] = [];
   let prose = "";
@@ -65,9 +84,16 @@ function parseWording(tokens: ReturnType<typeof quizInlineTokens>) {
       prose = "";
       const source = token.content.trim();
       if (source.startsWith("/") && !source.replace(routePath, "")) continue;
-      if (fileName.test(source)) continue;
-      const tree = parseQuizCode(source);
-      if (!tree) continue;
+      if (fileName.test(source) || shellCommand.test(source)) continue;
+      const languageParser =
+        context ?? (inlineScript.test(source) ? exampleParser("ts") : undefined);
+      const tree = languageParser && parseQuizCode(source, languageParser);
+      if (!tree) {
+        // A displayed program can offer output as an option. Else a failed
+        // parse must not erase a phrase, quoted label or mathematical notation.
+        if (!context) parts.push({ text: source, code: [] });
+        continue;
+      }
       const code: CodeSpan[] = [];
       highlightTree(tree, codeRoles, (from, to, role) => {
         if (role === "keyword" && from === 0 && to === source.length) return;
@@ -83,9 +109,9 @@ function parseWording(tokens: ReturnType<typeof quizInlineTokens>) {
 
 function* distinctiveWords({ parts, bindings }: ReturnType<typeof parseWording>) {
   for (const { text, code } of parts) {
-    if (!code) {
-      const prose = text.replace(routePath, " ");
-      for (const word of distinctiveWordsIn(prose, false)) if (!bindings.has(word)) yield word;
+    if (!code?.length) {
+      const prose = code ? text : text.replace(routePath, " ");
+      for (const word of distinctiveWordsIn(prose, !!code)) if (!bindings.has(word)) yield word;
       continue;
     }
     // Preserve punctuation between external names so dotted APIs keep their spelling.
@@ -105,10 +131,11 @@ export function newTeachingTerms(
   paragraphs: ReturnType<typeof quizInlineTokens>[],
   taught: ReadonlySet<string>,
   declarations: ReadonlySet<string>,
+  language?: unknown,
 ) {
   const words = new Map<string, string>();
   for (const paragraph of paragraphs)
-    for (const word of distinctiveWords(parseWording(paragraph))) {
+    for (const word of distinctiveWords(parseWording(paragraph, exampleParser(language)))) {
       const key = termKey(word);
       if (
         !fileName.test(word) &&
@@ -123,16 +150,16 @@ export function newTeachingTerms(
 
 function snippetWords(code: unknown) {
   const words = new Set<string>();
-  if (code && typeof code === "object" && "source" in code && typeof code.source === "string")
-    addWords(words, code.source);
-  return words;
+  const snippet = code && typeof code === "object" ? code : {};
+  if ("source" in snippet && typeof snippet.source === "string") addWords(words, snippet.source);
+  return { words, parser: "language" in snippet ? exampleParser(snippet.language) : undefined };
 }
 
 function questionSnippets(question: Record<string, unknown>) {
   const original = snippetWords(question.code);
   const variants = (Array.isArray(question.variants) ? question.variants : []).map((variant) => ({
     inheritsPrompt: typeof variant?.prompt !== "string",
-    words: variant?.code ? snippetWords(variant.code) : original,
+    snippet: variant?.code ? snippetWords(variant.code) : original,
   }));
   return { original, variants };
 }
@@ -162,7 +189,7 @@ export function collectLessonVocabulary(blocks: readonly unknown[], terms: Lesso
         if (!question || typeof question !== "object") continue;
         const entry = questionSnippets(question);
         snippets.set(question, entry);
-        for (const words of new Set([entry.original, ...entry.variants.map((v) => v.words)]))
+        for (const { words } of new Set([entry.original, ...entry.variants.map((v) => v.snippet)]))
           for (const word of words)
             snippetQuestion.set(
               word,
@@ -221,14 +248,19 @@ export function quizTermWarning(
   )) {
     const shown =
       variantIndex !== undefined
-        ? [entry.variants[variantIndex]!.words]
+        ? [entry.variants[variantIndex]!.snippet]
         : [
             entry.original,
             ...entry.variants
               .filter((v) => optionIndex !== undefined || v.inheritsPrompt)
-              .map((v) => v.words),
+              .map((v) => v.snippet),
           ];
-    const wording = parseWording(quizInlineTokens(text));
+    // Options and inherited prompts are shared. Do not let one JS Variant
+    // erase vocabulary in another presentation of the same words.
+    const context = shown.every((s) => s.parser === shown[0]!.parser)
+      ? shown[0]!.parser
+      : undefined;
+    const wording = parseWording(quizInlineTokens(text), context);
     if (optionIndex === undefined) {
       sharedPromptBindings =
         sharedPromptBindings?.intersection(wording.bindings) ?? wording.bindings;
@@ -241,7 +273,7 @@ export function quizTermWarning(
         missing.has(key) ||
         taught.has(key) ||
         (snippetQuestion.has(key) && snippetQuestion.get(key) !== question) ||
-        shown.every((words) => words.has(key))
+        shown.every(({ words }) => words.has(key))
       )
         continue;
       firstField ??= { patchPath, ...(optionIndex !== undefined && { optionIndex }) };

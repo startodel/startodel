@@ -1013,6 +1013,7 @@
     "diagram": "Diagram"
   },
   "lessonDiff": {
+    "text": "Text {number}",
     "before": "Before",
     "after": "After",
     "bad": "Bad",

@@ -1,3 +1,4 @@
+import { isCodeLanguage } from "./code-language.ts";
 import type { ProfileLink } from "./public-profile.ts";
 import type {
   Block,
@@ -180,6 +181,8 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         type,
         id,
         title,
+        beforeTitle: block.beforeTitle,
+        afterTitle: block.afterTitle,
         before: block.before,
         after: block.after,
         language: block.language,
@@ -234,10 +237,12 @@ function overlayPublicBlock(
         ...(translated.explanation == null
           ? titled
           : { ...titled, explanation: translated.explanation }),
-        ...(titled.language === "text" && translated.before != null
+        ...(translated.beforeTitle != null ? { beforeTitle: translated.beforeTitle } : {}),
+        ...(translated.afterTitle != null ? { afterTitle: translated.afterTitle } : {}),
+        ...(!isCodeLanguage(titled.language) && translated.before != null
           ? { before: translated.before }
           : {}),
-        ...(titled.language === "text" && translated.after != null
+        ...(!isCodeLanguage(titled.language) && translated.after != null
           ? { after: translated.after }
           : {}),
       };
