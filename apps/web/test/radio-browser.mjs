@@ -298,6 +298,66 @@ try {
   console.log(
     "Opening the account loads no player. Radio opens: 0–100 via drag and keyboard, no audio or Worker until Play.",
   );
+
+  const houseContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await strictLocal(houseContext, origin);
+  await signInFixture(houseContext.request, origin, accounts.learner.login);
+  const mixing = await houseContext.newPage();
+  mixing.on("pageerror", (e) => errors.push(e.message));
+  const openGenres = async () => {
+    await mixing.goto(origin + track, { waitUntil: "networkidle" });
+    await noPlayback(mixing, "house fixture before Play");
+    await station(mixing).click();
+    await panel(mixing).getByRole("button", { name: /Жанры/ }).click();
+  };
+  const house = panel(mixing).getByRole("checkbox", { name: "Мягкий хаус" });
+  const softBeats = panel(mixing).getByRole("checkbox", { name: "Мягкие биты" });
+  const playGenres = async () => {
+    await noPlayback(mixing, "house choice without Play");
+    await panel(mixing).getByRole("button", { name: /Жанры/ }).click();
+    await panel(mixing).getByRole("button", { name: "Включить" }).click();
+    await mixing.waitForFunction(
+      () => radioProbe.started.length === 2 && radioProbe.samples.length === 2,
+      null,
+      { timeout: 25_000 },
+    );
+    return mixing.evaluate(() => ({
+      jobs: radioProbe.jobs.map(({ preset }) => preset),
+      samples: radioProbe.samples,
+      count: radioProbe.workers.length,
+    }));
+  };
+
+  await openGenres();
+  assert.equal(await panel(mixing).getByRole("checkbox").count(), 6);
+  assert.equal(await house.getAttribute("aria-checked"), "false");
+  await house.click();
+  await softBeats.click();
+  assert.equal(await house.getAttribute("aria-checked"), "true");
+  assert(await house.isDisabled()); // At least one choice is required.
+  assert.deepEqual(await playGenres(), {
+    jobs: ["house", "house"],
+    samples: [120 * 24_000, 180 * 24_000],
+    count: 1,
+  });
+
+  await openGenres();
+  // Genre persists across reload; playback does not. A mix is limited to the selection.
+  assert.equal(await house.getAttribute("aria-checked"), "true");
+  assert.equal(await softBeats.getAttribute("aria-checked"), "false");
+  await softBeats.click();
+  const shuffled = await playGenres();
+  assert.deepEqual(new Set(shuffled.jobs), new Set(["house", "pocket"]));
+  assert.deepEqual(shuffled.samples, [120 * 24_000, 180 * 24_000]);
+  assert.equal(shuffled.count, 1);
+  await houseContext.close();
+  console.log(
+    "Soft House: sixth option, real 120/180s Worker, reload opt-in and selected shuffle pass.",
+  );
+
   let href = track;
   if (!process.argv.includes("--accounts-only")) {
     await page.screenshot({
@@ -513,7 +573,7 @@ try {
     path: ".screenshots/radio/Study-radio-expanded-dark.png",
     animations: "disabled",
   });
-  await panel(phone).getByRole("checkbox", { name: "Даунтемпо" }).scrollIntoViewIfNeeded();
+  await panel(phone).getByRole("checkbox", { name: "Мягкий хаус" }).scrollIntoViewIfNeeded();
   await beats.click();
   await phone.setViewportSize({ width: 390, height: 740 });
   await phone.waitForFunction(

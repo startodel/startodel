@@ -1,4 +1,4 @@
-export const presets = ["cafe", "pocket", "daylight", "ambient", "downtempo"] as const;
+export const presets = ["cafe", "pocket", "daylight", "ambient", "downtempo", "house"] as const;
 export type Preset = (typeof presets)[number];
 export type Request = { seed: number; preset: Preset; seconds: 60 | 120 | 180; key?: number };
 export const sampleRate = 24000;

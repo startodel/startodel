@@ -13,6 +13,7 @@ const styles = computed(() => [
   { value: "daylight" as const, label: t("radio.style.daylight") },
   { value: "ambient" as const, label: t("radio.style.ambient") },
   { value: "downtempo" as const, label: t("radio.style.downtempo") },
+  { value: "house" as const, label: t("radio.style.house") },
 ]);
 const genres = computed(() => (props.preview ? ["pocket"] : (radio?.genres.value ?? ["pocket"])));
 const volume = computed(() => (props.preview ? 20 : (radio?.volume.value ?? 20)));

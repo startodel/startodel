@@ -34,6 +34,14 @@ not a tab timer. A late render fades in when ready. Next track uses the same
 decoded buffer already in the queue, rescheduling it with a 350 ms crossfade.
 It cannot start paused music or accumulate extra requests while the queue refills.
 
+Soft House is an optional sixth preset. Its own renderer puts a gentle kick on
+each beat, separates the bass onsets from the kick, and leaves room for speech
+with short keys, sparse percussion and quiet answers instead of a lead. Four
+different eight-bar programs cycle with consecutive seeds, with distinct
+progressions, phrasing, internal sections and 106–112 BPM even if the previous
+piece fixed the key. It uses the same Worker request and queue; appending the
+preset leaves the five existing choices, renders and saved subsets unchanged.
+
 The station alternates two- and three-minute pieces of 24 kHz stereo PCM.
 On narrow displays it always requests two minutes: two decoded stereo float32
 buffers are 46.08 MB (about 44 MiB). Elsewhere, the largest persistent pair
@@ -61,3 +69,6 @@ in TypeScript, not a byte-compatible port of the earlier Python renderer.
 - Export a deterministic piece independently of Nuxt:
   `node scripts/radio-wav.mjs pocket 307 120 .screenshots/radio-307.wav`.
   The last optional argument specifies a key as an integer from 0 to 11.
+
+- For a reproducible Soft House fixture under speech, optionally set playback
+  to 20% and export `node scripts/radio-wav.mjs house 627 120 .screenshots/house-627.wav 2`.

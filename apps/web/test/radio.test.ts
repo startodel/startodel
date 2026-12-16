@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vite-plus/test";
 import { arrangement, render } from "../app/radio/music.ts";
+import { planSoftHouse } from "../app/radio/soft-house.ts";
 import { choosePreset, presets, sampleRate } from "../app/radio/spec.ts";
 
 describe("learning radio synthesis", () => {
@@ -40,7 +41,7 @@ describe("learning radio synthesis", () => {
 
   test("renders bounded stereo PCM at 60, 120 and 180 seconds", () => {
     const hashes = new Set();
-    for (const [i, seconds] of ([60, 120, 180, 60, 60] as const).entries()) {
+    for (const [i, seconds] of ([60, 120, 180, 60, 60, 120] as const).entries()) {
       const audio = render({ seconds, preset: presets[i]!, seed: 307 + i, key: 7 });
       expect(audio.key).toBe(7);
       expect(audio.left.length).toBe(seconds * sampleRate);
@@ -83,6 +84,41 @@ describe("learning radio synthesis", () => {
     expect(new Set(queue()).size).toBe(chosen.length);
     expect(choosePreset(["downtempo"], 307, "downtempo")).toBe("downtempo");
   });
+
+  test("Soft House has four distinct programs and no consecutive reuse in one key", () => {
+    expect(presets).toEqual(["cafe", "pocket", "daylight", "ambient", "downtempo", "house"]);
+    for (const seconds of [60, 120, 180] as const) {
+      const phrase = (seed: number) => planSoftHouse({ seed, key: 2, seconds });
+      const cycle = Array.from({ length: 12 }, (_, i) => phrase(624 + i));
+      expect(new Set(cycle.map((p) => p.program)).size).toBe(4);
+      expect(new Set(cycle.map((p) => p.form.slice(0, 8).join(","))).size).toBe(4);
+      for (const [i, plan] of cycle.entries()) {
+        expect(plan.key).toBe(2);
+        expect(plan.bpm).toBeGreaterThanOrEqual(106);
+        expect(plan.bpm).toBeLessThanOrEqual(112);
+        expect(plan.form.slice(-3)).toEqual([4, 5, 8]);
+        expect(plan.form).not.toEqual(cycle[i - 1]?.form);
+        const quarter = 60 / plan.bpm;
+        const kicks = plan.events.filter((event) => event.voice === "kick");
+        expect(kicks).toHaveLength(plan.form.length * 4 - 3);
+        expect(kicks[1]!.at - kicks[0]!.at).toBeCloseTo(quarter, 2);
+        expect(plan.events.every((event) => event.at < seconds)).toBe(true);
+      }
+    }
+    expect(choosePreset(["house"], 307, "house")).toBe("house");
+    expect(choosePreset(["house", "pocket"], 307, "pocket")).toBe("house");
+    expect(choosePreset(["house", "pocket"], 308, "house")).toBe("pocket");
+  });
+
+  test("Soft House renders the same seeded waveform with the same shared key", () => {
+    const hash = () =>
+      createHash("sha256")
+        .update(
+          new Uint8Array(render({ preset: "house", seconds: 60, key: 7, seed: 627 }).left.buffer),
+        )
+        .digest("hex");
+    expect(hash()).toBe(hash());
+  }, 15_000);
 
   test("reproduces a seed and refuses unbounded settings", () => {
     const options = { seconds: 60, preset: "pocket", seed: 307 } as const;

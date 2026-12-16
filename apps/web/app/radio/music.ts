@@ -1,4 +1,5 @@
-import { presets, sampleRate, type Request } from "./spec.ts";
+import { renderSoftHouse } from "./soft-house.ts";
+import { presets, sampleRate, type Preset, type Request } from "./spec.ts";
 const tau = Math.PI * 2;
 const steps = [0, 2, 4, 5, 7, 9, 11];
 const chords = [
@@ -159,7 +160,9 @@ function cafeTheme(seed: number) {
   return (seed + 2 * Math.floor((roll * size) / 2)) % size;
 }
 
-export function arrangement({ seed, preset, seconds, key: tonic }: Request) {
+type LegacyRequest = Request & { preset: Exclude<Preset, "house"> };
+
+export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest) {
   const rand = rng(seed);
   const style = presets.indexOf(preset);
   const seededKey = roots[Math.floor(rand() * roots.length)]! % 12;
@@ -526,7 +529,8 @@ export function render(request: Request): Piece {
       (!Number.isInteger(request.key) || request.key < 0 || request.key > 11))
   )
     throw new RangeError("Invalid radio request");
-  const { events, key, bpm } = arrangement(request);
+  if (request.preset === "house") return renderSoftHouse(request);
+  const { events, key, bpm } = arrangement({ ...request, preset: request.preset });
   const n = request.seconds * sampleRate;
   const a: Piece = { left: new Float32Array(n), right: new Float32Array(n), key, bpm };
   const names: Voice[] = [
