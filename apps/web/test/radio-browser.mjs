@@ -11,6 +11,7 @@ import { freePort, githubEnv, signInFixture, startScreenshotServer } from "./scr
 const instrument = () => {
   const Audio = window.AudioContext;
   const NativeWorker = window.Worker;
+  const buffers = new WeakMap();
   const p = (window.radioProbe = {
     audio: [],
     workers: [],
@@ -25,6 +26,17 @@ const instrument = () => {
       super();
       p.audio.push(this);
     }
+    createGain() {
+      const gain = super.createGain();
+      // The first gain in a new station is its master, after both sources.
+      if (!this.master) {
+        this.master = gain;
+        this.meter = this.createAnalyser();
+        this.meter.fftSize = 32768;
+        gain.connect(this.meter);
+      }
+      return gain;
+    }
   };
   window.Worker = class extends NativeWorker {
     constructor(url, options) {
@@ -32,7 +44,13 @@ const instrument = () => {
       this.radio = String(url).includes("render.worker");
       if (this.radio) {
         p.workers.push(String(url));
-        this.addEventListener("message", ({ data }) => p.samples.push(data?.left?.length));
+        this.addEventListener("message", (event) => {
+          p.samples.push(event.data?.left?.length);
+          if (p.samples.length === p.holdSample) {
+            event.stopImmediatePropagation();
+            p.held = this;
+          }
+        });
       }
     }
     postMessage(data, transfer) {
@@ -46,7 +64,8 @@ const instrument = () => {
   };
   const old = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, "start").value;
   AudioBufferSourceNode.prototype.start = function (when) {
-    p.started.push({ when, duration: this.buffer.duration });
+    if (!buffers.has(this.buffer)) buffers.set(this.buffer, p.started.length);
+    p.started.push({ when, duration: this.buffer.duration, id: buffers.get(this.buffer) });
     this.addEventListener("ended", () => p.ended.push(this.context.currentTime));
     old.call(this, when);
   };
@@ -54,7 +73,21 @@ const instrument = () => {
 
 const dev = process.argv.includes("--dev");
 const account = (page) => page.locator("button.s-account:visible").first();
+const station = (page) => page.locator("button.s-nav-radio:visible");
+const nextTrack = (page) => panel(page).getByRole("button", { name: "Следующий трек" });
+const signal = (page) => station(page).locator(".s-nav-radio__signal i");
 const panel = (page) => page.getByRole("region", { name: "Радио для учёбы" });
+
+const assertPeak = async (page, transition) => {
+  const peak = await page.evaluate(() => {
+    const { meter } = radioProbe.audio[0];
+    const samples = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(samples);
+    return samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0);
+  });
+  assert(peak > 0 && peak < 1, transition + ": silent or clipped audio");
+  console.log(transition, "sampled peak at 100%:", peak);
+};
 
 async function readBundleAssets() {
   const dir = new URL("../.output/public/_nuxt/", import.meta.url);
@@ -62,17 +95,19 @@ async function readBundleAssets() {
   const assets = [];
   for (const name of files.filter((file) => /\.(?:js|css)$/.test(file))) {
     const data = await readFile(new URL(name, dir));
-    const kind = name.startsWith("render.worker-")
-      ? "worker"
-      : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
-        ? name.endsWith(".css")
-          ? "css"
-          : "player"
-        : undefined;
+    const kind = data.includes("s-nav-radio__signal")
+      ? "navigation"
+      : name.startsWith("render.worker-")
+        ? "worker"
+        : data.includes("s-learning-radio-station") || data.includes("startodel-study-music:")
+          ? name.endsWith(".css")
+            ? "css"
+            : "player"
+          : undefined;
     if (kind)
       assets.push({ kind, path: "/_nuxt/" + name, size: data.length, gzip: gzipSync(data).length });
   }
-  for (const kind of ["worker", "player", "css"])
+  for (const kind of ["navigation", "worker", "player", "css"])
     assert(
       assets.some((asset) => asset.kind === kind),
       "No built radio " + kind + " asset",
@@ -90,9 +125,9 @@ const requests = (page, origin) => {
   return observed;
 };
 
-const noRadioResources = (observed, stage, allowPlayer = false) => {
+const noRadioResources = (observed, stage, allowed = []) => {
   assert.deepEqual(
-    assets.filter(({ kind, path }) => (!allowPlayer || kind === "worker") && observed.has(path)),
+    assets.filter(({ kind, path }) => !allowed.includes(kind) && observed.has(path)),
     [],
     stage + " fetched radio assets",
   );
@@ -154,6 +189,7 @@ try {
   await disabled.getByRole("button", { name: "Выйти", exact: true }).waitFor();
   await disabled.waitForLoadState("networkidle");
   assert.equal(await panel(disabled).count(), 0);
+  assert.equal(await disabled.locator(".s-nav-radio").count(), 0);
   await noPlayback(disabled, "signed-in, default flag");
   noRadioResources(disabledRequests, "signed-in, default flag");
   await off.close();
@@ -166,7 +202,8 @@ try {
   const volume = async (page) => {
     const slider = level(page);
     const value = await slider.getAttribute("aria-valuetext");
-    assert.equal(await slider.getAttribute("aria-valuemax"), "70");
+    assert.equal(await slider.getAttribute("aria-valuemin"), "0");
+    assert.equal(await slider.getAttribute("aria-valuemax"), "100");
     assert.equal((await slider.getAttribute("aria-valuenow")) + "%", value);
     return value;
   };
@@ -183,7 +220,7 @@ try {
   const errors = [];
   const desktop = await browser.newContext({
     viewport: { width: 1440, height: 900 },
-    reducedMotion: "reduce",
+    reducedMotion: "no-preference",
   });
   await strictLocal(desktop, origin);
   const guest = await desktop.newPage();
@@ -191,6 +228,7 @@ try {
   assert.equal((await guest.goto(origin + routes[0], { waitUntil: "networkidle" })).status(), 200);
   await guest.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
   assert.equal(await panel(guest).count(), 0);
+  assert.equal(await guest.locator(".s-nav-radio").count(), 0);
   await noPlayback(guest, "guest, enabled flag");
   noRadioResources(observed, "guest, enabled flag");
   await signInFixture(desktop.request, origin, accounts.learner.login);
@@ -201,28 +239,55 @@ try {
   await page.evaluate((path) => window.useNuxtApp().$router.push(path), track);
   await page.waitForURL(/\/tracks\//);
   await noPlayback(page, "signed-in, before menu");
-  noRadioResources(observed, "signed-in, before menu");
-  const trigger = account(page);
+  noRadioResources(observed, "signed-in, before menu", ["navigation"]);
+  await account(page).click();
+  await page.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+  assert.equal(await panel(page).count(), 0);
+  noRadioResources(observed, "account open", ["navigation"]);
+  await page.keyboard.press("Escape");
+  const trigger = station(page);
+  await trigger.waitFor();
+  assert(
+    await page.locator(".s-rail").getByRole("button", { name: "Радио для учёбы" }).isVisible(),
+  );
   await trigger.focus();
   await page.keyboard.press("Enter");
   await panel(page).waitFor();
+  await page.getByRole("dialog", { name: "Радио для учёбы" }).waitFor();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  await page.waitForFunction(() =>
+    document.activeElement?.classList.contains("s-learning-radio-station__play"),
+  );
+  assert.equal(await account(page).getAttribute("aria-expanded"), "false");
+  assert.equal(await page.getByRole("dialog").count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Стоп", exact: true }).count(), 0);
+  assert(await nextTrack(page).isDisabled());
+  assert.equal(await signal(page).count(), 0);
   await page.getByText("Жанры", { exact: true }).last().waitFor();
   assert.equal((await panel(page).getByRole("status").innerText()).trim(), "Выключено");
-  for (const { kind, path } of assets.filter(({ kind }) => kind !== "worker"))
-    assert(observed.has(path), "Opening account did not request radio " + kind + ": " + path);
-  await noPlayback(page, "account open, before Play");
-  noRadioResources(observed, "account open, before Play", true);
+  for (const { kind, path } of assets.filter(({ kind }) => ["player", "css"].includes(kind)))
+    assert(observed.has(path), "Opening radio did not request " + kind + ": " + path);
+  const loaded = ["navigation", "player", "css"];
+  await noPlayback(page, "radio open, before Play");
+  noRadioResources(observed, "radio open, before Play", loaded);
   assert.equal(await volume(page), "20%");
   await level(page).press("End");
-  assert.equal(await volume(page), "70%");
+  assert.equal(await volume(page), "100%");
   await level(page).press("ArrowLeft");
-  assert.equal(await volume(page), "50%");
-  await level(page).press("ArrowLeft");
-  assert.equal(await volume(page), "35%");
-  await level(page).press("ArrowLeft");
-  assert.equal(await volume(page), "20%");
+  assert.equal(await volume(page), "99%");
+  await level(page).press("Home");
+  assert.equal(await volume(page), "0%");
+  const bar = await panel(page).locator(".s-learning-radio-station__slider").boundingBox();
+  const y = bar.y + bar.height / 2;
+  await page.mouse.move(bar.x, y);
+  await page.mouse.down();
+  for (const pct of [9, 20, 35, 44, 69, 70, 71, 87, 100, 20]) {
+    await page.mouse.move(bar.x + (bar.width * pct) / 100, y);
+    assert.equal(await volume(page), pct + "%");
+  }
+  await page.mouse.up();
   await noPlayback(page, "changing volume before Play");
-  noRadioResources(observed, "changing volume before Play", true);
+  noRadioResources(observed, "changing volume before Play", loaded);
   assert.equal(
     await page.evaluate(
       (id) => JSON.parse(localStorage.getItem("startodel-study-music:" + id)).volume,
@@ -231,8 +296,68 @@ try {
     20,
   );
   console.log(
-    "Guest and signed-in page: no radio fetch. Account opens: player loads; no audio or Worker until Play.",
+    "Opening the account loads no player. Radio opens: 0–100 via drag and keyboard, no audio or Worker until Play.",
   );
+
+  const houseContext = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await strictLocal(houseContext, origin);
+  await signInFixture(houseContext.request, origin, accounts.learner.login);
+  const mixing = await houseContext.newPage();
+  mixing.on("pageerror", (e) => errors.push(e.message));
+  const openGenres = async () => {
+    await mixing.goto(origin + track, { waitUntil: "networkidle" });
+    await noPlayback(mixing, "house fixture before Play");
+    await station(mixing).click();
+    await panel(mixing).getByRole("button", { name: /Жанры/ }).click();
+  };
+  const house = panel(mixing).getByRole("checkbox", { name: "Мягкий хаус" });
+  const softBeats = panel(mixing).getByRole("checkbox", { name: "Мягкие биты" });
+  const playGenres = async () => {
+    await noPlayback(mixing, "house choice without Play");
+    await panel(mixing).getByRole("button", { name: /Жанры/ }).click();
+    await panel(mixing).getByRole("button", { name: "Включить" }).click();
+    await mixing.waitForFunction(
+      () => radioProbe.started.length === 2 && radioProbe.samples.length === 2,
+      null,
+      { timeout: 25_000 },
+    );
+    return mixing.evaluate(() => ({
+      jobs: radioProbe.jobs.map(({ preset }) => preset),
+      samples: radioProbe.samples,
+      count: radioProbe.workers.length,
+    }));
+  };
+
+  await openGenres();
+  assert.equal(await panel(mixing).getByRole("checkbox").count(), 6);
+  assert.equal(await house.getAttribute("aria-checked"), "false");
+  await house.click();
+  await softBeats.click();
+  assert.equal(await house.getAttribute("aria-checked"), "true");
+  assert(await house.isDisabled()); // At least one choice is required.
+  assert.deepEqual(await playGenres(), {
+    jobs: ["house", "house"],
+    samples: [120 * 24_000, 180 * 24_000],
+    count: 1,
+  });
+
+  await openGenres();
+  // Genre persists across reload; playback does not. A mix is limited to the selection.
+  assert.equal(await house.getAttribute("aria-checked"), "true");
+  assert.equal(await softBeats.getAttribute("aria-checked"), "false");
+  await softBeats.click();
+  const shuffled = await playGenres();
+  assert.deepEqual(new Set(shuffled.jobs), new Set(["house", "pocket"]));
+  assert.deepEqual(shuffled.samples, [120 * 24_000, 180 * 24_000]);
+  assert.equal(shuffled.count, 1);
+  await houseContext.close();
+  console.log(
+    "Soft House: sixth option, real 120/180s Worker, reload opt-in and selected shuffle pass.",
+  );
+
   let href = track;
   if (!process.argv.includes("--accounts-only")) {
     await page.screenshot({
@@ -247,7 +372,7 @@ try {
       started: radioProbe.started,
       workers: radioProbe.workers,
     }));
-    assert.deepEqual(probe.sizes, [60 * 24000, 120 * 24000]);
+    assert.deepEqual(probe.sizes, [120 * 24000, 180 * 24000]);
     assert.equal(probe.workers.length, 1);
     if (!dev)
       assert(
@@ -257,18 +382,34 @@ try {
         "Play did not use the isolated radio Worker",
       );
     console.log("Production radio assets (bytes, gzip bytes):", assets);
-    assert.equal(probe.jobs[1].seconds, 120);
-    assert(Math.abs(probe.started[0].when + 60 - probe.started[1].when - 1.2) < 0.0001);
+    assert.equal(probe.jobs[1].seconds, 180);
+    assert(Math.abs(probe.started[0].when + 120 - probe.started[1].when - 1.2) < 0.0001);
     const status = panel(page).getByRole("status");
     assert.equal((await status.innerText()).trim(), "Играет");
+    assert.equal(await signal(page).count(), 5);
+    assert(
+      await signal(page)
+        .first()
+        .evaluate((bar) => bar.getAnimations().length > 0),
+    );
     await level(page).press("Home");
     assert.equal(await volume(page), "0%");
     assert.equal((await status.innerText()).trim(), "Без звука");
-    await level(page).press("ArrowRight");
-    await level(page).press("ArrowRight");
+    assert.equal(await signal(page).count(), 0);
+    await page.waitForFunction(() => radioProbe.audio[0].master.gain.value < 0.00001);
+    await level(page).press("End");
+    await page.waitForFunction(() => radioProbe.audio[0].master.gain.value > 0.999);
+    await page.screenshot({
+      path: ".screenshots/radio/Study-radio-playing-light.png",
+      animations: "disabled",
+    });
     await panel(page).getByRole("button", { name: "Пауза" }).click();
     assert.equal((await status.innerText()).trim(), "На паузе");
     await page.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+    assert.equal(await signal(page).count(), 0);
+    assert(await nextTrack(page).isDisabled());
+    await nextTrack(page).evaluate((b) => b.click());
+    assert.equal(await page.evaluate(() => radioProbe.started.length), 2);
     const clock = await page.evaluate(() => radioProbe.audio[0].currentTime);
     await delay(350);
     assert.equal(await page.evaluate(() => radioProbe.audio[0].currentTime), clock);
@@ -283,155 +424,249 @@ try {
     await lesson.click();
     await page.waitForURL(/\/lessons\//);
     assert.equal(await page.evaluate(() => radioProbe.audio.length), 1);
-    await account(page).click();
+    await trigger.click();
     await panel(page).getByRole("button", { name: "Пауза" }).waitFor();
-    console.log("Guest, opt-in, actual 60+120s Worker, pause, Escape and Track → Lesson: pass.");
+    console.log("Guest, opt-in, actual 120+180s Worker, pause, Escape and Track → Lesson: pass.");
+    // Already in the natural blend: Next must not restart the music we hear.
     await page.waitForFunction(
-      () => radioProbe.ended.length === 1 && radioProbe.started.length === 3,
+      () => radioProbe.audio[0].currentTime >= radioProbe.started[1].when,
       null,
-      { timeout: 75_000 },
+      { timeout: 135_000 },
     );
+    await nextTrack(page).evaluate((b) => b.click());
+    await page.waitForFunction(() => radioProbe.ended.length === 1);
+    await assertPeak(page, "Natural join");
+    await page.waitForFunction(() => radioProbe.started.length === 3);
     assert.deepEqual(await page.evaluate(() => radioProbe.samples), [
-      60 * 24000,
       120 * 24000,
       180 * 24000,
+      120 * 24000,
     ]);
-    await panel(page).getByRole("button", { name: "Стоп" }).press("Enter");
-    assert(
-      await panel(page)
-        .getByRole("button", { name: "Включить" })
-        .evaluate((e) => e === document.activeElement),
+    const skip = nextTrack(page);
+    assert(await skip.isEnabled());
+    await skip.press("Enter");
+    await skip.evaluate((b) => b.click());
+    await page.waitForFunction(() => radioProbe.jobs.length === 4);
+    await assertPeak(page, "Manual skip");
+    await page.waitForFunction(() => radioProbe.started.length >= 5);
+    const afterSkip = await page.evaluate(() => ({
+      started: radioProbe.started,
+      jobs: radioProbe.jobs.map((job) => job.seconds),
+      workers: radioProbe.workers.length,
+    }));
+    assert.deepEqual(afterSkip.jobs, [120, 180, 120, 180]);
+    assert.deepEqual(
+      afterSkip.started.map(({ id }) => id),
+      [0, 1, 2, 2, 4],
     );
+    assert.equal(afterSkip.workers, 1);
+    assert(afterSkip.started[3].when < afterSkip.started[2].when - 120);
+    assert(Math.abs(afterSkip.started[3].when + 120 - afterSkip.started[4].when - 1.2) < 0.0001);
+    assert(await skip.isEnabled());
+    // Lifecycle teardown still applies with no separate Stop button.
+    await page.evaluate((path) => window.useNuxtApp().$router.push(path), routes[0]);
     await page.waitForFunction(() => radioProbe.audio[0].state === "closed");
     assert.equal(await page.evaluate(() => radioProbe.closed), 1);
+    await page.evaluate((path) => window.useNuxtApp().$router.push(path), track);
+    await station(page).click();
+    assert.equal(await volume(page), "100%");
     await panel(page).getByRole("button", { name: "Включить" }).click();
-    await page.waitForFunction(() => radioProbe.started.length >= 4);
+    await page.waitForFunction(() => radioProbe.started.length >= 6);
     await page.reload({ waitUntil: "networkidle" });
     assert.equal(await page.evaluate(() => radioProbe.audio.length), 0);
     console.log(
-      "Real Web Audio transition, rolling 180s generation, teardown, no resume on reload: pass.",
+      "Natural and manual joins, reuse of queued audio, repeated Next, teardown, no resume on reload: pass.",
     );
   }
 
-  const mobile = await browser.newContext({
-    viewport: { width: 390, height: 740 },
+  // A phone can be wider than the rail breakpoint in landscape. A narrow
+  // desktop can have a mouse. Neither may fetch controls or start audio.
+  for (const [width, height, touch] of [
+    [390, 740, true],
+    [932, 430, true],
+    [832, 740, false],
+  ]) {
+    const device = await browser.newContext({
+      viewport: { width, height },
+      hasTouch: touch,
+      isMobile: touch,
+    });
+    await strictLocal(device, origin);
+    await signInFixture(device.request, origin, accounts.learner.login);
+    const probe = await device.newPage();
+    const seen = requests(probe, origin);
+    probe.on("pageerror", (e) => errors.push(e.message));
+    await probe.goto(origin + href, { waitUntil: "networkidle" });
+    await account(probe).scrollIntoViewIfNeeded();
+    await account(probe).focus();
+    await probe.keyboard.press("Enter");
+    await probe.getByRole("button", { name: "Выйти", exact: true }).waitFor();
+    await probe.waitForLoadState("networkidle");
+    assert.equal(await probe.locator(".s-nav-radio").count(), 0);
+    assert.equal(await panel(probe).count(), 0);
+    await noPlayback(probe, "ineligible device");
+    noRadioResources(seen, "ineligible device");
+    await device.close();
+  }
+  console.log("Narrow desktop, portrait and landscape touch-only: no radio or radio assets.");
+
+  const reduced = await browser.newContext({
+    viewport: { width: 980, height: 740 },
     colorScheme: "dark",
-    hasTouch: true,
-    isMobile: true,
     reducedMotion: "reduce",
   });
-  await strictLocal(mobile, origin);
-  await signInFixture(mobile.request, origin, accounts.learner.login);
-  await mobile.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
-  const phone = await mobile.newPage();
-  const mobileRequests = requests(phone, origin);
-  phone.on("pageerror", (e) => errors.push(e.message));
-  await phone.goto(origin + href, { waitUntil: "networkidle" });
-  await noPlayback(phone, "fresh authenticated page, before menu");
-  noRadioResources(mobileRequests, "fresh authenticated page, before menu");
-  await account(phone).click();
-  await panel(phone).waitFor();
-  await noPlayback(phone, "mobile account open, before Play");
-  noRadioResources(mobileRequests, "mobile account open, before Play", true);
-  const rect = await panel(phone).boundingBox();
-  assert(rect && rect.x >= 0 && rect.x + rect.width <= 390 && rect.y + rect.height <= 740);
-  assert(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  const trackBox = await panel(phone).locator(".s-learning-radio-station__slider").boundingBox();
+  await strictLocal(reduced, origin);
+  await signInFixture(reduced.request, origin, accounts.learner.login);
+  await reduced.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
+  const desk = await reduced.newPage();
+  const reducedRequests = requests(desk, origin);
+  desk.on("pageerror", (e) => errors.push(e.message));
+  await desk.goto(origin + href, { waitUntil: "networkidle" });
+  await noPlayback(desk, "fresh authenticated page, before menu");
+  noRadioResources(reducedRequests, "fresh authenticated page, before menu", ["navigation"]);
+  await desk.locator(".s-rail").getByRole("button", { name: "Радио для учёбы" }).click();
+  await panel(desk).waitFor();
+  await noPlayback(desk, "desktop radio open, before Play");
+  noRadioResources(reducedRequests, "desktop radio open, before Play", loaded);
+  const rect = await panel(desk).boundingBox();
+  assert(rect && rect.x >= 0 && rect.x + rect.width <= 980 && rect.y + rect.height <= 740);
+  assert(await desk.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  const trackBox = await panel(desk).locator(".s-learning-radio-station__slider").boundingBox();
   assert(trackBox && trackBox.height >= 44);
-  await phone.touchscreen.tap(trackBox.x + trackBox.width / 5, trackBox.y + trackBox.height / 2);
-  assert.equal(await volume(phone), "10%");
-  await panel(phone).getByRole("button", { name: "Включить" }).click();
-  await phone.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
-  assert.deepEqual(await phone.evaluate(() => radioProbe.samples), [60 * 24000, 60 * 24000]);
+  await desk.mouse.click(trackBox.x + trackBox.width / 2, trackBox.y + trackBox.height / 2);
+  assert.equal(await volume(desk), "50%");
+  await panel(desk).getByRole("button", { name: "Включить" }).click();
+  await desk.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
+  assert.deepEqual(await desk.evaluate(() => radioProbe.samples), [120 * 24000, 180 * 24000]);
+  assert.equal(await signal(desk).count(), 5);
+  assert(
+    await signal(desk)
+      .first()
+      .evaluate((bar) => bar.getAnimations().length === 0),
+  );
   // Safari's hardware interruption cannot be induced reliably from CI. Drive the real
   // Chromium context's event path with the state Safari reports, then let its native
   // suspend/resume and clock verify that the UI and transport agree.
   const interrupted = () =>
-    phone.evaluate(() => {
+    desk.evaluate(() => {
       const audio = radioProbe.audio[0];
       Object.defineProperty(audio, "state", { value: "interrupted", configurable: true });
       audio.dispatchEvent(new Event("statechange"));
     });
   const externalReturn = () =>
-    phone.evaluate(async () => {
+    desk.evaluate(async () => {
       const audio = radioProbe.audio[0];
       Reflect.deleteProperty(audio, "state");
       await audio.resume();
     });
-  const resume = panel(phone).getByRole("button", { name: "Продолжить" });
+  const resume = panel(desk).getByRole("button", { name: "Продолжить" });
+  await desk.setViewportSize({ width: 832, height: 740 });
+  await station(desk).waitFor({ state: "hidden" });
+  await panel(desk).waitFor({ state: "hidden" });
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.setViewportSize({ width: 833, height: 740 });
+  await station(desk).click();
+  await resume.waitFor();
+  assert.equal(await desk.evaluate(() => radioProbe.audio[0].state), "suspended");
+  assert.equal(await signal(desk).count(), 0);
+  assert.equal(await volume(desk), "50%");
+  await resume.click();
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
   await interrupted();
   await resume.waitFor();
   await externalReturn();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   assert(await resume.isVisible());
-  assert.equal(await phone.evaluate(() => radioProbe.started.length), 2);
+  assert.equal(await desk.evaluate(() => radioProbe.started.length), 2);
   await resume.click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
-  await panel(phone).getByRole("button", { name: "Пауза" }).click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await panel(desk).getByRole("button", { name: "Пауза" }).click();
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   await interrupted();
   await externalReturn();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "suspended");
   assert(await resume.isVisible());
   await resume.click();
-  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await desk.waitForFunction(() => radioProbe.audio[0].state === "running");
   console.log(
     "Simulated interruption and OS return preserve explicit Resume and deliberate pause.",
   );
 
-  const genres = panel(phone).getByRole("button", { name: /Жанры/ });
+  const genres = panel(desk).getByRole("button", { name: /Жанры/ });
   await genres.click();
-  const ambient = panel(phone).getByRole("checkbox", { name: "Эмбиент" });
-  const beats = panel(phone).getByRole("checkbox", { name: "Мягкие биты" });
+  const ambient = panel(desk).getByRole("checkbox", { name: "Эмбиент" });
+  const beats = panel(desk).getByRole("checkbox", { name: "Мягкие биты" });
   assert(await beats.isDisabled());
   await ambient.click();
   assert.match(await genres.innerText(), /Микс · 2/);
-  await phone.setViewportSize({ width: 320, height: 568 });
-  const popup = phone.getByRole("dialog").filter({ has: panel(phone) });
+  await desk.setViewportSize({ width: 833, height: 365 });
+  const popup = desk.getByRole("dialog").filter({ has: panel(desk) });
+  await station(desk).scrollIntoViewIfNeeded();
+  await desk.waitForFunction(() => {
+    const rect = document
+      .querySelector(".s-learning-radio-station")
+      ?.closest('[role="dialog"]')
+      ?.getBoundingClientRect();
+    return rect && rect.top >= 0 && rect.bottom <= innerHeight;
+  });
   const small = await popup.boundingBox();
   assert(
     small &&
       small.x >= 0 &&
       small.y >= 0 &&
-      small.x + small.width <= 320 &&
-      small.y + small.height <= 568,
+      small.x + small.width <= 833 &&
+      small.y + small.height <= 365,
   );
   assert(await popup.evaluate((e) => e.scrollWidth <= e.clientWidth));
-  await panel(phone).getByRole("checkbox", { name: "Даунтемпо" }).scrollIntoViewIfNeeded();
+  await desk.screenshot({
+    path: ".screenshots/radio/Study-radio-expanded-dark.png",
+    animations: "disabled",
+  });
+  await panel(desk).getByRole("checkbox", { name: "Мягкий хаус" }).scrollIntoViewIfNeeded();
   await beats.click();
-  await phone.setViewportSize({ width: 390, height: 740 });
-  await phone.waitForFunction(
-    () => radioProbe.jobs.length === 3 && radioProbe.started.length === 3,
-  );
-  assert.deepEqual(await phone.evaluate(() => radioProbe.jobs.map((job) => job.preset)), [
+  await desk.setViewportSize({ width: 980, height: 740 });
+  await desk.waitForFunction(() => radioProbe.jobs.length === 3 && radioProbe.started.length === 3);
+  assert.deepEqual(await desk.evaluate(() => radioProbe.jobs.map((job) => job.preset)), [
     "pocket",
     "pocket",
     "ambient",
   ]);
-  assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
+  assert.equal(await desk.evaluate(() => radioProbe.audio.length), 1);
   assert(await ambient.isDisabled());
   await genres.click();
-  await phone.screenshot({
-    path: ".screenshots/radio/Study-radio-mobile-dark.png",
+  await desk.screenshot({
+    path: ".screenshots/radio/Study-radio-desktop-dark.png",
     animations: "disabled",
   });
-  await signInFixture(mobile.request, origin, accounts.owner.login);
-  const ownerId = await refreshSession(phone);
+  await nextTrack(desk).click();
+  await desk.waitForFunction(() => radioProbe.started.length === 5);
+  assert.deepEqual(await desk.evaluate(() => radioProbe.jobs.map(({ preset }) => preset)), [
+    "pocket",
+    "pocket",
+    "ambient",
+    "ambient",
+  ]);
+  assert.deepEqual(
+    await desk.evaluate(() => radioProbe.jobs.map((job) => job.seconds)),
+    [120, 180, 180, 120],
+  );
+  await signInFixture(reduced.request, origin, accounts.owner.login);
+  const ownerId = await refreshSession(desk);
   assert.notEqual(ownerId, learnerId);
-  await phone.waitForFunction(
+  await desk.waitForFunction(
     () => radioProbe.audio.length === 1 && radioProbe.audio[0].state === "closed",
   );
-  assert.match(await panel(phone).innerText(), /Мягкие биты/);
-  assert.equal(await volume(phone), "20%");
-  await level(phone).press("ArrowRight");
-  assert.equal(await volume(phone), "35%");
-  await signInFixture(mobile.request, origin, accounts.learner.login);
-  assert.equal(await refreshSession(phone), learnerId);
-  assert.match(await panel(phone).innerText(), /Эмбиент/);
-  assert.equal(await volume(phone), "10%");
-  assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
+  assert.match(await panel(desk).innerText(), /Мягкие биты/);
+  assert.equal(await volume(desk), "20%");
+  await level(desk).press("ArrowRight");
+  assert.equal(await volume(desk), "21%");
+  await signInFixture(reduced.request, origin, accounts.learner.login);
+  assert.equal(await refreshSession(desk), learnerId);
+  assert.match(await panel(desk).innerText(), /Эмбиент/);
+  assert.equal(await volume(desk), "50%");
+  assert.equal(await desk.evaluate(() => radioProbe.audio.length), 1);
   assert.deepEqual(
-    await phone.evaluate(
+    await desk.evaluate(
       ([owner, learner]) => [
         JSON.parse(localStorage.getItem("startodel-study-music:" + owner)),
         JSON.parse(localStorage.getItem("startodel-study-music:" + learner)),
@@ -439,26 +674,43 @@ try {
       [ownerId, learnerId],
     ),
     [
-      { genres: ["pocket"], volume: 35 },
-      { genres: ["ambient"], volume: 10 },
+      { genres: ["pocket"], volume: 21 },
+      { genres: ["ambient"], volume: 50 },
     ],
   );
   console.log("Same-document account switch stopped the Worker and isolated both preference keys.");
-  await panel(phone).getByRole("button", { name: "Включить" }).click();
-  await phone.waitForFunction(() => radioProbe.audio.length === 2);
+  // Delay the next piece's delivery to the app through logout. The current
+  // source is playing, with one render pending and no skippable buffer.
+  await desk.evaluate(() => (radioProbe.holdSample = radioProbe.samples.length + 2));
+  await panel(desk).getByRole("button", { name: "Включить" }).click();
+  await desk.waitForFunction(() => radioProbe.audio.length === 2);
   await interrupted(); // The first context was closed on account switch.
-  await panel(phone).getByRole("button", { name: "Пауза" }).waitFor();
-  assert.equal(await phone.evaluate(() => radioProbe.audio[1].state), "running");
-  await phone.evaluate(() => Reflect.deleteProperty(radioProbe.audio[0], "state"));
+  await panel(desk).getByRole("button", { name: "Пауза" }).waitFor();
+  assert.equal(await desk.evaluate(() => radioProbe.audio[1].state), "running");
+  await desk.evaluate(() => Reflect.deleteProperty(radioProbe.audio[0], "state"));
 
-  await phone.getByRole("button", { name: "Выйти", exact: true }).click();
-  await phone.waitForFunction(
+  await desk.waitForFunction(() => !!radioProbe.held, null, { timeout: 25_000 });
+  assert(await nextTrack(desk).isDisabled());
+  await account(desk).click();
+  await panel(desk).waitFor({ state: "hidden" });
+  assert.equal(await station(desk).getAttribute("aria-expanded"), "false");
+  assert.equal(await desk.getByRole("dialog").count(), 1);
+  await desk.getByRole("button", { name: "Выйти", exact: true }).click();
+  await desk.waitForFunction(
     () => !radioProbe.audio.length || radioProbe.audio.every((audio) => audio.state === "closed"),
   );
-  await panel(phone).waitFor({ state: "hidden" });
+  await panel(desk).waitFor({ state: "hidden" });
+  await station(desk).waitFor({ state: "hidden" });
+  assert(
+    await desk.evaluate(() => {
+      const p = radioProbe;
+      p.held.dispatchEvent(new MessageEvent("message", { data: null }));
+      return p.workers.length === 2 && p.closed === 2 && p.audio.every((a) => a.state === "closed");
+    }),
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Narrow 60s guard, volume, genre and queue replacement, logout, no page errors: pass.",
+    "Rail resize, deliberate resume, volume, genre and queue replacement, logout, no page errors: pass.",
   );
 } finally {
   await browser?.close();

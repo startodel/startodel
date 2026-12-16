@@ -2,22 +2,23 @@ import type { InjectionKey } from "vue";
 import type { LearningRadio } from "./station";
 
 // The root keeps the transport alive across learning routes, but must not import it.
-// Only the lazy account control can supply the factory, after the popover is opened.
+// Only the lazy player supplies the factory, after the radio popover is opened.
 function learningRadioSession() {
   const { user } = useUserSession();
   const flag = String(useRuntimeConfig().public.learningRadio) === "true";
   const owner = computed(() => (flag ? user.value?.id : undefined));
-  const enabled = computed(() => Boolean(owner.value));
+  const desktop = ref(false);
+  const enabled = computed(() => Boolean(owner.value && desktop.value));
   const route = useRoute();
-  let radio: LearningRadio | undefined;
-  const stop = () => radio?.stop();
+  const radio = shallowRef<LearningRadio>();
+  const stop = () => radio.value?.stop();
 
   if (import.meta.client && flag) {
     watch(
       owner,
       (id) => {
         stop();
-        radio?.preferences(id);
+        radio.value?.preferences(id);
       },
       { flush: "sync" },
     );
@@ -27,8 +28,22 @@ function learningRadioSession() {
         if (layout !== "app") stop();
       },
     );
-    onMounted(() => window.addEventListener("pagehide", stop));
+    // Match the rail breakpoint in AppShell. Width alone would also enable
+    // landscape phones. Any fine pointer + hover allows a hybrid with a mouse.
+    const screen = window.matchMedia(
+      "(width > 52rem) and (any-pointer: fine) and (any-hover: hover)",
+    );
+    const updateScreen = () => {
+      desktop.value = screen.matches;
+      if (!desktop.value) radio.value?.suspend();
+    };
+    onMounted(() => {
+      updateScreen();
+      screen.addEventListener("change", updateScreen);
+      window.addEventListener("pagehide", stop);
+    });
     onBeforeUnmount(() => {
+      screen.removeEventListener("change", updateScreen);
       window.removeEventListener("pagehide", stop);
       stop();
     });
@@ -36,14 +51,15 @@ function learningRadioSession() {
 
   return {
     enabled,
+    radio,
     stop,
     activate(create: () => LearningRadio) {
-      if (!import.meta.client || !owner.value || route.meta.layout !== "app") return;
-      if (!radio) {
-        radio = create();
-        radio.preferences(owner.value);
+      if (!import.meta.client || !enabled.value || route.meta.layout !== "app") return;
+      if (!radio.value) {
+        radio.value = create();
+        radio.value.preferences(owner.value);
       }
-      return radio;
+      return radio.value;
     },
   };
 }

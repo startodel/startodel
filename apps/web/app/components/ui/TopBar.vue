@@ -5,7 +5,6 @@ withDefaults(
   defineProps<{
     crumbs?: { label: string; to?: LinkTarget }[];
     user?: NavUser;
-    radio?: boolean;
     home?: LinkTarget;
   }>(),
   { home: "/dashboard" },
@@ -25,7 +24,7 @@ withDefaults(
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />
       </slot>
       <div v-if="user" class="s-topbar__user">
-        <UiNavAccount top-bar :user="user" :radio="radio" @logout="$emit('logout')" />
+        <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
       </div>
     </div>
   </header>

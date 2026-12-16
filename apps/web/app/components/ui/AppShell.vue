@@ -58,13 +58,7 @@ async function setCollapsed(value: boolean) {
         <template #foot><slot name="rail-foot" /></template>
       </UiNavRail>
       <div class="s-shell__column">
-        <UiTopBar
-          :crumbs="crumbs"
-          :user="user"
-          :radio="radio"
-          :home="home"
-          @logout="$emit('logout')"
-        >
+        <UiTopBar :crumbs="crumbs" :user="user" :home="home" @logout="$emit('logout')">
           <template v-if="tracks?.length" #navigation>
             <UiModal v-model:open="panelOpen" size="nav" :title="$t('nav.tracks')">
               <template #trigger>

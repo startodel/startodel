@@ -1,35 +1,8 @@
-import { presets, sampleRate, type Request } from "./spec.ts";
+import { beats, chart, chords, pulses, rng, swells } from "./score.ts";
+import { renderSoftHouse } from "./soft-house.ts";
+import { presets, sampleRate, type Preset, type Request } from "./spec.ts";
 const tau = Math.PI * 2;
 const steps = [0, 2, 4, 5, 7, 9, 11];
-const chords = [
-  [0, 4, 7, 9, 14], // I6/9
-  [2, 3, 7, 10, 14], // iim9
-  [4, 3, 7, 10, 14], // iiim9
-  [5, 4, 7, 11, 14], // IVmaj9
-  [7, 4, 7, 10, 14], // V9
-  [9, 3, 7, 10, 14], // vim9
-  [9, 4, 7, 10, 14], // VI9
-  [5, 3, 7, 9, 12], // iv6
-  [7, 5, 7, 10, 14], // Vsus9
-] as const;
-const progressions = [
-  [
-    [0, 2, 5, 6, 1, 4, 0, 4],
-    [0, 3, 2, 5, 1, 4, 0, 6],
-  ],
-  [
-    [0, 5, 3, 3, 0, 2, 1, 8],
-    [0, 2, 3, 3, 5, 2, 1, 4],
-  ],
-  [
-    [0, 0, 1, 4, 2, 5, 1, 4],
-    [0, 2, 3, 7, 0, 5, 1, 4],
-  ],
-] as const;
-const bridge = [
-  [3, 7, 2, 5, 1, 4, 0, 4],
-  [1, 2, 3, 3, 0, 2, 5, 8],
-] as const;
 const rhythms = [
   [
     [0.5, 0.53],
@@ -96,14 +69,6 @@ const comp = [
     [2.75, 0.61],
   ],
 ] as const;
-const kicks = [
-  [0, 2.5],
-  [0, 1.5, 3.5],
-  [0, 0.75, 2.5],
-  [0, 1.75, 2.75],
-  [0, 1.5, 2, 3.5],
-  [0, 2, 2.5],
-] as const;
 const roots = [60, 62, 63, 65, 67, 68, 70];
 export type Piece = {
   left: Float32Array<ArrayBuffer>;
@@ -111,16 +76,6 @@ export type Piece = {
   key: number;
   bpm: number;
 };
-
-function rng(seed: number) {
-  let x = seed >>> 0;
-  return () => {
-    x = (x + 0x6d2b79f5) >>> 0;
-    let u = Math.imul(x ^ (x >>> 15), 1 | x);
-    u ^= u + Math.imul(u ^ (u >>> 7), 61 | u);
-    return ((u ^ (u >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function nearest(pc: number, position: number) {
   return pc + Math.round((position - pc) / 12) * 12;
@@ -147,23 +102,24 @@ type Event = {
   soft?: boolean;
 };
 
-function arrangement({ seed, preset, seconds, key: tonic }: Request) {
+type LegacyRequest = Request & { preset: Exclude<Preset, "house"> };
+
+export function arrangement({ seed, preset, seconds, key: tonic }: LegacyRequest) {
   const rand = rng(seed);
   const style = presets.indexOf(preset);
   const seededKey = roots[Math.floor(rand() * roots.length)]! % 12;
   const key = tonic ?? seededKey;
-  const ideal = [80, 90, 103, 65, 87][style]! + Math.floor(rand() * 10) - 5;
-  const last = Math.round(((seconds - 3.1) * ideal) / 240);
+  const cafe = preset === "cafe";
+  const ideal = [88, 90, 103, 65, 87][style]! + Math.floor(rand() * 10) - 5;
+  const bars = (bpm: number) => ((seconds - 3.1) * bpm) / 240;
+  const rounded = Math.round(bars(ideal));
+  // Constrain the actual tempo after fitting complete bars, not just its target.
+  const last = cafe
+    ? Math.min(Math.floor(bars(92)), Math.max(Math.ceil(bars(84)), rounded))
+    : rounded;
   const quarter = (seconds - 3.1) / (last * 4);
   const bpm = 60 / quarter;
-  const formIndex = Math.floor(rand() * 2);
-  const a =
-    style === 3
-      ? [0, 0, 3, 3, 5, 5, 3, 3]
-      : style === 4
-        ? [0, 5, 5, 1, 3, 3, 8, 4]
-        : progressions[style]![formIndex]!;
-  const b = bridge[Math.floor(rand() * bridge.length)]!;
+  const barAt = chart(preset, seed, rand(), rand());
   const swing = [0.105, 0.056, 0.018, 0, 0.032][style]!;
   const motif = contours[Math.floor(rand() * contours.length)]!;
   const rhythm = rhythms[Math.floor(rand() * rhythms.length)]!;
@@ -195,20 +151,25 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
   ) => {
     push({ voice, note, time, duration, strength, pan, soft });
   };
-  const form = Array.from({ length: last + 1 }, (_, bar) => {
+  const score = Array.from({ length: last + 1 }, (_, bar) => barAt(bar));
+  const form = score.map(({ chord }, bar) => {
     if (bar === last) return chords[0];
     if (bar === last - 1) return chords[4];
     if (bar === last - 2) return chords[1];
-    if (bar >= 8 && Math.floor(bar / 8) % 3 === 2) return chords[b[bar % 8]!]!;
-    return chords[a[bar % 8]!]!;
+    return chord;
   });
-  let voicing = [54, 59, 62, 66];
+  // Leave the bottom register to the bass. Shorter chord holds give the
+  // next downbeat room without touching the common Rhodes or master gain.
+  let voicing = cafe ? [56, 61, 65, 69] : [54, 59, 62, 66];
+  const center = cafe || pocket ? 64 : 61;
+  const lowNote = cafe ? 57 : pocket ? 56 : 52;
+  const sustain = cafe ? 0.84 : pocket ? 0.82 : 1;
   let previous = 68;
   for (let bar = 0; bar <= last; bar++) {
     const position = bar * 4;
     const [root, ...notes] = form[bar]!;
     const pc = (key + root) % 12;
-    const bridgeBar = bar >= 8 && Math.floor(bar / 8) % 3 === 2;
+    const { bridge: bridgeBar, groove } = score[bar]!;
     const intro = bar < 2;
     const outro = bar === last;
     const isSparse = intro || (bridgeBar && bar % 4 < 2);
@@ -221,8 +182,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       const row = candidates.slice(i, i + 4);
       const cost =
         row.reduce((sum, n, j) => sum + Math.abs(voicing[j]! - n) ** 1.3, 0) +
-        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - (pocket ? 64 : 61)) * 1.5 +
-        Math.max(0, (pocket ? 56 : 52) - row[0]!);
+        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - center) * 1.5 +
+        Math.max(0, lowNote - row[0]!);
       if (cost < best) {
         best = cost;
         picked = row;
@@ -230,24 +191,41 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
     }
     voicing = picked;
     // Ambient: warm, slow harmonic swells and occasional felt tones, no drum grid.
-    if (style === 3) {
+    if (preset === "ambient") {
+      const swell = swells[groove]!;
       voicing.forEach((note, i) =>
-        add("pad", note, position + 0.04 * i, 3.85, 0.112, i % 2 ? -0.51 : 0.51),
+        add(
+          "pad",
+          note,
+          position + 0.04 * (groove % 2 ? 3 - i : i),
+          3.85,
+          bridgeBar ? 0.102 : 0.112,
+          i % 2 ? -0.51 : 0.51,
+        ),
       );
-      if (bar % 2 === 0 || outro) add("bass", 32 + ((pc + 4) % 12), position, 2.8, 0.13);
-      if (bar % 4 === 1) add("felt", voicing[2]!, position + 2.75, 1.65, 0.041, 0.2, true);
+      if (bar % 2 === 0 || outro)
+        add(
+          "bass",
+          32 + ((pc + 4) % 12),
+          position + (bar % 4 && !outro ? swell.bass : 0),
+          2.8,
+          0.13,
+        );
+      if (!outro && bar % 4 === swell.bar)
+        add("felt", voicing[swell.note]!, position + swell.at, 1.65, 0.041, 0.2, true);
       continue;
     }
     // Downtempo: repeating soft upper arpeggios and an understated pulse.
-    if (style === 4 && !outro) {
+    if (preset === "downtempo" && !outro) {
+      const pulse = pulses[groove]!;
       voicing
         .slice(1)
         .forEach((note, i) => add("pad", note, position, 3.85, 0.037, i % 2 ? -0.58 : 0.58));
-      const arpeggio = isSparse ? [0, 1.5, 2.5] : [0, 0.75, 1.5, 2.5, 3.25];
+      const arpeggio = isSparse ? [0, pulse.arp[2], pulse.arp[4]] : pulse.arp;
       arpeggio.forEach((at, i) =>
         add(
           "rhodes",
-          voicing[(i + bar) % 4]!,
+          voicing[(pulse.notes[i]! + bar) % 4]!,
           position + at,
           0.66,
           i % 2 ? 0.058 : 0.089,
@@ -256,8 +234,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       );
       const low = 32 + ((pc + 4) % 12);
       add("bass", low, position, 1.38, 0.2);
-      if (!isSparse) add("bass", low, position + 2.5, 1.25, 0.164);
-      for (const at of isSparse ? [0, 2] : [0, 1, 2, 3]) add("kick", 1, position + at, 0.55, 0.141);
+      if (!isSparse) add("bass", low, position + pulse.bass, 1.25, 0.164);
+      for (const at of isSparse ? [0, 2] : pulse.kick) add("kick", 1, position + at, 0.55, 0.141);
       if (!isSparse)
         for (const at of [1.5, 2.5, 3.5]) add("hat", 2, position + at, 0.17, 0.031, 0.28);
       continue;
@@ -265,14 +243,14 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
     for (const [at, hold] of outro
       ? ([[0, 3.85]] as const)
       : isSparse
-        ? ([[0, 2.4]] as const)
-        : comp[(bar + style) % comp.length]!) {
+        ? ([[bar % 2 ? groove * 0.25 : 0, 2.4]] as const)
+        : comp[(bar + groove) % comp.length]!) {
       voicing.forEach((note, i) =>
         add(
           keyVoice,
           note,
           position + at + i * (style === 2 ? 0.017 : 0.009),
-          pocket && !outro ? hold * 0.82 : hold,
+          outro ? hold : hold * sustain,
           (style === 2 ? 0.139 : 0.104) * (at ? 0.72 : 1),
           -0.2 + i * 0.09,
         ),
@@ -292,18 +270,19 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
           ),
         );
     }
+    const beat = preset === "downtempo" ? undefined : beats[preset][groove]!;
     const bass = 32 + ((pc + 4) % 12);
     const fifth = bass < 40 ? bass + 7 : bass - 5;
     const next = form[Math.min(bar + 1, last)]![0];
     const approach = nearest((key + next + 11) % 12, bass);
     add("bass", bass, position, outro ? 2.8 : 1.4, 0.255);
-    if (!isSparse && !outro) {
-      add("bass", fifth, position + (style === 1 ? 2.75 : 2), 0.75, 0.2);
+    if (!isSparse && !outro && beat) {
+      add("bass", fifth, position + beat.bass, 0.75, 0.2);
       if (bar % 2 === 1) add("bass", approach, position + 3.5, 0.36, 0.15);
     }
     // Same 3 dB percussion trim as V2, before master gain.
     const drums = 0.708 * (isSparse ? 0.65 : 1);
-    const kickBeats = outro || isSparse ? [0] : kicks[style * 2 + (bar % 2)]!;
+    const kickBeats = outro || isSparse || !beat ? [0] : beat.kick[bar % 2]!;
     for (const at of kickBeats)
       add("kick", style, position + at, 0.55, drums * (style === 1 ? 0.3 : 0.23) * (at ? 0.82 : 1));
     if (!isSparse && !outro)
@@ -361,7 +340,7 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       add(voice, midi, position + at + lag, hold * (0.97 + rand() * 0.05), strength, 0.13, true);
     });
   }
-  return { events, key, bpm };
+  return { events, key, bpm, form };
 }
 
 function oscillator(voice: Voice, n: number) {
@@ -501,7 +480,8 @@ export function render(request: Request): Piece {
       (!Number.isInteger(request.key) || request.key < 0 || request.key > 11))
   )
     throw new RangeError("Invalid radio request");
-  const { events, key, bpm } = arrangement(request);
+  if (request.preset === "house") return renderSoftHouse(request);
+  const { events, key, bpm } = arrangement({ ...request, preset: request.preset });
   const n = request.seconds * sampleRate;
   const a: Piece = { left: new Float32Array(n), right: new Float32Array(n), key, bpm };
   const names: Voice[] = [

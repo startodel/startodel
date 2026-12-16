@@ -57,14 +57,15 @@
     "volume": "Volume",
     "play": "Play",
     "pause": "Pause",
-    "stop": "Stop",
+    "next": "Next track",
     "resume": "Resume",
     "style": {
       "cafe": "Quiet jazz",
       "pocket": "Soft beats",
       "daylight": "Light groove",
       "ambient": "Ambient",
-      "downtempo": "Downtempo"
+      "downtempo": "Downtempo",
+      "house": "Soft House"
     },
     "state": {
       "off": "Off",

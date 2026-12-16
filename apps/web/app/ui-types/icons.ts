@@ -17,7 +17,8 @@ export const icons = {
   dashboard: path("M2.5 2.5H7v5H2.5zM9.5 2.5h4v3h-4zM9.5 8h4v5.5h-4zM2.5 10H7v3.5H2.5z"),
   track: path("M4.5 8H7l2-4h2M7 8l2 4.5h2") + dot(3, 8) + dot(12.5, 4) + dot(12.5, 12.5),
   pause: path("M5.5 3.5v9m5-9v9"),
-  stop: solid("M3.5 3.5h9v9h-9z"),
+  headphones: path("M2 9V8a6 6 0 0 1 12 0v1M2 9h3v5H3a1 1 0 0 1-1-1zM14 9h-3v5h2a1 1 0 0 0 1-1z"),
+  "skip-next": solid("M3 3v10l8-5z") + path("M12.5 3.5v9"),
   volume: path("M2 6h2.5L8 3v10l-3.5-3H2zM10.5 6q1.5 2 0 4M12.5 3.5q3.5 4.5 0 9"),
   muted: path("M2 6h2.5L8 3v10l-3.5-3H2zM11 6.5l3 3m0-3-3 3"),
   shuffle: path(
