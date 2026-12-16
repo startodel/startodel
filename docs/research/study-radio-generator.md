@@ -1,0 +1,164 @@
+# Study radio generator: research
+
+Status: research only. Not a product change. The script under `research/radio-prototype/` is a throwaway renderer. It does not import the Nuxt app, and nothing here should be merged into the learning shell.
+
+Listening files are loudness-matched with `ffmpeg` `loudnorm` aimed at −16 LUFS so timbre can be compared. The table below is the raw render, before that pass.
+
+## 1. What lofi-engine does
+
+The page at <https://lofi-engine.vercel.app/> is the web build of <https://github.com/meel-hd/lofi-engine> (default branch `master`, MIT for the code, Svelte + Vite + Tauri). `package.json` depends on `tone` `^14.9.17`. The published `build/Tone.js` for 14.9.17 is 350,479 bytes, 80,273 bytes gzipped. The npm tarball's unpacked size is about 5.3 MB. Tone.js itself is MIT (Yotam Mann).
+
+It is a realtime Web Audio graph, not an offline render and not a loop player for the music. `src/lib/PlayButton.svelte` builds the graph and starts `Tone.Transport` on play. There is no seed. Decisions use `Math.random()`.
+
+### Arrangement
+
+Transport tempo is fixed at 156 BPM with `swing = 1` (`PlayButton.svelte` lines 50–51). Tone.js 14.9.17's transport delays events that are not on a quarter-note boundary by up to one third of a quarter note (`sin` of the position inside the quarter, times `swing`). With `swing` at 1 that is a hard shuffle of the off-eighths. `humanize = true` (lines 158–162) offsets each event by ±0.02 s in that Tone build.
+
+Felt tempo is half of 156. A half note at 156 BPM is a quarter note at 78 BPM, and the snare pattern `["", "C4"]` at `"2n"` (lines 131–144) lands on beats 2 and 4 of that 78 BPM bar. Hats are eight `"C4"` steps at `"4n"` (straight eighths at 78). The kick, at `"8n"`, is `["C4", "", "", "", "", "", "", "C4", "C4", "", ".", "", "", "", "", ""]` (lines 115–128): a downbeat, the last sixteenth of beat 2, beat 3, and a 10% ghost. Hits are skipped at random (kick 10%, snare and hat 20%).
+
+Chords change every whole note (`"1n"`, about 1.54 s). `ChordProgression.generate(8)` walks a Markov chain over I, ii, iii, IV, V, vi, vii (`src/lib/engine/Chords/Chords.ts`, `ChordProgression.ts`). Each chord is a four-note voicing taken from a 7th/9th/13th interval list, shuffled, then forced upward (`Chord.ts` `generateVoicing`). The root is `key + "3"`. The melody is an eighth-note random walk on a two-octave scale around octave 5, with interval weights `[0.10, 0.30, 0.20, 0.15, 0.15, 0.025, 0.025, 0.05]` (`IntervalWeights.ts`). Density starts at 0.33 and is re-rolled. There is no bass instrument.
+
+Every 16–48 bars `autoDJTransition` picks a new key and progression and sweeps the master lowpass to 300 Hz and back to 1200 Hz (`PlayButton.svelte` around the `lpf.frequency.linearRampTo` calls). After the first sweep the master lowpass does not return to its initial 2000 Hz.
+
+### Timbre and mix
+
+| Stage | What the code does | File |
+| --- | --- | --- |
+| Piano | `Tone.Sampler` of minor-third one-shots, then a 1000 Hz lowpass and a stereo widener at 0.5 | `src/lib/engine/Piano/Piano.ts` |
+| Kick | One MP3, −3 dB | `src/lib/engine/Drums/Kick.ts` |
+| Snare | One MP3, 6000 Hz lowpass, −6 dB, widener 0.3 | `src/lib/engine/Drums/Snare.ts` |
+| Hat | One MP3, 2400 Hz lowpass, −9 dB, widener 0.7 | `src/lib/engine/Drums/Hat.ts` |
+| Bed | Pink `Tone.Noise`, lowshelf at 2000 Hz with default gain 0 (no shelf cut), −32 dB | `src/lib/engine/Drums/Noise.ts` |
+| Master | Compressor threshold −6 dB, ratio 3, attack 0.5 s, release 0.1 s, then a 2000 Hz lowpass | `PlayButton.svelte` lines 41–47 |
+
+`Tone.Sampler` in 14.9.17 uses attack 0 and release 0.1 s. `triggerAttackRelease(notes, "1n")` plays the start of a long piano recording for about 1.5 s and fades. There is no bitcrush, no tape-wow node, and no convolution reverb on the music. The muffled, noisy character is the 1 kHz piano filter, the 2 kHz master filter, the pink bed, and the sampled hammer and decay.
+
+Ambience (rain, fire, jungle, city, waves) is separate looping MP3s under `public/assets/engine/effects/` and `public/assets/engine/tracks/`. The music mode does not need them. They are not part of the quality bar for the study radio.
+
+### Where the sounds come from
+
+`src/lib/engine/Piano/Samples.ts` maps A, C, D#, F# in octaves 1–6, velocity 1 only, to `assets/engine/PianoSamples/`. The repository also contains `v3` files; the running sampler does not load them.
+
+Those files are not byte-identical to a known pack. `A4v1.mp3` in the engine is 212,367 bytes, encoder tag `Lavf58.45.100` / `Lavc58.91`, SHA-256 `cea6157764b2df67cdf2bdf5032701f4d4df47692608b1972872758bb85a2875`. The same note from `@audio-samples/piano-mp3-velocity1@1.0.5` is 159,437 bytes, LAME 3.99.5, SHA-256 `963d8d66efe7ed568de58e31aabb546f2da5b1f052faaab9a00c23296765c449`. Decoded to mono 22,050 Hz, the two waveforms match at lag 0 with correlation 0.99998 and the same duration (13.20 s). `C4v3.mp3` matches `@audio-samples/piano-mp3-velocity3@1.0.5` at correlation 0.99996. That package documents the source as Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0, from <https://archive.org/details/SalamanderGrandPianoV3>, license text at <https://github.com/sfzinstruments/SalamanderGrandPiano/blob/master/LICENSE>. CC BY 3.0 allows commercial use with attribution. The engine's MIT license does not cover the recordings. `src/lib/components/InfoBox/Credits.svelte` credits the maintainer, a background artist, and contributors. It does not credit Alexander Holm or any sample source.
+
+The drum one-shots (`kick.mp3` 3,387 bytes, `hat.mp3` 4,641 bytes, `snare.mp3` 192,723 bytes) carry the same Lavf 58.45 tag and no embedded credit. Duration of the kick is 0.18 s, 44.1 kHz stereo. No license was found. Treat them as unusable.
+
+`public/assets/engine/tracks/night-ambience-17064.mp3` matches the Pixabay page <https://pixabay.com/sound-effects/nature-night-ambience-17064/> (published 2 March 2022). Pixabay's current terms put content published after 9 January 2019 under the Pixabay Content License, not CC0, and forbid distributing the file on a standalone basis (<https://pixabay.com/service/terms/>). The other track names (`city-ambience-9272.mp3`, `office-ambience-6322.mp3`, `old-server-turning-on-and-off-24540.mp3`, `small-waves-onto-the-sand-143040.mp3`, `urban-seagulls-30068.mp3`, `underwater-white-noise-46423.mp3`, `train-to-munich-germany.mp3`) use the same `title-id.mp3` shape. This environment received HTTP 403 from pixabay.com, so those pages were not opened one by one. `Wind-Mark_DiAngelo-1940285615.mp3` names Mark DiAngelo. SoundBible hosts a Mark DiAngelo "Wind" under CC BY 3.0 (<https://soundbible.com/1810-Wind.html>). The engine file was not hash-matched to that download, so its license stays unknown. None of these beds are usable until a file-level license is pinned.
+
+## 2. Why the Startodel radio sounds weak
+
+Main at `4de9a9a`. The exporter is `scripts/radio-wav.mjs` (the task text says `radio-wav.ts`). Six styles, seed 307, 60 s. Raw integrated loudness is already near −17 LUFS because `render` normalizes RMS. The failure is spectrum and repetition, not loudness.
+
+| Render | Centroid | Crest | Sub 20–80 | Bass 80–250 | Low-mid 250–800 | Mid 800–2500 | LUFS | LRA |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| main pocket (Soft beats) | 198 Hz | 16.3 dB | 0.33 | 0.39 | 0.27 | 0.007 | −17.2 | 4.0 LU |
+| main cafe (Quiet jazz) | 196 Hz | 16.5 dB | 0.27 | 0.42 | 0.31 | 0.01 | −17.3 | |
+| main house | 204 Hz | 15.4 dB | 0.29 | 0.38 | 0.32 | 0.01 | −19.5 | 1.8 LU |
+| main downtempo | 151 Hz | 16.6 dB | 0.30 | 0.51 | 0.19 | 0.00 | −18.2 | |
+| #441 cafe | 199 Hz | 17.8 dB | 0.51 | 0.37 | 0.10 | 0.02 | −17.6 | 5.5 LU |
+| #441 downtempo | 189 Hz | 10.2 dB | 0.16 | 0.59 | 0.25 | 0.01 | −17.8 | |
+| reference recreation | 316 Hz | 18.0 dB | 0.29 | 0.11 | 0.53 | 0.04 | −17.8 | 2.4 LU |
+| prototype seed 307 | 313 Hz | 19.7 dB | 0.11 | 0.33 | 0.46 | 0.04 | −18.7 | 2.3 LU |
+| prototype seed 1847 | 324 Hz | 18.7 dB | 0.11 | 0.30 | 0.50 | 0.04 | | |
+
+Band figures are a share of power. #441 pocket, daylight, ambient, and house are byte-identical to main (SHA-256). Only cafe and downtempo changed. Air above 6 kHz is negligible in every row, including the reference, because both engines lowpass.
+
+The reference recreation puts half its power in 250–800 Hz. That is the piano. Main puts about a third there and almost nothing from 800 Hz up. #441 cafe moves the wrong way: low-mid falls from 0.31 to 0.10 and sub rises to 0.51. The sampled upright is present as low thumps; the band where a piano sounds like a piano is gone.
+
+Causes, on main:
+
+- Every melodic voice is a short sum of sines, or noise for the hat and snare. `oscillator` in `apps/web/app/radio/music.ts` (from line 346) has no hammer, no inharmonic decay, and no body resonance. A 1000 Hz lowpass on these waveforms cannot grow piano partials that were never generated. The spectrogram of main pocket is stacked horizontal lines under about 400 Hz.
+- One waveform is reused for every event of a voice and MIDI note (`voices.get` at line 423). Attacks are phase-locked copies.
+- The "room" is two single taps, 31 ms and 47 ms, or 140 ms and 210 ms for soft notes (lines 448–468).
+- The master is a one-pole DC block, `tanh`, and an RMS target of about 0.11 (lines 501–515). There is no lowpass in the lo-fi sense, no noise bed, no compressor, no wow.
+- Hats are filtered noise on every eighth (`music.ts` lines 292–296), with strengths 0.035 and 0.047 after a 0.708 trim. They read as ticks, not a kit.
+- Output rate is 24 kHz (`apps/web/app/radio/spec.ts` line 4). That caps the top end. It is not the main fault: the missing energy is already gone below 800 Hz.
+- The lead is gated to even bars and stays very quiet (`strength` around 0.043 in `arrangement`). The piece is a bass plus a chord pad.
+
+#441 (`21d1e32`, draft PR 441) does use real CC0 recordings for Quiet jazz: Karoryfer Osiris piano, Sneakybass, and Swirly brushes, documented in `apps/web/app/radio/assets/README.md` on that branch. The runtime bank is 16 kHz (`quiet-jazz-v1.json` `sampleRate`). The 14 piano clips are 0.98–1.04 s. `addSample` (`quiet-jazz.ts` lines 232–236) linearly interpolates that 16 kHz buffer up to 24 kHz. A one-second, 8 kHz-bandlimited clip has no room to bloom the way a 13 s Salamander note does when Tone plays its first 1.5 s. The upright pizzicato then owns the sub. Downtempo on that branch is still sines (`downtempo.ts`), and `voice-mix.ts` `finish` is still DC block plus `tanh`. Crest falls to 10.2 dB: a steady pad, more periodic (envelope correlation 0.64 at 0.45 s) than main downtempo.
+
+Soft House on main is the same family of sines (`apps/web/app/radio/soft-house.ts` `oscillator` from line 234). Its LRA of 1.8 LU is a loop that barely breathes.
+
+## 3. Options
+
+Only CC0, or a license that allows a public commercial product (MIT, CC BY with attribution). NC, ND, and unknown are out.
+
+| | Quality | Size | CPU | Seed | License | Effort |
+| --- | --- | --- | --- | --- | --- | --- |
+| a. Better offline synthesis | Limited. FM and a noise-burst kit can add click and mud. They do not add a hammer and a soundboard. KoalaFi, lofi-studio, and LoFiComposer are MIT and already this approach (Tone.js, no samples). | No asset fetch. | Similar to today (main pocket renders 60 s in about 0.7 s here). | Kept. | Clean. | Medium, and the ceiling is audible. |
+| b. CC0 one-shots, generative arrangement | This is what reached the reference spectrum in the prototype, once the notes are long enough and the filter leaves 250–800 Hz. #441 is this option with the notes cut to 1 s at 16 kHz and aimed at a brush trio. | A useful bank is a few MB, fetched with the worker. #441's pack is 803,200 bytes and too small in the wrong way. | Sample playback of 60 s was about 1.7 s here at 44.1 kHz. Same order as today's synth. | Kept, if the renderer stays offline. | Karoryfer Osiris, Sneakybass, and Swirly are CC0 at the pins in PR 441. Salamander is CC BY 3.0, usable if the player credits Alexander Holm. | The next few PRs. |
+| c. Tone.js realtime | The engine proves the sound. Tone's scheduler is `Math.random()`, `humanize`, and a live clock. That fights ADR 0059's seeded offline buffers, the 1.2 s overlap, and the skip crossfade. | About 80 KB gzip for `tone@14.9.17/build/Tone.js`, plus samples. Tree-shaking Tone is poor. | A live graph is light, but the app would hold the context instead of two PCM buffers. | Lost, unless every `Math.random` is replaced. | Code is MIT. Samples are a separate question. | A second player beside `station.ts`. |
+| d. Other engines | Strudel (<https://github.com/tidalcycles/strudel>) is AGPL-3.0 (the `LICENSE` file on `main`). Linking it would pull the AGPL over the MIT app. Felucca's LOFI engine is MIT C DSP, not a browser arrangement. generative.fm was not audited file by file; do not assume its samples are usable. | | | | | |
+
+Unusable as shipped by lofi-engine: the drum MP3s (unknown), the Pixabay beds published after 9 January 2019 (not CC0, no standalone redistribution), and any ambience file whose hash is not pinned to a license.
+
+## 4. Recommendation
+
+Stay with the offline Worker and ADR 0059's queue. Change the sound source and the arrangement, not the transport.
+
+Ship a seeded lo-fi beat for Soft beats (`pocket`): extended chords, a swung eighth-note hat, a backbeat, a sparse piano answer, pink noise, a short damped delay, a little wow, and a soft compressor. Play CC0 piano one-shots that still contain the hammer and the first two seconds of decay. Resample once into the existing 24 kHz buffers. Do not adopt Tone.js. Do not copy lofi-engine's drums or beds.
+
+The prototype is that arrangement at 44.1 kHz with Salamander velocity-1 one-shots (CC BY 3.0, downloaded at runtime, not committed) and synthesized drums. It is evidence for the shape of the mix. The product bank should be the CC0 Karoryfer notes already vetted in PR 441, rebuilt longer and at 32 kHz, so the radio UI does not take on a CC BY credit unless someone explicitly prefers Salamander.
+
+### What changes in ADR 0059
+
+- Say that Study music may use CC0 one-shots. Phrases, loops, and models stay out.
+- Keep the Worker, the seed, the 24 kHz stereo buffers (57.6 MB for 120 s + 180 s), the flag, and desktop-only playback.
+- State a fetch budget: one same-origin bank, on the order of 2–4 MB uncompressed, loaded when the learner presses Play, not at page load.
+- Name the mix: key lowpass around 1–2 kHz, a quiet noise bed, short damped delays, wow small enough to stay musical, peak under −1 dBTP before the 20% volume control.
+- Keep "no server audio" and "no Tone.js".
+
+### Budget
+
+- Size: 24 Salamander MP3s used by the prototype are 4,172,758 bytes. A product pack of fewer, longer, 32 kHz mono trims should land under 4 MB before gzip. The persistent playback buffers stay 57.6 MB.
+- CPU: on this machine, 60 s of the prototype rendered in about 1.7 s after the samples were decoded. A 180 s piece is a few seconds of Worker time, which fits "one piece ahead" of a two-minute buffer. ADR 0059 still requires a check on a modest laptop before the flag is considered for anything beyond desktop.
+
+### Tickets
+
+Each one is a single PR against the learning radio, behind the existing flag.
+
+1. **Rebuild the CC0 bank.** Piano anchors at 32 kHz with at least 2.0 s of decay, one honest resample into 24 kHz, provenance and checksums as PR 441 already does. Acceptance: a 60 s Quiet jazz render whose 250–800 Hz power share is at least twice #441's 0.10, and no runtime fetch of a third-party host.
+2. **Soft-beats arranger.** Seeded 74–88 BPM, extended chords, swung hats, backbeat, sparse answer, a bar of space. Acceptance: two seeds produce different WAV hashes, replay is deterministic, and the 250–800 Hz share on a 60 s render sits between 0.40 and 0.60 (the reference recreation measured 0.53).
+3. **Master chain in the Worker.** Key lowpass, pink noise, short damped delays, mild wow, soft clip. Acceptance: unity-gain integrated loudness near the prototype's −18.7 LUFS, true peak below −1 dBTP, and the 250–800 Hz band still the largest share. The 20% volume control stays where it is.
+4. **Drums with a pinned license.** CC0 one-shots, or the synthesized kit if a listening pass prefers it. Acceptance: every file is CC0 or CC BY with the credit string shown in the player; unknown files are rejected; existing radio tests still pass.
+5. **A numeric guard.** Extend `apps/web/test/radio.test.ts` with centroid and band shares. Acceptance: main pocket (centroid about 198 Hz, mid-band share about 0.007) fails; the new pocket passes.
+6. **Amend ADR 0059** to the decision above. Acceptance: the ADR, the bank README, and the Worker agree on rate, size, and when the bank is fetched.
+
+## Prototype
+
+`research/radio-prototype/render.mjs`
+
+```
+node research/radio-prototype/render.mjs prototype 307 out.wav
+node research/radio-prototype/render.mjs prototype 1847 out.wav
+node research/radio-prototype/render.mjs reference 1 out.wav
+```
+
+`prototype` downloads Salamander velocity 1 from `@audio-samples/piano-mp3-velocity1@1.0.5` into the OS temp directory and synthesizes kick, snare, and hat. `reference` is a seeded offline recreation of the engine's scheduler and filters, using those piano notes plus the engine's drum MP3s. It replaces `Math.random` with the radio's `rng`, and `Array.sort` shuffling with Fisher–Yates, so it is one reproducible draw, not a capture of the live site. The drum files are reference-only.
+
+Seeds 307 and 1847 render at 74 and 80 BPM. Their WAV SHA-256 values differ (`1635a0eb…` and `1e3df464…`).
+
+### How close it gets
+
+On the measurements that separate main from the engine, the prototype lands on the engine: centroid 313 Hz against 316 Hz, low-mid share 0.46 against 0.53, mid share 0.04 against 0.04, crest 19.7 dB against 18.0 dB, loudness range 2.3 LU against 2.4 LU. Main pocket sits at 198 Hz and 0.27 low-mid. #441 cafe sits at 199 Hz and 0.10 low-mid.
+
+That is a spectral match to a recreation, helped by using the same piano family the engine uses. It is not a listening sign-off. The synthesized kick has less sub than their drum sample (0.11 against 0.29). The hats are noise, not their hat recording. The reference itself is not the Vercel page: the live app is unseeded, and this environment did not record it. The spectrograms show the same split the table does. Main pocket is discrete harmonic lines. The prototype and the reference are both a warm band under about 2 kHz with a vertical hit on each beat.
+
+Listen to the mp3s before treating ticket 2 as done. If the prototype still sounds small, the next lever is the drum sample, not another sine oscillator.
+
+## Artifacts
+
+Under `/opt/cursor/artifacts/radio/`, loudness-matched:
+
+- `current-cafe.mp3`, `current-pocket.mp3`, `current-house.mp3` (main, seed 307, 60 s)
+- `pr441-cafe.mp3`, `pr441-downtempo.mp3` (PR 441, same seed)
+- `prototype-lofi-1.mp3` (seed 307), `prototype-lofi-2.mp3` (seed 1847)
+- `reference-lofi-engine.mp3` (seeded recreation, not a live capture)
+- spectrograms `current-pocket-spectrum.png`, `pr441-cafe-spectrum.png`, `prototype-lofi-1-spectrum.png`, `reference-lofi-engine-spectrum.png`
+
+## Friction
+
+1. Matching the piano took the longest detour, on the order of fifteen minutes of downloading and correlating, because lofi-engine re-encoded Salamander with FFmpeg (`Lavf58.45.100`). SHA-256 does not match the CC BY pack even though the waveform correlation is 0.99998. GitHub code search on `meel-hd/lofi-engine` returned no hits, so the engine was read through the git tree API.
+2. `scripts/radio-wav.mjs` writes with `flag: "wx"` (line 35). A second render to the same path throws `EEXIST`. The prototype's first pass also requested `Fs1v1.mp3` and got HTTP 404; the pack uses `F%231v1.mp3`. The first mix was far too much kick (centroid 139 Hz, sub share 0.53) and had to be rendered again.
+3. The task names `scripts/radio-wav.ts`. The file is `scripts/radio-wav.mjs`. Pixabay responded HTTP 403 from this VM, so only `night-ambience-17064` was confirmed from a search result, not by opening the page. There is no loudness or spectrum mode on the exporter, so every comparison was a separate Python pass over the WAV.
+4. A `--analyze` flag on `scripts/radio-wav.mjs` that prints LUFS, centroid, and the six bands, and that overwrites the output path, would have cut the measurement loop roughly in half. A single sentence in ADR 0059 naming 250–800 Hz as the band that has to move would have made #441's 16 kHz, 1-second trims an obvious miss before another draft.
