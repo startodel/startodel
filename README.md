@@ -119,4 +119,4 @@ Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING
 
 ## License
 
-The Startodel source code is [MIT licensed](LICENSE) © Nick Kosarev. Tracks and other user content belong to their authors. See the [Terms of Use](docs/legal/terms.en.md) for the permissions that come with publishing a Track. Send complaints, legal notices and privacy requests to abuse@startodel.com.
+The Startodel source code is [MIT licensed](LICENSE) © Nick Kosarev. The bundled Quiet Jazz sample recordings are separately released under [CC0 1.0](apps/web/app/radio/assets/CC0-1.0.txt); see their [recording provenance](apps/web/app/radio/assets/quiet-jazz-provenance.json). Tracks and other user content belong to their authors. See the [Terms of Use](docs/legal/terms.en.md) for the permissions that come with publishing a Track. Send complaints, legal notices and privacy requests to abuse@startodel.com.

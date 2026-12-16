@@ -7,13 +7,57 @@ import { planSoftHouse } from "../app/radio/soft-house.ts";
 import { choosePreset, presets, sampleRate } from "../app/radio/spec.ts";
 
 import { readFileSync } from "node:fs";
-import { decodeJazzBank } from "../app/radio/jazz-bank.ts";
+import { decodeJazzBank, interpolateJazzFrame } from "../app/radio/jazz-bank.ts";
 const assets = new URL("../app/radio/assets/", import.meta.url);
 const pack = readFileSync(new URL("quiet-jazz-v1.pcm", assets));
 const manifest = JSON.parse(readFileSync(new URL("quiet-jazz-v1.json", assets), "utf8"));
 const jazzBank = decodeJazzBank(new Uint8Array(pack).buffer, manifest);
 
 describe("learning radio synthesis", () => {
+  test("rejects missing, unknown or mismatched jazz sample articulation", () => {
+    const rows = manifest.samples as Array<{ instrument: string; articulation?: string }>;
+    const payload = new Uint8Array(pack).buffer;
+    for (const [instrument, bad] of [
+      ["piano", [undefined, "tremolo", "pluck", "tap"]],
+      ["bass", [undefined, "sustain", "sweep"]],
+      ["brush", [undefined, "unknown", "sustain", "pluck"]],
+    ] as const) {
+      const index = rows.findIndex((s) => s.instrument === instrument);
+      expect(index).not.toBe(-1);
+      for (const articulation of bad) {
+        const samples = rows.map((s, i) => {
+          if (i !== index) return s;
+          const row = { ...s, articulation };
+          if (articulation === undefined) delete row.articulation;
+          return row;
+        });
+        expect(() => decodeJazzBank(payload, { ...manifest, samples })).toThrow(
+          "Invalid jazz sample",
+        );
+      }
+    }
+  });
+
+  test("fractional jazz reads never cross into the next clip or beyond the final one", () => {
+    const pcm = Int16Array.of(100, 200, 300, 32767, 500, 700);
+    const first = { offset: 0, length: 3 };
+    const last = { offset: 3, length: 3 };
+    for (const semitones of [-7, 0, 5]) {
+      const step = (16000 / sampleRate) * 2 ** (semitones / 12);
+      for (let frame = 0; frame < 4; frame += step) {
+        expect(interpolateJazzFrame(pcm, first, frame)).toBeCloseTo(
+          frame < 2 ? 100 + 100 * frame : 0,
+        );
+        const expected =
+          frame < 1 ? 32767 + (500 - 32767) * frame : frame < 2 ? 500 + 200 * (frame - 1) : 0;
+        expect(interpolateJazzFrame(pcm, last, frame)).toBeCloseTo(expected);
+      }
+    }
+    expect(interpolateJazzFrame(pcm, first, 1.999)).toBeCloseTo(299.9);
+    expect(interpolateJazzFrame(pcm, first, 2)).toBe(0);
+    expect(interpolateJazzFrame(pcm, last, 2)).toBe(0);
+  });
+
   test("quiet jazz articulates separate hands, an upright walk and real brush hits", () => {
     expect(createHash("sha256").update(pack).digest("hex")).toBe(manifest.pcmSha256);
     expect(() => decodeJazzBank(new ArrayBuffer(16), manifest)).toThrow(RangeError);

@@ -1,4 +1,10 @@
-import { selectSample, type Articulation, type Instrument, type JazzBank } from "./jazz-bank.ts";
+import {
+  interpolateJazzFrame,
+  selectSample,
+  type Articulation,
+  type Instrument,
+  type JazzBank,
+} from "./jazz-bank.ts";
 import type { Piece } from "./music.ts";
 import { rng } from "./score.ts";
 import { sampleRate, type Request } from "./spec.ts";
@@ -244,12 +250,9 @@ function addSample(out: Piece, bank: JazzBank, e: JazzEvent) {
   const right = amplitude * Math.sqrt(1 + e.pan);
   let frame = 0;
   for (let i = 0; i < count; i++, frame += step) {
-    const k = frame | 0;
-    const a = bank.pcm[sample.offset + k]!;
-    const b = bank.pcm[sample.offset + k + 1]!;
     const edge = Math.min(1, i / 56, (count - i) / 380, (hold + release - i) / release);
     const releaseGain = i > hold ? edge ** 2 : edge;
-    const v = (a + (b - a) * (frame - k)) * releaseGain;
+    const v = interpolateJazzFrame(bank.pcm, sample, frame) * releaseGain;
     out.left[start + i] = out.left[start + i]! + v * left;
     out.right[start + i] = out.right[start + i]! + v * right;
   }
