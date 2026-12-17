@@ -359,6 +359,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
     UiTrackProgramme: "UiTrackOverview",
+    UiTrackPractice: "UiTrackOverview",
+    UiTrackPracticeRows: "UiTrackPractice",
     UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
@@ -812,12 +814,14 @@ test("the Track, the Topic and their specimen render the same overviews and visi
     "UiTrackNavigation",
     "UiTrackProgramme",
     "UiProgress",
-    "UiTrackStrip",
+    "UiTrackPractice",
     "UiTrackBoard",
     "UiTopicDetails",
     "UiTrackSources",
   ])
     expect(overview).toContain("<" + tag);
+  expect(sourceOf("components/ui/TrackProgramme.vue")).toContain("<UiMasteryRing");
+  expect(sourceOf("components/ui/TrackProgress.vue")).not.toContain("<UiTable");
   for (const kind of ["lesson", "finished", "awaiting_author"])
     expect(overview).toContain("nextAction?.kind === '" + kind + "'");
   expect(sourceOf("components/ui/TopicOverview.vue")).toContain("<UiTopicDetails");

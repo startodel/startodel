@@ -109,6 +109,13 @@ const lessonTo = () => screenPath("lesson");
           outcome: 'not-started',
         },
         {
+          id: 'prior',
+          title: 'Clear the interval',
+          locked: true,
+          remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
+          outcome: 'solved',
+        },
+        {
           id: 'timers',
           title: 'Compare two timers',
           locked: true,

@@ -1,3 +1,4 @@
+import { exerciseV2 } from "./exercise-v2";
 import { chromePath, chromium } from "./browser";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
@@ -56,6 +57,104 @@ export function topicSelectionHttpTests(
       ).toBe(true);
     }
   });
+
+  test.runIf(!!chromePath())(
+    "the Track is usable before reviews load and late progress preserves #exercises",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const data = forUser(db, user.id);
+      await data.updateProfile({ onboardedAt: new Date() });
+      const track = await data.createTrack("Delayed reviews");
+      const first = await data.upsertTopic({ slug: "delayed/first", title: "Review topic" });
+      const second = await data.upsertTopic({ slug: "delayed/second", title: "Next topic" });
+      await data.attachTopics(track.id, [first.slug, second.slug]);
+      const read = (await data.createLesson({
+        topicId: first.id,
+        title: "Practice quiz",
+        blocks: [
+          {
+            type: "quiz",
+            id: "q",
+            questions: [
+              { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+            ],
+          },
+        ],
+      }))!;
+      const next = (await data.createLesson({ topicId: second.id, title: "Keep reading" }))!;
+      await data.markLessonRead(read.id);
+      await data.recordQuizAttempt(read.id, "q", [0], "ui");
+      const { id: _id, ...body } = exerciseV2;
+      const exercise = (await data.createTrackExercise(track.id, { body, unlockedBy: [read.id] }))!;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        page.setDefaultTimeout(5000);
+        const separator = cookie.indexOf("=");
+        await page
+          .context()
+          .addCookies([
+            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+          ]);
+        const endpoint = origin + "/api/tracks/" + track.slug + "/progress";
+        await page.route(
+          endpoint,
+          async (route) => {
+            await gate;
+            await route.continue();
+          },
+          { times: 1 },
+        );
+        const [response] = await Promise.all([
+          page.goto(origin + "/tracks/" + track.slug + "#exercises"),
+          page.waitForRequest(endpoint),
+        ]);
+        const html = (await response!.text()).split('<script type="application/json"')[0]!;
+        expect(html).toContain(next.title);
+        expect(html).toContain('id="exercises"');
+        expect(html).not.toContain('class="s-track-progress__next"');
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        // Exercise the fallback for browsers without native scroll anchoring.
+        await page.addStyleTag({ content: "html { overflow-anchor: none }" });
+        await page.evaluate(() => document.fonts.ready);
+        const tasks = page.locator("#exercises");
+        await page.locator('.s-course__row[aria-current="step"]').waitFor();
+        expect(await tasks.locator('a[href="/exercises/' + exercise.id + '"]').isVisible()).toBe(
+          true,
+        );
+        await tasks.locator(".s-practice-switch button").last().press("Enter");
+        await tasks.getByRole("searchbox").waitFor();
+        const top = async () => (await tasks.boundingBox())!.y;
+        const before = await top();
+        expect(before).toBeGreaterThanOrEqual(
+          (await page.locator(".s-topbar").boundingBox())!.height,
+        );
+        expect(before).toBeLessThan(100);
+        const review = page.locator(".s-track-progress__next");
+        expect(await review.count()).toBe(0);
+        release();
+        await review.waitFor();
+        expect(await review.getAttribute("href")).toContain("/reviews/" + first.id + "/practice");
+        await page.getByRole("button", { name: /Quiz mistakes/ }).waitFor();
+        expect(Math.abs((await top()) - before)).toBeLessThan(2);
+        expect(await tasks.getByRole("searchbox").isVisible()).toBe(true);
+        await page.route(endpoint, (route) => route.fulfill({ status: 422 }), { times: 1 });
+        await page.reload();
+        await page.locator(".s-track-progress button").click();
+        await review.waitFor();
+      } finally {
+        release();
+        await browser.close();
+      }
+    },
+    30_000,
+  );
 
   test.runIf(!!chromePath())(
     "a hydrated Read the original click persists the Reading Language and refreshes the Track",

@@ -17,10 +17,26 @@ if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
 const track = computed(() => data.value?.track);
-const progress = await useFetch(
+// The graph already supplies the programme, next Lesson and exercise outcomes.
+// Fetch reviews and quiz history only after the client can display the Track.
+const progress = useLazyFetch(
   `/api/tracks/${encodeURIComponent(String(route.params.slug))}/progress`,
-  { immediate: false },
+  {
+    server: false,
+  },
 );
+watch([progress.data, progress.error], async () => {
+  if (!import.meta.client || location.hash !== "#exercises") return;
+  const section = document.getElementById("exercises");
+  if (!section) return;
+  const { top, bottom } = section.getBoundingClientRect();
+  // Respect scrolling away from practice and native browser scroll anchoring.
+  if (bottom <= 0 || top > parseFloat(getComputedStyle(section).scrollMarginTop) + 1) return;
+  await nextTick();
+  if (!section.isConnected || location.hash !== "#exercises") return;
+  const shift = section.getBoundingClientRect().top - top;
+  if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+});
 const { ownerId, codes, links } = useTrackPages(track, true);
 const [{ data: audit, refresh: refreshAudit }, { data: analytics }] = await Promise.all([
   useTrackAudit(ownerId),
@@ -241,6 +257,7 @@ async function save() {
     <template #progress>
       <UiTrackProgress
         :data="progress.data.value ?? undefined"
+        :next-lesson="data?.nextAction?.kind === 'lesson' ? data.nextAction.lessonId : undefined"
         :failed="!!progress.error.value"
         @load="progress.refresh()"
       />
