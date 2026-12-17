@@ -379,7 +379,7 @@ Reordering original options or questions invalidates the Translation at each aff
 
 `insert_lesson_block`, `delete_lesson_block`, `move_lesson_block`, `move_lesson`, and `insert`, `delete` and `move` ops reject a `language` other than the original. Change structure only on the original.
 
-After you edit an original, call `get_translation_status`, refresh the Translation, then call `check_track` on a Track that includes the Topic. Fix every missing Translation and Stale Translation warning or justify it. `get_translation_status` lists Block ids with no translated text in `untranslatedBlockIds`. Those gaps are not warnings from `check_track`. A write to a Translation records the current revision for the whole Translation, so reread every translated field, not only the part you change.
+After you edit an original, call `get_translation_status`, refresh the Translation, then call `check_track` on a Track that includes the Topic. Fix every missing Translation and Stale Translation warning or justify it. `get_translation_status` lists Block ids with no translated text in `untranslatedBlockIds`. Those gaps are not warnings from `check_track`. For Track Exercises, the Owner’s `exercises` list in `get_translation_status` reports each Available Language as `original`, `up_to_date`, `stale` or `missing`. A changed original Exercise body makes its existing Translation stale. A write to a Translation records the current revision for the whole Translation, so reread every translated field, not only the part you change.
 
 ## Order Lessons in a Topic
 

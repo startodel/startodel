@@ -1,10 +1,12 @@
 import { catalogForUser } from "./catalog.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
 import {
+  blockHash,
   checkTrack,
   translationReport,
   type LessonBlocks,
   type LessonTerms,
+  type LanguageTranslationStatus,
   type TrackGraphEdge,
   type TranslationReportInput,
 } from "@startodel/core";
@@ -15,6 +17,8 @@ import {
   lessonTranslations,
   lessons,
   topicTranslations,
+  trackExercises,
+  trackExerciseTranslations,
   trackTranslations,
   tracks,
 } from "./schema.ts";
@@ -178,6 +182,52 @@ export function trackChecks(db: Connection, userId: string) {
     return { report, topics: loaded.topics, trackId: loaded.graph.track.id };
   }
 
+  async function exerciseStatuses(
+    trackId: string,
+    original: string,
+    languages: readonly LanguageTranslationStatus[],
+  ) {
+    const rows = await db
+      .select({
+        exerciseId: trackExercises.id,
+        position: trackExercises.position,
+        body: trackExercises.body,
+        migration: trackExercises.migration,
+        language: trackExerciseTranslations.language,
+        sourceHash: trackExerciseTranslations.sourceHash,
+      })
+      .from(trackExercises)
+      .leftJoin(
+        trackExerciseTranslations,
+        and(
+          eq(trackExerciseTranslations.userId, trackExercises.userId),
+          eq(trackExerciseTranslations.exerciseId, trackExercises.id),
+        ),
+      )
+      .where(and(eq(trackExercises.userId, userId), eq(trackExercises.trackId, trackId)))
+      .orderBy(trackExercises.position);
+    return Array.from(
+      Map.groupBy(rows, (row) => row.exerciseId),
+      ([exerciseId, versions]) => {
+        const { body, migration, position } = versions[0]!;
+        const current = blockHash(body);
+        return {
+          exerciseId,
+          position,
+          ...(migration && { migration }),
+          languages: languages.map(({ language }): LanguageTranslationStatus => {
+            if (language === original) return { language, status: "original" };
+            const row = versions.find((version) => version.language === language);
+            return {
+              language,
+              status: !row ? "missing" : row.sourceHash === current ? "up_to_date" : "stale",
+            };
+          }),
+        };
+      },
+    );
+  }
+
   return {
     checkTrackWithContent,
     async checkTrack(...args: Parameters<typeof checkTrackWithContent>) {
@@ -186,10 +236,15 @@ export function trackChecks(db: Connection, userId: string) {
     async getTranslationStatus(ref: CatalogKey, language?: string) {
       const loaded = await load(ref);
       if (!loaded) return;
+      const { id, slug, enrolled } = loaded.graph.track;
+      const report = translationReport(reportInput(loaded, language));
       return {
-        id: loaded.graph.track.id,
-        slug: loaded.graph.track.slug,
-        ...translationReport(reportInput(loaded, language)),
+        id,
+        slug,
+        ...report,
+        ...(!enrolled && {
+          exercises: await exerciseStatuses(id, report.primaryLanguage, report.track.languages),
+        }),
       };
     },
   };

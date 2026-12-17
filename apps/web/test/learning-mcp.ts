@@ -8258,6 +8258,91 @@ export function learningMcpTests(
       expect(await other.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
     });
 
+    test("the Owner sees Track Exercise Translation status, including stale rows hidden from learners", async () => {
+      const { call, user } = await connect();
+      const { db } = environment();
+      const track = await call("create_track", {
+        title: "Signals",
+        slug: fixtureIdentity("signals"),
+        language: "en",
+      });
+      const ref = { trackId: track.id };
+      await call("update_track", { id: track.id, availableLanguages: ["en", "ru"] });
+      await call("upsert_topics", { topics: [{ slug: "events", title: "Events" }] });
+      await call("attach_topics_to_track", { ...ref, slugs: ["events"] });
+      const lesson = await call("create_lesson", {
+        topic: "events",
+        title: "Order",
+        blocks: [{ type: "theory", markdown: "An event is sent before it is received." }],
+      });
+      const input = { ...ref, unlockedBy: [lesson.id], body: explanation };
+      const translation = { language: "ru", exercise: { title: "События" } };
+      const stale = await call("create_track_exercise", { ...input, translation });
+      await call("update_track_exercise", {
+        exerciseId: stale.id,
+        body: { ...explanation, title: "New order" },
+      });
+      const current = await call("create_track_exercise", { ...input, translation });
+      const missing = await call("create_track_exercise", input);
+      // Legacy is a migration-only state, not writable through MCP.
+      const legacy = await call("create_track_exercise", { ...input, position: 0 });
+      const legacyBody = referenceBody({
+        kind: "explain",
+        prompt: "Describe the events.",
+        solution: "Send then receive.",
+      });
+      await db.$client.query(
+        "update track_exercises set migration='legacy', body=$1 where user_id=$2 and id=$3",
+        [JSON.stringify(legacyBody), user.id, legacy.id],
+      );
+      const rows = [
+        { exerciseId: legacy.id, position: 0, migration: "legacy", status: "missing" },
+        { exerciseId: stale.id, position: 1, status: "stale" },
+        { exerciseId: current.id, position: 2, status: "up_to_date" },
+        { exerciseId: missing.id, position: 3, status: "missing" },
+      ];
+      const report = await call("get_translation_status", ref);
+      const full = rows.map(({ status, ...entry }) => ({
+        ...entry,
+        languages: [
+          { language: "en", status: "original" },
+          { language: "ru", status },
+        ],
+      }));
+      expect(report.exercises).toEqual(full);
+      const empty = await call("create_track", { title: "Empty", slug: "empty" });
+      expect((await call("get_translation_status", { trackId: empty.id })).exercises).toEqual([]);
+      const filtered = await call("get_translation_status", { ...ref, language: "ru" });
+      expect(filtered.exercises).toEqual(
+        rows.map(({ status, ...entry }) => ({ ...entry, languages: [{ language: "ru", status }] })),
+      );
+
+      const learner = await connect();
+      expect(await learner.call("get_translation_status", ref, true)).toEqual({
+        error: "Not found",
+      });
+      const owner = forUser(db, user.id);
+      await owner.setTrackVisibility(track.id, "public", true);
+      const reader = forUser(db, learner.user.id);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track.slug);
+      await reader.markLessonRead(lesson.id);
+      const { exercises: _exercises, ...unchanged } = await call("get_translation_status", ref);
+      expect(await learner.call("get_translation_status", ref)).toEqual(unchanged);
+      const target = { exerciseId: stale.id };
+      const read = () => learner.call("read_track_exercise", { ...target, language: "ru" });
+      expect((await read()).body.title).toBe("New order");
+      const { revision } = await call("get_track_exercise", target);
+      await call("update_track_exercise", { ...target, expectedRevision: revision, translation });
+      expect(
+        (await call("get_translation_status", { ...ref, language: "ru" })).exercises[1],
+      ).toEqual({
+        ...target,
+        position: 1,
+        languages: [{ language: "ru", status: "up_to_date" }],
+      });
+      expect((await read()).body.title).toBe("События");
+    });
+
     test("translation status, visible languages and check_track warnings", async () => {
       const { call, client, user } = await connect();
       const other = await connect();
