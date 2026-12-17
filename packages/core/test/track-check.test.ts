@@ -843,6 +843,90 @@ const comparison = (language: string, before: string, after: string) => ({
 const snippetFindings = (blocks: unknown[]) =>
   report([lesson(blocks)]).issues.filter((i) => i.code === "quiz_question_needs_code");
 
+const groupedExample = {
+  type: "code",
+  id: "counter-example",
+  language: "js",
+  entry: "main.js",
+  files: [
+    { path: "helper.js", code: "export const server = 1;" },
+    { path: "main.js", code: "const total = 2;" },
+  ],
+};
+
+test("a helper-only identifier does not make a later Quiz question need code", () => {
+  expect(
+    snippetFindings([
+      groupedExample,
+      theory(),
+      quiz([asked("What does a server provide?", 0, ["A service", "An address"])]),
+    ]),
+  ).toEqual([]);
+});
+
+test("helper declarations still count as declared names in teaching vocabulary", () => {
+  const block = {
+    ...groupedExample,
+    files: [
+      ...groupedExample.files,
+      { path: "labels.js", code: "let FirstAPI, SecondAPI, ThirdAPI" },
+    ],
+  };
+  const intro = theory("intro", "Use FirstAPI, SecondAPI and ThirdAPI.");
+  const termWarning = (blocks: unknown[]) =>
+    report([lesson([intro, ...blocks])]).issues.some((i) => i.code === "block_too_many_new_terms");
+  expect(termWarning([groupedExample])).toBe(true);
+  expect(termWarning([block])).toBe(false);
+});
+
+test("a Quiz warning names the first identifier in the first matching field and its first declaring Block", () => {
+  const single = { type: "code", id: "single", language: "js", code: "let total = 3, retry = 4" };
+  const pair = comparison("js", "const origin = 1", "const target = 2");
+  const variants = [
+    { prompt: "Where is total?", code: { language: "js", source: "let total = 0" } },
+    { prompt: "Where does retry run?" },
+    { prompt: "Where is origin?" },
+  ];
+  const block = quiz([
+    { ...asked("Compare total with retry.", 0, ["origin", "target"]), variants },
+    { ...asked("Explain this code.", 0, ["target then origin", "total"]), variants },
+    { ...asked("Which value changed?", 0, ["A", "B"]), variants },
+    asked("Explain the switch.", 0, ["origin", "target"]),
+  ]);
+  const findings = snippetFindings([groupedExample, single, pair, block]);
+  expect(findings).toEqual(
+    [
+      ["total", "counter-example"],
+      ["target", "pair"],
+      ["retry", "single"],
+      ["origin", "pair"],
+    ].map(([name, source], index) => ({
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      lessonId,
+      questionIndex: index,
+      code: "quiz_question_needs_code",
+      severity: "warning",
+      blockId: "check",
+      patchPath: `questions[${index}].code`,
+      message: `Quiz question ${index + 1} in Lesson "When a timer runs" (lesson-1), Block check, may need code: "${name}" is declared in Block ${source}. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
+    })),
+  );
+});
+
+test("position or wording without an identifier keeps the generic Quiz warning", () => {
+  const adjacent = quiz([asked("Choose a color.", 0, ["Blue", "Red"])], "adjacent");
+  const later = quiz([asked("What does this code return?", 0, ["Blue", "Red"])], "later");
+  expect(
+    snippetFindings([groupedExample, adjacent, theory(), later]).map((i) => i.message),
+  ).toEqual(
+    ["adjacent", "later"].map(
+      (id) =>
+        `Quiz question 1 in Lesson "When a timer runs" (lesson-1), Block ${id}, may need code. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
+    ),
+  );
+});
+
 test.each([
   {
     language: "en",
