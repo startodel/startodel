@@ -1,10 +1,10 @@
 import { compareExpectedOutput, type Block, type OutputCheck } from "@startodel/core";
 import { authorRunnerBudget, codeRunRequest, RunnerError, runForUser } from "../lib/runner";
 import type { UserData } from "./register";
+import { validationLimit, validationPage, type Interruption } from "./track-validation";
 
-// One deadline for the whole call, including an in-flight Runner request.
+// Block previews keep their own shorter deadline.
 export const OUTPUT_CHECK_MS = 10_000;
-export const MAX_TRACK_OUTPUT_CHECKS = 10;
 
 type Retry = { reason: string; retryAfterSeconds: number };
 
@@ -33,44 +33,79 @@ export async function checkOutput(
 type CheckedTrack = NonNullable<Awaited<ReturnType<UserData["checkTrackWithContent"]>>>;
 
 /** Use the same original Lessons as the static report. Run one program at a time. */
-export async function checkTrackOutput(userId: string, { report, topics }: CheckedTrack) {
-  const deadline = AbortSignal.timeout(OUTPUT_CHECK_MS);
-  let total = 0;
-  let verified = 0;
-  let stopped: Retry | undefined;
+export async function checkTrackOutput(
+  userId: string,
+  { trackId, report, topics }: CheckedTrack,
+  deadline: AbortSignal,
+  outputCursor?: string,
+) {
+  const candidates = [];
   for (const topic of topics) {
     for (const lesson of topic.lessons) {
       if (!Array.isArray(lesson.blocks)) continue;
       for (const block of lesson.blocks) {
-        if (block?.type !== "code" || !block.runnable || block.expectedOutput === undefined)
-          continue;
-        total++;
-        if (stopped || total > MAX_TRACK_OUTPUT_CHECKS || deadline.aborted) continue;
-        const check = await checkOutput(userId, block, deadline);
-        if ("retryAfterSeconds" in check)
-          stopped = { reason: check.reason, retryAfterSeconds: check.retryAfterSeconds };
-        if (check.status === "not_verified") continue;
-        verified++;
-        if (check.status === "mismatch")
-          report.issues.push({
-            code: "expected_output_mismatch",
-            severity: "warning",
-            slugs: [topic.slug],
-            topicId: topic.id,
-            lessonId: lesson.id,
-            blockId: block.id,
-            patchPath: "expectedOutput",
-            message:
-              "Standard output differs from expectedOutput." +
-              (check.exitCode ? ` Program exited with code ${check.exitCode}.` : ""),
-            diff: check.diff,
-          });
+        if (block?.type === "code" && block.runnable && block.expectedOutput !== undefined)
+          candidates.push({ topicId: topic.id, slug: topic.slug, lessonId: lesson.id, block });
       }
     }
   }
+  const page = validationPage(
+    trackId,
+    "outputCursor",
+    candidates.map(({ lessonId, block }) => lessonId + ":" + block.id),
+    outputCursor,
+  );
+  let matched = 0;
+  let mismatched = 0;
+  let stopped: Interruption | undefined;
+  let index = page.start;
+  for (; index < candidates.length; index++) {
+    stopped = validationLimit(userId, deadline);
+    if (stopped) break;
+    const { topicId, slug, lessonId, block } = candidates[index]!;
+    const check = await checkOutput(userId, block, deadline);
+    if (deadline.aborted) {
+      stopped = { reason: "timeout" };
+      break;
+    }
+    if ("retryAfterSeconds" in check) {
+      stopped = { reason: check.reason, retryAfterSeconds: check.retryAfterSeconds };
+      break;
+    }
+    if (check.status === "match") matched++;
+    if (check.status === "mismatch") {
+      mismatched++;
+      report.issues.push({
+        code: "expected_output_mismatch",
+        severity: "warning",
+        slugs: [slug],
+        topicId,
+        lessonId,
+        blockId: block.id,
+        patchPath: "expectedOutput",
+        message:
+          "Standard output differs from expectedOutput." +
+          (check.exitCode ? ` Program exited with code ${check.exitCode}.` : ""),
+        diff: check.diff,
+      });
+    }
+  }
+  const total = candidates.length;
+  const verified = matched + mismatched;
   return {
     ...report,
     runnerBudget: authorRunnerBudget(userId),
-    ...(total && { outputChecks: { verified, notVerified: total - verified, ...stopped } }),
+    ...((total || outputCursor) && {
+      outputChecks: {
+        total,
+        verified,
+        matched,
+        mismatched,
+        notVerified: index - page.start - verified,
+        ...page.counts(index),
+        ...stopped,
+        ...page.continuation(index),
+      },
+    }),
   };
 }

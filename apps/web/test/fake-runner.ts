@@ -22,8 +22,10 @@ export async function fakeRunner() {
     req.setEncoding("utf8");
     for await (const chunk of req) body += chunk;
     requests.push(JSON.parse(body));
-    if (fake.status === 429) res.setHeader("Retry-After", "7");
-    res.writeHead(fake.status, { "content-type": "application/json" });
+    if (fake.holdAt === requests.length) return; // Let the call deadline abort this request.
+    const status = fake.statusAt.get(requests.length) ?? fake.status;
+    if (status === 429) res.setHeader("Retry-After", "7");
+    res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify({ ...result, ...fake.replies.shift() }));
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -34,6 +36,8 @@ export async function fakeRunner() {
     result,
     replies: [] as Partial<RunResult>[],
     requests,
+    holdAt: 0,
+    statusAt: new Map<number, number>(),
     status: 200,
     close() {
       server.close();
