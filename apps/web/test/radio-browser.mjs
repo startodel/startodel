@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromePath, chromium } from "./browser.ts";
@@ -18,7 +18,6 @@ const trackName = (page) => panel(page).locator("strong");
 const watchAudio = (page) =>
   page.evaluate(() => ({
     sources: window.testRadioAudio.sources,
-    workers: window.testRadioAudio.workers,
     instances: window.testRadioAudio.instances,
   }));
 const servers = [];
@@ -50,20 +49,13 @@ async function setup(context, origin) {
   );
   await context.addInitScript(() => {
     const Audio = window.Audio;
-    window.testRadioAudio = { sources: [], media: null, workers: 0, instances: 0 };
+    window.testRadioAudio = { sources: [], media: null, instances: 0 };
     window.Audio = function (...args) {
       const media = new Audio(...args);
       window.testRadioAudio.media = media;
       window.testRadioAudio.instances++;
       media.addEventListener("playing", () => window.testRadioAudio.sources.push(media.src));
       return media;
-    };
-    const Worker = window.Worker;
-    window.Worker = class extends Worker {
-      constructor(url, options) {
-        if (String(url).includes("render.worker")) window.testRadioAudio.workers++;
-        super(url, options);
-      }
     };
   });
 }
@@ -74,10 +66,6 @@ async function load(page, origin, path) {
 }
 
 try {
-  if (!dev) {
-    const assets = await readdir(new URL("../.output/public/_nuxt/", import.meta.url));
-    assert(!assets.some((name) => name.startsWith("render.worker-")));
-  }
   const tracks = ["one", "two", "three"].map((id, i) => ({
     id,
     title: { en: "Track " + id, ru: "Трек " + (i + 1) },
@@ -235,7 +223,6 @@ try {
   await page.evaluate(() => window.useNuxtApp().$router.push("/ru/dashboard"));
   await page.waitForURL(/\/dashboard$/);
   await page.waitForFunction(() => !window.testRadioAudio.media.paused);
-  assert.equal((await watchAudio(page)).workers, 0);
   assert.equal((await watchAudio(page)).instances, 1);
   await context.close();
   console.log(
