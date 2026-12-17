@@ -1,5 +1,6 @@
 import { bank } from "./bank";
-import { dampPianoChord, type Part, type Score } from "./score-model";
+import { pianoSample } from "./piano-samples";
+import type { Part, Score } from "./score-model";
 
 // Столик у окна: new 64-bar score, not a reconstruction of the Room Mix.
 // Fixed written voicings, bass, brush swing and sparse answers; no random source
@@ -146,6 +147,7 @@ const parts: Record<RecordedPart, Part> = {
     gain: 0.335,
     hp: 154,
     lp: 6100,
+    presence: [1500, 1.15],
     pan: 0,
     attack: 0.006,
     release: 0.16,
@@ -157,6 +159,7 @@ const parts: Record<RecordedPart, Part> = {
     gain: 0.335,
     hp: 154,
     lp: 6100,
+    presence: [1500, 1.15],
     pan: 0,
     attack: 0.005,
     release: 0.145,
@@ -168,6 +171,7 @@ const parts: Record<RecordedPart, Part> = {
     gain: 0.128 * 10 ** (-5.5 / 20),
     hp: 215,
     lp: 4750,
+    presence: [1550, 1],
     pan: 0,
     attack: 0.009,
     release: 0.13,
@@ -206,18 +210,18 @@ function add(who: Role, id: number, t: number, m: string | number, hold: number,
   switch (who) {
     case "keys": {
       const high = v > 0.36;
-      const [sample, pitch] = nearest("upright_" + (high ? 2 : 1) + "_", k);
+      const [sample, pitch] = pianoSample(high ? 2 : 1, k);
       parts[high ? "med" : "low"].notes.push([
         ts,
         sample,
-        round(dampPianoChord(k <= 59 ? Math.min(ds, 0.91) : ds)),
+        round(k <= 59 ? Math.min(ds, 0.91) : ds),
         round(v * (k <= 59 ? 0.74 : 1) * (high ? 0.57 : 1)),
         pitch,
       ]);
       break;
     }
     case "reply": {
-      const [sample, pitch] = nearest("upright_1_", k);
+      const [sample, pitch] = pianoSample(1, k);
       parts.reply.notes.push([ts, sample, round(ds), round(v), pitch]);
       break;
     }

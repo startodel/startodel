@@ -1,7 +1,7 @@
 {
   "license": "CC0-1.0",
   "licenses": {
-    "piano": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/LICENSE",
+    "piano": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/LICENSE",
     "bass": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/LICENSE",
     "brush": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/license",
     "kit": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE"
@@ -188,52 +188,88 @@
       "sha256": "d80c9fc0966d9bc6ce5a9dc5cd7b95067eb9bd004c620bd5cfb28673eb1d6863"
     },
     "upright_1_A3": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A3vL.flac",
-      "sourceSha256": "498682c53eb222dd88692a21ffdf48641873df63287d93dd43cd814544874372",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_A2_vl1.flac",
+      "sourceSha256": "dac4408b0bc0484d30b8f95d0195d2e6db69fc5a975d63916e22a468fc0491bc",
       "channels": 2,
-      "sha256": "11b3ee6423e5d49c639e0463d3d3bbaf3d5a213d17664b418ec1699c8fe34f91"
+      "sha256": "19cf4760c4b7211aaed87666a3e608a0dd3872f0040a3fc2ef7639250f3381c5",
+      "gainDb": 14.195217199447118
     },
     "upright_1_A4": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A4vL.flac",
-      "sourceSha256": "1eb7f53be83b4fb86a5fb5f2e8b2cebd6e1da3c1a7e8c3305b20533e6ac63d86",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_A3_vl1.flac",
+      "sourceSha256": "f03ce4e23415418d4074ca9f62973c10ab4ad5b5201bc72e69ec86f138a59a9a",
       "channels": 2,
-      "sha256": "05895f77eeeb23581ba369cd2a9c35505c7218fc03e8ce6be558d0a2c947fb39"
+      "sha256": "3433d6a3deb4527a9fda437f839755032131c74cd445e1716aba00206ae1a338",
+      "gainDb": 11.745661623698291
+    },
+    "upright_1_B3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_B2_vl1.flac",
+      "sourceSha256": "5811ecbb1e7ddbcc641efb01fa4b3463d517377840652bd0753801b2dba1a24d",
+      "channels": 2,
+      "sha256": "cdbb91c759464f8e4e7181a5b011bd3a70c4677e10f8f4ad2bd03cf969d3bee6",
+      "gainDb": 12.934189304199325
     },
     "upright_1_C4": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/C4vL.flac",
-      "sourceSha256": "4382a54ffbb731cc8c7d8d88e322b1d669d6d44ccdca71eb17860d3c81967b4f",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_C3_vl1.flac",
+      "sourceSha256": "353f13bacc26ba16c132247e440a83e80214bf320562c25b39c6e3c2942a1f2d",
       "channels": 2,
-      "sha256": "025006a643ec044c951a25306185be641105bd47f15a06856878b1ba26108eb1"
+      "sha256": "4bdf2e294c387e3d2a3784d7667fd2aefc9799daff798c68cd880c8f06f4f0ca",
+      "gainDb": 8.405578332072958
     },
-    "upright_1_D#4": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/D%234vL.flac",
-      "sourceSha256": "105074540a60b82228cc6d9defb84b37aaab2a18d7526ccbf197500529040ff7",
+    "upright_1_D4": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_D3_vl1.flac",
+      "sourceSha256": "d9bda5bc088ae864d355b5c69de6c78bd47c1376a21cab060408001d29bc8685",
       "channels": 2,
-      "sha256": "65f04c91cbfa3405d5605b14a0e9b6cab2cd3f31780db0d7ec9c5a24158e43e1"
+      "sha256": "dabd439e8805861370d585fd531359044afb93d9b26d9890b1e1a64c3e754dc5",
+      "gainDb": 13.650016128337995
     },
-    "upright_1_F#3": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%233vL.flac",
-      "sourceSha256": "5a39e7f31344425491c439847a009d0859aaeaf51737dbe952d47bd86d0d4998",
+    "upright_1_E4": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_E3_vl1.flac",
+      "sourceSha256": "60e4c51914fbf42b6842057dede73692db579a884823b45a0cc3b92baabc6479",
       "channels": 2,
-      "sha256": "8e9738e971204ce56a0076911ed417f41c8ae08df3e04663d7387ea20f0cc5f0"
+      "sha256": "eb228523ca25a1a8439d2b9148dc08d63cdae81af9143c07d9a29b302d1becf5",
+      "gainDb": 5.35808189656671
     },
-    "upright_1_F#4": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%234vL.flac",
-      "sourceSha256": "157fa02c06d4cc768f059ae1954c11f8dabf0dae65da1f94f120570d7d6a50e5",
+    "upright_1_F3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_F2_vl1.flac",
+      "sourceSha256": "dfd47f1f7289816b50e17f4075effbe679c68278fd067d799bf884b813a456b8",
       "channels": 2,
-      "sha256": "820d65246d3e0bdb7dcc1b56b6e32a2923fea9cc32ce18909ab4691f41e43423"
+      "sha256": "c647b9a7187f54c6fa34a10751671a2946977eefc442580d03833a2254a5fd1f",
+      "gainDb": 11.17911470821523
+    },
+    "upright_1_F4": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_F3_vl1.flac",
+      "sourceSha256": "14c1ecdfc7993f1e9de29d0ff116b2252a967f1b729d597f7e629d4bfa4454b1",
+      "channels": 2,
+      "sha256": "766b1081b7d2607ae2943e10db3fc26d2f8090047a084253375fa2be22d7c01d",
+      "gainDb": 9.5276658434405
+    },
+    "upright_1_G3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_G2_vl1.flac",
+      "sourceSha256": "6f9294682ffa1e07021ed3420eb8b318a77623395348462a2b2502354b9f26e6",
+      "channels": 2,
+      "sha256": "770d50aa3f2dd04d222d3da01221e452ec9a4b81175afa4894822e60888df2f0",
+      "gainDb": 5.974687020691556
+    },
+    "upright_1_G4": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_G3_vl1.flac",
+      "sourceSha256": "d4259aa1ac6ce7ca9e8603320f9663dbaa1823a1e87720ee2c8eda8ceccb249f",
+      "channels": 2,
+      "sha256": "4e9e878e42f1c3068b9e0d6e9fa0f9a84e5a48397c237c0ddbc3a2788c04ee3c",
+      "gainDb": 5.4454945095414855
     },
     "upright_2_A3": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/A3vH.flac",
-      "sourceSha256": "0dd04df799269779ea705dffec0ca8a2c304209cd5ee0d70c95ea79b1c753566",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_A2_vl2.flac",
+      "sourceSha256": "4140a69f475e33d4d90196bf4347c9e2c642e93a9566ef87a54670489e2fc443",
       "channels": 2,
-      "sha256": "06c224c9954c5fee0b6b551a5e19ea4d0096e0a5bc21586372dcf8ae1b228a8a"
+      "sha256": "97d514e838b3f09694ffbd4767917d007c2773f431c2baff8530c27c77573bc1",
+      "gainDb": 5.127876997822105
     },
-    "upright_2_F#4": {
-      "url": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/samples/F%234vH.flac",
-      "sourceSha256": "c290966dcd889ed05614fbec9505b2f2ad5df8210dd372691026233ae8b7983a",
+    "upright_2_G4": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/Osiris_Piano/18c6afccb60cff458edbf7c394571783e074e1e9/UC/A/Piano_UC_MicA_G3_vl2.flac",
+      "sourceSha256": "473cfad3a2a73dda05311674fabdf7677472a99172c16b3b232661be5e4b2f7a",
       "channels": 2,
-      "sha256": "9ca9953e270bc8894691327e2175704844357ccbb27fab38afa5007748509dd7"
+      "sha256": "0786dd7b9905e0cea642baadfb4506b3e7aaec4ff04b4eb75837c4e52946decd",
+      "gainDb": -0.06335863272132643
     }
   }
 }

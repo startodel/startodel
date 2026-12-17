@@ -4,7 +4,7 @@ import manifest from "../../../docs/radio/recordings.json";
 import { bank } from "../app/radio/bank";
 import { jazz } from "../app/radio/jazz";
 import { lofi, lofiSampleIds } from "../app/radio/lofi";
-import { dampPianoChord } from "../app/radio/score-model";
+import { pianoSample } from "../app/radio/piano-samples";
 import { describe, expect, test } from "vite-plus/test";
 import { catalog, choosePiece, readStations, stations, type Piece } from "../app/radio/catalog";
 
@@ -48,11 +48,23 @@ describe("authored study music", () => {
     for (const id of lofiSampleIds) expect(Object.hasOwn(bank, id)).toBe(true);
   });
 
-  test("damps sustained piano chords without shortening quick comping", () => {
-    expect(dampPianoChord(0.35)).toBe(0.35);
-    expect(dampPianoChord(0.55)).toBe(0.55);
-    expect(dampPianoChord(1.7)).toBeCloseTo(1.033, 3);
-    expect(dampPianoChord(1.9)).toBeCloseTo(1.117, 3);
+  test("uses a native E4 and preserves the written piano sustain", () => {
+    expect(pianoSample(1, 64)).toEqual(["upright_1_E4", 0]);
+    expect(pianoSample(1, 63)).toEqual(["upright_1_D4", 1]);
+    expect(() => pianoSample(1, 52 - 1)).toThrow(RangeError);
+    expect(() => pianoSample(2, 64)).toThrow(RangeError);
+    for (const [parts, openingHold] of [
+      [lofi.parts, 1.88],
+      [jazz.parts, 1.68],
+    ] as const) {
+      expect(
+        parts
+          .flatMap((part) => part.notes)
+          .some(
+            ([at, sample, held]) => at < 0.2 && sample === "upright_1_E4" && held > openingHold,
+          ),
+      ).toBe(true);
+    }
   });
 
   test("ties every scored event to a shipped recording and bounded playback", () => {
@@ -68,6 +80,7 @@ describe("authored study music", () => {
       for (const [at, id, held, level, shift = 0] of notes) {
         expect([at, held, level, shift].every(Number.isFinite)).toBe(true);
         expect(at >= 0 && at < score.seconds && held > 0 && level > 0).toBe(true);
+        if (id.startsWith("upright_")) expect(Math.abs(shift)).toBeLessThanOrEqual(1);
         ids.add(id);
       }
     }
@@ -91,6 +104,12 @@ describe("authored study music", () => {
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(info.sha256);
       expect(path.endsWith("-" + info.sha256.slice(0, 12) + ".ogg")).toBe(true);
       expect(info.channels).toBe(id.startsWith("upright_") ? 2 : 1);
+      if (id.startsWith("upright_")) {
+        expect(info.url.startsWith(manifest.licenses.piano.replace(/LICENSE$/, "UC/A/"))).toBe(
+          true,
+        );
+        expect("gainDb" in info && Number.isFinite(info.gainDb)).toBe(true);
+      }
     }
   });
 });

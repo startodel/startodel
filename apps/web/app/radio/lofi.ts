@@ -1,4 +1,5 @@
-import { dampPianoChord, type Note, type Part, type Score } from "./score-model";
+import { pianoSample, softPianoSampleIds } from "./piano-samples";
+import type { Note, Part, Score } from "./score-model";
 
 // "After the rain" (После дождя), an original, fixed 48-bar lo-fi chart.
 // The upper voice moves inside the chords. Only the small written answers
@@ -117,6 +118,7 @@ const keys: Part = {
   gain: 0.065,
   hp: 148,
   lp: 3850,
+  presence: [1450, 1.35],
   pan: 0,
   attack: 0.008,
   release: 0.27,
@@ -128,6 +130,7 @@ const answer: Part = {
   gain: 0.029,
   hp: 217,
   lp: 3530,
+  presence: [1600, 1.25],
   pan: 0,
   attack: 0.011,
   release: 0.22,
@@ -171,14 +174,6 @@ const hat: Part = {
   release: 0.088,
   notes: [],
 };
-const upright = [
-  [54, "F#3"],
-  [57, "A3"],
-  [60, "C4"],
-  [63, "D#4"],
-  [66, "F#4"],
-  [69, "A4"],
-] as const;
 const plucks = [
   [36, "C2"],
   [38, "D2"],
@@ -190,7 +185,7 @@ const plucks = [
 
 // Validate the full map, including pitches not selected by this score.
 export const lofiSampleIds = [
-  ...upright.map(([, pitch]) => "upright_1_" + pitch),
+  ...softPianoSampleIds,
   ...plucks.flatMap(([, pitch]) => ["bass_1_" + pitch, "bass_2_" + pitch]),
 ];
 
@@ -207,6 +202,11 @@ function pitched(
   );
   return [ms / 1000, prefix + name, duration / 1000, gain, midi - base];
 }
+
+const playKeys = (midi: number, ms: number, duration: number, gain: number): Note => {
+  const [sample, shift] = pianoSample(1, midi);
+  return [ms / 1000, sample, duration / 1000, gain, shift];
+};
 
 const pockets: [pickupMs: number, graceMs: number, drag: number, hats: number[]][] = [
   [2027, 0, 0, [92, 75, 91, 62]],
@@ -235,14 +235,7 @@ for (const [i, [chord, root, pickup, lag, hold, weight, groove]] of bars.entries
   for (const [j, midi] of notes.entries()) {
     const keyWeight = [0.83, 0.91, 0.86, 0.73][j]!;
     keys.notes.push(
-      pitched(
-        upright,
-        "upright_1_",
-        midi,
-        at + lag + roll[j]!,
-        dampPianoChord((hold - roll[j]!) / 1000) * 1000,
-        (keyWeight * weight) / 100,
-      ),
+      playKeys(midi, at + lag + roll[j]!, hold - roll[j]!, (keyWeight * weight) / 100),
     );
   }
   const pluck = i % 2 ? "bass_2_" : "bass_1_";
@@ -291,9 +284,7 @@ for (const [i, [chord, root, pickup, lag, hold, weight, groove]] of bars.entries
 }
 
 for (const [bar, offset, note, duration, weight] of answers)
-  answer.notes.push(
-    pitched(upright, "upright_1_", note, (bar - 1) * 3000 + offset, duration, weight / 100),
-  );
+  answer.notes.push(playKeys(note, (bar - 1) * 3000 + offset, duration, weight / 100));
 
 kick.notes.push([71.315, "kick_1", 0.155, 0.32], [71.788, "kick_2", 0.196, 0.59]);
 brush.notes.push([71.335, "brush_2", 0.171, 0.37]);

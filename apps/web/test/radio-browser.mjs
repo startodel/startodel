@@ -304,7 +304,7 @@ async function verifyScored(origin) {
     ],
   );
   assert(await nextTrack(page).isDisabled());
-  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 22);
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 26);
   await page.keyboard.press("Escape");
   await deck.waitFor({ state: "hidden" });
   assert(await trigger.evaluate((e) => e === document.activeElement));
@@ -377,7 +377,7 @@ async function verifyScored(origin) {
   assert.equal(scheduled.duration, 150);
   assert(scheduled.when > 140);
   assert.equal(await page.evaluate(() => radioProbe.workers.length), 0);
-  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 38);
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 42);
   assert.equal(await page.evaluate(() => radioProbe.lateVoices), 0);
   const meters = await page.evaluate(() => radioProbe.mixes);
   assert.equal(meters.length, 2);

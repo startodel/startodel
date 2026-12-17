@@ -43,6 +43,10 @@ function playPart(
   let path: AudioNode = input
     .connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: part.hp, Q: 0.25 }))
     .connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: part.lp, Q: 0.24 }));
+  if (part.presence) {
+    const [frequency, db] = part.presence;
+    path = path.connect(new BiquadFilterNode(ctx, { type: "highshelf", frequency, gain: db }));
+  }
   if (part.notch) {
     const [frequency, db] = part.notch;
     path = path.connect(

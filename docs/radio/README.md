@@ -16,8 +16,8 @@ jazz to Jazz on first use; it never replaces the existing preference key.
 
 | Station | New chart                                                 | Tempo   | Length | Distinct recordings |
 | ------- | --------------------------------------------------------- | ------- | ------ | ------------------- |
-| Lo-fi   | [After the rain](../../apps/web/app/radio/lofi.ts)        | 80 BPM  | 2:26   | 22                  |
-| Jazz    | [A table by the window](../../apps/web/app/radio/jazz.ts) | 104 BPM | 2:30   | 38                  |
+| Lo-fi   | [After the rain](../../apps/web/app/radio/lofi.ts)        | 80 BPM  | 2:26   | 26                  |
+| Jazz    | [A table by the window](../../apps/web/app/radio/jazz.ts) | 104 BPM | 2:30   | 42                  |
 
 These are **new arrangements for listening review**. They are not restored
 scores or embedded renders of an earlier mix. Each is a full written chart:
@@ -54,7 +54,7 @@ desktop Safari decoding, long hidden-tab playback and power use.
 
 ## Recordings and rights
 
-The 38 short files in [public/radio](../../apps/web/public/radio) are
+The 42 short files in [public/radio](../../apps/web/public/radio) are
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) recordings,
 separate from the MIT project code. They are public static assets; the
 signed-in desktop restriction applies to the player, not to asset URLs.
@@ -64,14 +64,24 @@ derivative. The [bank](../../apps/web/app/radio/bank.ts) maps score names
 to filenames containing the first 12 hex digits of the derivative hash.
 Change the filename whenever the audio changes.
 
-- [FreePats Upright Piano KW](https://github.com/freepats/upright-piano-KW/tree/570f6c60ed2eff67accad3b85d5b452e57a3ad28), Kawai recorded by Gonzalo and Roberto.
+- [Osiris Piano](https://github.com/sfzinstruments/Osiris_Piano/tree/18c6afccb60cff458edbf7c394571783e074e1e9), by Versilian Studios and Karoryfer Samples, recorded at low dynamics with the soft pedal down.
 - [Karoryfer Sneakybass](https://github.com/sfzinstruments/karoryfer.sneakybass/tree/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d), plucked bass.
 - [Karoryfer Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums/tree/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5), snare, foot hat and ride.
 - [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc), kick.
 
 Derivatives were trimmed and faded with FFmpeg, resampled to 44.1 kHz and
-encoded with libvorbis. The upright retains stereo at quality 5, up to 2.96 s
-with a 200 ms fade. Mono limits (seconds / fade ms / kbps): bass 2.03/140/80,
+encoded with libvorbis. The piano uses close stereo, sustain pedal up. Native Osiris white-key
+recordings are pitched at most one semitone. Upstream filenames label
+the octave below their sounding pitch, so our bank names follow sounding
+pitch. To regenerate these derivatives, decode the pinned FLAC to stereo
+44.1 kHz float32, skip the first 1,102 frames (1,200 at the source rate),
+keep up to 147,735 frames, and apply the manifest's per-recording
+`gainDb` as a static gain. Fade the last 7,938 frames to zero and
+encode with libvorbis quality 5. The gain matches the early note body of
+the Kawai preview in the 150–4,800 Hz band, so the change does not depend
+on a louder instrument. The authored chord holds are retained; only the
+piano parts leave a little more upper detail. No reverb or compressor is
+added. Mono limits (seconds / fade ms / kbps): bass 2.03/140/80,
 kick 0.94/130/64, hat 0.60/110/52, brush 0.94/150/59, ride 1.48/200/64.
 A fresh encode can have a different container hash. Do not assume automated
 platform rights checks or future recordings will have the same outcome.
