@@ -724,6 +724,62 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test.each(["Lesson", "Topic"])(
+    "deleting a %s waits for an enrolled learner's first read before counting progress",
+    async (entity) => {
+      const track = await alice.createTrack("Queues");
+      const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+      await alice.attachTopics(track.id, [topic.slug]);
+      const lesson = (await alice.createLesson({
+        topicId: topic.id,
+        title: "Send",
+        blocks: [{ type: "theory", markdown: "Sending." }],
+      }))!;
+      await alice.setTrackVisibility(track.id, "public", true);
+      await bob.enrollTrack(handle, track.slug);
+      const { pending } = await db.transaction(async (tx) => {
+        await forUser(tx, owners[1]!).markLessonRead(lesson.id);
+        const deletion =
+          entity === "Lesson" ? alice.deleteLesson(lesson.id) : alice.deleteTopic(topic.id);
+        const pending = Promise.allSettled([deletion]);
+        await waitForAuthorLock(tx);
+        return { pending };
+      });
+      expect((await pending)[0]).toMatchObject({
+        status: "rejected",
+        reason: {
+          name: "RangeError",
+          message: expect.stringContaining("1 learner (Lesson Progress: 1)"),
+        },
+      });
+      expect((await bob.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
+    },
+  );
+
+  test("deleting a Topic rechecks a confirmed revision after a member Track retry", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    await alice.openTopic(topic.id);
+    const { pending } = await db.transaction(async (tx) => {
+      await tx.execute(sql`select id from tracks where id=${track.id} for update`);
+      const pending = Promise.allSettled([
+        alice.deleteTopic(topic.id, {
+          confirmDeleteProgress: true,
+          expectedRevision: topic.revision,
+        }),
+      ]);
+      await waitForAuthorLock(tx);
+      await forUser(tx, owners[0]!).updateTopic(topic.id, { title: "More events" });
+      return { pending };
+    });
+    expect((await pending)[0]).toMatchObject({
+      status: "rejected",
+      reason: new RangeError(`Topic ${topic.id} is at revision 2, expected 1`),
+    });
+    await expect(alice.deleteTopic(topic.id)).rejects.toThrow("1 learner (soft-lock opens: 1)");
+  });
+
   test("deleting a Topic waits for a concurrent Exercise writer on a member Track", async () => {
     const track = await alice.createTrack("Queues");
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
@@ -3396,7 +3452,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
     expect(await bob.moveLesson(moving.id, undefined, undefined, target.id)).toBeUndefined();
     expect(await bob.deleteLesson(passed.id)).toBeUndefined();
-    const removed = await alice.deleteLesson(missed.id);
+    await expect(alice.deleteLesson(missed.id)).rejects.toThrow("1 learner (Lesson Progress: 1)");
+    const removed = await alice.deleteLesson(missed.id, {
+      expectedRevision: missed.revision,
+      confirmDeleteProgress: true,
+    });
     expect(removed).toMatchObject({ id: missed.id, topicSlug: "source", title: "Missed" });
     expect(await alice.getMastery(source.id)).toMatchObject({ level: 2 });
     expect(await alice.listLessonSummaries(source.id)).toMatchObject([
@@ -3417,7 +3477,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await counts(missed.id)).toEqual([0, 0, 0]);
     expect(await counts(moving.id)).toEqual([1, 1, 0]);
     expect(await counts(passed.id)).toEqual([0, 1, 1]);
-    await alice.deleteLesson(passed.id);
+    await alice.deleteLesson(passed.id, {
+      expectedRevision: passed.revision,
+      confirmDeleteProgress: true,
+    });
     expect(await alice.getMastery(source.id)).toMatchObject({ level: 2 });
     expect(await alice.listLessonSummaries(source.id)).toEqual([]);
     const grill = (await alice.startGrill({ title: "Recall" }))!;

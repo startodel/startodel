@@ -1,4 +1,8 @@
-import { referenceBody, explanation } from "../../../packages/db/test/exercise-lesson.ts";
+import {
+  referenceBody,
+  explanation,
+  pastAttempt,
+} from "../../../packages/db/test/exercise-lesson.ts";
 import { exerciseV2, incrementReport, pythonExercise } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -4954,7 +4958,19 @@ export function learningMcpTests(
         return result.rows[0];
       }
       expect(await storedProgress()).toEqual({ reads: 1, reviews: 1, mastery: 1 });
-      expect(await call("delete_topic", { slug: "middle" })).toEqual({ id: ids.middle });
+      const middle = { slug: "middle" };
+      const { error } = await call("delete_topic", middle, true);
+      expect(error).toContain("1 learner (");
+      expect(error).toContain("Grill Questions: 1");
+      expect(await storedProgress()).toEqual({ reads: 1, reviews: 1, mastery: 1 });
+      const { revision } = (await call("get_topic", middle)).topic;
+      expect(
+        await call("delete_topic", {
+          ...middle,
+          expectedRevision: revision,
+          confirmDeleteProgress: true,
+        }),
+      ).toEqual({ id: ids.middle });
       expect(await storedProgress()).toEqual({ reads: 0, reviews: 0, mastery: 0 });
       for (const trackId of tracks) {
         expect(await call("get_track_graph", { trackId })).toMatchObject({
@@ -5673,6 +5689,185 @@ export function learningMcpTests(
       ).toEqual(kept);
     });
 
+    test.each(["delete_lesson", "delete_topic"])("%s protects learner progress", async (tool) => {
+      const { call, user } = await connect();
+      const learner = await connect();
+      const { db } = environment();
+      const owner = forUser(db, user.id);
+      const reader = forUser(db, learner.user.id);
+      const track = await call("create_track", {
+        title: "Output",
+        slug: fixtureIdentity("output"),
+      });
+      const { output } = await call("upsert_topics", {
+        topics: [{ slug: "output", title: "Output", language: "en" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["output"] });
+      const lesson = await call("create_lesson", {
+        topic: output,
+        title: "Observe",
+        blocks: [
+          {
+            id: "q",
+            type: "quiz",
+            questions: [
+              { prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+            ],
+          },
+        ],
+      });
+      const next = await call("create_lesson", {
+        topic: output,
+        title: "More",
+        blocks: [{ type: "theory", markdown: "More." }],
+      });
+      await call("update_lesson", { id: lesson.id, title: "Read" });
+      await call("update_topic", { id: output, title: "Reading" });
+      await call("update_lesson", { id: lesson.id, title: "Пример", language: "ru" });
+      await call("update_topic", { id: output, title: "Чтение", language: "ru" });
+      await owner.setTrackVisibility(track.id, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track.slug);
+      await reader.markLessonRead(lesson.id);
+      const attempt = await reader.recordQuizAttempt(lesson.id, "q", [1], "ui", [
+        { questionIndex: 0, variant: null, response: { choice: 0 } },
+      ]);
+      await reader.markLessonRead(next.id);
+      await pastAttempt(db, reader, lesson.id, "old", "Answer");
+      await reader.submitFlag(
+        { scope: "workspace", track: track.id, lessonId: lesson.id },
+        { kind: "unclear" },
+      );
+      await owner.recordQuizAttempt(lesson.id, "q", [0], "mcp");
+      await owner.setMastery(output, 2);
+      await owner.recordReviewResult(output, "partial");
+      await owner.openTopic(output);
+      const grill = (await owner.startGrill({ title: "Recall" }))!;
+      await owner.addGrillQuestion(grill.id, { topicId: output, prompt: "What did you read?" });
+
+      const isLesson = tool === "delete_lesson";
+      const topic = (await call("get_track_content", { trackId: track.id })).topics[0];
+      const { id, revision } = isLesson ? topic.lessons[0] : topic;
+      expect(revision).toBe(2);
+      const confirmed = { id, expectedRevision: revision, confirmDeleteProgress: true };
+      const rows = async (table: string, key: string, value: string) =>
+        (await db.$client.query(`select * from ${table} where ${key} = $1 order by 1`, [value]))
+          .rows;
+      const snapshot = async () => ({
+        topic: await rows("topics", "id", output),
+        lessons: await rows("lessons", "topic_id", output),
+        lesson: await Promise.all(
+          [
+            "lesson_translations",
+            "lesson_progress",
+            "quiz_attempts",
+            "exercise_attempts",
+            "lesson_flags",
+          ].map((table) => rows(table, "lesson_id", lesson.id)),
+        ),
+        reasks: await rows("quiz_reasks", "attempt_id", attempt!.id),
+        other: await rows("lesson_progress", "lesson_id", next.id),
+        topicData: await Promise.all(
+          [
+            "topic_translations",
+            "topic_mastery",
+            "review_items",
+            "review_results",
+            "topic_opens",
+            "grill_questions",
+          ].map((table) => rows(table, "topic_id", output)),
+        ),
+      });
+      const before = await snapshot();
+      expect(before.lesson.map((r) => r.length)).toEqual([1, 1, 2, 1, 1]);
+      expect(before.topicData.map((r) => r.length)).toEqual([1, 1, 1, 1, 1, 1]);
+      expect(before.reasks).toHaveLength(1);
+      expect(before.other).toHaveLength(1);
+      for (const other of [learner, await connect()])
+        expect(await other.call(tool, confirmed, true)).toEqual({ error: "Not found" });
+      const { error } = await call(tool, { id }, true);
+      const entity = isLesson ? "Lesson" : "Topic";
+      expect(error).toContain(`${entity} ${id} has data for 2 learners`);
+      expect(error).toContain(`Lesson Progress: ${isLesson ? 1 : 2}`);
+      for (const count of [
+        "Quiz Attempts: 2",
+        "Quiz Re-asks: 1",
+        "Exercise Attempts: 1",
+        "Flags: 1",
+      ])
+        expect(error).toContain(count);
+      for (const kind of [
+        "Topic Mastery",
+        "ReviewItems",
+        "Review Results",
+        "soft-lock opens",
+        "Grill Questions",
+      ])
+        expect(error.includes(kind + ": 1")).toBe(!isLesson);
+      expect(error).toContain("move_lesson");
+      expect(error).toContain("confirmDeleteProgress: true");
+      expect(error).toContain("expectedRevision");
+      expect(error).toContain(isLesson ? "get_track_content" : "get_topic");
+      expect(await call(tool, { id, confirmDeleteProgress: true }, true)).toEqual({ error });
+      expect(await call(tool, { ...confirmed, confirmDeleteProgress: false }, true)).toEqual({
+        error,
+      });
+      for (const confirmDeleteProgress of [false, true])
+        expect(await call(tool, { id, expectedRevision: 1, confirmDeleteProgress }, true)).toEqual({
+          error: `${entity} ${id} is at revision 2, expected 1`,
+        });
+      expect(await snapshot()).toEqual(before);
+      expect(await call(tool, confirmed)).toMatchObject(
+        isLesson ? { id, revision, topicSlug: "output" } : { id },
+      );
+      const after = await snapshot();
+      expect(after.lesson.flat()).toEqual([]);
+      expect(after.reasks).toEqual([]);
+      expect(after.other).toEqual(isLesson ? before.other : []);
+      expect(after.lessons.map((row) => row.id)).toEqual(isLesson ? [next.id] : []);
+      expect(after.topic).toEqual(isLesson ? before.topic : []);
+      expect(after.topicData.flat()).toEqual(isLesson ? before.topicData.flat() : []);
+    });
+
+    test("empty Lessons and Topics still check supplied revisions and need no confirmation", async () => {
+      const { call } = await connect();
+      const { empty } = await call("upsert_topics", {
+        topics: [{ slug: "empty", title: "Empty" }],
+      });
+      const lesson = await call("create_lesson", { topic: empty, title: "Empty", blocks: [] });
+      for (const [tool, ref, entity, id] of [
+        ["delete_lesson", { lessonId: lesson.id }, "Lesson", lesson.id],
+        ["delete_topic", { slug: "empty" }, "Topic", empty],
+      ] as const) {
+        expect(await call(tool, { ...ref, expectedRevision: 2 }, true)).toEqual({
+          error: `${entity} ${id} is at revision 1, expected 2`,
+        });
+        expect(await call(tool, ref)).toMatchObject({ id });
+      }
+    });
+
+    test("delete_topic reports a busy member Track before learner counts", async () => {
+      const { call, user } = await connect();
+      const owner = forUser(environment().db, user.id);
+      const track = await owner.createTrack("Queues");
+      const topic = await owner.upsertTopic({ slug: "events", title: "Events" });
+      await owner.attachTopics(track.id, [topic.slug]);
+      await owner.openTopic(topic.id);
+      const gate = await environment().db.$client.connect();
+      try {
+        await gate.query("begin");
+        await gate.query("select id from tracks where id=$1 for update", [track.id]);
+        expect(await call("delete_topic", { id: topic.id }, true)).toEqual({
+          error: "The Topic or a member Track is busy. Retry delete_topic.",
+        });
+      } finally {
+        await gate.query("rollback");
+        gate.release();
+      }
+      expect((await call("delete_topic", { id: topic.id }, true)).error).toContain(
+        "soft-lock opens: 1",
+      );
+    }, 10000);
+
     test("delete_topic refuses Track Exercise links and succeeds after relinking", async () => {
       const { call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;
@@ -5766,6 +5961,14 @@ export function learningMcpTests(
       for (const user of [learner, await connect()])
         expect(await user.call("delete_topic", topic, true)).toEqual({ error: "Not found" });
       const { error } = await call("delete_topic", topic, true);
+      expect(error).not.toContain("confirmDeleteProgress");
+      expect(
+        await call(
+          "delete_topic",
+          { ...topic, expectedRevision: 999, confirmDeleteProgress: true },
+          true,
+        ),
+      ).toEqual({ error });
       const both = `${block.exerciseId} (Track ${ref.trackId}: unlockedBy and relatedLessons)`;
       const onlyRelated = `${related.id} (Track ${other.id}: relatedLessons)`;
       expect(error).toContain(`${both}; ${onlyRelated}`);
@@ -5783,7 +5986,14 @@ export function learningMcpTests(
       expect(crossTrack.error).toContain(onlyRelated);
       expect(crossTrack.error).not.toContain(block.exerciseId);
       await call("delete_track_exercise", { exerciseId: related.id });
-      expect(await call("delete_topic", topic)).toEqual(topic);
+      expect((await call("delete_topic", topic, true)).error).toContain("confirmDeleteProgress");
+      expect(
+        await call("delete_topic", {
+          ...topic,
+          expectedRevision: before.topic.topic.revision,
+          confirmDeleteProgress: true,
+        }),
+      ).toEqual(topic);
       expect(await call("list_track_exercises", ref)).toMatchObject([
         { id: block.exerciseId, unlockedBy: [next.id], relatedLessons: [] },
       ]);
@@ -5908,6 +6118,14 @@ export function learningMcpTests(
       });
       const lesson = { lessonId: id };
       const { error } = await call("delete_lesson", lesson, true);
+      expect(error).not.toContain("confirmDeleteProgress");
+      expect(
+        await call(
+          "delete_lesson",
+          { ...lesson, expectedRevision: 999, confirmDeleteProgress: true },
+          true,
+        ),
+      ).toEqual({ error });
       expect(error).toContain(`Lesson ${id}`);
       expect(error).toContain(`${exercise.id} (Track ${ref.trackId}: unlockedBy)`);
       expect(error).toContain("update_track_exercise");
@@ -5982,6 +6200,14 @@ export function learningMcpTests(
         expect(await user.call("delete_lesson", lesson, true)).toEqual({ error: "Not found" });
       }
       const { error } = await call("delete_lesson", lesson, true);
+      expect(error).not.toContain("confirmDeleteProgress");
+      expect(
+        await call(
+          "delete_lesson",
+          { ...lesson, expectedRevision: 999, confirmDeleteProgress: true },
+          true,
+        ),
+      ).toEqual({ error });
       const relatedLink = `${related.id} (Track ${other.id}: relatedLessons)`;
       expect(error).toContain(
         `${block.exerciseId} (Track ${ref.trackId}: unlockedBy and relatedLessons)`,
@@ -7397,6 +7623,8 @@ export function learningMcpTests(
         ["get_topic", { id, slug: "sql" }],
         ["delete_track", {}],
         ["delete_topic", { id, slug: "sql" }],
+        ["delete_topic", { id, confirmDeleteProgress: "true" }],
+        ["delete_topic", { id, expectedRevision: 0 }],
         ["delete_topic", { id, ownerId: id }],
         ["update_topic", { title: "X" }],
         ["get_lesson", {}],
@@ -7416,6 +7644,8 @@ export function learningMcpTests(
         ["move_lesson", { id, lessonId: id }],
         ["move_lesson", { lessonId: id, topicId: id, topicSlug: "sql" }],
         ["delete_lesson", {}],
+        ["delete_lesson", { id, confirmDeleteProgress: "true" }],
+        ["delete_lesson", { id, expectedRevision: 0 }],
         ["delete_lesson", { id, lessonId: id }],
         ["edit_lesson_blocks", { lessonId: id, ops: [] }],
         [

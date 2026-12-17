@@ -1,3 +1,4 @@
+import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
 import { trackExerciseList } from "./track-exercise-practice.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -367,11 +368,11 @@ export function catalogForUser(db: Connection, userId: string) {
     return ids.find((id) => !acquired.has(id));
   }
 
-  function tryDeleteTopic(key: CatalogKey, expectedId?: string) {
+  function tryDeleteTopic(key: CatalogKey, options?: DeleteProgressOptions, expectedId?: string) {
     return db.transaction(async (tx) => {
       await tx.execute(sql`set local lock_timeout = '2s'`);
       const [topic] = await tx
-        .select({ id: topics.id, slug: topics.slug })
+        .select({ id: topics.id, slug: topics.slug, revision: topics.revision })
         .from(topics)
         .where(ownedCatalogRow(topics, userId, key))
         .for("update");
@@ -388,6 +389,7 @@ export function catalogForUser(db: Connection, userId: string) {
             "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry delete_topic.",
         );
       }
+      await assertProgressDeletion(tx, userId, "Topic", topic, options);
       const [deleted] = await tx
         .delete(topics)
         .where(ownedId(topics, userId, topic.id))
@@ -794,11 +796,11 @@ export function catalogForUser(db: Connection, userId: string) {
         return topic && { ...topic, ...previewVersion(current, options?.dryRun) };
       });
     },
-    async deleteTopic(key: CatalogKey) {
+    async deleteTopic(key: CatalogKey, options?: DeleteProgressOptions) {
       // Finish the read-only attempt, wait on one Track alone, then recheck the
       // Topic and all current memberships from scratch. Bound sustained contention.
       try {
-        let result = await tryDeleteTopic(key);
+        let result = await tryDeleteTopic(key, options);
         for (let retry = 0; result && "waitFor" in result && retry < 2; retry++) {
           const { waitFor, topicId } = result;
           await db.transaction(async (tx) => {
@@ -809,7 +811,7 @@ export function catalogForUser(db: Connection, userId: string) {
               .where(ownedId(tracks, userId, waitFor))
               .for("update");
           });
-          result = await tryDeleteTopic(key, topicId);
+          result = await tryDeleteTopic(key, options, topicId);
         }
         if (!result || !("waitFor" in result)) return result;
       } catch (error) {
