@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import manifest from "../../../docs/radio/recordings.json";
 import { bank } from "../app/radio/bank";
+import { learningRadioMode } from "../app/radio/mode";
 import { jazz } from "../app/radio/jazz";
 import { lofi, lofiSampleIds } from "../app/radio/lofi";
 import { pianoSample } from "../app/radio/piano-samples";
@@ -112,4 +113,24 @@ describe("authored study music", () => {
       }
     }
   });
+});
+
+test("local Lo-fi pilot never enables production radio", () => {
+  expect(learningRadioMode("scored-local", false)).toEqual({
+    flag: false,
+    scored: false,
+    localPilot: false,
+  });
+  expect(learningRadioMode("scored-local", true)).toEqual({
+    flag: true,
+    scored: true,
+    localPilot: true,
+  });
+  expect(learningRadioMode("scored", false)).toEqual({
+    flag: true,
+    scored: true,
+    localPilot: false,
+  });
+  expect(learningRadioMode(true, true)).toEqual({ flag: true, scored: false, localPilot: false });
+  expect(learningRadioMode(false, true)).toEqual({ flag: false, scored: false, localPilot: false });
 });

@@ -480,4 +480,6 @@ export function createLearningRadio(scored = false) {
   };
 }
 
-export type LearningRadio = ReturnType<typeof createLearningRadio>;
+export type LearningRadio = ReturnType<typeof createLearningRadio> & {
+  readonly localPilot?: Readonly<import("vue").Ref<boolean>>;
+};

@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from "reka-ui";
 import { useLearningRadioSession } from "../../radio/session";
+import { createPilotPlayer } from "../../radio/pilot-player";
 import { createLearningRadio } from "../../radio/station";
 
 const props = defineProps<{ preview?: boolean }>();
 const session = useLearningRadioSession();
-const radio = props.preview ? undefined : session?.activate(createLearningRadio);
+const radio = props.preview
+  ? undefined
+  : session?.activate((scored) => {
+      const stock = createLearningRadio(scored);
+      return import.meta.dev && session?.localPilot ? createPilotPlayer(stock) : stock;
+    });
 const { t } = useI18n();
 const scored = !props.preview && session?.scored;
 const styles = computed(() =>
@@ -134,6 +140,7 @@ function setLevel(levels?: number[]) {
       <span aria-hidden="true">{{ volume }}%</span>
     </div>
     <UiCollapsible
+      v-if="!radio?.localPilot?.value"
       :title="scored ? $t('radio.stations') : $t('radio.sound')"
       class="s-learning-radio-station__genres"
     >

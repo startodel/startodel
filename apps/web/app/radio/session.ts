@@ -1,14 +1,15 @@
 import type { InjectionKey } from "vue";
+import { learningRadioMode } from "./mode";
 import type { LearningRadio } from "./station";
 
 // The root keeps the transport alive across learning routes, but must not import it.
 // Only the lazy player supplies the factory, after the radio popover is opened.
 function learningRadioSession() {
   const { user } = useUserSession();
-  const mode = String(useRuntimeConfig().public.learningRadio);
-  // Keep the existing true/false rollout independent of the scored preview.
-  const scored = mode === "scored";
-  const flag = mode === "true" || scored;
+  const { localPilot, scored, flag } = learningRadioMode(
+    useRuntimeConfig().public.learningRadio,
+    import.meta.dev,
+  );
   const owner = computed(() => (flag ? user.value?.id : undefined));
   const desktop = ref(false);
   const enabled = computed(() => Boolean(owner.value && desktop.value));
@@ -55,6 +56,7 @@ function learningRadioSession() {
   return {
     enabled,
     scored,
+    localPilot,
     radio,
     stop,
     activate(create: (scored: boolean) => LearningRadio) {
