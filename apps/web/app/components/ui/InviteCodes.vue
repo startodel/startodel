@@ -152,7 +152,11 @@ async function revokeCode() {
     <UiModal
       :open="!!selected"
       :title="$t('invite.revoke')"
-      :description="$t('invite.confirm', { tail: selected?.codeTail })"
+      :description="
+        selected?.status === 'redeemed'
+          ? $t('invite.confirm', { tail: selected?.codeTail })
+          : $t('invite.confirmUnused', { tail: selected?.codeTail })
+      "
       @update:open="selected = undefined"
     >
       <UiNotice v-if="failed" tone="danger" :title="$t('common.error')" />

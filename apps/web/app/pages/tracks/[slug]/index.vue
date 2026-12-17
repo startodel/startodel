@@ -251,6 +251,7 @@ async function save() {
     <UiTrackLeave
       v-if="data?.track.enrolled"
       v-model:open="leaving"
+      :visibility="data.track.visibility"
       :busy="leaveBusy"
       @leave="leave"
     />
