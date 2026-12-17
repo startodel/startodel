@@ -71,12 +71,32 @@ document.querySelector("#stop").onclick=()=>radio.stop();
       responses.add(url.origin);
       if (r.ok() && url.pathname.endsWith(".mp3")) samples.add(url.pathname);
     });
-    await page.addInitScript(() => {
+    const realtime = process.env.LOFI_PILOT_REALTIME === "1";
+    await page.addInitScript((realtime) => {
       if (window.parent === window) return;
       // oxlint-disable-next-line typescript/unbound-method -- Preserve the native receiver with .call.
       const native = AudioNode.prototype.connect;
       const taps = new WeakMap();
-      window.audioProbe = { blocks: 0, peak: 0, state: "none", time: 0 };
+      window.audioProbe = {
+        blocks: 0,
+        peak: 0,
+        state: "none",
+        time: 0,
+        quietFrames: 0,
+        deadline: 0,
+      };
+      // Only accelerate the pilot's inaudible one-frame end marker. The score,
+      // volume, browser context, sample bank and live rendering are unmodified.
+      // oxlint-disable-next-line typescript/unbound-method -- Preserve the native receiver with .call.
+      const nativeStop = AudioBufferSourceNode.prototype.stop;
+      AudioBufferSourceNode.prototype.stop = function (end) {
+        if (this.loop && this.buffer?.length === 1 && end) {
+          const start = this.context.currentTime;
+          audioProbe.deadline = end - start;
+          if (!realtime) return nativeStop.call(this, start + audioProbe.deadline / 12);
+        }
+        return nativeStop.call(this, end);
+      };
       AudioNode.prototype.connect = function (node, ...args) {
         const result = native.call(this, node, ...args);
         if (node instanceof AudioDestinationNode) {
@@ -97,6 +117,7 @@ document.querySelector("#stop").onclick=()=>radio.stop();
               for (const value of e.inputBuffer.getChannelData(0))
                 peak = Math.max(peak, Math.abs(value));
               if (peak > 0.004) audioProbe.blocks++;
+              audioProbe.quietFrames = peak < 1e-5 ? audioProbe.quietFrames + 1 : 0;
               audioProbe.peak = Math.max(audioProbe.peak, peak);
             };
           }
@@ -104,7 +125,7 @@ document.querySelector("#stop").onclick=()=>radio.stop();
         }
         return result;
       };
-    });
+    }, realtime);
     await page.goto(parent, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       () => window.radio?.phase.value === "off" && radio.localPilot.value,
@@ -130,6 +151,14 @@ document.querySelector("#stop").onclick=()=>radio.stop();
     await frame.waitForFunction(() => window.audioProbe.blocks > 10);
     const before = await frame.evaluate(() => window.audioProbe);
     assert(before.peak > 0);
+    assert(Math.abs(before.deadline - 120) < 0.03);
+    await page.evaluate(() => radio.setVolume(0));
+    await frame.waitForFunction(() => window.audioProbe.quietFrames >= 4);
+    const muted = await frame.evaluate(() => window.audioProbe.blocks);
+    await delay(350);
+    assert.equal((await frame.evaluate(() => window.audioProbe)).blocks, muted);
+    await page.evaluate(() => radio.setVolume(100));
+    await frame.waitForFunction((count) => window.audioProbe.blocks > count + 3, muted);
     await page.locator("#pause").click();
     await page.waitForFunction(() => window.radio.phase.value === "paused");
     await delay(110);
@@ -137,12 +166,27 @@ document.querySelector("#stop").onclick=()=>radio.stop();
     await delay(410);
     assert.equal(paused.state, "suspended");
     assert.equal((await frame.evaluate(() => window.audioProbe)).blocks, paused.blocks);
+    assert.equal(await frame.evaluate(() => window.audioProbe.time), paused.time);
+    assert(!frame.isDetached());
     await page.locator("#pause").click();
     await page.waitForFunction(() => window.radio.phase.value === "playing");
     await frame.waitForFunction((count) => window.audioProbe.blocks > count + 3, paused.blocks);
+    if (!frame.isDetached()) {
+      await page.waitForEvent("framedetached", {
+        predicate: (detached) => detached === frame,
+        timeout: realtime ? 124_000 : 25_000,
+      });
+    }
+    await page.waitForFunction(() => window.radio.phase.value === "off");
+    const freshFrame = page.frames().find((f) => new URL(f.url()).origin === renderer);
+    assert(freshFrame && freshFrame !== frame);
+    assert.equal(await freshFrame.evaluate(() => window.audioProbe.blocks), 0);
+    await page.locator("#play").click();
+    await page.waitForFunction(() => window.radio.phase.value === "playing");
+    await freshFrame.waitForFunction(() => window.audioProbe.blocks > 3);
     await page.locator("#stop").click();
     await page.waitForFunction(() => document.querySelectorAll("iframe").length === 0);
-    assert(frame.isDetached());
+    assert(freshFrame.isDetached());
     assert.deepEqual(errors, []);
     assert.deepEqual(responses, new Set([parent, renderer]));
 
@@ -169,7 +213,7 @@ document.querySelector("#stop").onclick=()=>radio.stop();
     console.log(
       "Chromium",
       browser.version(),
-      "verified audible original playback, pause/resume, teardown, bad-message rejection, fallback, production isolation",
+      "verified audible original playback, actual mute/restore, pause/resume, finite duration/replay, teardown, bad-message rejection, fallback, production isolation",
       { peak: before.peak },
     );
   } finally {

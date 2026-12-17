@@ -44,6 +44,24 @@
         .filter((context) => context.state !== "closed")
         .map((context) => context[command]()),
     );
+  function capPlayback() {
+    const clock = [...contexts].find((context) => context.state !== "closed");
+    if (!clock) throw new Error("Missing audio clock");
+    // A one-frame silent buffer is an audio-clock timer, not part of the arrangement.
+    // Suspending playback also suspends this clock, unlike a wall-time timeout.
+    const marker = clock.createBufferSource();
+    marker.buffer = clock.createBuffer(1, 1, clock.sampleRate);
+    marker.loop = true;
+    marker.connect(clock.destination);
+    marker.onended = () => {
+      if (!playing) return;
+      button()?.click();
+      void each("close").catch(() => undefined);
+      reply("ended");
+    };
+    marker.start();
+    marker.stop(clock.currentTime + 120);
+  }
   window.addEventListener("message", async (event) => {
     const data = event.data;
     if (event.source !== window.parent || event.origin !== origin || data?.nonce !== nonce) return;
@@ -64,6 +82,7 @@
         button().click();
         await unlocked;
         if (!playing) throw new Error("No upstream play event");
+        capPlayback();
         reply("playing");
       } else if (data.type === "resume" && playing) {
         await each("resume");

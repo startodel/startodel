@@ -57,6 +57,11 @@ export function createPilotPlayer(stock: LearningRadio): LearningRadio {
     } else if (message.type === "paused" && phase.value === "preparing" && probe === undefined) {
       clearTimeout(timeout);
       phase.value = "paused";
+    } else if (message.type === "ended" && probe === undefined) {
+      // Reset all upstream transport state. A fresh frame can be prepared
+      // now, but starting it still requires another click in the panel.
+      remove();
+      mount();
     } else if (message.type === "failed") fallback();
   }
 

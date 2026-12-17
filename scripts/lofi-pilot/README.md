@@ -20,7 +20,9 @@ The first-party chart contains 192 upper notes (+1.5 dB versus the first
 hybrid), 48 unchanged low roots, and no separate guitar replies. The
 private renderer uses the original engine's drums, tempo, swing, dropouts,
 FX and master with the seed from the approved capture. It renders in real
-time; it does not play the MP3. Browser timing jitter can differ between runs.
+time; it does not play the MP3. The pilot stops after 120 seconds of active
+playback (pauses do not count) and prepares a fresh instance without playing
+again automatically. Browser timing jitter can differ between runs.
 
 The frame is a separate origin, with a fixed loopback URL and a strict
 per-frame message handshake. It does not receive learner data. If loading
@@ -29,7 +31,9 @@ and waits for the next Play click. The existing session owns teardown.
 
 Verify with `pnpm test scripts/lofi-pilot/fixture.test.mjs apps/web/test/radio-catalog.test.ts`
 and `PLAYWRIGHT_ROOT=apps/web node scripts/lofi-pilot/smoke.mjs /path/to/lofi-engine /path/to/piano-electric`
-(`CHROME` can point to an existing Chromium).
+(`CHROME` can point to an existing Chromium). The smoke exercise accelerates
+the silent end marker by default after verifying its 120-second audio-clock
+deadline. Set `LOFI_PILOT_REALTIME=1` to exercise the full two-minute cutoff.
 
 ## Release boundary
 
