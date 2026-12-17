@@ -54,15 +54,15 @@ def workspace():
     return cwd
 
 
-def counter(*paths):
+def counter(*paths, key=None):
     if os.getpid() != 1:
         return None
     for name in paths:
         try:
             with open("/sys/fs/cgroup/" + name) as counter_file:
                 value = counter_file.read()
-            if name == "cpu.stat":
-                return int(dict(line.split() for line in value.splitlines())["usage_usec"])
+            if key is not None:
+                return int(dict(line.split() for line in value.splitlines())[key])
             return int(value)
         except (OSError, KeyError, ValueError):
             continue
@@ -70,7 +70,7 @@ def counter(*paths):
 
 def usage():
     global peak
-    usec = counter("cpu.stat")
+    usec = counter("cpu.stat", key="usage_usec")
     memory = counter("memory.peak", "memory/memory.max_usage_in_bytes",
                      "memory.current", "memory/memory.usage_in_bytes")
     if usec is None or memory is None:
@@ -313,5 +313,8 @@ else:
     )
     capture(child.stdin, child.stdout, child.stderr)
 code = wait_child()
-emit(**usage(), exitCode=code if code >= 0 else None,
+final = usage()
+if (counter("memory.events", "memory.events.local", key="oom_kill") or 0) > 0:
+    final["oomKilled"] = True
+emit(**final, exitCode=code if code >= 0 else None,
      signal=signal.Signals(-code).name if code < 0 else None)

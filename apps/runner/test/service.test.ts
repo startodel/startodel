@@ -70,6 +70,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   let removed = 0,
     oom = false,
+    childOom = false,
     hang = false;
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
@@ -104,8 +105,13 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
       return reply(res, 200, { StatusCode: oom ? 137 : 0 });
     }
     if (path === base + logPath) {
+      const end = childOom
+        ? { exitCode: null, signal: "SIGKILL", oomKilled: true }
+        : { exitCode: 0, signal: null };
       const data = Buffer.from(
-        '{"tag":"fixture","stdout":"b2s="}\n{"tag":"fixture","cpu":12,"memory":65536,"exitCode":0,"signal":null}\n',
+        '{"tag":"fixture","stdout":"b2s="}\n' +
+          JSON.stringify({ tag: "fixture", cpu: 12, memory: 65536, ...end }) +
+          "\n",
       );
       const header = Buffer.alloc(8);
       header[0] = 1;
@@ -152,8 +158,15 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
       exitCode: null,
     });
     expect(removed).toBe(2);
-    hang = true;
     oom = false;
+    childOom = true;
+    expect(await (await run("child-oom")).json()).toMatchObject({
+      status: "memory_limit",
+      exitCode: null,
+      signal: "SIGKILL",
+    });
+    childOom = false;
+    hang = true;
     expect(await (await run("output", { stdoutBytes: 1 })).json()).toMatchObject({
       status: "output_limit",
       stdout: "o",
@@ -163,7 +176,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
       status: "timeout",
       signal: "SIGKILL",
     });
-    expect(removed).toBe(4);
+    expect(removed).toBe(5);
   } finally {
     now.mockRestore();
     errors.mockRestore();

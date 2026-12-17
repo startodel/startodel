@@ -192,6 +192,12 @@ function closed(exitCode, signal) {
   }
   clearInterval(timer);
   clearTimeout(deadline);
-  emit({ ...usage(), exitCode: failed && exitCode === 0 ? 1 : exitCode, signal });
+  const final = usage();
+  if (process.pid === 1) {
+    const key = /^oom_kill (\d+)$/m;
+    const kills = counter("memory.events", key) ?? counter("memory.events.local", key);
+    if (kills > 0) final.oomKilled = true;
+  }
+  emit({ ...final, exitCode: failed && exitCode === 0 ? 1 : exitCode, signal });
 }
 child.on("close", closed);
