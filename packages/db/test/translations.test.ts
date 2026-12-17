@@ -340,9 +340,9 @@ describe.skipIf(!url)("translations", () => {
     await bob.enrollTrack(handle, track.slug);
     const [shared] = (await bob.listLessonsForTopic(topic.id))!;
     expect(shared!.revision).toBe(current.revision);
-    expect(await bob.getTranslationStatus(track.id)).toEqual(
-      await alice.getTranslationStatus(track.id),
-    );
+    const { exercises, ...coverage } = (await alice.getTranslationStatus(track.id))!;
+    expect(exercises).toEqual([]);
+    expect(await bob.getTranslationStatus(track.id)).toEqual(coverage);
     expect(await bob.presentLesson(shared!, "ru")).toMatchObject({
       quizTranslationFallbacks: [{ blockId: quiz.id, questionIndex: 0 }],
       blocks: [{ questions: [reordered] }],
