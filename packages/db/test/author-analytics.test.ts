@@ -553,7 +553,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   });
 
   test.each(["active", "left", "revoked"] as const)(
-    "an %s Enrollment only consumes a spare Invite Code if access was revoked",
+    "%s Enrollment: only consume a spare Invite Code if access was revoked",
     async (state) => {
       const login = members[0]!.handle;
       const lesson = await auditedLesson(source.id);

@@ -341,8 +341,8 @@ export function enrollmentHttpTests(
   });
 
   test("re-enrolling with a spare Invite Code preserves both the code and Lesson access", async () => {
-    const owner = await signIn("spare-code-owner"),
-      reader = await signIn("spare-code-reader");
+    const owner = await signIn("enroll-author"),
+      reader = await signIn("exercise-stranger");
     const { user, handle } = await (await request("/api/me", owner)).json();
     const author = forUser(database(), user.id);
     const track = await author.createTrack({
