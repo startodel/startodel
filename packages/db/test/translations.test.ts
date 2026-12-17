@@ -569,4 +569,60 @@ describe.skipIf(!url)("translations", () => {
     expect((await alice.trackForTopic(topic.id))?.id).toBe(track.id);
     expect((await bob.trackForTopic(topic.id))?.id).toBeUndefined();
   });
+
+  test("an unchanged Track title or description leaves the revision and its Translation current", async () => {
+    const track = await alice.createTrack({
+      title: "Plans",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    await alice.updateTrack(track.id, { translation: { language: "ru", title: "Планы" } });
+    const stored = () => alice.getTrack(track.id);
+    const viewed = async () => alice.presentTrack((await stored())!, "ru");
+    expect(await stored()).toMatchObject({ title: "Plans", description: null, revision: 1 });
+    expect(await viewed()).toMatchObject({ title: "Планы", translation: "up_to_date" });
+
+    expect(await alice.updateTrack(track.id, { title: "Plans" })).toMatchObject({ revision: 1 });
+    expect(await alice.updateTrack(track.id, { description: null })).toMatchObject({
+      description: null,
+      revision: 1,
+    });
+    expect(await alice.updateTrack(track.id, { title: "Plans", description: null })).toMatchObject({
+      revision: 1,
+    });
+    expect(await viewed()).toMatchObject({ translation: "up_to_date" });
+    expect(
+      (await alice.updateTrackDetails(track.id, { title: "Plans" }, { expectedRevision: 1 }))
+        ?.track,
+    ).toMatchObject({ revision: 1 });
+
+    const described = (await alice.updateTrack(track.id, { description: "A weekly plan." }))!;
+    expect(described).toMatchObject({ description: "A weekly plan.", revision: 2 });
+    expect(await alice.presentTrack(described, "ru")).toMatchObject({ translation: "stale" });
+    await expect(
+      alice.updateTrackDetails(track.id, { title: "Roadmap" }, { expectedRevision: 1 }),
+    ).rejects.toThrow(/revision/);
+
+    await alice.updateTrack(track.id, {
+      translation: { language: "ru", description: "Недельный план." },
+    });
+    expect(await viewed()).toMatchObject({ translation: "up_to_date" });
+    expect(await alice.updateTrack(track.id, { description: "A weekly plan." })).toMatchObject({
+      revision: 2,
+    });
+    expect(await viewed()).toMatchObject({ translation: "up_to_date" });
+
+    const cleared = (await alice.updateTrack(track.id, { description: null }))!;
+    expect(cleared).toMatchObject({ description: null, revision: 3 });
+    expect(await alice.presentTrack(cleared, "ru")).toMatchObject({ translation: "stale" });
+
+    await alice.updateTrack(track.id, { translation: { language: "ru", description: null } });
+    expect(await viewed()).toMatchObject({ description: null, translation: "up_to_date" });
+    const retitled = (await alice.updateTrack(track.id, { title: "Schedules" }))!;
+    expect(retitled).toMatchObject({ title: "Schedules", revision: 4 });
+    expect(await alice.presentTrack(retitled, "ru")).toMatchObject({
+      title: "Планы",
+      translation: "stale",
+    });
+  });
 });

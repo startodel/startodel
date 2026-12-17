@@ -148,9 +148,10 @@ export function trackWrites(db: Connection, userId: string) {
       values.availableLanguages,
       current.availableLanguages,
     );
+    // Revision follows original text. An unchanged resend, including null to null, does not advance it.
     const textChanged =
-      patch.title !== undefined ||
-      patch.description !== undefined ||
+      (patch.title !== undefined && patch.title !== current.title) ||
+      (patch.description !== undefined && patch.description !== current.description) ||
       (patch.audience !== undefined && patch.audience !== current.audience);
     const [track] = await tx
       .update(tracks)
