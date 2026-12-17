@@ -23,8 +23,8 @@ export async function openRadioFile(directory: string, file: string) {
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     try {
-      const stat = await handle.stat();
-      if (stat.isFile() && stat.size > 0) return { handle, size: stat.size };
+      const stat = await handle.stat({ bigint: true });
+      if (stat.isFile() && stat.size > 0n) return { handle, size: Number(stat.size), stat };
     } catch (error) {
       await handle.close();
       throw error;
