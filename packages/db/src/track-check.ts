@@ -175,7 +175,7 @@ export function trackChecks(db: Connection, userId: string) {
         })),
       },
     });
-    return { report, topics: loaded.topics };
+    return { report, topics: loaded.topics, trackId: loaded.graph.track.id };
   }
 
   return {

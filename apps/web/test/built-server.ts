@@ -15,6 +15,11 @@ export async function startBuiltServer(env: NodeJS.ProcessEnv) {
   ]);
   return {
     origin: "http://127.0.0.1:" + port,
+    async setTime(clock: number) {
+      const updated = once(app, "message");
+      app.send({ clock });
+      await updated;
+    },
     async close() {
       if (app.connected) app.disconnect();
       await exited;
