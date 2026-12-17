@@ -186,11 +186,14 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       return { ...viewed, ...(dryRun && { dryRun: true }) };
     },
   );
+  const deleteOptions = { expectedRevision, confirmDeleteProgress: z.boolean().optional() };
+  const deleteProgressHelp =
+    "Without learner data, this deletes immediately. Otherwise it refuses with distinct learner and row counts by kind, including the Owner's data. Share the counts with the author. Only after explicit confirmation, repeat with confirmDeleteProgress: true (default false) and the current expectedRevision. A stale revision always fails.";
   register(
     "delete_topic",
-    "Permanently delete a Topic from your Topic Catalog and every Track by exactly one id or slug. Removes its memberships, prerequisite edges, Lessons, Lesson Progress, Quiz Attempts, Mastery, ReviewItem and linked Grill Questions. If a Track Exercise on any Track links one of its Lessons in unlockedBy or relatedLessons, nothing is deleted. Relink the listed fields with update_track_exercise or, only if intended, delete those Exercises with delete_track_exercise before retrying. To remove only a membership, use detach_topic_from_track.",
-    TopicLookup,
-    (ref) => data.deleteTopic(catalogKey(ref)),
+    `Permanently delete a Topic from your Topic Catalog and every Track by exactly one id or slug. Removes memberships, prerequisite edges, Lessons, Translations and associated learner data, including Mastery, Reviews, soft-lock opens and Grill Questions. ${deleteProgressHelp} Read the Topic revision with get_topic or get_track_content. If a Track Exercise on any Track links one of its Lessons in unlockedBy or relatedLessons, nothing is deleted. Relink the listed fields with update_track_exercise or, only if intended, delete those Exercises with delete_track_exercise before retrying. To remove only a membership, use detach_topic_from_track.`,
+    TopicLookup.safeExtend(deleteOptions),
+    ({ id, slug, ...options }) => data.deleteTopic(catalogKey({ id, slug }), options),
   );
   register(
     "add_edges",
@@ -512,10 +515,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "delete_lesson",
-    `Permanently delete one Lesson by lessonId or id. If any Track Exercise links it in unlockedBy or relatedLessons, nothing is deleted. Relink those Exercises with update_track_exercise or, only if intended, delete them first with delete_track_exercise. On success, removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts ${lessonCodeFields}.`,
-    lessonLookup,
-    async ({ lessonId, id: lesson }) => {
-      const row = await data.deleteLesson(lessonId ?? lesson!);
+    `Permanently delete one Lesson by lessonId or id. If any Track Exercise links it in unlockedBy or relatedLessons, nothing is deleted. Relink those Exercises with update_track_exercise or, only if intended, delete them first with delete_track_exercise. ${deleteProgressHelp} Read the Lesson revision with get_track_content. On success, removes that Lesson, its Translations, Lesson Progress, Quiz Attempts and Re-asks, older Lesson Exercise Attempts and Flags. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts ${lessonCodeFields}.`,
+    lessonLookup.safeExtend(deleteOptions),
+    async ({ lessonId, id: lesson, ...options }) => {
+      const row = await data.deleteLesson(lessonId ?? lesson!, options);
       if (!row) return;
       const { topicSlug, ...lessonRow } = row;
       return lessonCard(lessonRow, topicSlug, {});

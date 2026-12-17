@@ -1,3 +1,4 @@
+import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
 import {
   readableLesson,
@@ -1069,7 +1070,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         return stored && { ...stored, ...previewVersion(lesson, options?.dryRun) };
       });
     },
-    async deleteLesson(id: string) {
+    async deleteLesson(id: string, options?: DeleteProgressOptions) {
       return db.transaction(async (tx) => {
         const [preview] = await tx
           .select({ topicId: lessons.topicId })
@@ -1089,6 +1090,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .for("update");
         if (!lesson || lesson.topicId !== topic.id) return undefined;
         await assertLessonUnlinked(tx, userId, lesson.id);
+        await assertProgressDeletion(tx, userId, "Lesson", lesson, options);
         await tx.delete(lessons).where(ownedId(lessons, userId, id));
         const remaining = await orderedLessonIds(tx, userId, topic.id);
         await writeLessonPositions(
