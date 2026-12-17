@@ -1,3 +1,4 @@
+import { cookie as readCookie, cookieHeader, cookieValue, setCookies } from "./cookies";
 import { createFlagSource } from "../../../packages/db/test/flag-fixtures";
 import { explanation } from "../../../packages/db/test/exercise-lesson";
 import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
@@ -91,23 +92,19 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(start.status).toBe(302);
     const state = new URL(start.headers.get("location")!).searchParams.get("state");
     expect(state).toBeTruthy();
-    const sessionCookie = start.headers
-      .getSetCookie()
-      .find((value) => !value.startsWith("startodel_language="));
-    expect(sessionCookie).toBeTruthy();
+    const stateCookie = readCookie(start, "nuxt-auth-state");
+    expect(stateCookie).toBeTruthy();
     const callback = await request(
       `/auth/github?code=${login}&state=${state}`,
-      sessionCookie!.split(";")[0] + (language ? "; startodel_language=" + language : ""),
+      stateCookie + (language ? "; startodel_language=" + language : ""),
     );
     expect(callback.status).toBe(302);
     expect(callback.headers.get("location")).toBe(
       language === "ru" ? "/ru/dashboard" : "/dashboard",
     );
-    const cookie = callback.headers
-      .getSetCookie()
-      .find((value) => value.startsWith("nuxt-auth-session="))!;
-    expect(cookie).toContain("HttpOnly");
-    return cookie.split(";")[0];
+    const session = readCookie(callback, "nuxt-auth-session");
+    expect(setCookies(callback).get("nuxt-auth-session")).toContain("HttpOnly");
+    return session;
   }
 
   test.runIf(!!chromePath())(
@@ -220,10 +217,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const route = origin + "/auth/" + provider;
       const start = await fetch(route, { headers, redirect: "manual" });
       const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
-      const cookie = start.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
+      const cookie = cookieHeader(start);
       const callback = await fetch(route + "?" + new URLSearchParams({ code: "traffic", state }), {
         headers: { ...headers, cookie },
         redirect: "manual",
@@ -248,28 +242,19 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         redirect: "manual",
         headers: { referer: publicOrigin + "/ru/signin", accept: "text/html" },
       });
-      const language = start.headers
-        .getSetCookie()
-        .find((value) => value.startsWith("startodel_language="));
-      expect(language).toMatch(/^startodel_language=ru;/);
+      const language = cookieValue(start, "startodel_language");
+      expect(language).toBe("ru");
       const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
-      const cookies = start.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
+      const cookies = cookieHeader(start);
       const callback = await fetch(
         origin + "/auth/" + provider + "?" + new URLSearchParams({ code: "locale", state }),
         { redirect: "manual", headers: { cookie: cookies, accept: "text/html" } },
       );
       expect(callback.status).toBe(302);
       expect(callback.headers.get("location")).toBe("/ru/dashboard");
-      const session = callback.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
       const home = await fetch(origin + "/ru/dashboard", {
         redirect: "manual",
-        headers: { cookie: [cookies, session].filter(Boolean).join("; "), accept: "text/html" },
+        headers: { cookie: cookieHeader(callback, cookies), accept: "text/html" },
       });
       expect(home.status).toBe(200);
       const html = await home.text();
@@ -290,17 +275,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       headers: { referer: publicOrigin + "/ru/signin", accept: "text/html" },
     });
     expect(start.status).toBe(302);
-    expect(
-      start.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
-    ).toMatch(/^startodel_language=ru;/);
+    expect(cookieValue(start, "startodel_language")).toBe("ru");
     const foreign = await fetch(origin + "/auth/github", {
       redirect: "manual",
       headers: { referer: "https://evil.example/ru/signin", accept: "text/html" },
     });
     expect(foreign.status).toBe(302);
-    expect(
-      foreign.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
-    ).toBeUndefined();
+    expect(cookieValue(foreign, "startodel_language")).toBeUndefined();
   });
 
   test("provider sign-in does not store a language from a Referer that is not this site's page", async () => {
@@ -315,10 +296,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         headers: { referer, accept: "text/html" },
       });
       expect(start.status, referer).toBe(302);
-      expect(
-        start.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
-        referer,
-      ).toBeUndefined();
+      expect(cookieValue(start, "startodel_language"), referer).toBeUndefined();
     }
   });
 
@@ -330,10 +308,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ] as const) {
       const start = await request("/auth/google?" + new URLSearchParams({ returnTo: requested }));
       const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
-      const cookies = start.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
+      const cookies = cookieHeader(start);
       const callback = await request(
         "/auth/google?" +
           new URLSearchParams({
@@ -473,11 +448,9 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     });
     const logout = await request("/api/_auth/session", cookie, "DELETE");
     expect(logout.status).toBe(200);
-    const expired = logout.headers
-      .getSetCookie()
-      .find((value) => value.startsWith("nuxt-auth-session="))!;
-    expect(expired).toMatch(/max-age=0/i);
-    expect((await request("/api/profile", expired.split(";")[0])).status).toBe(401);
+    const expired = readCookie(logout, "nuxt-auth-session");
+    expect(setCookies(logout).get("nuxt-auth-session")).toMatch(/max-age=0/i);
+    expect((await request("/api/profile", expired)).status).toBe(401);
   });
 
   test("each Session can read and change only its own Profile", async () => {

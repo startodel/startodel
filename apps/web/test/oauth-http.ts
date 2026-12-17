@@ -1,3 +1,4 @@
+import { cookie as readCookie, cookieHeader } from "./cookies";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { createHash, randomBytes } from "node:crypto";
@@ -47,11 +48,7 @@ export function oauthHttpTests(
     const a = await signIn("alice");
     const b = await signIn("bob");
     const clients: string[] = [];
-    const credential = (r: Response) =>
-      r.headers
-        .getSetCookie()
-        .find((c) => c.startsWith("nuxt-auth-session="))!
-        .split(";")[0]!;
+    const credential = (r: Response) => readCookie(r, "nuxt-auth-session");
     async function register(method: string) {
       const r = await get("/oauth/register", {
         method: "POST",
@@ -137,10 +134,7 @@ export function oauthHttpTests(
         "/auth/google?" + new URLSearchParams({ code: "consent", state: googleState }),
         {
           headers: {
-            cookie: [
-              credential(pendingGoogle),
-              ...google.headers.getSetCookie().map((c) => c.split(";")[0]),
-            ].join("; "),
+            cookie: cookieHeader(google, credential(pendingGoogle)),
           },
         },
       );
@@ -148,10 +142,7 @@ export function oauthHttpTests(
       // Continue the original request through the real GitHub state and Session replacement.
       const github = await get("/auth/github", { headers: { cookie: credential(anon) } });
       const state = new URL(github.headers.get("location")!).searchParams.get("state")!;
-      const cookies = [
-        credential(anon),
-        ...github.headers.getSetCookie().map((c) => c.split(";")[0]),
-      ].join("; ");
+      const cookies = cookieHeader(github, credential(anon));
       const callback = await get("/auth/github?" + new URLSearchParams({ code: "bob", state }), {
         headers: { cookie: cookies },
       });

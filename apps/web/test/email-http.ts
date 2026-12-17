@@ -1,3 +1,4 @@
+import { cookie, cookieHeader } from "./cookies";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { startBuiltServer } from "./built-server";
@@ -33,11 +34,7 @@ export function emailHttpTests(
   const verify = (id: string, code: string, cookie = "") =>
     post(cookie ? "/api/sign-in/email/verify" : "/api/auth/email/verify", { id, code }, cookie);
   const newAddress = () => randomUUID() + "@example.test";
-  const session = (response: Response) =>
-    response.headers
-      .getSetCookie()
-      .find((c) => c.startsWith("nuxt-auth-session="))!
-      .split(";")[0]!;
+  const session = (response: Response) => cookie(response, "nuxt-auth-session");
   const result = async (email: string, locale = "en", owner = "", returnTo?: string) => {
     const response = await issue(email, locale, owner, returnTo);
     expect(response.status).toBe(200);
@@ -272,10 +269,7 @@ export function emailHttpTests(
       });
       const location = new URL(start.headers.get("location")!);
       expect(location.searchParams.get("scope")).toContain("user:email");
-      const cookies = start.headers
-        .getSetCookie()
-        .map((value) => value.split(";")[0])
-        .join("; ");
+      const cookies = cookieHeader(start);
       const callback = await request(
         "/auth/github?code=email-link&state=" + location.searchParams.get("state"),
         cookies,
@@ -303,11 +297,9 @@ export function emailHttpTests(
       const query = new URL(start.headers.get("location")!).searchParams;
       expect(query.get("scope")).toBe("openid email profile");
       expect(query.get("redirect_uri")).toBe(publicOrigin + "/auth/google");
-      const cookies = start.headers.getSetCookie().map((c) => c.split(";")[0]);
-      if (owner && !link) cookies.push(owner);
       return request(
         "/auth/google?" + new URLSearchParams({ code, state: query.get("state")! }),
-        [...cookies, "startodel_language=ru"].join("; "),
+        cookieHeader(start, link ? "" : owner, "startodel_language=ru"),
       );
     }
     const me = async (cookie: string) => (await (await request("/api/me", cookie)).json()).user;
