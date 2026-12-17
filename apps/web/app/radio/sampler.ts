@@ -75,7 +75,11 @@ function playPart(
   };
 }
 
-async function recordings(ctx: OfflineAudioContext, score: Score, signal: AbortSignal) {
+async function recordings(ctx: OfflineAudioContext, score: Score, caller: AbortSignal) {
+  caller.throwIfAborted();
+  const controller = new AbortController();
+  const { signal } = controller;
+  const abort = () => controller.abort(caller.reason);
   const ids = new Set(score.parts.flatMap(({ notes }) => notes.map((note) => note[1])));
   const buffers = new Map<string, AudioBuffer>();
   const queue = [...ids];
@@ -91,13 +95,26 @@ async function recordings(ctx: OfflineAudioContext, score: Score, signal: AbortS
         credentials: "omit",
       });
       if (!response.ok) throw new Error("Missing study music sample");
-      const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      const bytes = await response.arrayBuffer();
+      signal.throwIfAborted();
+      const buffer = await ctx.decodeAudioData(bytes);
       signal.throwIfAborted();
       buffers.set(id, buffer);
     }
   }
-  await Promise.all(Array.from({ length: 6 }, load));
-  return buffers;
+  caller.addEventListener("abort", abort, { once: true });
+  try {
+    // Abort the other fetches on the first failure, but wait for all lanes.
+    // decodeAudioData cannot be cancelled, and the next piece is serialized
+    // on completion of this one. Aborting again leaves the first reason intact.
+    await Promise.all(
+      Array.from({ length: 6 }, () => load().catch((error: unknown) => controller.abort(error))),
+    );
+    signal.throwIfAborted();
+    return buffers;
+  } finally {
+    caller.removeEventListener("abort", abort);
+  }
 }
 
 export async function renderPiece(piece: Piece, signal: AbortSignal) {
