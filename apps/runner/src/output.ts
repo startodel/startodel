@@ -36,6 +36,7 @@ export function emptyOutput() {
     exitCode: null as number | null,
     signal: null as string | null,
     cpuExceeded: false,
+    oomKilled: false,
     cpu: 0,
     memory: 0,
   };
@@ -53,6 +54,7 @@ export async function readOutput(logs: Logs, limits: Run["limits"], output = emp
         output.cpuExceeded = true;
         break;
       }
+      if (Object.hasOwn(record, "exitCode")) output.oomKilled = record.oomKilled === true;
       if (Number.isInteger(record.exitCode)) output.exitCode = record.exitCode;
       if (typeof record.signal === "string") output.signal = record.signal;
       continue;
@@ -82,9 +84,11 @@ export function result(
       ? "output_limit"
       : output.cpuExceeded || signal === "SIGXCPU"
         ? "timeout"
-        : exitCode === null
-          ? "error"
-          : "ok");
+        : output.oomKilled
+          ? "memory_limit"
+          : exitCode === null
+            ? "error"
+            : "ok");
   const killed = status === "output_limit" || status === "timeout" || status === "memory_limit";
   return {
     status,

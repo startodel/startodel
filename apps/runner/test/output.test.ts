@@ -45,6 +45,24 @@ test("signals, missing evidence, wall time and Engine OOM take distinct paths", 
   expect(result(await readOutput([], maxima), 100).status).toBe("error");
 });
 
+test("only explicit OOM evidence in the final supervisor record explains SIGKILL", async () => {
+  const end = { ...usage, exitCode: null, signal: "SIGKILL" };
+  for (const [extra, expected] of [
+    [{ oomKilled: true }, "memory_limit"],
+    [{}, "error"],
+    [{ oomKilled: false }, "error"],
+  ] as const) {
+    const output = await readOutput([frame({ ...end, ...extra })], maxima);
+    expect(result(output, 100)).toMatchObject({
+      status: expected,
+      exitCode: null,
+      signal: "SIGKILL",
+    });
+  }
+  const timed = await readOutput([frame({ ...end, signal: "SIGXCPU", oomKilled: true })], maxima);
+  expect(result(timed, 100)).toMatchObject({ status: "timeout", signal: "SIGXCPU" });
+});
+
 test.each(["stdout", "stderr"] as const)("stops consuming logs at the %s byte cap", async (key) => {
   function* logs() {
     yield frame({ [key]: Buffer.from("toolong").toString("base64") });

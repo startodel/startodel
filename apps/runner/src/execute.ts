@@ -80,7 +80,7 @@ export async function execute(host: string, runtime: SandboxRuntime, run: Run): 
     const first = await Promise.race([logs, wait]);
     if (first === "memory_limit") return result(output, elapsed(), first);
     await logs;
-    if (output.stdoutTruncated || output.stderrTruncated || output.cpuExceeded)
+    if (output.stdoutTruncated || output.stderrTruncated || output.cpuExceeded || output.oomKilled)
       return result(output, elapsed());
     const failure = await wait;
     return result(output, elapsed(), failure);
