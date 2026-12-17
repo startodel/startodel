@@ -1,6 +1,8 @@
 <script setup lang="ts">
-/** The dialog that confirms leaving a Track. The learner's progress is kept. */
-defineProps<{ busy?: boolean }>();
+import type { TrackVisibility } from "@startodel/core";
+
+/** The dialog that confirms leaving a Track. Progress is kept. Rejoin is offered only when the Track is not private. */
+defineProps<{ busy?: boolean; visibility: TrackVisibility }>();
 defineEmits<{ leave: [] }>();
 const open = defineModel<boolean>("open", { default: false });
 </script>
@@ -9,7 +11,7 @@ const open = defineModel<boolean>("open", { default: false });
     v-model:open="open"
     size="sm"
     :title="$t('track.leaveTitle')"
-    :description="$t('track.leaveText')"
+    :description="visibility === 'private' ? $t('track.leavePrivate') : $t('track.leaveText')"
   >
     <template #footer>
       <UiButton variant="ghost" @click="open = false">{{ $t("common.cancel") }}</UiButton>

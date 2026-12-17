@@ -829,7 +829,16 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   expect(dialog).toContain("<UiModal");
   expect(dialog).toContain("<UiTermsCheckbox");
   expect(track).toContain("<UiTrackLeave");
-  expect(sourceOf("components/ui/TrackLeave.vue")).toContain("<UiModal");
+  expect(track).toContain(':visibility="data.track.visibility"');
+  const leave = sourceOf("components/ui/TrackLeave.vue");
+  expect(leave).toContain("<UiModal");
+  expect(leave).toContain(
+    "visibility === 'private' ? $t('track.leavePrivate') : $t('track.leaveText')",
+  );
+  const codes = sourceOf("components/ui/InviteCodes.vue");
+  expect(codes).toContain("selected?.status === 'redeemed'");
+  expect(codes).toContain("$t('invite.confirm'");
+  expect(codes).toContain("$t('invite.confirmUnused'");
 });
 
 test.each([

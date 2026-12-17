@@ -567,7 +567,8 @@
     "awaitingExplanation": "Check earlier Topics or ask the author to add a Lesson.",
     "leave": "Leave Track",
     "leaveTitle": "Leave this Track?",
-    "leaveText": "The Track will leave your list. Rejoin to pick up where you left off."
+    "leaveText": "The Track will leave your list. Rejoin to pick up where you left off.",
+    "leavePrivate": "The Track will leave your list. You cannot rejoin while it is private. Your progress is kept."
   },
   "public": {
     "tracks": "Public Tracks",
@@ -743,7 +744,7 @@
     "upcoming": "Upcoming Reviews",
     "done": "All caught up for today",
     "none": "Nothing scheduled in the next seven days.",
-    "levelTwoHint": "For level 2, score at least 80% on your latest attempt at each Lesson Quiz in the Topic.",
+    "levelTwoHint": "For level 2, score at least 80% on your latest attempt at each Quiz in the Topic, including Practice.",
     "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
@@ -857,7 +858,7 @@
     "error": "Could not save your answer. Check the current question and try again.",
     "placeholder": "Explain how you reached your answer.",
     "submitKeys": "{keys} to submit",
-    "once": "You can’t edit a submitted answer.",
+    "once": "You can’t change it here after submitting.",
     "viaAgent": "via your agent",
     "viaPage": "via this page",
     "verdictTitle": "Verdict",
@@ -968,9 +969,9 @@
     "requirements": "Mastery requirements",
     "evidence0": "Mark every Lesson as read to reach level 1.",
     "evidence1": "Reading every Lesson earns level 1. Only Quiz results can raise it to 2 automatically.",
-    "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. Automatic advancement requires at least one Quiz.",
-    "evidence3": "Explain how the Topic works in a Grill to confirm level 3.",
-    "evidence4": "Walk through the internals in a Grill to confirm level 4.",
+    "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Quiz in this Topic, including Practice. Automatic advancement requires at least one Quiz.",
+    "evidence3": "A Grill is the usual way to confirm level 3: explain how the Topic works.",
+    "evidence4": "A Grill is the usual way to confirm level 4: walk through the internals.",
     "scale": "Mastery levels"
   },
   "verdict": {
@@ -1256,7 +1257,7 @@
     "settings": "Public Profile & Privacy",
     "settingsHint": "Choose what visitors can see.",
     "handle": "Public handle",
-    "handleHint": "Only your profile URL changes. Track links and your GitHub login stay the same.",
+    "handleHint": "Your profile URL changes. /u/{'{handle}'}/{'{slug}'} links stop working. Canonical /t/{'{slug}'} links and your GitHub login stay the same.",
     "headline": "Headline",
     "bio": "Bio",
     "links": "Profile links",
@@ -1760,7 +1761,7 @@
     "undeclared": "The app gave no name. Allow only if you started this connection.",
     "returnsTo": "After your answer you return to",
     "permission": "What the app can do",
-    "canDo": "Read and change your learning data: Tracks, Lessons, Grills and Reviews.",
+    "canDo": "Read and change your learning data: Tracks, Lessons, Grills, Reviews and your Profile. The app can issue and revoke Invite Codes, and preview a progress reset that you approve in Startodel.",
     "allow": "Allow",
     "deny": "Deny",
     "expired": "This request has expired. Start the connection again in the app.",
@@ -1789,6 +1790,7 @@
     "revoked": "Revoked",
     "revoke": "Revoke code",
     "confirm": "Revoke code ending in {tail}? The learner will lose access. Their study history will be kept.",
+    "confirmUnused": "Revoke unused code ending in {tail}? It can no longer be used to start the Track.",
     "empty": "No codes issued yet.",
     "by": "Invite-only Track by {author}",
     "code": "Code",
@@ -1850,8 +1852,8 @@
     "yellowBlocks": "Yellow Blocks",
     "uncheckedBlocks": "Unchecked Blocks",
     "greenBlocks": "Green Blocks",
-    "inviteReady": "Ready for invites",
-    "inviteNotReady": "Not ready for invites"
+    "inviteReady": "Content checks pass",
+    "inviteNotReady": "Content checks do not pass"
   },
   "trackPages": {
     "label": "Track pages",

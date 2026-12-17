@@ -69,6 +69,7 @@ const invites = useSampleInviteCodes();
 const visibilityOpen = ref(false);
 const visibilityAgree = ref(false);
 const leaveOpen = ref(false);
+const leavePrivateOpen = ref(false);
 const {
   language: trackLanguage,
   options: trackLanguages,
@@ -251,10 +252,16 @@ function saveLanguage(tag: string) {
     <ShowcaseSpecimen
       id="specimen-track-leave"
       label="Track leave"
-      note="The dialog that asks before a learner leaves a Track. Progress is kept"
+      note="The dialog that asks before a learner leaves a Track. Progress is kept. A private Track cannot be rejoined while it stays private"
     >
       <UiButton icon="arrow-left" @click="leaveOpen = true">Leave the Track</UiButton>
-      <UiTrackLeave v-model:open="leaveOpen" @leave="leaveOpen = false" />
+      <UiButton icon="arrow-left" @click="leavePrivateOpen = true">Leave a private Track</UiButton>
+      <UiTrackLeave v-model:open="leaveOpen" visibility="public" @leave="leaveOpen = false" />
+      <UiTrackLeave
+        v-model:open="leavePrivateOpen"
+        visibility="private"
+        @leave="leavePrivateOpen = false"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-filter-heading"
