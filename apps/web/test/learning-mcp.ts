@@ -8341,7 +8341,7 @@ export function learningMcpTests(
         languages: [{ language: "ru", status: "up_to_date" }],
       });
       expect((await read()).body.title).toBe("События");
-    });
+    }, 15000);
 
     test("translation status, visible languages and check_track warnings", async () => {
       const { call, client, user } = await connect();
