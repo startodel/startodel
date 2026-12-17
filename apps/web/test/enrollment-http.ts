@@ -340,6 +340,52 @@ export function enrollmentHttpTests(
     );
   });
 
+  test("re-enrolling with a spare Invite Code preserves both the code and Lesson access", async () => {
+    const owner = await signIn("spare-code-owner"),
+      reader = await signIn("spare-code-reader");
+    const { user, handle } = await (await request("/api/me", owner)).json();
+    const author = forUser(database(), user.id);
+    const track = await author.createTrack({
+      title: "Spare codes",
+      slug: "spare-" + crypto.randomUUID(),
+    });
+    const topic = await author.upsertTopic({ slug: "spare-codes", title: "Reading" });
+    await author.attachTopics(track.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Reading",
+      blocks: [{ id: "text", type: "theory", markdown: "Text." }],
+    }))!;
+    await auditTrackGreen(author, track.id);
+    await author.setTrackVisibility(track.id, "invite", true);
+    const [first, active, left] = (await author.issueInviteCodes(track.id, {
+      count: 3,
+      label: "Readers",
+    }))!;
+    const enroll = (code: string) =>
+      request("/api/tracks/enroll", reader, "POST", { login: handle, slug: track.slug, code });
+    const codesPath = "/api/tracks/" + track.id + "/invite-codes";
+    const created = await enroll(first!.code);
+    expect(created.status).toBe(201);
+    const { id } = await created.json();
+    for (const spare of [active!, left!]) {
+      if (spare === left)
+        expect((await request("/api/tracks/" + track.id + "/leave", reader, "POST")).status).toBe(
+          200,
+        );
+      const resumed = await enroll(spare.code);
+      expect(resumed.status).toBe(200);
+      expect(await resumed.json()).toMatchObject({ id, leftAt: null, revokedAt: null });
+      const codes = await request(codesPath, owner);
+      expect(codes.status).toBe(200);
+      expect(await codes.json()).toContainEqual(
+        expect.objectContaining({ id: spare.id, status: "unused", redeemer: null }),
+      );
+      expect((await request(codesPath + "/" + spare.id, owner, "DELETE")).status).toBe(200);
+      expect((await request("/api/lessons/" + lesson.id, reader)).status).toBe(200);
+    }
+  });
+
   test.runIf(!!chromePath())(
     "the author can issue a batch and confirm or cancel revocation in the workspace",
     async () => {

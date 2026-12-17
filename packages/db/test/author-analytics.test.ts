@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { ExerciseAssessment } from "@startodel/core";
 import { createDatabase, forUser } from "@startodel/db";
-import { lessons, profiles, tracks, users } from "@startodel/db/schema";
+import { inviteCodes, lessons, profiles, tracks, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("Enrollments and Author Analytics", () => {
@@ -551,6 +551,66 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await author.revokeInviteCode(source.id, first!.id);
     expect(await winner.getLessonDetails(lesson.id)).toBeTruthy();
   });
+
+  test.each(["active", "left", "revoked"] as const)(
+    "an %s Enrollment only consumes a spare Invite Code if access was revoked",
+    async (state) => {
+      const login = members[0]!.handle;
+      const lesson = await auditedLesson(source.id);
+      await author.setTrackVisibility(source.id, "invite", true);
+      const [first, spare, foreign] = (await author.issueInviteCodes(source.id, {
+        count: 3,
+        label: "Readers",
+      }))!;
+      const enroll = (code?: string) => learner.enrollTrack(login, source.slug, code);
+      const original = (await enroll(first!.code))!;
+      const resumed = { id: original.id, created: false, leftAt: null, revokedAt: null };
+      if (state === "revoked") {
+        await author.revokeInviteCode(source.id, first!.id);
+        expect(await enroll()).toBeUndefined();
+        expect(await enroll(first!.code)).toBeUndefined();
+      } else {
+        if (state === "left") await learner.leaveTrack(source.id);
+        expect(await other.enrollTrack(login, source.slug, foreign!.code)).toBeDefined();
+        expect(await enroll(foreign!.code)).toBeUndefined();
+        expect(await enroll("unknown")).toBeUndefined();
+      }
+      expect(await enroll(spare!.code)).toMatchObject(resumed);
+      const codes = (await author.listInviteCodes(source.id))!;
+      const binding = await db.select().from(inviteCodes).where(eq(inviteCodes.id, spare!.id));
+      if (state === "revoked") {
+        expect(codes.find((c) => c.id === spare!.id)).toMatchObject({
+          status: "redeemed",
+          redeemer: members[1]!.handle,
+        });
+        expect(binding[0]).toMatchObject({
+          enrollmentId: original.id,
+          redeemedBy: members[1]!.id,
+          redeemedAt: expect.any(Date),
+        });
+      } else {
+        expect(codes.find((c) => c.id === first!.id)).toMatchObject({
+          status: "redeemed",
+          redeemer: members[1]!.handle,
+        });
+        expect(codes.find((c) => c.id === spare!.id)).toMatchObject({
+          status: "unused",
+          redeemer: null,
+        });
+        expect(binding[0]).toMatchObject({
+          enrollmentId: null,
+          redeemedBy: null,
+          redeemedAt: null,
+        });
+        await author.revokeInviteCode(source.id, spare!.id);
+        expect(await learner.getLessonDetails(lesson.id)).toBeDefined();
+        if (state === "left") {
+          await learner.leaveTrack(source.id);
+          expect(await enroll()).toMatchObject(resumed);
+        }
+      }
+    },
+  );
 
   test("changing a Public Track to invite preserves current learners and codes are scoped to one Track", async () => {
     const login = members[0]!.handle;
