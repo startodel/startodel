@@ -201,7 +201,7 @@ export function createToolServer(
   );
   register(
     "set_track_visibility",
-    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to invite also needs a Lesson and green audits on every current Block. Moving to invite or public runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
+    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to invite also needs a Lesson and green audits on every current Block. Moving to invite or public runs the static checks and does not verify Expected Output. It is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
     z.strictObject({ trackId: id, visibility: TrackVisibility }),
     async ({ trackId, visibility }) => {
       try {
@@ -239,7 +239,7 @@ export function createToolServer(
   );
   register(
     "revoke_invite_code",
-    "Revoke a code on your Track and end its learner’s access. Study history is preserved.",
+    "Revoke a code on your Track. Revoking a redeemed code ends that learner’s access. Study history is preserved. Revoking an unused code only makes the code unredeemable.",
     z.strictObject({ trackId: id, codeId: id }),
     ({ trackId, codeId }) => data.revokeInviteCode(trackId, codeId),
   );
@@ -289,7 +289,7 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
+    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
     z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
     ({ track, mode }) => guide(data, contractVersion, track, mode),
     { readOnlyHint: true },

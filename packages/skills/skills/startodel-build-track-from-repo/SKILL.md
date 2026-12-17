@@ -363,7 +363,7 @@ A warning `exercise_auto_migrated` with `exerciseId` means the platform already 
 
 To replace the body, use `update_track_exercise` with a complete ordinary v2 body and `expectedRevision`. Supply the missing labels and respect current length limits. Add executable Checks to a `write`; a `predict` needs a visible program and an `explain` needs a rubric. Keep Checks empty for the last two. A valid replacement removes the mark and restores normal assessment. Never supply `migration` yourself. Run `validate_exercise` and `check_track` afterward.
 
-When learners should write code, pass `checkWriteExercise: true` to `check_track`. A Topic whose Lessons unlock Track Exercises but no `write` task or Step receives one `topic_without_write_exercise` warning with its `topicId` and `slugs`. A Topic without Exercises gets no missing Exercise warning.
+When learners should write code, pass `checkWriteExercise: true` to `check_track`. A Topic whose Lessons unlock Track Exercises but no `write` task or Step receives one `topic_without_write_exercise` warning with its `topicId` and `slugs`, except a non-code Topic whose unlocked Exercises include an `answer` or `order` task. A Topic without Exercises gets no missing Exercise warning.
 
 ## Translations
 

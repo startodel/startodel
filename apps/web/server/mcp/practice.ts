@@ -37,7 +37,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Without a filter, read perTopic Mastery, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic Mastery, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), due Reviews and Next Step. Exercises never enter Review or affect Mastery or Track completion. See read_guide with name agent-workflow.",
+    "Without a filter, read perTopic Mastery, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic Mastery, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), due Reviews and Next Step. Exercises never enter Review or affect Mastery or Track completion. This call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. See read_guide with name agent-workflow.",
     z.strictObject({ track: trackRef.optional() }),
     async ({ track }) =>
       track ? resolveTrack(track, (ref) => data.getTrackProgress(ref)) : data.getProgress(),
@@ -115,7 +115,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "list_due_reviews",
-    "List ReviewItems due by the end of today in UTC, including overdue items and those due later today. Oldest due time first. Defaults to 15 and accepts up to 100.",
+    "List ReviewItems due by the end of today in UTC, including overdue items and those due later today. Oldest due time first. Defaults to 15 and accepts up to 100. This call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz.",
     z.strictObject({ limit: limit.default(15) }),
     ({ limit }) => data.listDueReviews(new Date(), limit),
     { readOnlyHint: true },

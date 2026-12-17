@@ -114,7 +114,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const assessmentNote = NonemptyText.max(5000).optional();
   register(
     "assess_exercise_attempt",
-    "Assess a saved explain answer against the rubric or an auto-migrated answer against the reference. Supply exerciseId and attemptId. The first got-it counts for the Step. Closed Exercises reject assessments. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. See read_guide with name agent-workflow.",
+    "Assess a saved explain answer against the rubric or an auto-migrated answer against the reference. Supply exerciseId and attemptId. The first got-it counts for the Step. Closed Exercises reject assessments. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. On reassessment, an omitted assessmentMethod is stored as agent_review, while omitted feedback and evidence are cleared. See read_guide with name agent-workflow.",
     z.strictObject({
       exerciseId: id,
       attemptId: id,
