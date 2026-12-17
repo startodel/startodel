@@ -77,3 +77,68 @@ export async function assertProgressDeletion(
       `Only after the author confirms losing this data, repeat ${tool} with confirmDeleteProgress: true and the current expectedRevision from ${source}.`,
   );
 }
+
+export type DeleteTrackOptions = {
+  expectedRevision?: number;
+  confirmDeleteTrack?: boolean;
+};
+
+// The caller holds FOR UPDATE on the owned Track. Count before detaching anything.
+export async function assertTrackDeletion(
+  tx: Transaction,
+  ownerId: string,
+  track: { id: string; revision: number },
+  { expectedRevision, confirmDeleteTrack = false }: DeleteTrackOptions = {},
+) {
+  checkRevision("Track", track, expectedRevision);
+  if (confirmDeleteTrack === true && expectedRevision !== undefined) return;
+
+  const id = track.id;
+  const {
+    rows: [counts],
+  } = await tx.execute<{
+    learners: number;
+    enrollments: number;
+    exercises: number;
+    attempts: number;
+    attempters: number;
+    outcomes: number;
+    flags: number;
+  }>(sql`
+    with exercises as (
+      select id from track_exercises where user_id = ${ownerId} and track_id = ${id}
+    ), history(kind, learner) as (
+      select 'enrollment', user_id from enrollments where track_id = ${id}
+      union all select 'attempt', user_id from exercise_attempts
+        where track_owner_id = ${ownerId} and track_id = ${id} and exercise_id is not null
+      union all select 'outcome', user_id from track_exercise_outcomes
+        where exercise_owner_id = ${ownerId} and exercise_id in (select id from exercises)
+      union all select 'flag', user_id from lesson_flags
+        where track_owner_id = ${ownerId} and track_id = ${id}
+    )
+    select count(distinct learner)::int as learners,
+      count(*) filter (where kind = 'enrollment')::int as enrollments,
+      (select count(*)::int from exercises) as exercises,
+      count(*) filter (where kind = 'attempt')::int as attempts,
+      count(distinct learner) filter (where kind = 'attempt')::int as attempters,
+      count(*) filter (where kind = 'outcome')::int as outcomes,
+      count(*) filter (where kind = 'flag')::int as flags from history`);
+  const { learners, enrollments, exercises, attempts, attempters, outcomes, flags } = counts!;
+  if (!enrollments && !attempts && !flags) return;
+  const learnerCount = (n: number) => `${n} learner${n === 1 ? "" : "s"}`;
+  const kinds = [
+    enrollments && `Enrollments: ${enrollments}`,
+    exercises && `Track Exercises: ${exercises}`,
+    attempts && `Exercise Attempts: ${attempts} from ${learnerCount(attempters)}`,
+    outcomes && `Exercise outcomes: ${outcomes}`,
+    flags && `Flags: ${flags}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  throw new RangeError(
+    `Track ${id} has data for ${learnerCount(learners)} (${kinds}). ` +
+      "Deleting it removes its Enrollments, Exercises, Attempts, outcomes and Flags. " +
+      "Only after the author confirms losing this data, repeat delete_track with confirmDeleteTrack: true " +
+      "and the current expectedRevision from get_track or get_track_content.",
+  );
+}

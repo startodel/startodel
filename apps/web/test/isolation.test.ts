@@ -1,3 +1,5 @@
+import { createFlagSource } from "../../../packages/db/test/flag-fixtures";
+import { explanation } from "../../../packages/db/test/exercise-lesson";
 import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
@@ -540,6 +542,75 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       await (await request(`/api/tracks/${own.id}`, a, "PATCH", { language: "fr" })).json(),
     ).toMatchObject({ title: "updated", language: "fr" });
     expect((await request(`/api/tracks/${own.id}`, a, "DELETE")).status).toBe(204);
+  });
+
+  test("MCP and HTTP independently refuse each Track deletion trigger; only MCP can confirm", async () => {
+    const cookie = await signIn("delete-track-owner"),
+      otherCookie = await signIn("delete-track-learner");
+    const idOf = async (cookie: string) =>
+      (await (await request("/api/me", cookie)).json()).user.id;
+    const ownerId = await idOf(cookie);
+    const owner = forUser(db, ownerId),
+      reader = forUser(db, await idOf(otherCookie));
+    const { token } = await owner.mcpTokens.create("Track delete");
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (
+        await (
+          await rpc("tools/call", { name, arguments: args }, { authorization: "Bearer " + token })
+        ).json()
+      ).result;
+    for (const trigger of ["enrollment", "attempt", "flag"]) {
+      const { track, target } = await createFlagSource(db, ownerId);
+      const id = track.id,
+        opts = { confirmDeleteTrack: true, expectedRevision: track.revision };
+      if (trigger === "enrollment")
+        await reader.enrollTrack((await owner.getPublicHandle())!, track.slug);
+      if (trigger === "flag")
+        expect(await reader.submitFlag(target, { kind: "unclear" })).toBeDefined();
+      if (trigger === "attempt") {
+        const ex = (await owner.createTrackExercise(id, {
+          body: explanation,
+          unlockedBy: [target.lessonId],
+        }))!;
+        await owner.markLessonRead(target.lessonId);
+        expect(
+          (await call("submit_exercise_attempt", { exerciseId: ex.id, answer: "One then two." }))
+            .isError,
+        ).not.toBe(true);
+      }
+      const refusal = await call("delete_track", { id });
+      expect(refusal.isError).toBe(true);
+      const { error } = refusal.structuredContent;
+      const expected =
+        trigger === "enrollment"
+          ? "Enrollments: 1"
+          : trigger === "flag"
+            ? "Flags: 1"
+            : "Track Exercises: 1, Exercise Attempts: 1 from 1 learner";
+      expect(error).toContain(`Track ${id} has data for 1 learner (${expected})`);
+      expect(error).toContain("confirmDeleteTrack: true");
+      expect(error).toContain("expectedRevision");
+      const path = "/api/tracks/" + id;
+      for (const res of [
+        await request(path, cookie, "DELETE"),
+        await request(path, cookie, "DELETE", opts),
+      ]) {
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ message: error });
+      }
+      const query = await request(
+        path + "?confirmDeleteTrack=true&expectedRevision=" + track.revision,
+        cookie,
+        "DELETE",
+      );
+      expect(query.status).toBe(400);
+      expect(await query.json()).toMatchObject({ message: "Unexpected query parameters" });
+      expect(await call("delete_track", { id })).toMatchObject({
+        isError: true,
+        structuredContent: { error },
+      });
+      expect((await call("delete_track", { id, ...opts })).structuredContent).toEqual({ id });
+    }
   });
 
   test("learning pages and writes bind each Session to its own Profile, Track, Topic and Lesson", async () => {
