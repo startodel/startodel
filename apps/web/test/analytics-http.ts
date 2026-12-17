@@ -194,6 +194,31 @@ export function analyticsHttpTests(
     ).result;
     expect(edit.structuredContent).toEqual({ error: "Not found" });
     expect((await author.getLesson(lesson!.id))?.title).toBe("Costs");
+    await learner.markLessonRead(lesson!.id);
+    const answer = "The optimizer estimates relative work.";
+    const submitted = (await learner.checkTrackExercise(exercise.id, { answer }, async () => {
+      throw new Error("An explanation does not run code");
+    }))!;
+    await learner.assessTrackExercise(exercise.id, submitted.id, "got-it", details);
+    const sessionEntries = (await (await request(path + "/" + enrollment.id, a)).json()).exercises;
+    const mcpEntries = (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id }))
+      .structuredContent.exercises;
+    expect(sessionEntries).toMatchObject([
+      { id: result.id, versionStatus: "outdated" },
+      {
+        id: submitted.id,
+        lesson: "Costs",
+        blockId: "ex",
+        answer,
+        ...details,
+        assessment: "got-it",
+        serverVerified: false,
+        assessedAt: expect.any(String),
+        versionStatus: "current",
+        outdated: false,
+      },
+    ]);
+    expect(mcpEntries).toEqual(sessionEntries);
     const left = await learner.leaveTrack(track.id);
     expect(
       (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id })).structuredContent

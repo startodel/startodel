@@ -1170,6 +1170,123 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect(await author.getLearnerAnalytics(another.id, enrollment.id)).toBeUndefined();
   });
 
+  const noRunner = async () => {
+    throw new Error("An explanation does not run code");
+  };
+
+  test("learner detail lists native attempts with their assessment, labels and version", async () => {
+    const topic = await author.upsertTopic({ slug: "events", title: "Events" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const send = (await author.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const receive = (await author.createLesson({ topicId: topic.id, title: "Receive" }))!;
+    const exercise = (await author.createTrackExercise(source.id, {
+      body: explanation,
+      unlockedBy: [receive.id, send.id],
+      relatedLessons: [send.id],
+    }))!;
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+    await learner.markLessonRead(send.id);
+    await learner.markLessonRead(receive.id);
+    const answer = "Send, then receive.";
+    const submitted = (await learner.checkTrackExercise(exercise.id, { answer }, noRunner))!;
+    const details = {
+      assessmentMethod: "agent_review" as const,
+      feedback: "Correct sequence.",
+      evidence: "Both events are named in order.",
+    };
+    await learner.assessTrackExercise(exercise.id, submitted.id, "got-it", details);
+    const attempts = async () =>
+      (await author.getLearnerAnalytics(source.id, enrollment.id))!.exercises;
+    const entries = await attempts();
+    expect(entries).toEqual([
+      {
+        id: submitted.id,
+        lesson: receive.title,
+        blockId: explanation.statement.goal,
+        answer,
+        ...details,
+        assessment: "got-it",
+        serverVerified: false,
+        assessedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+        at: expect.any(String),
+        outdated: false,
+        versionStatus: "current",
+      },
+    ]);
+    expect((await author.getTrackAnalytics(source.id))!.topics[0]?.exerciseCompletion).toBe(1);
+
+    // Same Exercise, different learner; same learner, different Track.
+    await other.enrollTrack(members[0]!.handle, source.slug);
+    await other.markLessonRead(send.id);
+    await other.markLessonRead(receive.id);
+    expect(
+      await other.checkTrackExercise(exercise.id, { answer: "Someone else's answer" }, noRunner),
+    ).toBeDefined();
+    const elsewhere = await author.createTrack({ title: "Elsewhere" });
+    await author.attachTopics(elsewhere.id, [topic.slug]);
+    await db.update(tracks).set({ visibility: "public" }).where(eq(tracks.id, elsewhere.id));
+    const foreign = (await author.createTrackExercise(elsewhere.id, {
+      body: explanation,
+      unlockedBy: [send.id],
+      relatedLessons: [],
+    }))!;
+    await learner.enrollTrack(members[0]!.handle, elsewhere.slug);
+    expect(
+      await learner.checkTrackExercise(foreign.id, { answer: "Other track" }, noRunner),
+    ).toBeDefined();
+    await author.updateTrackExercise(exercise.id, {
+      body: { ...explanation, title: "Trace the sequence" },
+    });
+    expect(await attempts()).toEqual([
+      {
+        ...entries[0],
+        answer,
+        blockId: "Trace the sequence",
+        versionStatus: "outdated",
+        outdated: true,
+      },
+    ]);
+  });
+
+  test("learner detail lists migrated and unmapped attempts once in submission order", async () => {
+    const topic = await author.upsertTopic({ slug: "messages", title: "Messages" });
+    const next = await author.upsertTopic({ slug: "delivery", title: "Delivery" });
+    await author.attachTopics(source.id, [topic.slug, next.slug]);
+    const original = (await author.createLesson({ topicId: topic.id, title: "Original" }))!;
+    const replacement = (await author.createLesson({ topicId: next.id, title: "Replacement" }))!;
+    const exercise = await sourceExercise(db, author, source.id, original.id, "source-block");
+    await author.updateTrackExercise(exercise.id, {
+      unlockedBy: [replacement.id],
+      relatedLessons: [],
+    });
+    // The source is still the attribution, even outside the current programme.
+    await author.detachTopicFromTrack(source.id, topic.id);
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+    await learner.markLessonRead(replacement.id);
+    const past = await pastAttempt(db, learner, original.id, "source-block", "Before migration");
+    const orphan = await pastAttempt(
+      db,
+      learner,
+      replacement.id,
+      "removed",
+      "Original answer",
+      source.id,
+    );
+    const current = (await learner.checkTrackExercise(
+      exercise.id,
+      { answer: "After migration" },
+      noRunner,
+    ))!;
+    const retry = (await learner.checkTrackExercise(exercise.id, { answer: "Retry" }, noRunner))!;
+    const rows = (await author.getLearnerAnalytics(source.id, enrollment.id))!.exercises;
+    expect(rows.map((r) => [r.id, r.lesson, r.blockId, r.answer, r.versionStatus])).toEqual([
+      [past.id, original.title, "source-block", "Before migration", "current"],
+      [orphan.id, replacement.title, "removed", "Original answer", "outdated"],
+      [current.id, original.title, "source-block", "After migration", "current"],
+      [retry.id, original.title, "source-block", "Retry", "current"],
+    ]);
+  });
+
   test("changing the source version never promotes a later matching retry to first attempt", async () => {
     const topic = await author.upsertTopic({ slug: "sort", title: "Sorting" });
     await author.attachTopics(source.id, [topic.slug]);
