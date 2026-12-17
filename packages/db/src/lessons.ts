@@ -86,6 +86,7 @@ import {
   topicMastery,
   topicOpens,
   topics,
+  trackExerciseLessons,
   trackTopics,
   tracks,
 } from "./schema.ts";
@@ -99,6 +100,30 @@ type LessonInput = {
   language?: string;
   revision?: number;
 };
+
+async function assertLessonUnlinked(tx: Transaction, userId: string, lessonId: string) {
+  // The Lesson is already locked FOR UPDATE. Link writers take FOR SHARE on it.
+  const links = trackExerciseLessons;
+  const exercises = await tx
+    .select({
+      trackId: links.trackId,
+      exerciseId: links.exerciseId,
+      kinds: sql<string>`string_agg(${links.kind}, ' and ' order by ${links.kind} desc)`,
+    })
+    .from(links)
+    .where(and(eq(links.userId, userId), eq(links.lessonId, lessonId)))
+    .groupBy(links.trackId, links.exerciseId)
+    .orderBy(links.trackId, links.exerciseId);
+  if (!exercises.length) return;
+  const list = exercises.map(
+    ({ exerciseId, trackId, kinds }) => `${exerciseId} (Track ${trackId}: ${kinds})`,
+  );
+  throw new RangeError(
+    `Cannot delete Lesson ${lessonId}. Linked Track Exercises: ${list.join("; ")}. ` +
+      "Use update_track_exercise to relink each listed field to other Lessons on its Track " +
+      "(unlockedBy needs at least one Lesson), or remove the Exercises if intended. Then retry delete_lesson.",
+  );
+}
 
 async function orderedLessonIds(tx: Transaction, userId: string, topicId: string) {
   return tx
@@ -1076,6 +1101,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id))
           .for("update");
         if (!lesson || lesson.topicId !== topic.id) return undefined;
+        await assertLessonUnlinked(tx, userId, lesson.id);
         await tx.delete(lessons).where(ownedId(lessons, userId, id));
         const remaining = await orderedLessonIds(tx, userId, topic.id);
         await writeLessonPositions(
