@@ -6,7 +6,7 @@ import {
 import { exerciseV2, incrementReport, pythonExercise } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
@@ -382,9 +382,10 @@ export function learningMcpTests(
     async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
       const fake = await fakeRunner();
       onTestFinished(() => fake.close());
+      const appSecret = randomUUID();
       const app = await startBuiltServer({
         DATABASE_URL: process.env.DATABASE_URL_TEST,
-        NUXT_APP_SECRET: randomUUID(),
+        NUXT_APP_SECRET: appSecret,
         NUXT_RUNNER_PER_MINUTE: perMinute,
         NUXT_RUNNER_AUTHOR_PER_MINUTE: authorPerMinute,
         ...fake.env,
@@ -406,7 +407,7 @@ export function learningMcpTests(
         title: "Observe",
         blocks: [example],
       });
-      return { fake, app, author, call, ref, id, topicId: output };
+      return { fake, app, appSecret, author, call, ref, id, topicId: output };
     }
 
     test("Expected Output dry runs check each edited program after rollback, never writes or moves", async () => {
@@ -2447,6 +2448,46 @@ export function learningMcpTests(
       };
     }
 
+    test.each([
+      ["check_track", "outputCursor"],
+      ["validate_exercise", "exerciseCursor"],
+    ] as const)(
+      "%s rejects malformed and tampered validation cursors without contacting the Runner",
+      async (tool, field) => {
+        const { fake, call, appSecret, ref, id } = await runnerFixture();
+        const saved = await call("create_track_exercise", {
+          ...ref,
+          unlockedBy: [id],
+          body: predictionBody("Worker ready"),
+        });
+        // Positive control: this fixture key, scope and boundary resume a real runnable item.
+        const current = field === "outputCursor" ? id + ":demo" : saved.id;
+        const encode = (text: string) => Buffer.from(text).toString("base64url");
+        const sign = (payload: string) =>
+          createHmac("sha256", appSecret)
+            .update(`mcp:${field}:${ref.trackId}:${payload}`)
+            .digest("base64url");
+        const boundary = JSON.stringify([null, current, null]);
+        const payload = encode(boundary);
+        const signature = sign(payload);
+        const valid = payload + "." + signature;
+        await call(tool, { ...ref, [field]: valid });
+        expect(fake.requests).toHaveLength(1);
+
+        const nonJson = encode("not json");
+        for (const [label, cursor] of [
+          ["extra segment", valid + ".extra"],
+          ["changed payload", encode(boundary + " ") + "." + signature],
+          ["signed non-JSON", nonJson + "." + sign(nonJson)],
+        ]) {
+          const result = await call(tool, { ...ref, [field]: cursor }, true);
+          expect(fake.requests, label).toHaveLength(1);
+          expect.soft(result, label).toEqual({ error: `Invalid ${field} for this Track.` });
+        }
+      },
+      15000,
+    );
+
     test("validate_exercise batches preserve single findings and put failures before inconclusive Exercises", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
       const save = (output: string) =>
@@ -2656,6 +2697,101 @@ export function learningMcpTests(
       fake.result.stdout = "OK\n";
       expect((await call("validate_exercise", { exerciseId: saved.id })).findings).toEqual([]);
       expect(fake.requests).toMatchObject([{ command: "run", stdin: "" }]);
+    }, 15000);
+
+    const keyedSteps = [
+      {
+        id: "recall",
+        kind: "answer",
+        mode: "text",
+        instructions: "Name the stop.",
+        acceptedAnswers: ["private-station-key"],
+        hints: [],
+        explanation: "Check the map.",
+      },
+      {
+        id: "route",
+        kind: "order",
+        instructions: "Order the stops.",
+        hints: [],
+        explanation: "Follow the route.",
+        items: ["private-z", "private-a", "private-m"].map((id) => ({ id, text: id })),
+      },
+    ];
+
+    test("validate_exercise checks a prediction with answer and order Steps without applying examples or exposing keys", async () => {
+      const { fake, call } = await runnerFixture();
+      const mixed = predictionBody("OK");
+      fake.result.stdout = "OK\n";
+      for (const examples of [[], [{ input: "ignored", output: "not the prediction" }]]) {
+        const before = fake.requests.length;
+        const result = await call("validate_exercise", {
+          exercise: {
+            ...mixed,
+            steps: [...mixed.steps, ...keyedSteps],
+            statement: { ...mixed.statement, examples },
+          },
+        });
+        expect(result.findings).toEqual([]);
+        expect(JSON.stringify(result)).not.toMatch(/acceptedAnswers|correctOrder|private-/);
+        expect(fake.requests.slice(before)).toMatchObject([
+          {
+            command: "run",
+            stdin: "",
+            files: [{ path: "show.mjs", content: 'console.log("OK")' }],
+          },
+        ]);
+      }
+    }, 15000);
+
+    test("validate_exercise with stepId runs examples only on the selected write or fix Step", async () => {
+      const { fake, call } = await runnerFixture();
+      const edits = (["write", "fix"] as const).map((kind) => {
+        const step = structuredClone(exerciseV2.steps[0]!);
+        step.files[2]!.path = "main.js";
+        step.files[1]!.content = `console.log("${kind}")`;
+        return { ...step, kind, id: kind };
+      });
+      const exercise = {
+        ...exerciseV2,
+        steps: [predictionStep, ...keyedSteps, ...edits],
+        statement: {
+          ...exerciseV2.statement,
+          examples: [{ input: "sample stdin", output: "expected" }],
+        },
+      };
+      for (const step of edits) {
+        const before = fake.requests.length;
+        fake.replies.push(checkReport("positive"), checkReport(), { stdout: "other" });
+        const result = await call("validate_exercise", { exercise, stepId: step.id });
+        expect(result.findings).toContainEqual(
+          expect.objectContaining({
+            code: "exercise_example_mismatch",
+            stepId: step.id,
+            patchPath: "statement.examples[0].output",
+          }),
+        );
+        expect(fake.requests.slice(before)).toMatchObject([
+          { command: "test" },
+          { command: "test" },
+          {
+            command: "run",
+            stdin: "sample stdin",
+            files: [{ path: "main.js", content: step.files[1]!.content }, { path: "fixture.js" }],
+          },
+        ]);
+      }
+      fake.result.stdout = "OK\n";
+      for (const step of [predictionStep, ...keyedSteps]) {
+        const before = fake.requests.length;
+        const result = await call("validate_exercise", { exercise, stepId: step.id });
+        expect(result.findings).toEqual([]);
+        expect(fake.requests.slice(before)).toMatchObject(
+          step.kind === "predict"
+            ? [{ command: "run", stdin: "", files: [{ path: "show.mjs" }] }]
+            : [],
+        );
+      }
     }, 15000);
 
     test("validate_exercise checks both predictions in one run and ignores even mismatched examples", async () => {
