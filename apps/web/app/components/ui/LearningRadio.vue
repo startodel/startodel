@@ -27,6 +27,8 @@ const genres = computed(() => (props.preview ? ["pocket"] : (radio?.genres.value
 const volume = computed(() => (props.preview ? 20 : (radio?.volume.value ?? 20)));
 const phase = computed(() => (props.preview ? "off" : (radio?.phase.value ?? "off")));
 const canSkip = computed(() => radio?.canSkip.value ?? false);
+const canRetry = computed(() => radio?.canRetry.value ?? false);
+const nextAction = computed(() => (canRetry.value ? t("radio.retryPreload") : t("radio.next")));
 const action = computed(() => {
   if (phase.value === "playing") return t("radio.pause");
   if (phase.value === "paused") return t("radio.resume");
@@ -35,6 +37,7 @@ const action = computed(() => {
 const status = computed(() => {
   switch (phase.value) {
     case "playing":
+      if (canRetry.value) return t("radio.state.preloadError");
       return volume.value ? t("radio.state.playing") : t("radio.state.silent");
     case "paused":
       return t("radio.state.paused");
@@ -100,11 +103,11 @@ function setLevel(levels?: number[]) {
       <UiButton
         class="s-learning-radio-station__next"
         variant="ghost"
-        icon="skip-next"
-        :aria-disabled="!canSkip"
-        :label="$t('radio.next')"
-        :title="$t('radio.next')"
-        @click="radio?.skip()"
+        :icon="canRetry ? 'review' : 'skip-next'"
+        :aria-disabled="!canSkip && !canRetry"
+        :label="nextAction"
+        :title="nextAction"
+        @click="canRetry ? radio?.retryPreload() : radio?.skip()"
       />
     </div>
     <div class="s-learning-radio-station__volume s-label">

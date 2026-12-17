@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import manifest from "../../../docs/radio/recordings.json";
 import { bank } from "../app/radio/bank";
 import { jazz } from "../app/radio/jazz";
-import { lofi } from "../app/radio/lofi";
+import { lofi, lofiSampleIds } from "../app/radio/lofi";
+import { dampPianoChord } from "../app/radio/score-model";
 import { describe, expect, test } from "vite-plus/test";
 import { catalog, choosePiece, readStations, stations, type Piece } from "../app/radio/catalog";
 
@@ -41,6 +42,17 @@ describe("authored study music", () => {
     expect(choosePiece(["jazz"], played, first)).toBe(first);
     expect(choosePiece(stations, played, first).station).toBe("lofi");
     expect(() => choosePiece([], played)).toThrow(RangeError);
+  });
+
+  test("all lo-fi sample map entries exist, including unused pitches", () => {
+    for (const id of lofiSampleIds) expect(Object.hasOwn(bank, id)).toBe(true);
+  });
+
+  test("damps sustained piano chords without shortening quick comping", () => {
+    expect(dampPianoChord(0.35)).toBe(0.35);
+    expect(dampPianoChord(0.55)).toBe(0.55);
+    expect(dampPianoChord(1.7)).toBeCloseTo(1.033, 3);
+    expect(dampPianoChord(1.9)).toBeCloseTo(1.117, 3);
   });
 
   test("ties every scored event to a shipped recording and bounded playback", () => {

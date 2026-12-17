@@ -29,7 +29,10 @@ There is only one piece per station. Selecting one repeats it in full, with
 Next unavailable. Selecting both shuffles the first track and then alternates.
 Changing the selection replaces the pending track, not what is audible.
 An underway crossfade is allowed to finish. A failed initial load offers a
-retry; a failed preload leaves the current piece intact.
+manual retry. A failed preload leaves the current piece intact and waits
+2 s, then 8 s, between attempts. After the last failure, the player offers
+a retry without interrupting the current piece. Pause or a station change
+cancels the pending work.
 
 An offline Web Audio graph decodes the chosen notes and hits in batches
 of up to six same-origin requests. It schedules two seconds of new voices
@@ -39,9 +42,15 @@ mid/side processing. A live AudioContext handles the master volume, pause,
 crossfades and navigation exactly as in the regular player. At most two
 finished 44.1 kHz stereo float32 buffers are retained (about 100 MiB for
 both pieces, plus temporary source buffers, graph and browser overhead).
-Replays reuse those buffers. The preview needs Ogg Vorbis decoding and
-OfflineAudioContext suspend/resume. Older browsers, long hidden-tab runs
-and power use on physical laptops still need testing.
+Replays reuse those buffers. The browser's offline audio graph renders the
+PCM; this preview still schedules it on the page rather than in a Worker.
+Moving the scheduling alone would not shrink the 99.6 MiB of finished
+stereo PCM. A standalone Chromium 158 run measured 2.0–4.7 s to render each
+revised score, with no sampled page task over 50 ms during these individual
+renders (default CPU and 4× DevTools throttling). This is a local sampler
+measurement, not an end-to-end cold Play benchmark or a low-memory device
+test. Before rollout, measure both on real desktop hardware and verify
+desktop Safari decoding, long hidden-tab playback and power use.
 
 ## Recordings and rights
 

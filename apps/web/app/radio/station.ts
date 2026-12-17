@@ -4,7 +4,12 @@ import { choosePreset, presets, sampleRate, type Preset, type Request } from "./
 
 export type Phase = "off" | "preparing" | "playing" | "paused" | "error";
 type Genre = Preset | Station;
-type ScoredRequest = { preset: Station; piece: Piece; controller: AbortController };
+type ScoredRequest = {
+  preset: Station;
+  piece: Piece;
+  controller: AbortController;
+  attempt: number;
+};
 type Job = Request | ScoredRequest;
 type Track = {
   source: AudioBufferSourceNode;
@@ -36,6 +41,7 @@ type Run = {
 
 const overlap = 1.2;
 const skipFade = 0.35;
+const preloadBackoff = [2_000, 8_000];
 
 function isVolume(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
@@ -45,6 +51,8 @@ export function createLearningRadio(scored = false) {
   const phase = ref<Phase>("off");
   const volume = ref<number>(20);
   const queued = ref(false);
+  const failedPiece = shallowRef<Piece>();
+  const canRetry = computed(() => !!failedPiece.value && phase.value === "playing");
   const canSkip = computed(() => queued.value && phase.value === "playing");
   const available: readonly Genre[] = scored ? stations : presets;
   const genres = ref<Genre[]>(scored ? [...stations] : ["pocket"]);
@@ -66,6 +74,7 @@ export function createLearningRadio(scored = false) {
   function stop(nextPhase: Phase = "off") {
     const old = run;
     run = undefined;
+    failedPiece.value = undefined;
     phase.value = nextPhase;
     queued.value = false;
     if (!old) return;
@@ -97,20 +106,44 @@ export function createLearningRadio(scored = false) {
     return w;
   }
 
+  function queuePiece(r: Run, piece: Piece, attempt = 0) {
+    const controller = new AbortController();
+    const job = { preset: piece.station, piece, controller, attempt };
+    r.pending = job;
+    // Leave the job pending during backoff so an ended event cannot bypass
+    // the delay. Pause, stop and station replacement cancel the same signal.
+    const enqueue = () => {
+      // Serialize even on selection changes: offline audio cannot abort mid-render.
+      r.rendering = r.rendering.then(() => prepare(r, job));
+    };
+    if (!attempt) return enqueue();
+    const timer = window.setTimeout(enqueue, preloadBackoff[attempt - 1]);
+    controller.signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
+  }
+
+  function retryPreload() {
+    const piece = failedPiece.value;
+    if (!run || !canRetry.value || !piece) return;
+    failedPiece.value = undefined;
+    queuePiece(run, piece);
+  }
+
   function next(r: Run) {
     if (r !== run || !r.wantsPlayback || r.pending || r.next) return;
     if (scored) {
+      // Exhausted preloads leave the current song intact. After it ends,
+      // offer the normal Play retry rather than restarting an automatic loop.
+      if (failedPiece.value) {
+        if (!r.current) stop("error");
+        return;
+      }
       const current = r.current?.job;
       const piece = choosePiece(
         stations.filter((id) => genres.value.includes(id)),
         r.played,
         current && "piece" in current ? current.piece : undefined,
       );
-      const job = { preset: piece.station, piece, controller: new AbortController() };
-      r.pending = job;
-      // Serial even if the selection changes. OfflineAudioContext cannot abort
-      // mid-render, so a superseded result must never reach the live context.
-      r.rendering = r.rendering.then(() => prepare(r, job));
+      queuePiece(r, piece);
       return;
     }
     const seed = (r.seed = (r.seed + 1) >>> 0);
@@ -155,9 +188,9 @@ export function createLearningRadio(scored = false) {
       if (r !== run || job.controller.signal.aborted) return;
       job.controller.abort();
       r.pending = undefined;
-      // A failed preload must not cut off the current piece. Try again on
-      // natural completion; initial failures offer an explicit retry.
       if (!r.current) stop("error");
+      else if (job.attempt < preloadBackoff.length) queuePiece(r, job.piece, job.attempt + 1);
+      else failedPiece.value = job.piece;
     }
   }
 
@@ -262,6 +295,10 @@ export function createLearningRadio(scored = false) {
     r.wantsPlayback = r.resuming = false;
     r.operation++;
     phase.value = "paused";
+    if (r.pending && "controller" in r.pending) {
+      r.pending.controller.abort();
+      r.pending = undefined;
+    }
     mute(r);
     // Browsers can try to resume their own interruption; keep the learner in control.
     if (r.ctx.state !== "suspended") void r.ctx.suspend().catch(() => undefined);
@@ -342,10 +379,6 @@ export function createLearningRadio(scored = false) {
   function suspend() {
     // Includes a resize during the first render or while resume() is in flight.
     if (run?.wantsPlayback) pause(run);
-    if (run?.pending && "controller" in run.pending) {
-      run.pending.controller.abort();
-      run.pending = undefined;
-    }
   }
 
   function toggle() {
@@ -406,6 +439,7 @@ export function createLearningRadio(scored = false) {
     if (!r) return;
     // Never rewind an audible join or a committed manual skip.
     if (r.next && (r.next.starts <= r.ctx.currentTime + 0.04 || r.next.skipping)) return;
+    failedPiece.value = undefined;
     const candidate = r.pending ?? r.next?.job;
     const repeating =
       candidate && "piece" in candidate && r.current?.job.preset === candidate.preset;
@@ -437,6 +471,8 @@ export function createLearningRadio(scored = false) {
     suspend,
     canSkip,
     skip,
+    canRetry,
+    retryPreload,
     stop,
     preferences,
     setVolume,

@@ -1,5 +1,5 @@
 import { bank } from "./bank";
-import type { Part, Score } from "./score-model";
+import { dampPianoChord, type Part, type Score } from "./score-model";
 
 // Столик у окна: new 64-bar score, not a reconstruction of the Room Mix.
 // Fixed written voicings, bass, brush swing and sparse answers; no random source
@@ -210,7 +210,7 @@ function add(who: Role, id: number, t: number, m: string | number, hold: number,
       parts[high ? "med" : "low"].notes.push([
         ts,
         sample,
-        round(k <= 59 ? Math.min(ds, 0.91) : ds),
+        round(dampPianoChord(k <= 59 ? Math.min(ds, 0.91) : ds)),
         round(v * (k <= 59 ? 0.74 : 1) * (high ? 0.57 : 1)),
         pitch,
       ]);

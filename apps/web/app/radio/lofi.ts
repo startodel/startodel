@@ -1,4 +1,4 @@
-import type { Note, Part, Score } from "./score-model";
+import { dampPianoChord, type Note, type Part, type Score } from "./score-model";
 
 // "After the rain" (После дождя), an original, fixed 48-bar lo-fi chart.
 // The upper voice moves inside the chords. Only the small written answers
@@ -172,14 +172,12 @@ const hat: Part = {
   notes: [],
 };
 const upright = [
-  [51, "D#3"],
   [54, "F#3"],
   [57, "A3"],
   [60, "C4"],
   [63, "D#4"],
   [66, "F#4"],
   [69, "A4"],
-  [72, "C5"],
 ] as const;
 const plucks = [
   [36, "C2"],
@@ -189,6 +187,12 @@ const plucks = [
   [43, "G2"],
   [45, "A2"],
 ] as const;
+
+// Validate the full map, including pitches not selected by this score.
+export const lofiSampleIds = [
+  ...upright.map(([, pitch]) => "upright_1_" + pitch),
+  ...plucks.flatMap(([, pitch]) => ["bass_1_" + pitch, "bass_2_" + pitch]),
+];
 
 function pitched(
   samples: readonly (readonly [number, string])[],
@@ -236,7 +240,7 @@ for (const [i, [chord, root, pickup, lag, hold, weight, groove]] of bars.entries
         "upright_1_",
         midi,
         at + lag + roll[j]!,
-        hold - roll[j]!,
+        dampPianoChord((hold - roll[j]!) / 1000) * 1000,
         (keyWeight * weight) / 100,
       ),
     );

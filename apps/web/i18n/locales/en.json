@@ -59,6 +59,7 @@
     "play": "Play",
     "pause": "Pause",
     "next": "Next track",
+    "retryPreload": "Retry loading next track",
     "resume": "Resume",
     "style": {
       "lofi": "Lo-fi",
@@ -76,6 +77,7 @@
       "paused": "Paused",
       "silent": "Muted",
       "preparing": "Preparing…",
+      "preloadError": "Next track failed to load",
       "error": "Could not play audio. Please try again."
     },
     "shuffle": "Mix · {count}"

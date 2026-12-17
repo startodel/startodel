@@ -25,3 +25,10 @@ export type Score = {
   fadeOut: number;
   parts: Part[];
 };
+
+// Keep the attack and short comping intact, then damp long held chords.
+// This does not touch the recorded piano sample, replies, bass or drums.
+export function dampPianoChord(heldSeconds: number): number {
+  const knee = 0.55;
+  return heldSeconds <= knee ? heldSeconds : knee + (heldSeconds - knee) * 0.42;
+}

@@ -255,8 +255,30 @@ async function verifyScored(origin) {
   await play.click();
   await deck.getByText(/Не удалось включить/).waitFor();
   assert.equal(await page.evaluate(() => radioProbe.started.length), 0);
-  const startTime = Date.now();
+  // Lose the desktop rail while the first render is still fetching. The
+  // cancelled response must not start audio or strand the deck on Preparing.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (...args) => {
+      if (typeof args[0] !== "string" || !args[0].startsWith("/radio/")) return original(...args);
+      window.fetch = original;
+      radioProbe.firstLoad = args[1].signal;
+      return new Promise((_, reject) => {
+        radioProbe.firstLoad.addEventListener("abort", () => reject(radioProbe.firstLoad.reason));
+      });
+    };
+  });
   await play.click();
+  await page.waitForFunction(() => !!radioProbe.firstLoad);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.waitForFunction(
+    () => radioProbe.firstLoad.aborted && radioProbe.audio.at(-1).state === "suspended",
+  );
+  assert.equal(await page.evaluate(() => radioProbe.started.length), 0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await trigger.click();
+  const startTime = Date.now();
+  await deck.getByRole("button", { name: "Продолжить" }).click();
   await page.waitForFunction(
     () => {
       const ctx = radioProbe.audio.at(-1);
@@ -269,7 +291,7 @@ async function verifyScored(origin) {
     { timeout: 60_000 },
   );
   console.log(
-    "Scored Play to output, including same-origin recording fetches (ms):",
+    "Scored resume after initial resize to output, including recording fetches (ms):",
     Date.now() - startTime,
   );
   const starts = () => page.evaluate(() => radioProbe.started);
@@ -321,7 +343,35 @@ async function verifyScored(origin) {
   await page.waitForFunction(() => radioProbe.started.length >= 3);
   assert.equal((await starts()).at(-1).id, 0);
   assert(await nextTrack(page).isDisabled());
+  // Fail the next piece, not the current one. Six concurrent fetches
+  // share one signal per attempt; count jobs, not individual files.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    radioProbe.attempts = [];
+    const seen = new WeakSet();
+    window.fetch = (...args) => {
+      if (typeof args[0] !== "string" || !args[0].startsWith("/radio/")) return original(...args);
+      const signal = args[1].signal;
+      if (!seen.has(signal)) {
+        seen.add(signal);
+        radioProbe.attempts.push(performance.now());
+      }
+      return Promise.resolve(new Response(null, { status: 503 }));
+    };
+    radioProbe.recover = () => (window.fetch = original);
+  });
   await jazz.click();
+  await deck.getByText("Следующий трек не загрузился").waitFor();
+  const attempts = await page.evaluate(() => radioProbe.attempts);
+  assert.equal(attempts.length, 3);
+  assert(attempts[1] - attempts[0] >= 1_990 && attempts[2] - attempts[1] >= 7_990);
+  assert.equal((await starts()).length, 3);
+  assert(await pause.isVisible());
+  assert.equal(await page.evaluate(() => radioProbe.audio.at(-1).state), "running");
+  await page.evaluate(() => {
+    radioProbe.recover();
+  });
+  await deck.getByRole("button", { name: "Загрузить следующий трек ещё раз" }).click();
   await page.waitForFunction(() => radioProbe.started.length >= 4, null, { timeout: 60_000 });
   const scheduled = (await starts()).at(-1);
   assert.equal(scheduled.duration, 150);
