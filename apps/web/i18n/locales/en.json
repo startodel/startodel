@@ -51,22 +51,6 @@
     "original": "Read the original",
     "saveError": "Could not save the reading language"
   },
-  "radio": {
-    "title": "Study music",
-    "volume": "Volume",
-    "play": "Play",
-    "pause": "Pause",
-    "next": "Next track",
-    "resume": "Resume",
-    "state": {
-      "off": "Off",
-      "playing": "Playing",
-      "paused": "Paused",
-      "silent": "Muted",
-      "preparing": "Preparing…",
-      "error": "Could not play audio. Please try again."
-    }
-  },
   "nav": {
     "programme": "Track programme",
     "searchProgramme": "Find a Topic or Lesson",

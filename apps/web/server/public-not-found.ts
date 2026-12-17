@@ -4,24 +4,8 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
 // Keep request URLs, diagnostics and hydration data out of public 404s.
-export default defineNitroErrorHandler(async (error, event, { defaultHandler }) => {
+export default defineNitroErrorHandler(async (error, event) => {
   const path = getRequestURL(event).pathname;
-  // Nitro rewrites 404s to no-cache; the auth middleware can also fail before a radio handler runs.
-  if (/^\/api\/radio(?:\/|$)/i.test(path)) {
-    const { status, statusText, headers, body } = await defaultHandler(error, event);
-    const vary = String(headers.vary ?? getResponseHeader(event, "vary") ?? "");
-    const variesByCookie = vary.split(",").some((key) => /^(?:cookie|\*)$/i.test(key.trim()));
-    headers.vary = variesByCookie ? vary : [vary, "Cookie"].filter(Boolean).join(", ");
-    await sendWebResponse(
-      event,
-      Response.json(body, {
-        status,
-        statusText,
-        headers: { ...headers, "cache-control": "private, no-store" },
-      }),
-    );
-    return;
-  }
   if (error.statusCode !== 404) return;
   const json = path.startsWith("/api/public/") || path.startsWith("/og/");
   const cabinet = cabinetResourceKind(path);

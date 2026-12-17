@@ -73,10 +73,9 @@ export default defineNuxtConfig({
     runnerPerMinute: 10,
     runnerAuthorPerMinute: 60,
     platformOwnerIds: "",
-    learningRadioDir: "/data/radio",
     oauth: { github: { apiURL: "https://api.github.com" } },
     // NUXT_PUBLIC_DESIGN_SHOWCASE=true serves /design outside development.
-    public: { designShowcase: false, learningRadio: false },
+    public: { designShowcase: false },
   },
   serverHandlers: [
     "oauth-authorization-server",

@@ -64,5 +64,6 @@
 - [ADR 0056. Solve Track Exercises once on dedicated pages](adr/0056-track-exercises.md)
 - [ADR 0057. Optional home start](adr/0057-optional-home-start.md)
 - [ADR 0058. Auto-migrate the remaining legacy in-Lesson Exercises](adr/0058-auto-migrate-legacy-exercises.md)
+- [ADR 0059. Generate Study music in the browser](adr/0059-generate-study-music-in-the-browser.md) — Dropped. Historical record of browser-generated Study music.
 - [ADR 0060. Add answer and order Steps to Track Exercises](adr/0060-non-code-exercise-steps.md)
-- [ADR 0061. Host study radio audio outside the image](adr/0061-host-study-radio-audio.md)
+- [ADR 0061. Host study radio audio outside the image](adr/0061-host-study-radio-audio.md) — Dropped. Historical record of the hosted study radio player.

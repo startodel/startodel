@@ -7,7 +7,6 @@ withDefaults(
     tracks?: NavTrack[];
     currentTrack?: string;
     user?: NavUser;
-    radio?: boolean;
     crumbs?: { label: string; to?: LinkTarget }[];
     /** Lets the content run edge to edge, for a canvas such as the Track board. */
     flush?: boolean;
@@ -51,7 +50,6 @@ async function setCollapsed(value: boolean) {
         :tracks="tracks"
         :current-track="currentTrack"
         :user="user"
-        :radio="radio"
         :home="home"
         @logout="$emit('logout')"
       >

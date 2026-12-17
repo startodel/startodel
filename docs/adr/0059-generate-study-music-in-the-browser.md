@@ -1,6 +1,6 @@
 # 0059. Generate Study music in the browser
 
-Status: Superseded for the application player by [ADR 0061](0061-host-study-radio-audio.md). The prototype notes below are historical.
+Status: Dropped. The study radio feature was removed from the application, including browser-generated Study music, the hosted player, and `NUXT_PUBLIC_LEARNING_RADIO`. This record is historical. It was superseded for the application player by [ADR 0061](0061-host-study-radio-audio.md) before removal.
 
 ## Context
 

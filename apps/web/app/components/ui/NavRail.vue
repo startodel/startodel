@@ -7,7 +7,6 @@ withDefaults(
     tracks?: NavTrack[];
     currentTrack?: string;
     user?: NavUser;
-    radio?: boolean;
     home?: LinkTarget;
   }>(),
   { home: "/dashboard" },
@@ -74,10 +73,6 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         </UiTooltip>
       </nav>
       <slot name="foot" />
-      <!-- SSR of the lazy trigger also prefetches its unopened player and Worker. -->
-      <div v-if="radio && user" class="s-rail__radio">
-        <ClientOnly><LazyUiNavRadio /></ClientOnly>
-      </div>
       <UiLanguageSwitcher compact />
       <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
     </div>
@@ -134,7 +129,6 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 .s-rail__nav {
   flex: 1;
 }
-.s-rail__radio,
 .s-rail__home,
 .s-rail__item,
 .s-rail__toggle {
