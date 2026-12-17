@@ -13,6 +13,7 @@ const workflows = {
     "Design and verify a Track",
     "Write a Lesson with Blocks",
   ],
+  "startodel-rebuild-track": ["Rebuild or revise an existing Track"],
   "startodel-grill": ["Continue a GrillSession"],
   "startodel-content-audit": ["Run a Content Audit"],
   "startodel-review-loop": ["Review due Topics"],
@@ -82,7 +83,7 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("Track skills install all references and Content Audit shares the editorial and Exercise references", async () => {
+test("Build skills install all references; rebuild and audit share editorial and Exercise references", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
@@ -94,7 +95,7 @@ test("Track skills install all references and Content Audit shares the editorial
     const references = [...skill.matchAll(/\]\((references\/[^)]+)\)/g)].map((match) => match[1]);
     const expected = name.startsWith("startodel-build-track")
       ? files
-      : name === "startodel-content-audit"
+      : name === "startodel-content-audit" || name === "startodel-rebuild-track"
         ? ["references/editorial-standard.md", "references/exercise-quality.md"]
         : [];
     expect([...new Set(references)].sort()).toEqual(expected);
