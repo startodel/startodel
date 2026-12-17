@@ -121,7 +121,7 @@ async function assertLessonUnlinked(tx: Transaction, userId: string, lessonId: s
   throw new RangeError(
     `Cannot delete Lesson ${lessonId}. Linked Track Exercises: ${list.join("; ")}. ` +
       "Use update_track_exercise to relink each listed field to other Lessons on its Track " +
-      "(unlockedBy needs at least one Lesson), or remove the Exercises if intended. Then retry delete_lesson.",
+      "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry delete_lesson.",
   );
 }
 

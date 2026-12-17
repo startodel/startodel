@@ -25,7 +25,7 @@ import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { recordTermsAcceptance } from "../../../packages/db/src/terms-acceptance.ts";
-import { afterEach, describe, expect, onTestFinished, test } from "vite-plus/test";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
@@ -1485,6 +1485,274 @@ export function learningMcpTests(
       expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("solved");
       expect(fake.requests).toHaveLength(1);
     }, 15000);
+
+    async function deletionFixture() {
+      const fixture = await runnerFixture();
+      const { call, ref, id, author, app } = fixture;
+      const { db } = environment();
+      const owner = forUser(db, author.user.id);
+      await owner.updateTrack(ref.trackId, { language: "en", availableLanguages: ["en", "ru"] });
+      const create = () =>
+        call("create_track_exercise", {
+          ...ref,
+          body: {
+            type: "exercise",
+            kind: "answer",
+            mode: "text",
+            title: "Capital",
+            introduction: "Name the capital of Greece.",
+            difficulty: "easy",
+            capstone: false,
+            statement: explanation.statement,
+            acceptedAnswers: ["Athens"],
+            hints: [],
+            explanation: "Check the map.",
+          },
+          unlockedBy: [id],
+          translation: {
+            language: "ru",
+            exercise: { title: "Столица", acceptedAnswers: ["Афины"] },
+          },
+        });
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      async function enroll() {
+        const learner = await connect(undefined, app.origin);
+        const reader = forUser(db, learner.user.id);
+        await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+        await reader.markLessonRead(id);
+        return { ...learner, reader };
+      }
+      return { ...fixture, owner, create, enroll };
+    }
+
+    async function exerciseRows(exerciseId: string) {
+      const { rows } = await environment().db.$client.query(
+        `select
+          (select count(*)::int from track_exercise_translations where exercise_id=$1) as translations,
+          (select count(*)::int from track_exercise_lessons where exercise_id=$1) as links,
+          (select count(*)::int from track_exercise_sources where exercise_id=$1) as sources,
+          (select count(*)::int from exercise_attempts where exercise_id=$1) as attempts,
+          (select count(*)::int from track_exercise_outcomes where exercise_id=$1) as outcomes`,
+        [exerciseId],
+      );
+      return rows[0];
+    }
+    const deletedRows = { translations: 0, links: 0, sources: 0, attempts: 0, outcomes: 0 };
+
+    test("delete_track_exercise removes just the unused Exercise and closes its position", async () => {
+      const { call, ref, id, author, create } = await deletionFixture();
+      const tool = (await author.client.listTools()).tools.find(
+        (t) => t.name === "delete_track_exercise",
+      );
+      expect(tool?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      const first = await create();
+      const middle = await create();
+      const last = await create();
+      const target = { exerciseId: middle.id };
+      await environment().db.$client.query(
+        "insert into track_exercise_sources(user_id,track_id,exercise_id,lesson_id,block_id) values ($1,$2,$3,$4,'old')",
+        [author.user.id, ref.trackId, middle.id, id],
+      );
+      expect(await exerciseRows(middle.id)).toEqual({
+        ...deletedRows,
+        translations: 1,
+        links: 2,
+        sources: 1,
+      });
+      expect(await call("delete_track_exercise", target)).toEqual({
+        ...target,
+        ...ref,
+        title: "Capital",
+        position: 1,
+        deletedAttempts: 0,
+        deletedOutcomes: 0,
+      });
+      expect(await exerciseRows(middle.id)).toEqual(deletedRows);
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { id: first.id, position: 0, revision: 1 },
+        { id: last.id, position: 1, revision: 2 },
+      ]);
+      expect((await call("get_track_graph", ref)).exercises).toMatchObject([
+        { id: first.id },
+        { id: last.id },
+      ]);
+      for (const name of ["get_track_exercise", "delete_track_exercise"])
+        expect(await call(name, target, true)).toEqual({ error: "Not found" });
+    }, 15000);
+
+    test("delete_track_exercise requires the Owner, confirmation and a current revision for Attempts", async () => {
+      const { call, ref, id, topicId, author, owner, create, enroll } = await deletionFixture();
+      await author.seedBlocks(id, [
+        {
+          id: "q",
+          type: "quiz",
+          questions: [
+            { prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+          ],
+        },
+      ]);
+      const { id: exerciseId, revision } = await create();
+      const target = { exerciseId };
+      const other = { exerciseId: (await create()).id };
+      const a = await enroll();
+      const b = await enroll();
+      await a.call("submit_exercise_attempt", { ...target, answer: "Sparta" });
+      await a.call("submit_exercise_attempt", { ...target, answer: "Athens" });
+      await b.call("submit_exercise_attempt", { ...target, answer: "Sparta" });
+      await a.call("submit_exercise_attempt", { ...other, answer: "Athens" });
+      const { reader } = a;
+      await reader.recordQuizAttempt(id, "q", [0], "ui");
+      await reader.recordReviewResult(topicId, "partial");
+      const progress = async () => ({
+        quizzes: await reader.latestQuizAttempts(id),
+        mastery: await reader.getMastery(topicId),
+        readAt: (await reader.getLessonDetails(id))?.readAt,
+        reviews: await reader.listReviews(),
+        otherAttempts: await a.call("list_exercise_attempts", other),
+        otherOutcome: (await a.call("read_track_exercise", other)).outcome,
+      });
+      const saved = await progress();
+      expect(saved.mastery!.level).toBeGreaterThan(0);
+      expect(saved.readAt).toBeInstanceOf(Date);
+      expect(saved.otherOutcome).toBe("solved");
+      expect(saved.quizzes).toHaveLength(1);
+      expect([...saved.reviews.due, ...saved.reviews.upcoming]).toHaveLength(1);
+      const snapshot = async () => ({
+        exercise: await call("get_track_exercise", target),
+        rows: await exerciseRows(exerciseId),
+        attempts: await a.call("list_exercise_attempts", target),
+        outcome: (await a.call("read_track_exercise", target)).outcome,
+        started: await b.call("list_exercise_attempts", target),
+      });
+      const before = await snapshot();
+      expect(before.rows).toEqual({
+        ...deletedRows,
+        translations: 1,
+        links: 2,
+        attempts: 3,
+        outcomes: 1,
+      });
+      const confirm = { ...target, confirmDeleteAttempts: true };
+      const outsider = await connect();
+      await outsider.call("create_track", { title: "Other", slug: "other" });
+      for (const user of [a, await enroll(), outsider, await connect()])
+        expect(
+          await user.call(
+            "delete_track_exercise",
+            { ...confirm, expectedRevision: revision },
+            true,
+          ),
+        ).toEqual({ error: "Not found" });
+      for (const args of [
+        target,
+        { ...target, expectedRevision: revision, confirmDeleteAttempts: false },
+        confirm,
+      ]) {
+        const { error } = await call("delete_track_exercise", args, true);
+        expect(error).toContain("Capital");
+        expect(error).toContain("2 started, 1 solved");
+        expect(error).toContain("confirmDeleteAttempts: true");
+        expect(error).toContain("expectedRevision");
+        expect(error).toContain("Attempts and outcomes");
+        expect(error).not.toContain("Tool operation failed");
+      }
+      expect(await snapshot()).toEqual(before);
+
+      await owner.markLessonRead(id);
+      await call("submit_exercise_attempt", { ...target, answer: "Sparta" });
+      await call("reveal_exercise_solution", { ...target, learnerRequested: true });
+      expect((await call("delete_track_exercise", target, true)).error).toContain(
+        "3 started, 2 solved",
+      );
+      const edited = await call("update_track_exercise", { ...target, relatedLessons: [] });
+      const updated = await snapshot();
+      expect(
+        await call("delete_track_exercise", { ...confirm, expectedRevision: revision }, true),
+      ).toEqual({
+        error: `Track Exercise ${exerciseId} is at revision ${edited.revision}, expected ${revision}`,
+      });
+      expect(await snapshot()).toEqual(updated);
+      expect(
+        await call("delete_track_exercise", { ...confirm, expectedRevision: edited.revision }),
+      ).toEqual({
+        ...target,
+        ...ref,
+        title: "Capital",
+        position: 0,
+        deletedAttempts: 4,
+        deletedOutcomes: 2,
+      });
+      expect(await exerciseRows(exerciseId)).toEqual(deletedRows);
+      expect(await a.call("list_exercise_attempts", target, true)).toEqual({ error: "Not found" });
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { id: other.exerciseId, position: 0 },
+      ]);
+      expect(await progress()).toEqual(saved);
+    }, 15000);
+
+    test("delete_track_exercise counts reveal-only outcomes without requiring an Attempt confirmation", async () => {
+      const { call, create, enroll } = await deletionFixture();
+      const target = { exerciseId: (await create()).id };
+      const learner = await enroll();
+      await learner.call("reveal_exercise_solution", { ...target, learnerRequested: true });
+      expect(await call("delete_track_exercise", target)).toMatchObject({
+        deletedAttempts: 0,
+        deletedOutcomes: 1,
+      });
+      expect(await exerciseRows(target.exerciseId)).toEqual(deletedRows);
+    }, 15000);
+
+    test.each([true, false])(
+      "delete_track_exercise serializes with HTTP submissions (delete first: %s)",
+      async (deleteFirst) => {
+        const { call, ref, create, enroll } = await deletionFixture();
+        const target = { exerciseId: (await create()).id };
+        const learner = await enroll();
+        const remove = () => call("delete_track_exercise", target, !deleteFirst);
+        const submit = () =>
+          learner.call("submit_exercise_attempt", { ...target, answer: "Athens" }, deleteFirst);
+        const gate = await environment().db.$client.connect();
+        // Queue two real MCP requests behind this Track, in a known order, without sleeps.
+        const queued = (count: number) =>
+          vi.waitFor(
+            async () => {
+              const { rows } = await gate.query(
+                `with recursive queue(pid) as (
+                  select pg_backend_pid()
+                  union
+                  select l.pid from pg_locks l join queue q on q.pid = any(pg_blocking_pids(l.pid))
+                  where not l.granted
+                ) select count(*)::int - 1 as waiting from queue`,
+              );
+              expect(rows[0].waiting).toBe(count);
+            },
+            { timeout: 5000 },
+          );
+        let first, second;
+        try {
+          await gate.query("begin");
+          await gate.query("select id from tracks where id=$1 for update", [ref.trackId]);
+          first = deleteFirst ? remove() : submit();
+          await queued(1);
+          second = deleteFirst ? submit() : remove();
+          await queued(2);
+        } finally {
+          await gate.query("rollback");
+          gate.release();
+        }
+        const [winner, late] = await Promise.all([first, second]);
+        if (deleteFirst) {
+          expect(winner).toMatchObject({ ...target, deletedAttempts: 0 });
+          expect(late).toEqual({ error: "Not found" });
+          expect(await exerciseRows(target.exerciseId)).toEqual(deletedRows);
+        } else {
+          expect(winner.assessment).toBe("got-it");
+          expect(late.error).toContain("1 started, 1 solved");
+          expect(await exerciseRows(target.exerciseId)).toMatchObject({ attempts: 1, outcomes: 1 });
+        }
+      },
+      20000,
+    );
 
     test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {
       const { author, app, call, ref, id, topicId } = await runnerFixture();
@@ -5428,6 +5696,7 @@ export function learningMcpTests(
       expect(error).toContain(`Track ${ref.trackId}`);
       expect(error).toContain(`${exercise.id} (unlockedBy)`);
       expect(error).toContain("update_track_exercise");
+      expect(error).toContain("delete_track_exercise");
       expect(error).toContain("at least one Lesson");
       expect(error).toContain("retry detach_topic_from_track");
 
@@ -5524,6 +5793,7 @@ export function learningMcpTests(
       expect(error).toContain(`Lesson ${id}`);
       expect(error).toContain(`${exercise.id} (Track ${ref.trackId}: unlockedBy)`);
       expect(error).toContain("update_track_exercise");
+      expect(error).toContain("delete_track_exercise");
       expect(error).toContain("at least one Lesson");
       expect(error).toContain("retry delete_lesson");
       expect(error).not.toContain("Tool operation failed");

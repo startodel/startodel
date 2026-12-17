@@ -856,7 +856,7 @@ export function catalogForUser(db: Connection, userId: string) {
           throw new RangeError(
             `Cannot detach Topic ${topic.slug} from Track ${trackId}. Linked Track Exercises: ${list.join("; ")}. ` +
               "Use update_track_exercise to relink each listed field to Lessons of Topics that stay on this Track " +
-              "(unlockedBy needs at least one Lesson), or remove the Exercises if intended. Then retry detach_topic_from_track.",
+              "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry detach_topic_from_track.",
           );
         }
         return (await tx.delete(trackTopics).where(membership).returning())[0];

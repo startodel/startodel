@@ -136,7 +136,7 @@ export function registerTools(server: McpServer, catalog?: ToolCatalog) {
     description: string,
     inputSchema: z.ZodObject<Shape, z.core.$strict>,
     run: (args: z.output<typeof inputSchema>) => PromiseLike<ToolValue | undefined>,
-    annotations?: { readOnlyHint: boolean },
+    annotations?: { readOnlyHint: boolean; destructiveHint?: boolean },
     outputSchema?: z.ZodObject,
   ) {
     const config = {

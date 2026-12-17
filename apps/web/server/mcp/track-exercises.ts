@@ -36,6 +36,17 @@ export function registerTrackExercises(register: Register, data: UserData) {
     },
   );
   register(
+    "delete_track_exercise",
+    "Permanently delete one Exercise on your original Track by exerciseId. With no Attempts this deletes immediately, including any outcomes. Otherwise the first call reports how many distinct learners started and solved it (including solved with help). Only after the Owner confirms losing all Attempts and outcomes for this Exercise, repeat with confirmDeleteAttempts: true and the current expectedRevision from get_track_exercise. The flag defaults to false. A stale revision always fails. Returns exerciseId, trackId, title, former position, deletedAttempts and deletedOutcomes (row counts).",
+    z.strictObject({
+      exerciseId: id,
+      expectedRevision,
+      confirmDeleteAttempts: z.boolean().optional(),
+    }),
+    ({ exerciseId, ...options }) => data.deleteTrackExercise(exerciseId, options),
+    { readOnlyHint: false, destructiveHint: true },
+  );
+  register(
     "list_track_exercises",
     "List Exercise summaries in position order for your original Track, including Lesson links, revisions and version hashes.",
     z.strictObject({ trackId: id }),
