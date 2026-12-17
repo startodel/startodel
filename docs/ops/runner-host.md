@@ -114,7 +114,7 @@ For Runner updates, use **Deploy** to pull the configured branch (`main`). **Red
 1. Create a **Compose service** of type `docker-compose`. Select **GitHub**, `startodel/startodel`, branch `main`, compose path `./apps/runner/compose.yaml`. The [Compose file](../../apps/runner/compose.yaml) resolves both build contexts to `apps/runner`.
 2. Leave domains empty, publish no ports and turn off **Isolated Deployment**, **Randomize** and **Autodeploy**. Deploy manually so each image change passes the gate first. In Dokploy v0.31.7, a Compose service without a domain stays off `dokploy-network`.
 3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional `RUNNER_CONCURRENCY` defaults to 2 concurrent runs, shared by learn and author requests. `RUNNER_PER_MINUTE` is the cap per subject and defaults to 60. Each User has a learn subject and an author subject, so the Runner counts them apart. Set `RUNNER_PER_MINUTE` to at least `NUXT_RUNNER_AUTHOR_PER_MINUTE` (60). A service left at the previous value of 10 rejects author runs after 10 per minute even when the app allows 60. An image from before this default already reads the variable: set it and recreate the container. A rebuild is unnecessary when the variable is set.
-4. Save and select **Deploy**. Compose pulls both sandbox digests before rollout. The networkless `node-image` and `python-image` services run only `/bin/true` and must exit 0 before the proxy and then the Runner start. A registry or digest failure blocks deployment. Do not bypass dependencies or override the pull policy. Wait for the Runner to be healthy, verify its networks and run the [web smoke test](#end-to-end-check-from-the-web-container) before promoting an upgrade. This does not replace the target-host gVisor gate.
+4. Save and select **Deploy**. Compose pulls both sandbox digests and starts `node-image` and `python-image` before the proxy and then the Runner. A registry or digest failure blocks deployment. Do not bypass dependencies or override the pull policy. Wait for the Runner to be healthy, verify its networks and run the [web smoke test](#end-to-end-check-from-the-web-container) before promoting an upgrade. This does not replace the target-host gVisor gate.
 
 ```sh
 docker network inspect startodel-runner --format '{{.Driver}} {{.Internal}} {{.Attachable}}'
@@ -122,6 +122,12 @@ docker ps --format '{{.Names}} {{.Networks}}'
 ```
 
 Expect `overlay true true`. Only `runner` (0.5 CPU, 256 MiB) joins this overlay from Compose. It shares the internal `engine` bridge with `runner-proxy` (0.5 CPU, 128 MiB). Only the proxy mounts the Docker socket. It filters requests against the sandbox policy. Keep both services unprivileged and budget separately for each sandbox.
+
+### Image retention and recovery
+
+Keep `node-image` and `python-image` running. Each runs `/bin/sleep infinity` on its exact pin with no network, socket, credentials or submitted code. Compose sets `restart: unless-stopped`. Dokploy's Docker Cleanup can remove unreferenced pins with `docker image prune --all`. A stopped container is insufficient because `docker system prune --all` removes stopped containers before pruning images.
+
+If the Runner becomes `unhealthy` after cleanup, check the authenticated `GET /v1/health` response for HTTP 503 with `missingImages` and the Runner logs for `Missing pinned sandbox image`. Select **Deploy** on the Runner Compose service to pull both pins and restore the holders. Confirm both holders are running and repeat the [web smoke test](#end-to-end-check-from-the-web-container). The Runner and proxy never pull at run time.
 
 ## Web Application network and environment
 
@@ -169,7 +175,7 @@ console.log(run.stdout.trim());
 NODE
 ```
 
-Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. On an image-related 503, `missingImages` lists absent pins and `failedInspections` lists pins Docker could not inspect. The Runner logs the affected pins. Restore missing images via Deploy. For inspection or other health failures, check the Engine, proxy logs, socket GID and runtime. Compose probes this private endpoint every 30 seconds; an unhealthy service needs operator attention, not a runtime pull.
+Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. On a 503 with `missingImages`, follow [image recovery](#image-retention-and-recovery). The `failedInspections` field lists pins Docker could not inspect. For inspection or other health failures, check the Engine, proxy logs, socket GID and runtime. Compose probes this private endpoint every 30 seconds.
 
 ## Rollback
 
