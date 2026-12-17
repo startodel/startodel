@@ -1,6 +1,8 @@
-# ADR 0061: Host study radio audio outside the image
+# 61. Host study radio audio outside the image
 
-Status: accepted. Supersedes [ADR 0059](0059-generate-study-music-in-the-browser.md) for the application player.
+## Status
+
+Accepted. Supersedes [ADR 0059](0059-generate-study-music-in-the-browser.md) for the application player.
 
 ## Context
 

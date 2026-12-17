@@ -1,6 +1,6 @@
 # 0059. Generate Study music in the browser
 
-Status: Proposed
+Status: Superseded for the application player by [ADR 0061](0061-host-study-radio-audio.md). The prototype notes below are historical.
 
 ## Context
 
