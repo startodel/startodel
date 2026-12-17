@@ -464,7 +464,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         const {
           rows: [state],
         } = await tx.execute<{ waiting: boolean }>(
-          sql`select exists(select 1 from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting`,
+          // A transaction's pg_stat_activity snapshot can predate the waiting connection.
+          sql`select exists(select 1 from pg_locks where not granted and pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting`,
         );
         expect(state?.waiting).toBe(true);
       },
