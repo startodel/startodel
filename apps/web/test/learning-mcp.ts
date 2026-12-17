@@ -6238,6 +6238,138 @@ export function learningMcpTests(
       expect(onlyRelated.error).not.toContain(block.exerciseId);
     }, 15000);
 
+    test("move_lesson refuses only Track Exercise links that would leave their Track", async () => {
+      const { call, user } = await connect();
+      const { id: trackId } = await call("create_track", { title: "Queues", slug: "queues" });
+      const { id: second } = await call("create_track", { title: "Second", slug: "second" });
+      const { id: shared } = await call("create_track", { title: "Shared", slug: "shared" });
+      const { outside } = await call("upsert_topics", {
+        topics: ["start", "end", "outside"].map((slug) => ({ slug, title: slug, language: "en" })),
+      });
+      await call("attach_topics_to_track", { trackId, slugs: ["start", "end"] });
+      await call("attach_topics_to_track", { trackId: second, slugs: ["start"] });
+      await call("attach_topics_to_track", { trackId: shared, slugs: ["start", "outside"] });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
+      };
+      const { id: lessonId } = await call("create_lesson", {
+        topic: "start",
+        title: "First",
+        blocks: [quiz],
+      });
+      const { id: replacement } = await call("create_lesson", {
+        topic: "start",
+        title: "Second",
+        blocks: [{ type: "theory", markdown: "Observe the queue." }],
+      });
+      await call("create_lesson", {
+        topic: "outside",
+        title: "Last",
+        blocks: [{ type: "theory", markdown: "Observe the queue." }],
+      });
+      const exercise = (trackId: string, unlockedBy: string[], relatedLessons: string[]) =>
+        call("create_track_exercise", { trackId, body: explanation, unlockedBy, relatedLessons });
+      const firstLink = await exercise(trackId, [lessonId], [lessonId]);
+      const secondLink = await exercise(second, [replacement], [lessonId]);
+      const safeLink = await exercise(shared, [lessonId], []);
+      const move = { lessonId, topicSlug: "outside" };
+      const owner = forUser(environment().db, user.id);
+      const learner = await connect();
+      const reader = forUser(environment().db, learner.user.id);
+      await owner.setTrackVisibility(shared, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, "shared");
+      await reader.markLessonRead(lessonId);
+      await reader.recordQuizAttempt(lessonId, "q", [0], "ui");
+      const progress = async () => ({
+        readAt: (await reader.getLessonDetails(lessonId))?.readAt,
+        quizzes: await reader.latestQuizAttempts(lessonId),
+      });
+      const links = () =>
+        environment()
+          .db.$client.query(
+            "select exercise_id, track_id, topic_id, lesson_id, kind from track_exercise_lessons where user_id=$1 order by track_id,exercise_id,lesson_id,kind",
+            [user.id],
+          )
+          .then(({ rows }) => rows);
+      const snapshot = async () => ({
+        lesson: await call("get_lesson", { lessonId }),
+        source: await call("list_lessons", { topic: "start" }),
+        destination: await call("list_lessons", { topic: "outside" }),
+        exercises: await Promise.all(
+          [trackId, second, shared].map((id) => call("list_track_exercises", { trackId: id })),
+        ),
+        links: await links(),
+        progress: await progress(),
+      });
+      expect(await call("move_lesson", { lessonId, afterLessonId: replacement })).toMatchObject({
+        topicSlug: "start",
+        position: 1,
+      });
+      const before = await snapshot();
+      expect(before.progress.readAt).toBeInstanceOf(Date);
+      expect(before.progress.quizzes).toHaveLength(1);
+      const { error } = await call("move_lesson", move, true);
+      expect(error).toContain(`Cannot move Lesson ${lessonId} to Topic outside`);
+      const blockers = [
+        [trackId, `${firstLink.id} (Track ${trackId}: unlockedBy and relatedLessons)`],
+        [second, `${secondLink.id} (Track ${second}: relatedLessons)`],
+      ]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, item]) => item);
+      expect(error).toContain(
+        `Linked Track Exercises: ${blockers.join("; ")}. Use update_track_exercise`,
+      );
+      expect(error).toContain("at least one Lesson");
+      expect(error).toContain("delete_track_exercise");
+      expect(error).toContain("retry move_lesson");
+      expect(error).not.toContain(safeLink.id);
+      expect(await call("move_lesson", { ...move, dryRun: true }, true)).toEqual({ error });
+      expect(await call("move_lesson", { ...move, expectedRevision: 999 }, true)).toEqual({
+        error: `Lesson ${lessonId} is at revision 1, expected 999`,
+      });
+      expect(await learner.call("move_lesson", { lessonId, topicId: outside }, true)).toEqual({
+        error: "Not found",
+      });
+      const { foreign } = await learner.call("upsert_topics", {
+        topics: [{ slug: "foreign", title: "Foreign" }],
+      });
+      expect(await call("move_lesson", { lessonId, topicId: foreign }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await snapshot()).toEqual(before);
+      await call("update_track_exercise", {
+        exerciseId: firstLink.id,
+        unlockedBy: [replacement],
+        relatedLessons: [],
+      });
+      await call("update_track_exercise", { exerciseId: secondLink.id, relatedLessons: [] });
+      expect(await call("move_lesson", move)).toMatchObject({
+        id: lessonId,
+        topicSlug: "outside",
+        position: 0,
+      });
+      expect((await links()).filter((row) => row.lesson_id === lessonId)).toEqual([
+        {
+          exercise_id: safeLink.id,
+          track_id: shared,
+          topic_id: outside,
+          lesson_id: lessonId,
+          kind: "unlockedBy",
+        },
+      ]);
+      expect(await progress()).toEqual(before.progress);
+      const unlinked = await call("create_lesson", {
+        topic: "end",
+        title: "Free",
+        blocks: [{ type: "theory", markdown: "Observe the queue." }],
+      });
+      expect(
+        await call("move_lesson", { lessonId: unlinked.id, topicSlug: "outside" }),
+      ).toMatchObject({ id: unlinked.id, topicSlug: "outside" });
+    }, 15000);
+
     test("delete_lesson refuses Track Exercise links and succeeds after relinking", async () => {
       const { call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;
