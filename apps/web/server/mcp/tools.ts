@@ -194,9 +194,10 @@ export function createToolServer(
   );
   register(
     "delete_track",
-    "Delete your Track by exactly one id or slug. Removes its memberships and detaches its GrillSessions. All Topics stay in your Topic Catalog, including those used only by this Track. Their Lessons, progress and prerequisites are preserved.",
-    TrackLookup,
-    (ref) => data.deleteTrack(catalogKey(ref)),
+    "Delete your Track by exactly one id or slug. Removes memberships, Track Translations, Enrollments (including left or revoked), Track Exercises with their Translations, Lesson links, migration sources, Attempts and outcomes, learner Flags, invite codes and audits. Detaches GrillSessions and older Lesson Exercise Attempts. All Topics stay in your Topic Catalog with their Lessons, Lesson Progress, Quiz Attempts and prerequisite edges. With no Enrollments, Track Exercise Attempts or Flags, deletion is immediate, even with reveal-only outcomes. Otherwise nothing changes: share the distinct learner and row counts with the author, including the Owner's own data. Only after explicit confirmation, repeat with confirmDeleteTrack: true (default false) and the current expectedRevision from get_track or get_track_content. A stale revision always fails.",
+    TrackLookup.safeExtend({ expectedRevision, confirmDeleteTrack: z.boolean().optional() }),
+    ({ expectedRevision, confirmDeleteTrack, ...ref }) =>
+      data.deleteTrack(catalogKey(ref), { expectedRevision, confirmDeleteTrack }),
   );
   register(
     "set_track_visibility",

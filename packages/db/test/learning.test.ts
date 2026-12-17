@@ -3398,6 +3398,27 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test("deleteTrack waits for an in-flight Enrollment and counts it before deleting", async () => {
+    const track = await alice.createTrack("Enrollment in progress");
+    await alice.setTrackVisibility(track.id, "public", true);
+    const { pending } = await db.transaction(async (tx) => {
+      expect(await forUser(tx, owners[1]!).enrollTrack(handle, track.slug)).toBeDefined();
+      const pending = Promise.allSettled([alice.deleteTrack(track.id)]);
+      await waitForAuthorLock(tx);
+      return { pending };
+    });
+    expect(await pending).toMatchObject([
+      {
+        status: "rejected",
+        reason: {
+          name: "RangeError",
+          message: expect.stringContaining("1 learner (Enrollments: 1)"),
+        },
+      },
+    ]);
+    expect(await alice.getTrack(track.id)).toBeDefined();
+  });
+
   test("deleting a Track keeps the Owner's GrillSession and Topic Catalog", async () => {
     const track = await alice.createTrack("Temporary");
     const topic = await alice.upsertTopic({ slug: "sql", title: "SQL" });

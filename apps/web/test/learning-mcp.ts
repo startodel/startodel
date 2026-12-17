@@ -1544,6 +1544,167 @@ export function learningMcpTests(
     }
     const deletedRows = { translations: 0, links: 0, sources: 0, attempts: 0, outcomes: 0 };
 
+    test("delete_track protects Enrollments and Track Exercise history before detaching anything", async () => {
+      const { db } = environment();
+      const {
+        call,
+        ref,
+        id: lessonId,
+        topicId,
+        author,
+        owner,
+        create,
+        enroll,
+      } = await deletionFixture();
+      const id = ref.trackId;
+      await author.seedBlocks(lessonId, [
+        {
+          id: "q",
+          type: "quiz",
+          questions: [
+            { prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+          ],
+        },
+      ]);
+      const { id: exerciseId } = await create();
+      const learner = await enroll(),
+        left = await enroll(),
+        revoked = await enroll();
+      await left.reader.leaveTrack(id);
+      await db.$client.query(
+        "update enrollments set revoked_at=now() where user_id=$1 and track_id=$2",
+        [revoked.user.id, id],
+      );
+      await learner.call("submit_exercise_attempt", { exerciseId, answer: "Sparta" });
+      await learner.call("submit_exercise_attempt", { exerciseId, answer: "Athens" });
+      await owner.markLessonRead(lessonId);
+      await call("reveal_exercise_solution", { exerciseId, learnerRequested: true });
+      await learner.reader.recordQuizAttempt(lessonId, "q", [0], "ui");
+      await learner.reader.submitFlag(
+        { scope: "workspace", track: id, lessonId },
+        { kind: "unclear" },
+      );
+      const grill = (await owner.startGrill({ trackId: id, title: "Recall" }))!;
+      const legacy = await pastAttempt(db, learner.reader, lessonId, "old", "Answer", id);
+      await call("update_track", { id, title: "Capital cities" });
+      await call("update_track", { id, translation: { language: "ru", title: "Столицы" } });
+      const { revision } = await call("get_track", { id });
+      expect(revision).toBeGreaterThan(1);
+      const rows = async (table: string, column: string, value: string) =>
+        (
+          await db.$client.query(`select * from ${table} where ${column} = $1 order by 1, 2`, [
+            value,
+          ])
+        ).rows;
+      const snapshot = async () => ({
+        track: await rows("tracks", "id", id),
+        scoped: await Promise.all(
+          [
+            "track_topics",
+            "enrollments",
+            "track_exercises",
+            "exercise_attempts",
+            "lesson_flags",
+            "track_translations",
+            "grill_sessions",
+          ].map((table) => rows(table, "track_id", id)),
+        ),
+        exercise: await exerciseRows(exerciseId),
+        outcomes: await rows("track_exercise_outcomes", "exercise_id", exerciseId),
+        links: await rows("track_exercise_lessons", "exercise_id", exerciseId),
+        translations: await rows("track_exercise_translations", "exercise_id", exerciseId),
+        kept: await Promise.all([
+          rows("topics", "id", topicId),
+          rows("lessons", "id", lessonId),
+          rows("lesson_progress", "lesson_id", lessonId),
+          rows("quiz_attempts", "lesson_id", lessonId),
+        ]),
+      });
+      const before = await snapshot();
+      expect(before.scoped.map((r) => r.length)).toEqual([1, 3, 1, 3, 1, 1, 1]);
+      expect(before.exercise).toMatchObject({
+        attempts: 2,
+        outcomes: 2,
+        links: 2,
+        translations: 1,
+      });
+      expect(before.kept.every((r) => r.length > 0)).toBe(true);
+      const confirmed = { id, confirmDeleteTrack: true, expectedRevision: revision };
+      const outsider = await connect();
+      await outsider.call("create_track", { title: "Other", slug: "other" });
+      for (const user of [learner, outsider, await connect()])
+        expect(await user.call("delete_track", confirmed, true)).toEqual({ error: "Not found" });
+      expect(await call("delete_track", { ...confirmed, id: randomUUID() }, true)).toEqual({
+        error: "Not found",
+      });
+      const { error } = await call("delete_track", { id }, true);
+      expect(error).toContain(
+        `Track ${id} has data for 4 learners (Enrollments: 3, Track Exercises: 1, Exercise Attempts: 2 from 1 learner, Exercise outcomes: 2, Flags: 1)`,
+      );
+      expect(error).toContain("confirmDeleteTrack: true");
+      expect(error).toContain("current expectedRevision from get_track or get_track_content");
+      for (const args of [
+        { id, confirmDeleteTrack: true },
+        { ...confirmed, confirmDeleteTrack: false },
+      ])
+        expect(await call("delete_track", args, true)).toEqual({ error });
+      for (const args of [
+        { id, expectedRevision: 1 },
+        { ...confirmed, expectedRevision: 1 },
+      ])
+        expect(await call("delete_track", args, true)).toEqual({
+          error: `Track ${id} is at revision ${revision}, expected 1`,
+        });
+      expect(await snapshot()).toEqual(before);
+      expect(await call("delete_track", confirmed)).toEqual({ id });
+      expect(await snapshot()).toEqual({
+        track: [],
+        scoped: before.scoped.map(() => []),
+        exercise: deletedRows,
+        outcomes: [],
+        links: [],
+        translations: [],
+        kept: before.kept,
+      });
+      for (const [table, row] of [
+        ["grill_sessions", grill.id],
+        ["exercise_attempts", legacy.id],
+      ] as const)
+        expect(await rows(table, "id", row)).toMatchObject([
+          { track_id: null, track_owner_id: null },
+        ]);
+    }, 15000);
+
+    test.each([false, true])(
+      "delete_track needs no confirmation for unused Exercises or reveal-only outcomes (revealed: %s)",
+      async (revealed) => {
+        const {
+          call,
+          ref: { trackId: id },
+          id: lessonId,
+          create,
+          owner,
+        } = await deletionFixture();
+        const { id: exerciseId } = await create();
+        if (revealed) {
+          await owner.markLessonRead(lessonId);
+          await call("reveal_exercise_solution", { exerciseId, learnerRequested: true });
+        }
+        const { revision } = await call("get_track", { id });
+        for (const opts of [{}, { confirmDeleteTrack: true }])
+          expect(
+            await call("delete_track", { id, ...opts, expectedRevision: revision + 1 }, true),
+          ).toEqual({ error: `Track ${id} is at revision ${revision}, expected ${revision + 1}` });
+        expect(await exerciseRows(exerciseId)).toMatchObject({
+          outcomes: revealed ? 1 : 0,
+          attempts: 0,
+        });
+        expect(await call("delete_track", { id })).toEqual({ id });
+        expect(await exerciseRows(exerciseId)).toEqual(deletedRows);
+      },
+      15000,
+    );
+
     test("delete_track_exercise removes just the unused Exercise and closes its position", async () => {
       const { call, ref, id, author, create } = await deletionFixture();
       const tool = (await author.client.listTools()).tools.find(

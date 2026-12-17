@@ -1,3 +1,4 @@
+import { assertTrackDeletion, type DeleteTrackOptions } from "./delete-progress.ts";
 import { trackExercisesForLearner } from "./track-exercise-practice.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
 import { resetsForUser } from "./track-reset.ts";
@@ -193,15 +194,16 @@ export function forUser(
     },
     getTrack,
     getTrackBySlug: (slug: string) => getTrack({ slug }),
-    deleteTrack(key: CatalogKey) {
+    deleteTrack(key: CatalogKey, options?: DeleteTrackOptions) {
       return db.transaction(async (tx) => {
-        // Block new references until existing GrillSessions have been detached.
+        // Serialize new learner data with the check and the original delete.
         const [track] = await tx
-          .select({ id: tracks.id })
+          .select({ id: tracks.id, revision: tracks.revision })
           .from(tracks)
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
         if (!track) return undefined;
+        await assertTrackDeletion(tx, userId, track, options);
         await tx
           .update(grillSessions)
           .set({ trackOwnerId: null, trackId: null, updatedAt: new Date() })
@@ -217,7 +219,7 @@ export function forUser(
             ),
           );
         await tx.delete(tracks).where(ownTrack(track.id));
-        return track;
+        return { id: track.id };
       });
     },
   };
