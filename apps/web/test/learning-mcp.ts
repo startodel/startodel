@@ -5671,6 +5671,122 @@ export function learningMcpTests(
       ).toEqual(kept);
     });
 
+    test("delete_topic refuses Track Exercise links and succeeds after relinking", async () => {
+      const { call, ref, id, topicId } = await runnerFixture();
+      const { id: _blockId, ...body } = exerciseV2;
+      const exercise = await call("create_track_exercise", {
+        ...ref,
+        body,
+        unlockedBy: [id],
+        relatedLessons: [],
+      });
+      const { error } = await call("delete_topic", { slug: "output" }, true);
+      expect(error).not.toContain("Tool operation failed");
+      expect(error).toContain("Topic output");
+      expect(error).toContain(`${exercise.id} (Track ${ref.trackId}: unlockedBy)`);
+      expect(error).toContain("update_track_exercise");
+      expect(error).toContain("delete_track_exercise");
+      expect(error).toContain("at least one Lesson");
+      expect(error).toContain("retry delete_topic");
+
+      await call("upsert_topics", { topics: [{ slug: "stay", title: "Stay" }] });
+      await call("attach_topics_to_track", { ...ref, slugs: ["output", "stay"] });
+      const next = await call("create_lesson", { topic: "stay", title: "Next", blocks: [] });
+      await call("update_track_exercise", { exerciseId: exercise.id, unlockedBy: [next.id] });
+      expect(await call("delete_topic", { id: topicId })).toEqual({ id: topicId });
+      expect(await call("get_lesson", { lessonId: id }, true)).toEqual({ error: "Not found" });
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { id: exercise.id, unlockedBy: [next.id], relatedLessons: [] },
+      ]);
+    }, 15000);
+
+    test("delete_topic reports links on every Track only to the Owner and preserves learner state", async () => {
+      const { author, reader, learner, call, id, topicId, ref, block, target, fake } =
+        await learnerExercise();
+      await author.seedBlocks(id, [
+        {
+          id: "q",
+          type: "quiz",
+          questions: [
+            { prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+          ],
+        },
+      ]);
+      await call("update_lesson", { id, language: "ru", title: "Пример" });
+      const second = await call("create_lesson", { topic: topicId, title: "More", blocks: [] });
+      await call("update_track_exercise", { ...block, relatedLessons: [id, second.id] });
+      await call("upsert_topics", { topics: [{ slug: "stay", title: "Stay" }] });
+      const other = await call("create_track", { title: "Other", slug: fixtureIdentity("other") });
+      const otherRef = { trackId: other.id };
+      for (const track of [ref, otherRef])
+        await call("attach_topics_to_track", { ...track, slugs: ["output", "stay"] });
+      await call("add_edges", { edges: [{ from: "output", to: "stay" }] });
+      const next = await call("create_lesson", { topic: "stay", title: "Next", blocks: [] });
+      const { id: _blockId, ...body } = exerciseV2;
+      const related = await call("create_track_exercise", {
+        ...otherRef,
+        body,
+        unlockedBy: [next.id],
+        relatedLessons: [second.id],
+      });
+      await reader.markLessonRead(id);
+      await reader.recordQuizAttempt(id, "q", [0], "ui");
+      await reader.recordReviewResult(topicId, "partial");
+      fake.replies.push(incrementReport(true));
+      const attempt = await learner.call("submit_exercise_attempt", {
+        ...target,
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      const snapshot = async () => ({
+        topic: await call("get_topic", { id: topicId }),
+        translation: await call("get_lesson", { lessonId: id, language: "ru" }),
+        graphs: await Promise.all([ref, otherRef].map((track) => call("get_track_graph", track))),
+        exercises: await Promise.all(
+          [ref, otherRef].map((track) => call("list_track_exercises", track)),
+        ),
+        readAt: (await reader.getLessonDetails(id))?.readAt,
+        quizzes: await reader.latestQuizAttempts(id),
+        mastery: await reader.getMastery(topicId),
+        attempts: await learner.call("list_exercise_attempts", block),
+        outcome: (await learner.call("read_track_exercise", block)).outcome,
+      });
+      const before = await snapshot();
+      expect(before.topic.lessons).toHaveLength(2);
+      expect(before.translation.title).toBe("Пример");
+      expect(before.graphs[0].edges).toHaveLength(1);
+      expect(before.readAt).toBeInstanceOf(Date);
+      expect(before.quizzes).toHaveLength(1);
+      expect(before.mastery!.level).toBeGreaterThan(0);
+      expect(before.attempts).toEqual([attempt]);
+      expect(before.outcome).toBe("solved");
+
+      const topic = { id: topicId };
+      for (const user of [learner, await connect()])
+        expect(await user.call("delete_topic", topic, true)).toEqual({ error: "Not found" });
+      const { error } = await call("delete_topic", topic, true);
+      const both = `${block.exerciseId} (Track ${ref.trackId}: unlockedBy and relatedLessons)`;
+      const onlyRelated = `${related.id} (Track ${other.id}: relatedLessons)`;
+      expect(error).toContain(`${both}; ${onlyRelated}`);
+      expect(error.split(block.exerciseId)).toHaveLength(2);
+      expect(await snapshot()).toEqual(before);
+      await expect(
+        environment().db.$client.query("delete from topics where user_id=$1 and id=$2", [
+          author.user.id,
+          topicId,
+        ]),
+      ).rejects.toMatchObject({ code: "23503", constraint: "track_exercise_lessons_lesson_fk" });
+
+      await call("update_track_exercise", { ...block, unlockedBy: [next.id], relatedLessons: [] });
+      const crossTrack = await call("delete_topic", topic, true);
+      expect(crossTrack.error).toContain(onlyRelated);
+      expect(crossTrack.error).not.toContain(block.exerciseId);
+      await call("delete_track_exercise", { exerciseId: related.id });
+      expect(await call("delete_topic", topic)).toEqual(topic);
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { id: block.exerciseId, unlockedBy: [next.id], relatedLessons: [] },
+      ]);
+    }, 15000);
+
     test("detach_topic_from_track refuses only this Track's links and succeeds after relinking", async () => {
       const { call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;

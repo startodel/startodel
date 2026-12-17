@@ -1,3 +1,4 @@
+import { linkedExerciseList } from "./linked-exercises.ts";
 import { trackExerciseList } from "./track-exercise-practice.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -65,7 +66,6 @@ import {
   topics,
   tracks,
   trackExercises,
-  trackExerciseLessons,
   trackTopics,
   users,
 } from "./schema.ts";
@@ -346,6 +346,56 @@ export function catalogForUser(db: Connection, userId: string) {
       .orderBy(trackTopicOrder)
       .limit(limit);
   }
+  // Attach and publish can hold a Track while waiting for this Topic. Never
+  // wait on a Track with the Topic locked. A partial set is a retry, not permission
+  // to check links. The Topic lock prevents a new membership during these reads.
+  async function lockMemberTracks(tx: Transaction, topicId: string) {
+    const members = await tx
+      .select({ id: trackTopics.trackId })
+      .from(trackTopics)
+      .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)))
+      .orderBy(trackTopics.trackId);
+    if (!members.length) return;
+    const ids = members.map(({ id }) => id);
+    const locked = await tx
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(and(eq(tracks.userId, userId), sql`${tracks.id}=any(${sql.param(ids)}::uuid[])`))
+      .orderBy(tracks.id)
+      .for("update", { skipLocked: true });
+    const acquired = new Set(locked.map(({ id }) => id));
+    return ids.find((id) => !acquired.has(id));
+  }
+
+  function tryDeleteTopic(key: CatalogKey, expectedId?: string) {
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`set local lock_timeout = '2s'`);
+      const [topic] = await tx
+        .select({ id: topics.id, slug: topics.slug })
+        .from(topics)
+        .where(ownedCatalogRow(topics, userId, key))
+        .for("update");
+      // A slug may have been reused while we waited.
+      if (!topic || (expectedId && topic.id !== expectedId)) return;
+      const waitFor = await lockMemberTracks(tx, topic.id);
+      if (waitFor) return { waitFor, topicId: topic.id };
+
+      const list = await linkedExerciseList(tx, userId, { topicId: topic.id });
+      if (list) {
+        throw new RangeError(
+          `Cannot delete Topic ${topic.slug}. Linked Track Exercises: ${list}. ` +
+            "Use update_track_exercise to relink each listed field to Lessons of other Topics on that Exercise's Track " +
+            "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry delete_topic.",
+        );
+      }
+      const [deleted] = await tx
+        .delete(topics)
+        .where(ownedId(topics, userId, topic.id))
+        .returning({ id: topics.id });
+      return deleted;
+    });
+  }
+
   async function getTopic(key: CatalogKey) {
     const [topic] = await db
       .select()
@@ -745,11 +795,29 @@ export function catalogForUser(db: Connection, userId: string) {
       });
     },
     async deleteTopic(key: CatalogKey) {
-      const [deleted] = await db
-        .delete(topics)
-        .where(ownedCatalogRow(topics, userId, key))
-        .returning({ id: topics.id });
-      return deleted;
+      // Finish the read-only attempt, wait on one Track alone, then recheck the
+      // Topic and all current memberships from scratch. Bound sustained contention.
+      try {
+        let result = await tryDeleteTopic(key);
+        for (let retry = 0; result && "waitFor" in result && retry < 2; retry++) {
+          const { waitFor, topicId } = result;
+          await db.transaction(async (tx) => {
+            await tx.execute(sql`set local lock_timeout = '2s'`);
+            await tx
+              .select({ id: tracks.id })
+              .from(tracks)
+              .where(ownedId(tracks, userId, waitFor))
+              .for("update");
+          });
+          result = await tryDeleteTopic(key, topicId);
+        }
+        if (!result || !("waitFor" in result)) return result;
+      } catch (error) {
+        const cause = error instanceof Error ? error.cause : undefined;
+        if (!cause || typeof cause !== "object" || !("code" in cause) || cause.code !== "55P03")
+          throw error;
+      }
+      throw new RangeError("The Topic or a member Track is busy. Retry delete_topic.");
     },
     getTopic,
     getTopicBySlug: (slug: string) => getTopic({ slug }),
@@ -839,22 +907,10 @@ export function catalogForUser(db: Connection, userId: string) {
           .for("update", { of: trackTopics });
         if (!topic) return undefined;
 
-        const links = trackExerciseLessons;
-        const exercises = await tx
-          .select({
-            exerciseId: links.exerciseId,
-            kinds: sql<string>`string_agg(distinct ${links.kind}, ' and ' order by ${links.kind} desc)`,
-          })
-          .from(links)
-          .where(
-            and(eq(links.userId, userId), eq(links.trackId, trackId), eq(links.topicId, topicId)),
-          )
-          .groupBy(links.exerciseId)
-          .orderBy(links.exerciseId);
-        if (exercises.length) {
-          const list = exercises.map(({ exerciseId, kinds }) => `${exerciseId} (${kinds})`);
+        const list = await linkedExerciseList(tx, userId, { trackId, topicId });
+        if (list) {
           throw new RangeError(
-            `Cannot detach Topic ${topic.slug} from Track ${trackId}. Linked Track Exercises: ${list.join("; ")}. ` +
+            `Cannot detach Topic ${topic.slug} from Track ${trackId}. Linked Track Exercises: ${list}. ` +
               "Use update_track_exercise to relink each listed field to Lessons of Topics that stay on this Track " +
               "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry detach_topic_from_track.",
           );

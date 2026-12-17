@@ -188,7 +188,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "delete_topic",
-    "Permanently delete a Topic from your Topic Catalog and every Track by exactly one id or slug. Removes its memberships, prerequisite edges, Lessons, Lesson Progress, Quiz Attempts, Mastery, ReviewItem and linked Grill Questions. To remove only a membership, use detach_topic_from_track.",
+    "Permanently delete a Topic from your Topic Catalog and every Track by exactly one id or slug. Removes its memberships, prerequisite edges, Lessons, Lesson Progress, Quiz Attempts, Mastery, ReviewItem and linked Grill Questions. If a Track Exercise on any Track links one of its Lessons in unlockedBy or relatedLessons, nothing is deleted. Relink the listed fields with update_track_exercise or, only if intended, delete those Exercises with delete_track_exercise before retrying. To remove only a membership, use detach_topic_from_track.",
     TopicLookup,
     (ref) => data.deleteTopic(catalogKey(ref)),
   );
