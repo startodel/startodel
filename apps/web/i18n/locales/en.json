@@ -552,7 +552,7 @@
     "authorSummary": "Author summary",
     "current": "Current",
     "levels": "Mastery by Topic",
-    "levelsHint": "Each cell shows the Mastery level of one Topic in programme order.",
+    "levelsHint": "The ring shows your mastery of a topic. Lessons read are counted separately.",
     "startLearning": "Start",
     "continue": "Continue",
     "actions": "Track actions",
@@ -1038,6 +1038,24 @@
     "mistakes": "Quiz mistakes",
     "answer": "Your answer was {answer}",
     "exercises": "Exercises"
+  },
+  "trackPractice": {
+    "ready": "Ready to solve {n}",
+    "all": "All exercises {n}",
+    "every": "All",
+    "available": "Ready to solve",
+    "needsLessons": "Lessons required",
+    "outcomes": "With results",
+    "history": "My solutions",
+    "after": "Unlock with lessons",
+    "overview": "Overview",
+    "search": "Title or number",
+    "range": "{first}–{last} of {total}",
+    "solvedBefore": "Solved previously.",
+    "helpedBefore": "Previously solved with help.",
+    "noneReady": "Read the lessons below to unlock new exercises.",
+    "done": "You’ve solved all the exercises.",
+    "more": "{n} more exercise | {n} more exercises"
   },
   "trackExercise": {
     "compare": "Save and compare",

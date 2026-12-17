@@ -17,15 +17,13 @@ if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
 const track = computed(() => data.value?.track);
-const progress = await useFetch(
-  `/api/tracks/${encodeURIComponent(String(route.params.slug))}/progress`,
-  { immediate: false },
-);
+const progress = useFetch(`/api/tracks/${encodeURIComponent(String(route.params.slug))}/progress`);
 const { ownerId, codes, links } = useTrackPages(track, true);
 const [{ data: audit, refresh: refreshAudit }, { data: analytics }] = await Promise.all([
   useTrackAudit(ownerId),
   useAuthorAnalytics(ownerId),
   codes,
+  progress,
 ]);
 const topics = computed(
   () =>
@@ -241,6 +239,7 @@ async function save() {
     <template #progress>
       <UiTrackProgress
         :data="progress.data.value ?? undefined"
+        :next-lesson="data?.nextAction?.kind === 'lesson' ? data.nextAction.lessonId : undefined"
         :failed="!!progress.error.value"
         @load="progress.refresh()"
       />

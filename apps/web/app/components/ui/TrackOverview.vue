@@ -73,6 +73,13 @@ const next = computed(() => {
 const progress = computed(() =>
   t("track.readOf", { ...countArgs(completed.value), total: n(props.topics.length) }),
 );
+const read = computed(() => props.topics.reduce((sum, topic) => sum + topic.readCount, 0));
+const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.lessonCount, 0));
+const ready = computed(
+  () =>
+    props.exercises?.filter((exercise) => !exercise.locked && exercise.outcome === "not-started")
+      .length,
+);
 const graph = ref(false);
 const about = ref(false);
 const aboutId = useId();
@@ -236,39 +243,27 @@ async function selectAction(id: string) {
         </h2>
         <div class="s-next-lesson__progress">
           <div class="s-next-lesson__reading">
+            <span>{{ $t("progress.read") }}</span>
+            <strong class="s-label">{{ $n(read) }} / {{ $n(total) }}</strong>
+          </div>
+          <UiProgress v-if="total" :value="read" :max="total" :label="$t('progress.read')" />
+          <div class="s-next-lesson__topics s-label">
             <span>{{ progress }}</span>
-            <strong class="s-label">{{
-              $n(completed / topics.length, { style: "percent" })
-            }}</strong>
+            <span>{{ $n(completed / topics.length, { style: "percent" }) }}</span>
           </div>
-          <UiProgress :value="completed" :max="topics.length" :label="progress" />
-          <div class="s-next-lesson__levels">
-            <span class="s-label">{{ $t("track.levels") }}</span>
-            <UiPopover align="end" :title="$t('track.levels')">
-              <template #trigger>
-                <UiButton variant="ghost" size="sm" icon="help" :label="$t('track.levels')" />
-              </template>
-              <div class="s-stack" style="--s-gap: var(--s-2)">
-                <p>{{ $t("track.levelsHint") }}</p>
-                <UiMasteryRing
-                  v-for="level in [0, 1, 2, 3, 4]"
-                  :key="level"
-                  :level="level"
-                  named
-                  size="sm"
-                />
-              </div>
-            </UiPopover>
-          </div>
-          <UiTrackStrip
-            cells-only
-            :title="track.title"
-            :levels="ordered.map((topic) => topic.level)"
-            :completed="completed"
-          />
+          <a v-if="exercises?.length" href="#exercises" class="s-next-lesson__practice">
+            <UiIcon name="exercise" />{{ $t("trackProgress.exercises") }}
+            <span class="s-label">{{
+              ready
+                ? $t("trackPractice.ready", { n: $n(ready) })
+                : $t("trackPractice.all", { n: $n(exercises.length) })
+            }}</span>
+            <UiIcon name="arrow-right" />
+          </a>
         </div>
+        <slot name="progress" />
       </section>
-      <slot name="progress" />
+      <slot v-else name="progress" />
       <UiTrackProgramme
         v-if="topics.length"
         v-model:selected="selected"
@@ -311,57 +306,17 @@ async function selectAction(id: string) {
         <UiSkeletonList v-else />
       </UiTrackProgramme>
       <UiEmptyState v-else :title="$t('track.empty')" icon="track" />
-      <section v-if="exercises?.length" id="exercises" class="s-track-exercises s-stack">
-        <h2 class="s-subtitle">{{ $t("trackProgress.exercises") }}</h2>
-        <ol>
-          <li v-for="(exercise, index) in exercises" :key="exercise.id">
-            <span class="s-label">{{ $n(index + 1, { minimumIntegerDigits: 2 }) }}</span>
-            <div class="s-stack">
-              <h3 class="s-card-title">
-                <template v-if="exercise.locked">{{ exercise.title }}</template>
-                <NuxtLinkLocale
-                  v-else
-                  class="s-link"
-                  :to="exerciseTo?.(exercise.id) ?? '/exercises/' + exercise.id"
-                  >{{ exercise.title }}</NuxtLinkLocale
-                >
-              </h3>
-              <div v-if="exercise.locked" class="s-cluster">
-                <span class="s-label">{{ $t("trackExercise.remaining") }}</span>
-                <NuxtLinkLocale
-                  v-for="lesson in exercise.remaining"
-                  :key="lesson.id"
-                  class="s-link"
-                  :to="
-                    lessonTo?.(lesson.id) ?? {
-                      path: '/lessons/' + lesson.id,
-                      query: { track: track.slug },
-                    }
-                  "
-                  >{{ lesson.title }}</NuxtLinkLocale
-                >
-              </div>
-            </div>
-            <div class="s-cluster">
-              <UiBadge v-if="exercise.locked" icon="lock">{{ $t("board.locked") }}</UiBadge>
-              <UiBadge v-if="exercise.outcome === 'solved'" icon="check" tone="sage">{{
-                $t("exercisePractice.solved")
-              }}</UiBadge>
-              <UiBadge
-                v-else-if="exercise.outcome === 'solved-with-help'"
-                icon="eye"
-                tone="ochre"
-                >{{ $t("trackExercise.helped") }}</UiBadge
-              >
-              <UiBadge v-else-if="!exercise.locked" icon="exercise" tone="stone">{{
-                $t("trackExercise.available")
-              }}</UiBadge>
-            </div>
-          </li>
-        </ol>
-      </section>
-      <UiTrackSources :sources="track.sources" />
-      <slot name="summary" />
+      <div class="s-stack" :class="{ 's-track-workspace__practice': exercises?.length }">
+        <UiTrackPractice
+          v-if="exercises?.length"
+          :track="track.slug"
+          :exercises="exercises"
+          :exercise-to="exerciseTo"
+          :lesson-to="lessonTo"
+        />
+        <UiTrackSources :sources="track.sources" />
+        <slot name="summary" />
+      </div>
     </template>
   </div>
 </template>
@@ -369,7 +324,16 @@ async function selectAction(id: string) {
 .s-track-workspace {
   --s-gap: var(--s-6);
   --track-inset: var(--s-8);
-  --track-column: clamp(15rem, 32cqi, 20rem);
+  --track-column: clamp(18rem, 37cqi, 25rem);
+}
+/* Leave room for direct and router-driven #exercises navigation even with one task. */
+.s-track-workspace__practice {
+  min-height: calc(100dvh - var(--s-16));
+}
+@media (max-width: 52rem) {
+  .s-track-workspace__practice {
+    min-height: calc(100dvh - 9rem);
+  }
 }
 .s-track-reading {
   display: flex;
@@ -425,7 +389,7 @@ async function selectAction(id: string) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--track-column);
   align-items: center;
-  gap: calc(2 * var(--track-inset));
+  gap: var(--s-5) calc(2 * var(--track-inset));
   padding: var(--s-6) var(--track-inset);
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
@@ -438,7 +402,7 @@ async function selectAction(id: string) {
 }
 .s-next-lesson__location,
 .s-next-lesson__reading,
-.s-next-lesson__levels {
+.s-next-lesson__topics {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -480,16 +444,25 @@ async function selectAction(id: string) {
   font-weight: 600;
   margin-bottom: var(--s-3);
 }
-.s-next-lesson__levels {
-  margin-top: var(--s-3);
-  justify-content: space-between;
-  margin-inline-end: calc((1rem - var(--s-control-sm)) / 2);
+.s-next-lesson__topics {
+  margin-top: var(--s-2);
 }
-.s-next-lesson__progress .s-trackstrip {
-  padding: 0;
+.s-next-lesson__practice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  font-weight: 600;
+  padding-top: var(--s-4);
+  margin-top: var(--s-4);
+  border-top: 1px solid var(--s-line);
 }
-.s-next-lesson__progress :deep(.s-trackstrip__cells i) {
-  max-width: var(--s-12);
+.s-next-lesson__practice .s-label {
+  margin-inline-start: auto;
+  color: var(--s-stone);
+}
+.s-next-lesson__practice:hover {
+  color: var(--s-copper);
 }
 @container s-main (max-width: 60rem) {
   .s-track-workspace {
@@ -515,42 +488,9 @@ async function selectAction(id: string) {
   .s-next-lesson__progress::before {
     display: none;
   }
-  .s-next-lesson__levels {
-    margin-top: var(--s-1);
-  }
   .s-next-lesson__action .s-button {
     width: 100%;
     margin-top: var(--s-2);
-  }
-}
-.s-track-exercises {
-  --s-gap: var(--s-3);
-  container: exercises / inline-size;
-}
-.s-track-exercises ol {
-  list-style: none;
-  background: var(--s-raised);
-  border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-md);
-}
-.s-track-exercises li {
-  --s-gap: var(--s-2);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--s-3);
-  padding: var(--s-4);
-  overflow-wrap: anywhere;
-}
-.s-track-exercises li + li {
-  border-top: 1px solid var(--s-line);
-}
-@container exercises (max-width:36rem) {
-  .s-track-exercises li {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .s-track-exercises li > .s-cluster {
-    grid-column: 2;
   }
 }
 </style>

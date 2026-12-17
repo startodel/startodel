@@ -32,53 +32,102 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
         {{ graph ? $t("track.backToProgramme") : $t("track.graph") }}
       </UiButton>
     </header>
-    <div :id="id" class="s-stack">
+    <div :id="id" :class="{ 's-stack': graph }">
       <template v-if="graph">
         <slot name="graph" />
         <slot />
       </template>
-      <ol v-else class="s-course" :aria-label="$t('track.order')">
-        <li v-for="topic in topics" :key="topic.id" :class="{ 'is-open': selected === topic.id }">
-          <h3>
-            <button
-              type="button"
-              class="s-course__row"
-              :aria-expanded="selected === topic.id"
-              :aria-controls="id + '-' + topic.id"
-              :aria-current="topic.id === current ? 'step' : undefined"
-              @click="selected = selected === topic.id ? undefined : topic.id"
-            >
-              <span class="s-course__tag s-label">{{ topic.tag }}</span>
-              <span class="s-course__title">{{ topic.title }}</span>
-              <span class="s-course__meta">
-                <span class="s-course__count s-label">{{
-                  $t("count.lessons", countArgs(topic.lessonCount))
-                }}</span>
-                <span class="s-course__state s-label" :class="'is-' + states.get(topic.id)">
-                  <template v-if="states.get(topic.id) === 'complete'"
-                    ><UiIcon name="check" />{{ $t("board.mastered") }}</template
-                  >
-                  <template v-else-if="states.get(topic.id) === 'blocked'"
-                    ><UiIcon name="lock" />{{ $t("board.locked") }}</template
-                  >
-                  <template v-else
-                    ><UiIcon name="lesson" />{{
-                      topic.id === current ? $t("track.current") : $t("board.available")
-                    }}</template
-                  >
-                </span>
-                <UiIcon
-                  class="s-course__arrow"
-                  :name="selected === topic.id ? 'chevron-up' : 'chevron-down'"
-                />
-              </span>
-            </button>
-          </h3>
-          <div :id="id + '-' + topic.id" :hidden="selected !== topic.id" class="s-course__details">
-            <slot v-if="selected === topic.id" />
+      <template v-else>
+        <div class="s-course__headings s-label">
+          <span>{{ $t("progress.topic") }}</span>
+          <div class="s-course__meta">
+            <span>{{ $t("progress.read") }}</span>
+            <div class="s-course__help">
+              {{ $t("progress.mastery") }}
+              <UiPopover align="end" :title="$t('track.levels')">
+                <template #trigger>
+                  <UiButton variant="ghost" size="sm" icon="help" :label="$t('track.levels')" />
+                </template>
+                <div class="s-stack">
+                  <p>{{ $t("track.levelsHint") }}</p>
+                  <div v-for="level in [0, 1, 2, 3, 4]" :key="level">
+                    <UiMasteryRing :level="level" named size="sm" />
+                    <p>{{ $t(`mastery.evidence${level}`) }}</p>
+                  </div>
+                </div>
+              </UiPopover>
+            </div>
           </div>
-        </li>
-      </ol>
+        </div>
+        <ol class="s-course" :aria-label="$t('track.order')">
+          <li v-for="topic in topics" :key="topic.id" :class="{ 'is-open': selected === topic.id }">
+            <h3>
+              <button
+                type="button"
+                class="s-course__row"
+                :aria-expanded="selected === topic.id"
+                :aria-controls="id + '-' + topic.id"
+                :aria-current="topic.id === current ? 'step' : undefined"
+                @click="selected = selected === topic.id ? undefined : topic.id"
+              >
+                <span class="s-course__tag s-label">
+                  <span class="s-course__state" :class="'is-' + states.get(topic.id)">
+                    <UiIcon
+                      :name="
+                        states.get(topic.id) === 'complete'
+                          ? 'check'
+                          : states.get(topic.id) === 'blocked'
+                            ? 'lock'
+                            : 'lesson'
+                      "
+                    />
+                    <span class="s-sr">{{
+                      states.get(topic.id) === "complete"
+                        ? $t("board.mastered")
+                        : states.get(topic.id) === "blocked"
+                          ? $t("board.locked")
+                          : topic.id === current
+                            ? $t("track.current")
+                            : $t("board.available")
+                    }}</span>
+                  </span>
+                  {{ topic.tag }}
+                </span>
+                <span class="s-course__title">{{ topic.title }}</span>
+                <span class="s-course__meta">
+                  <span class="s-course__count s-label">
+                    <span
+                      v-if="topic.lessonCount && topic.lessonCount <= 10"
+                      class="s-course__ticks"
+                      aria-hidden="true"
+                    >
+                      <i
+                        v-for="i in topic.lessonCount"
+                        :key="i"
+                        :class="{ 'is-read': i <= topic.readCount }"
+                      />
+                    </span>
+                    <span class="s-sr">{{ $t("progress.read") }}</span>
+                    {{ $n(topic.readCount) }} / {{ $n(topic.lessonCount) }}
+                  </span>
+                  <UiMasteryRing :level="topic.level" named size="sm" />
+                  <UiIcon
+                    class="s-course__arrow"
+                    :name="selected === topic.id ? 'chevron-up' : 'chevron-down'"
+                  />
+                </span>
+              </button>
+            </h3>
+            <div
+              :id="id + '-' + topic.id"
+              :hidden="selected !== topic.id"
+              class="s-course__details"
+            >
+              <slot v-if="selected === topic.id" />
+            </div>
+          </li>
+        </ol>
+      </template>
     </div>
   </section>
 </template>
@@ -109,7 +158,7 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
 .s-course__row {
   width: 100%;
   display: grid;
-  grid-template-columns: var(--s-8) minmax(0, 1fr) var(--track-column);
+  grid-template-columns: var(--s-16) minmax(0, 1fr) var(--track-column);
   align-items: center;
   gap: var(--s-4);
   text-align: left;
@@ -126,11 +175,43 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   overflow-wrap: anywhere;
 }
 .s-course__tag {
-  text-align: start;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.s-course__headings {
+  display: grid;
+  grid-template-columns: 1fr var(--track-column);
+  padding-inline: var(--track-inset);
+  align-items: center;
+  border-top: 1px solid var(--s-line);
+}
+.s-course__help,
+.s-course__count,
+.s-course__ticks {
+  display: flex;
+  align-items: center;
+}
+.s-course__count {
+  gap: var(--s-3);
+  white-space: nowrap;
+}
+.s-course__ticks {
+  width: 5rem;
+  gap: 3px;
+}
+.s-course__ticks i {
+  flex: 1;
+  height: 0.3125rem;
+  background: var(--s-line-strong);
+  border-radius: var(--s-radius-pill);
+}
+.s-course__ticks .is-read {
+  background: var(--s-bar);
 }
 .s-course__meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem var(--s-4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--s-4);
   align-items: center;
   gap: var(--s-3);
 }
@@ -149,15 +230,27 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   color: var(--s-stone);
 }
 .s-course__details {
-  padding: 0 var(--track-inset) var(--s-6) calc(var(--track-inset) + var(--s-8) + var(--s-4));
+  padding: 0 var(--track-inset) var(--s-6) calc(var(--track-inset) + var(--s-16) + var(--s-4));
 }
-@container s-main (max-width:44rem) {
-  .s-course-head .s-cluster {
-    display: grid;
+@container s-main (max-width:60rem) {
+  .s-course__ticks {
+    width: 3rem;
+  }
+}
+@container s-main (max-width:48rem) {
+  .s-course__headings {
+    display: flex;
+    justify-content: space-between;
     gap: var(--s-1);
+    border-top: 0;
+    padding: 0;
+  }
+  .s-course__headings > span,
+  .s-course__ticks {
+    display: none;
   }
   .s-course__row {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     gap: var(--s-2) var(--s-3);
     padding: var(--s-4) var(--track-inset);
   }
@@ -167,20 +260,31 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   .s-course__tag {
     align-self: start;
     margin-top: var(--s-1);
+    gap: var(--s-1);
   }
   .s-course__title {
     grid-column: 2/4;
     font-size: var(--s-text-md);
   }
   .s-course__count {
-    grid-column: 2;
+    grid-column: 1/3;
+  }
+  .s-course__meta .s-mastery {
+    grid-column: 3/5;
+    justify-self: end;
   }
   .s-course__arrow {
     grid-column: 4;
-    grid-row: 1/3;
+    grid-row: 1;
   }
   .s-course__details {
     padding: 0 var(--track-inset) var(--s-5);
+  }
+}
+@container s-main (max-width:44rem) {
+  .s-course-head .s-cluster {
+    display: grid;
+    gap: var(--s-1);
   }
 }
 </style>

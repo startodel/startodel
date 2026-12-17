@@ -144,8 +144,12 @@ export async function checkTrackExercisePage({
   const path = prefix + "/tracks/" + track.slug;
   await visit(path);
   const list = page.locator(".s-track-exercises");
+  const group = (title) => list.locator("summary").filter({ hasText: title });
+  const catalog = list.locator(".s-practice-switch button").last();
+  await list.getByRole("link", { name: body.title }).waitFor();
+  assert.ok(await list.getByText(lockedTitle).isHidden());
+  await group(copy.trackPractice.after).press("Enter");
   await list.getByText(lockedTitle).waitFor();
-  await list.getByText(copy.board.locked, { exact: true }).waitFor();
   assert.equal(await list.getByRole("link", { name: lockedTitle }).count(), 0);
   assert.match(
     await list.getByRole("link", { name: next.title }).getAttribute("href"),
@@ -194,7 +198,23 @@ export async function checkTrackExercisePage({
   assert.equal(await run.count(), 0);
   await capture("read-only");
   await visit(path);
+  await list.getByText(copy.trackPractice.noneReady).waitFor();
+  await group(copy.trackPractice.history).press("Space");
   await list.getByText(copy.exercisePractice.solved, { exact: true }).waitFor();
+  // A new prerequisite affects access, not the existing solution.
+  await owner.updateTrackExercise(open.id, { unlockedBy: [next.id] });
+  await visit(path + "?topic=" + topic.id + "#exercises");
+  await group(copy.trackPractice.history).press("Enter");
+  await list.getByText(copy.trackPractice.solvedBefore, { exact: true }).waitFor();
+  assert.equal(await list.getByRole("link", { name: body.title }).count(), 0);
+  assert.equal(
+    await list
+      .locator(".s-practice-rows")
+      .getByRole("link", { name: next.title })
+      .getAttribute("href"),
+    prefix + "/lessons/" + next.id + "?track=" + track.slug,
+  );
+  await capture("relocked");
   await learner.markLessonRead(next.id);
   await visit(path);
   await list.getByRole("link", { name: lockedTitle }).click();
@@ -206,7 +226,50 @@ export async function checkTrackExercisePage({
   assert.equal(await button(russian ? "Вставить в редактор" : "Insert into editor").count(), 0);
   await visit(path);
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
+  await list.getByText(copy.trackPractice.done).waitFor();
+  assert.equal(await list.getByRole("link", { name: body.title }).count(), 1);
   await capture("outcomes");
+  for (let i = 3; i <= 11; i++) {
+    await owner.createTrackExercise(track.id, {
+      body: { ...body, title: body.title + " " + i },
+      unlockedBy: [start.id],
+    });
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  const selected = path + "?topic=" + topic.id + "&extra=kept";
+  await visit(selected);
+  await page.locator(".s-next-lesson__practice").press("Enter");
+  const address = new URL(selected + "#exercises", page.url()).href;
+  await page.waitForURL(address);
+  await page.goBack();
+  await page.waitForURL(new URL(selected, address).href);
+  await page.goForward();
+  await page.waitForURL(address);
+  await page.waitForFunction(() => {
+    const y = document.querySelector("#exercises h2").getBoundingClientRect().top;
+    return y >= document.querySelector(".s-topbar").getBoundingClientRect().bottom && y < 150;
+  });
+  assert.equal(await list.locator(".s-practice-ready a").count(), 4);
+  await list.locator(".s-practice-more").press("Enter");
+  assert.equal(await list.locator(".s-practice-ready a").count(), 9);
+  await catalog.press("Space");
+  assert.equal(await catalog.getAttribute("aria-pressed"), "true");
+  const catalogRows = list.locator(".s-practice-rows li");
+  assert.equal(await catalogRows.count(), 10);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
+  assert.equal(await catalogRows.count(), 1);
+  assert.equal(await catalogRows.first().getAttribute("value"), "11");
+  const search = list.getByRole("searchbox");
+  await search.fill("#02");
+  assert.equal(await catalogRows.first().getAttribute("value"), "2");
+  await search.fill(lockedTitle.toUpperCase());
+  await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
+  await list.locator(".s-practice-filters button").nth(1).press("Space");
+  await list.getByText(copy.ui.noMatch).waitFor();
+  await search.fill("");
+  assert.equal(await catalogRows.count(), 9);
+  await page.setViewportSize({ width: 1440, height: 900 });
   // One non-code page covers both keyboards and both outcomes without hitting the Runner.
   const key = {
     kind: "answer",

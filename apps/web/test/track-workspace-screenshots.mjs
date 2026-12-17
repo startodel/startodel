@@ -209,6 +209,8 @@ export async function checkTrackWorkspace({
     await visit(base);
     await active("track");
     await action.getByRole("heading", { name: lessons[6].title }).waitFor();
+    assert.equal(await main.locator(".s-course__row .s-mastery__name").count(), topics.length);
+    assert.match(await row.locator(".s-course__count").innerText(), /1 \/ 3$/);
     await capture("overview-" + width);
     await checkProgrammeHeading(width);
     assert.equal(await main.locator(".s-language-edit, .s-track-reading").count(), 0);
@@ -608,9 +610,9 @@ export async function checkTrackWorkspace({
     await action.getByText("Прочитано тем: 8 из 8").waitFor();
     await action.getByText(/^100\s*%$/).waitFor();
     const progress = action.getByRole("progressbar");
-    assert.equal(await progress.getAttribute("aria-valuenow"), String(topics.length));
-    assert.equal(await progress.getAttribute("aria-valuemax"), String(topics.length));
-    assert.equal(await action.locator("a, .s-button--primary").count(), 0);
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(lessons.length));
+    assert.equal(await progress.getAttribute("aria-valuemax"), String(lessons.length));
+    assert.equal(await action.locator(".s-button--primary").count(), 0);
     assert.equal(await main.locator(".s-course__state.is-complete").count(), topics.length);
     await capture("finished-" + width);
     const last = main.locator(".s-course__row").last();
@@ -637,6 +639,7 @@ export async function checkTrackWorkspace({
   await active("track", en);
   assert.equal(await tab("codes", en).count(), 0);
   await main.getByText(en.track.empty).waitFor();
+  assert.equal(await main.locator("#exercises").count(), 0);
   await sourceMenu(en, en.trackLanguage.english);
   await openEditor(en);
   await editor(en).click();

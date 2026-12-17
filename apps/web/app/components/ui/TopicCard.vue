@@ -46,7 +46,7 @@ const { topicWord } = useStateWords();
     <p v-if="slug" class="s-topic__slug">{{ slug }}</p>
     <p v-if="summary" class="s-topic__summary" :lang="lang">{{ summary }}</p>
     <div v-if="$slots.default" :lang="lang"><slot /></div>
-    <div class="s-topic__foot">
+    <div v-if="!inline" class="s-topic__foot">
       <div class="s-cluster" style="--s-gap: var(--s-1)">
         <UiMasteryRing :level="level" named />
         <UiPopover align="start" :title="$t('mastery.requirements')">
@@ -85,11 +85,6 @@ const { topicWord } = useStateWords();
 .s-topic.s-topic--inline {
   padding: 0;
   border: 0;
-}
-.s-topic--inline .s-topic__foot {
-  border: 0;
-  padding-top: 0;
-  margin-top: 0;
 }
 .s-topic--link {
   position: relative;

@@ -49,6 +49,7 @@ function topicLink(id: string): LinkTarget {
     <section class="s-stack" style="--s-gap: var(--s-5)" aria-live="polite">
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
+        v-if="!inline || details.topic.summary || details.topic.objectives?.length"
         :title="details.topic.title"
         :page="page"
         :inline="inline"
