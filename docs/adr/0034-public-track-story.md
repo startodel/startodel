@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0033](0033-story-pages.md), [ADR 0020](0020-shared-screen-components.md) and [ADR 0015](0015-public-read-layer.md). See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles.
+Accepted. Extends [ADR 0033](0033-story-pages.md), [ADR 0020](0020-shared-screen-components.md) and [ADR 0015](0015-public-read-layer.md). See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles. Superseded in part by [ADR 0044](0044-enrollment-replaces-fork.md): a Fork of the learner's own, opening the Fork, Forked From and the Public Forks are replaced by Enrollment.
 
 ## Context
 
