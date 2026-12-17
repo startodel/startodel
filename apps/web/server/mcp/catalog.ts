@@ -224,7 +224,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "detach_topic_from_track",
-    "Remove one membership by Track ID and Topic Slug. Returns the detached membership and preserves the Topic and its Lessons. Only Exercises on this Track linking those Lessons in unlockedBy or relatedLessons block removal. Relink the listed fields with update_track_exercise before retrying.",
+    "Remove one membership by Track ID and Topic Slug. Returns the detached membership and preserves the Topic and its Lessons. Only Exercises on this Track linking those Lessons in unlockedBy or relatedLessons block removal. Relink the listed fields with update_track_exercise or, only if intended, delete those Exercises with delete_track_exercise before retrying.",
     z.strictObject({ trackId: id, slug: TopicSlug }),
     async ({ trackId, slug }) => {
       const topic = await data.getTopicBySlug(slug);
@@ -512,7 +512,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "delete_lesson",
-    `Permanently delete one Lesson by lessonId or id. If any Track Exercise links it in unlockedBy or relatedLessons, nothing is deleted. Relink those Exercises with update_track_exercise or remove them first. On success, removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts ${lessonCodeFields}.`,
+    `Permanently delete one Lesson by lessonId or id. If any Track Exercise links it in unlockedBy or relatedLessons, nothing is deleted. Relink those Exercises with update_track_exercise or, only if intended, delete them first with delete_track_exercise. On success, removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts ${lessonCodeFields}.`,
     lessonLookup,
     async ({ lessonId, id: lesson }) => {
       const row = await data.deleteLesson(lessonId ?? lesson!);

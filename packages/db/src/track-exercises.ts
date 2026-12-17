@@ -12,13 +12,26 @@ import {
   TrackExerciseTranslation,
   assertTranslationLanguage,
 } from "@startodel/core";
-import { and, between, count, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
+import {
+  and,
+  between,
+  count,
+  countDistinct,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { checkRevision } from "./content-write.ts";
 import type { Connection } from "./index.ts";
-import { ownedId } from "./owned.ts";
+import { ownedId, type Transaction } from "./owned.ts";
 import {
+  exerciseAttempts,
   lessons,
   trackExerciseLessons as links,
+  trackExerciseOutcomes,
   trackExercises,
   trackExerciseTranslations,
   tracks,
@@ -68,31 +81,112 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
     return row && withHash(row);
   }
 
+  // Writers and deletions serialize on the same Track before touching an Exercise.
+  async function lockTrack(tx: Transaction, target: { trackId: string } | { exerciseId: string }) {
+    const parent =
+      "trackId" in target
+        ? eq(tracks.id, target.trackId)
+        : inArray(
+            tracks.id,
+            tx
+              .select({ id: trackExercises.trackId })
+              .from(trackExercises)
+              .where(ownedId(trackExercises, userId, target.exerciseId)),
+          );
+    const [track] = await tx
+      .select({
+        id: tracks.id,
+        language: tracks.language,
+        availableLanguages: tracks.availableLanguages,
+      })
+      .from(tracks)
+      .where(and(eq(tracks.userId, userId), parent))
+      .for("update");
+    return track;
+  }
+
+  function deleteTrackExercise(
+    exerciseId: string,
+    {
+      expectedRevision,
+      confirmDeleteAttempts = false,
+    }: {
+      expectedRevision?: number;
+      confirmDeleteAttempts?: boolean;
+    } = {},
+  ) {
+    return db.transaction(async (tx) => {
+      // Learner submissions take a shared Track lock. Count only after they commit.
+      const track = await lockTrack(tx, { exerciseId });
+      if (!track) return;
+      const trackId = track.id;
+      const target = and(inTrack(trackId), eq(trackExercises.id, exerciseId));
+      const [exercise] = await tx
+        .select({
+          id: trackExercises.id,
+          position: trackExercises.position,
+          revision: trackExercises.revision,
+          title: sql<string>`coalesce(${trackExercises.body}->>'title', ${trackExercises.body}#>>'{statement,goal}')`,
+        })
+        .from(trackExercises)
+        .where(target)
+        .for("update");
+      if (!exercise) return;
+      checkRevision("Track Exercise", exercise, expectedRevision);
+
+      const [attempts] = await tx
+        .select({ rows: count(), started: countDistinct(exerciseAttempts.userId) })
+        .from(exerciseAttempts)
+        .where(
+          and(
+            eq(exerciseAttempts.trackOwnerId, userId),
+            eq(exerciseAttempts.exerciseId, exerciseId),
+          ),
+        );
+      // A reveal can create a solved-with-help outcome even without an Attempt.
+      const [outcomes] = await tx
+        .select({ rows: count(), solved: countDistinct(trackExerciseOutcomes.userId) })
+        .from(trackExerciseOutcomes)
+        .where(
+          and(
+            eq(trackExerciseOutcomes.exerciseOwnerId, userId),
+            eq(trackExerciseOutcomes.exerciseId, exerciseId),
+          ),
+        );
+      if (attempts!.rows && (!confirmDeleteAttempts || expectedRevision === undefined)) {
+        throw new RangeError(
+          `Track Exercise ${exercise.id} (${exercise.title}): ${attempts!.started} started, ${outcomes!.solved} solved (including with help). ` +
+            "To keep learner history, use update_track_exercise. To permanently delete this Exercise and all its learners' Attempts and outcomes, " +
+            "call delete_track_exercise again with confirmDeleteAttempts: true and expectedRevision from get_track_exercise.",
+        );
+      }
+
+      await tx.delete(trackExercises).where(target);
+      await tx
+        .update(trackExercises)
+        .set({
+          position: sql`${trackExercises.position} - 1`,
+          revision: sql`${trackExercises.revision} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(inTrack(trackId), gt(trackExercises.position, exercise.position)));
+      return {
+        exerciseId: exercise.id,
+        trackId,
+        title: exercise.title,
+        position: exercise.position,
+        deletedAttempts: attempts!.rows,
+        deletedOutcomes: outcomes!.rows,
+      };
+    });
+  }
+
   function write(
     target: { trackId: string } | { exerciseId: string; expectedRevision?: number },
     patch: Partial<TrackExerciseInput>,
   ) {
     return db.transaction(async (tx) => {
-      // Serialize inserts and moves before reading the current order or checking a revision.
-      const parent =
-        "trackId" in target
-          ? eq(tracks.id, target.trackId)
-          : inArray(
-              tracks.id,
-              tx
-                .select({ id: trackExercises.trackId })
-                .from(trackExercises)
-                .where(ownedId(trackExercises, userId, target.exerciseId)),
-            );
-      const [track] = await tx
-        .select({
-          id: tracks.id,
-          language: tracks.language,
-          availableLanguages: tracks.availableLanguages,
-        })
-        .from(tracks)
-        .where(and(eq(tracks.userId, userId), parent))
-        .for("update");
+      const track = await lockTrack(tx, target);
       if (!track) return;
       const trackId = track.id;
       const current =
@@ -222,6 +316,7 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
   }
 
   return {
+    deleteTrackExercise,
     async getTrackExercise(id: string) {
       const row = await getTrackExercise(id, db);
       return row && forAuthor(row);
