@@ -11,6 +11,7 @@ const workflows = {
     "build-track-technology",
     "lessons-and-blocks",
   ],
+  "startodel-rebuild-track": ["rebuild-track"],
   "startodel-grill": ["grill-session"],
   "startodel-content-audit": ["content-audit"],
   "startodel-review-loop": ["review-loop"],

@@ -3528,6 +3528,7 @@ export function learningMcpTests(
       const other = await connect();
       for (const [name, id, kind] of [
         ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
+        ["rebuild-track", "rebuild-track", "chapter"],
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
@@ -3681,6 +3682,7 @@ export function learningMcpTests(
         "review-loop",
         "rules",
         "content-audit",
+        "rebuild-track",
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",

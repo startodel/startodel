@@ -1,10 +1,10 @@
 # Startodel agent skills
 
-The six installable skills cover onboarding, Tracks on any subject, an optional repository workflow, GrillSessions, Reviews and Content Audits. Both Track skills teach comparison and deep-dive modes, then guide the agent through writing a Lesson. Choose the repository workflow only when the learning goal depends on a specific revision. It adds a trace through source and tests.
+The seven installable skills cover onboarding, building Tracks on any subject, an optional repository workflow, [rebuilding an existing Track](skills/startodel-rebuild-track/SKILL.md), GrillSessions, Reviews and Content Audits. Both Track building skills teach comparison and deep-dive modes, then guide the agent through writing a Lesson. Choose the repository workflow only when the learning goal depends on a specific revision. It adds a trace through source and tests.
 
-Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The Track skills also include worked Lessons at different levels, reference Topics on an Athenian agenda and a Node.js stream and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
+Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The two build skills also include worked Lessons at different levels, reference Topics on an Athenian agenda and a Node.js stream and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
 
-Both Track skills and the Content Audit skill include the same [editorial standard](../../docs/agent-guide/references/editorial-standard.md) and [Exercise quality bar and self-review checklist](../../docs/agent-guide/references/exercise-quality.md) under `references/`. MCP clients can call `read_guide` with `name: "editorial-standard"` or `name: "exercise-quality"`.
+The build, rebuild and Content Audit skills include the same [editorial standard](../../docs/agent-guide/references/editorial-standard.md) and [Exercise quality bar and self-review checklist](../../docs/agent-guide/references/exercise-quality.md) under `references/`. MCP clients can call `read_guide` with `name: "editorial-standard"` or `name: "exercise-quality"`.
 
 ## Install
 
