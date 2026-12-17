@@ -165,7 +165,8 @@ export function predictionReport(
   prediction: string,
   result: RunResult,
 ): ExerciseReport {
-  const compared = compareExpectedOutput(prediction, result);
+  // Program stdout is expected; the learner's prediction is actual.
+  const compared = compareExpectedOutput(result.stdout, { ...result, stdout: prediction });
   if (result.exitCode !== 0 || compared.status === "not_verified") {
     return {
       runResults: {
