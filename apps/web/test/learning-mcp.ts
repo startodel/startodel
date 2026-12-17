@@ -5403,6 +5403,108 @@ export function learningMcpTests(
       ).toEqual(kept);
     });
 
+    test("detach_topic_from_track refuses only this Track's links and succeeds after relinking", async () => {
+      const { call, ref, id, topicId } = await runnerFixture();
+      const { id: _blockId, ...body } = exerciseV2;
+      const exercise = await call("create_track_exercise", {
+        ...ref,
+        body,
+        unlockedBy: [id],
+        relatedLessons: [],
+      });
+      const other = await call("create_track", { title: "Other", slug: fixtureIdentity("other") });
+      await call("attach_topics_to_track", { trackId: other.id, slugs: ["output"] });
+      const membership = { ...ref, slug: "output" };
+      expect(
+        await call("detach_topic_from_track", { ...membership, trackId: other.id }),
+      ).toMatchObject({
+        trackId: other.id,
+        topicId,
+        position: 0,
+      });
+      const { error } = await call("detach_topic_from_track", membership, true);
+      expect(error).not.toContain("Tool operation failed");
+      expect(error).toContain("Topic output");
+      expect(error).toContain(`Track ${ref.trackId}`);
+      expect(error).toContain(`${exercise.id} (unlockedBy)`);
+      expect(error).toContain("update_track_exercise");
+      expect(error).toContain("at least one Lesson");
+      expect(error).toContain("retry detach_topic_from_track");
+
+      await call("upsert_topics", { topics: [{ slug: "stay", title: "Stay" }] });
+      await call("attach_topics_to_track", { ...ref, slugs: ["stay", "output"] });
+      const next = await call("create_lesson", { topic: "stay", title: "Next", blocks: [] });
+      await call("update_track_exercise", { exerciseId: exercise.id, unlockedBy: [next.id] });
+      expect(await call("detach_topic_from_track", membership)).toMatchObject({
+        ...ref,
+        topicId,
+        position: 1,
+      });
+      expect((await call("get_track_graph", ref)).topics).toMatchObject([{ slug: "stay" }]);
+      expect(await call("get_topic", { slug: "output" })).toMatchObject({
+        topic: { id: topicId },
+        lessons: [{ id }],
+      });
+      expect(await call("get_lesson", { lessonId: id })).toMatchObject({ id });
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { id: exercise.id, unlockedBy: [next.id], relatedLessons: [] },
+      ]);
+    }, 15000);
+
+    test("detach_topic_from_track groups link kinds only for the Owner and preserves learner state", async () => {
+      const { reader, learner, call, id, topicId, ref, block, target, fake } =
+        await learnerExercise();
+      const second = await call("create_lesson", { topic: topicId, title: "More", blocks: [] });
+      await call("upsert_topics", { topics: [{ slug: "stay", title: "Stay" }] });
+      await call("attach_topics_to_track", { ...ref, slugs: ["output", "stay"] });
+      const next = await call("create_lesson", { topic: "stay", title: "Next", blocks: [] });
+      await call("update_track_exercise", { ...block, relatedLessons: [id, second.id] });
+      const { id: _blockId, ...body } = exerciseV2;
+      const related = await call("create_track_exercise", {
+        ...ref,
+        body,
+        unlockedBy: [next.id],
+        relatedLessons: [second.id],
+      });
+      await reader.markLessonRead(id);
+      fake.replies.push(incrementReport(true));
+      const attempt = await learner.call("submit_exercise_attempt", {
+        ...target,
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      const snapshot = async () => ({
+        graph: await call("get_track_graph", ref),
+        lessons: await call("list_lessons", { topic: topicId, includeBlocks: true }),
+        exercises: await call("list_track_exercises", ref),
+        readAt: (await reader.getLessonDetails(id))?.readAt,
+        attempts: await learner.call("list_exercise_attempts", block),
+        outcome: (await learner.call("read_track_exercise", block)).outcome,
+      });
+      const before = await snapshot();
+      expect(before.readAt).toBeInstanceOf(Date);
+      expect(before.attempts).toEqual([attempt]);
+      expect(before.outcome).toBe("solved");
+
+      const membership = { ...ref, slug: "output" };
+      const other = await connect();
+      await other.call("upsert_topics", { topics: [{ slug: "output", title: "Mine" }] });
+      for (const user of [learner, other, await connect()]) {
+        expect(await user.call("detach_topic_from_track", membership, true)).toEqual({
+          error: "Not found",
+        });
+      }
+      const { error } = await call("detach_topic_from_track", membership, true);
+      expect(error).toContain(`${block.exerciseId} (unlockedBy and relatedLessons)`);
+      expect(error.split(block.exerciseId)).toHaveLength(2);
+      expect(error).toContain(`${related.id} (relatedLessons)`);
+      expect(await snapshot()).toEqual(before);
+
+      await call("update_track_exercise", { ...block, unlockedBy: [next.id], relatedLessons: [] });
+      const onlyRelated = await call("detach_topic_from_track", membership, true);
+      expect(onlyRelated.error).toContain(`${related.id} (relatedLessons)`);
+      expect(onlyRelated.error).not.toContain(block.exerciseId);
+    }, 15000);
+
     test("delete_lesson refuses Track Exercise links and succeeds after relinking", async () => {
       const { call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;

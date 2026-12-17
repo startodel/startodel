@@ -690,10 +690,37 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.moveLesson(lesson.id, undefined, undefined, end.id)).toMatchObject({
       topicId: end.id,
     });
-    await expect(alice.detachTopicFromTrack(trackId, end.id)).rejects.toMatchObject({
-      cause: { code: "23503" },
-    });
+    await expect(alice.detachTopicFromTrack(trackId, end.id)).rejects.toThrow(RangeError);
+    await expect(
+      db.$client.query(
+        "delete from track_topics where user_id=$1 and track_id=$2 and topic_id=$3",
+        [owners[0], trackId, end.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503", constraint: "track_exercise_lessons_membership_fk" });
     expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+  });
+
+  test("detaching a Topic waits for a concurrent Track Exercise writer and sees its links", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const { pending, exercise } = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from tracks where user_id=${owners[0]} and id=${track.id} for update`,
+      );
+      const pending = Promise.allSettled([alice.detachTopicFromTrack(track.id, topic.id)]);
+      await waitForAuthorLock(tx);
+      const exercise = await forUser(tx, owners[0]!).createTrackExercise(track.id, {
+        body: explanation,
+        unlockedBy: [lesson.id],
+      });
+      return { pending, exercise };
+    });
+    expect((await pending)[0]).toMatchObject({
+      status: "rejected",
+      reason: { name: "RangeError", message: expect.stringContaining(exercise!.id) },
+    });
   });
 
   test("the Lesson end previews the selected Track after reading without changing progress", async () => {
