@@ -7551,7 +7551,16 @@ export function learningMcpTests(
       const sameSlug = await a.call("create_track", { title: track.title });
       expect(sameSlug.slug).toBe(track.slug);
       expect(await a.call("delete_track", { slug: track.slug })).toEqual({ id: sameSlug.id });
-      expect(await a.call("delete_topic", { slug: "shared" })).toEqual({ id: shared });
+      const ref = { slug: "shared" };
+      const { topic } = await a.call("get_topic", ref);
+      expect((await a.call("delete_topic", ref, true)).error).toContain("1 learner (");
+      expect(
+        await a.call("delete_topic", {
+          ...ref,
+          expectedRevision: topic.revision,
+          confirmDeleteProgress: true,
+        }),
+      ).toEqual({ id: shared });
       expect(await snapshot()).toEqual(before);
     });
 
