@@ -65,6 +65,7 @@ import {
   topics,
   tracks,
   trackExercises,
+  trackExerciseLessons,
   trackTopics,
   users,
 } from "./schema.ts";
@@ -816,19 +817,50 @@ export function catalogForUser(db: Connection, userId: string) {
           .returning(),
       );
     },
-    async detachTopicFromTrack(trackId: string, topicId: string) {
-      return (
-        await db
-          .delete(trackTopics)
+    detachTopicFromTrack(trackId: string, topicId: string) {
+      return db.transaction(async (tx) => {
+        // Exercise writers lock the Track first. Check links only after acquiring that lock.
+        const [track] = await tx
+          .select({ id: tracks.id })
+          .from(tracks)
+          .where(ownedId(tracks, userId, trackId))
+          .for("update");
+        if (!track) return undefined;
+        const membership = and(
+          eq(trackTopics.userId, userId),
+          eq(trackTopics.trackId, trackId),
+          eq(trackTopics.topicId, topicId),
+        );
+        const [topic] = await tx
+          .select({ slug: topics.slug })
+          .from(trackTopics)
+          .innerJoin(topics, and(owned, eq(topics.id, trackTopics.topicId)))
+          .where(membership)
+          .for("update", { of: trackTopics });
+        if (!topic) return undefined;
+
+        const links = trackExerciseLessons;
+        const exercises = await tx
+          .select({
+            exerciseId: links.exerciseId,
+            kinds: sql<string>`string_agg(distinct ${links.kind}, ' and ' order by ${links.kind} desc)`,
+          })
+          .from(links)
           .where(
-            and(
-              eq(trackTopics.userId, userId),
-              eq(trackTopics.topicId, topicId),
-              eq(trackTopics.trackId, trackId),
-            ),
+            and(eq(links.userId, userId), eq(links.trackId, trackId), eq(links.topicId, topicId)),
           )
-          .returning()
-      )[0];
+          .groupBy(links.exerciseId)
+          .orderBy(links.exerciseId);
+        if (exercises.length) {
+          const list = exercises.map(({ exerciseId, kinds }) => `${exerciseId} (${kinds})`);
+          throw new RangeError(
+            `Cannot detach Topic ${topic.slug} from Track ${trackId}. Linked Track Exercises: ${list.join("; ")}. ` +
+              "Use update_track_exercise to relink each listed field to Lessons of Topics that stay on this Track " +
+              "(unlockedBy needs at least one Lesson), or remove the Exercises if intended. Then retry detach_topic_from_track.",
+          );
+        }
+        return (await tx.delete(trackTopics).where(membership).returning())[0];
+      });
     },
     getTrackGraph(ref: CatalogKey) {
       return db.transaction(

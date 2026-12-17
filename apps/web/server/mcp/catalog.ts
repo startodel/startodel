@@ -224,7 +224,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "detach_topic_from_track",
-    "Remove one membership by Track ID and Topic Slug. Returns the detached membership and preserves the Topic and its Lessons.",
+    "Remove one membership by Track ID and Topic Slug. Returns the detached membership and preserves the Topic and its Lessons. Only Exercises on this Track linking those Lessons in unlockedBy or relatedLessons block removal. Relink the listed fields with update_track_exercise before retrying.",
     z.strictObject({ trackId: id, slug: TopicSlug }),
     async ({ trackId, slug }) => {
       const topic = await data.getTopicBySlug(slug);
