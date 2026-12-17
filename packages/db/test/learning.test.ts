@@ -724,6 +724,64 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test("deleting a Topic waits for a concurrent Exercise writer on a member Track", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const { pending, exercise } = await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select id from tracks where user_id=${owners[0]} and id=${track.id} for update`,
+      );
+      const pending = Promise.allSettled([alice.deleteTopic(topic.id)]);
+      await waitForAuthorLock(tx);
+      const exercise = await forUser(tx, owners[0]!).createTrackExercise(track.id, {
+        body: explanation,
+        unlockedBy: [lesson.id],
+      });
+      return { pending, exercise };
+    });
+    expect((await pending)[0]).toMatchObject({
+      status: "rejected",
+      reason: {
+        name: "RangeError",
+        message: expect.stringContaining(
+          `${exercise!.id} (Track ${track.id}: unlockedBy and relatedLessons)`,
+        ),
+      },
+    });
+  });
+
+  test.each(["attach", "publish"])(
+    "deleting a Topic releases it while waiting for a Track held by %s",
+    async (operation) => {
+      const track = await alice.createTrack("Queues");
+      const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+      await alice.attachTopics(track.id, [topic.slug]);
+      await alice.createLesson({
+        topicId: topic.id,
+        title: "Send",
+        blocks: [{ type: "theory", markdown: "Sending." }],
+      });
+      const { pending } = await db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select id from tracks where user_id=${owners[0]} and id=${track.id} for update`,
+        );
+        const pending = Promise.allSettled([alice.deleteTopic(topic.id)]);
+        await waitForAuthorLock(tx);
+        const author = forUser(tx, owners[0]!);
+        if (operation === "attach")
+          expect(await author.attachTopics(track.id, [topic.slug])).toHaveLength(1);
+        else
+          expect((await author.setTrackVisibility(track.id, "public", true))?.visibility).toBe(
+            "public",
+          );
+        return { pending };
+      });
+      expect(await pending).toEqual([{ status: "fulfilled", value: { id: topic.id } }]);
+    },
+  );
+
   test("the Lesson end previews the selected Track after reading without changing progress", async () => {
     await alice.updateProfile({ onboardedAt: new Date() });
     const track = await alice.createTrack("Queues");
