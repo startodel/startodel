@@ -102,6 +102,25 @@ type LessonInput = {
   revision?: number;
 };
 
+const moveContextChanged = new Error("Move context changed");
+
+async function stableLessonMove<T>(
+  db: Connection,
+  dryRun: boolean | undefined,
+  write: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  // Start a new transaction (even for dry runs) to release the entire old lock set.
+  for (let tries = 0; ; tries++) {
+    try {
+      return await contentWrite(db, dryRun, write);
+    } catch (error) {
+      if (error !== moveContextChanged) throw error;
+      if (tries >= 2)
+        throw new RangeError("The Lesson or its Track memberships changed. Retry move_lesson.");
+    }
+  }
+}
+
 async function assertLessonUnlinked(tx: Transaction, userId: string, lessonId: string) {
   // The Lesson is already locked FOR UPDATE. Link writers take FOR SHARE on it.
   const list = await linkedExerciseList(tx, userId, { lessonId });
@@ -991,32 +1010,60 @@ export function lessonsForUser(db: Connection, userId: string) {
       targetTopicId?: string,
       options?: ContentWriteOptions,
     ) {
-      return contentWrite(db, options?.dryRun, async (tx) => {
-        const [preview] = await tx
-          .select({ topicId: lessons.topicId })
-          .from(lessons)
-          .where(ownedId(lessons, userId, id));
-        if (!preview) return undefined;
-        const destinationId = targetTopicId ?? preview.topicId;
-        const topicIds = [...new Set([preview.topicId, destinationId])].sort();
-        const lockedTopics = new Map<string, { id: string; language: string }>();
-        for (const topicId of topicIds) {
-          const [topic] = await tx
-            .select({ id: topics.id, language: topics.language })
-            .from(topics)
-            .where(ownedId(topics, userId, topicId))
-            .for("update");
-          if (!topic) return undefined;
-          lockedTopics.set(topicId, topic);
-        }
+      return stableLessonMove(db, options?.dryRun, async (tx) => {
+        const readSource = async () =>
+          (
+            await tx
+              .select({ topicId: lessons.topicId })
+              .from(lessons)
+              .where(ownedId(lessons, userId, id))
+          )[0]?.topicId;
+        const sourceId = await readSource();
+        if (!sourceId) return undefined;
+        const destinationId = targetTopicId ?? sourceId;
+        const topicIds = [...new Set([sourceId, destinationId])];
+        // Exercise writers and membership changes take the Track first. Never acquire
+        // another Track after taking Topic locks: release everything and retry instead.
+        const members = tx
+          .select({ id: trackTopics.trackId })
+          .from(trackTopics)
+          .where(and(eq(trackTopics.userId, userId), inArray(trackTopics.topicId, topicIds)));
+        const memberTracks = () =>
+          tx
+            .select({ id: tracks.id })
+            .from(tracks)
+            .where(and(eq(tracks.userId, userId), inArray(tracks.id, members)))
+            .orderBy(tracks.id);
+        const lockedTracks =
+          sourceId === destinationId ? undefined : await memberTracks().for("update");
+        const lockedTopics = await tx
+          .select({ id: topics.id, slug: topics.slug, language: topics.language })
+          .from(topics)
+          .where(and(eq(topics.userId, userId), inArray(topics.id, topicIds)))
+          .orderBy(topics.id)
+          .for("update");
         const sourceRows = await tx
           .select()
           .from(lessons)
-          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, preview.topicId)))
+          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, sourceId)))
           .orderBy(lessons.position, lessons.id)
           .for("update");
         const lesson = sourceRows.find((row) => row.id === id);
-        if (!lesson) return undefined;
+        if (!lesson) {
+          // The old Topic may already have been deleted after a concurrent move.
+          if (await readSource()) throw moveContextChanged;
+          return undefined;
+        }
+        const destination = lockedTopics.find((row) => row.id === destinationId);
+        if (!destination) return undefined;
+        if (lockedTracks) {
+          const current = await memberTracks();
+          if (
+            current.length !== lockedTracks.length ||
+            current.some((row, i) => row.id !== lockedTracks[i]?.id)
+          )
+            throw moveContextChanged;
+        }
         checkRevision("Lesson", lesson, options?.expectedRevision);
         assertOriginalLanguage(lesson.language, language);
         const sourceIds = sourceRows.map((row) => row.id);
@@ -1031,8 +1078,6 @@ export function lessonsForUser(db: Connection, userId: string) {
             .where(ownedId(lessons, userId, id));
           return stored && { ...stored, ...previewVersion(lesson, options?.dryRun) };
         }
-        const destination = lockedTopics.get(destinationId);
-        if (!destination) return undefined;
         if (destination.language !== lesson.language) {
           throw new RangeError(
             `Lesson original language ${lesson.language} does not match Topic original language ${destination.language}`,
@@ -1050,6 +1095,17 @@ export function lessonsForUser(db: Connection, userId: string) {
           afterLessonId,
         );
         if (!placed) return undefined;
+        const list = await linkedExerciseList(tx, userId, {
+          lessonId: id,
+          destinationTopicId: destinationId,
+        });
+        if (list) {
+          throw new RangeError(
+            `Cannot move Lesson ${id} to Topic ${destination.slug}. Linked Track Exercises: ${list}. ` +
+              "Use update_track_exercise to relink each listed field to other Lessons that stay on its Track " +
+              "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry move_lesson.",
+          );
+        }
         const position = placed.indexOf(id);
         await tx
           .update(lessons)

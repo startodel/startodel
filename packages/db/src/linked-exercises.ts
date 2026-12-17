@@ -1,13 +1,16 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, notExists, sql } from "drizzle-orm";
 import type { Transaction } from "./owned.ts";
-import { trackExerciseLessons as links } from "./schema.ts";
+import { trackExerciseLessons as links, trackTopics } from "./schema.ts";
 
 // Call after locking the target. Detach is scoped to one Track; deleting a Lesson
 // or a Topic must report links across every Track that shares it.
 export async function linkedExerciseList(
   tx: Transaction,
   userId: string,
-  target: { lessonId: string } | { topicId: string } | { trackId: string; topicId: string },
+  target:
+    | { lessonId: string; destinationTopicId?: string }
+    | { topicId: string }
+    | { trackId: string; topicId: string },
 ) {
   const exercises = await tx
     .select({
@@ -23,6 +26,20 @@ export async function linkedExerciseList(
           ? eq(links.lessonId, target.lessonId)
           : eq(links.topicId, target.topicId),
         "trackId" in target ? eq(links.trackId, target.trackId) : undefined,
+        "lessonId" in target && target.destinationTopicId
+          ? notExists(
+              tx
+                .select({ id: trackTopics.trackId })
+                .from(trackTopics)
+                .where(
+                  and(
+                    eq(trackTopics.userId, userId),
+                    eq(trackTopics.trackId, links.trackId),
+                    eq(trackTopics.topicId, target.destinationTopicId),
+                  ),
+                ),
+            )
+          : undefined,
       ),
     )
     .groupBy(links.trackId, links.exerciseId)
