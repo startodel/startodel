@@ -128,13 +128,14 @@ const next = computed(() => {
 }
 .s-track-progress__next {
   display: flex;
+  flex: 1 1 20rem;
   align-items: center;
-  margin-inline-end: auto;
   gap: var(--s-3);
   min-height: var(--s-control-md);
   color: var(--s-stone);
 }
 .s-track-progress__next .s-label {
+  flex: none;
   color: inherit;
 }
 .s-track-progress__next strong {
@@ -144,15 +145,29 @@ const next = computed(() => {
 .s-track-progress__next:hover strong {
   color: var(--s-copper);
 }
+@container s-main (max-width:55rem) {
+  .s-track-progress__next {
+    flex-basis: 100%;
+  }
+}
 @container s-main (max-width:44rem) {
   .s-track-progress__next {
     display: grid;
     grid-template-columns: auto 1fr auto;
     gap: var(--s-1) var(--s-2);
-    width: 100%;
   }
   .s-track-progress__next strong {
     grid-column: 1 / 3;
+  }
+}
+@container s-main (max-width: 36rem) {
+  .s-track-progress > .s-button {
+    width: 100%;
+    padding-inline: 0;
+    justify-content: flex-start;
+  }
+  .s-track-progress > .s-button :deep(.s-icon:last-child) {
+    margin-inline-start: auto;
   }
 }
 </style>

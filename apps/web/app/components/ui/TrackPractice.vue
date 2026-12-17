@@ -33,6 +33,16 @@ const groups = computed(() => [
 ]);
 const preview = 4;
 const expanded = ref(false);
+const queue = useTemplateRef("queue");
+async function toggleQueue(event: MouseEvent) {
+  const button = event.currentTarget as HTMLButtonElement;
+  expanded.value = !expanded.value;
+  await nextTick();
+  // The new links precede the button in tab order.
+  const target = expanded.value ? queue.value?.children[preview]?.querySelector("a") : button;
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "nearest" });
+}
 // A short queue fits in two columns on desktop. Keep the disclosures in reach on phones.
 onMounted(() => {
   expanded.value = ready.value.length <= 10 && matchMedia("(min-width: 52rem)").matches;
@@ -98,7 +108,7 @@ async function changePage(delta: number) {
       </UiButton>
     </div>
     <template v-if="!catalog">
-      <ol v-if="ready.length" class="s-practice-ready">
+      <ol v-if="ready.length" ref="queue" class="s-practice-ready">
         <li
           v-for="row in expanded ? ready : ready.slice(0, preview)"
           :key="row.id"
@@ -120,7 +130,7 @@ async function changePage(delta: number) {
         class="s-practice-more"
         :aria-expanded="expanded"
         :icon-right="expanded ? 'chevron-up' : 'chevron-down'"
-        @click="expanded = !expanded"
+        @click="toggleQueue"
       >
         {{
           expanded ? $t("ui.showLess") : $t("trackPractice.more", countArgs(ready.length - preview))
@@ -333,7 +343,8 @@ async function changePage(delta: number) {
   gap: var(--s-6);
 }
 .s-practice-group li {
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--s-3);
   align-items: baseline;
   font-weight: 550;

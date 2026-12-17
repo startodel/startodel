@@ -73,6 +73,10 @@ const next = computed(() => {
 const progress = computed(() =>
   t("track.readOf", { ...countArgs(completed.value), total: n(props.topics.length) }),
 );
+// Match the Dashboard and programme rail, including for nearly complete Tracks.
+const percent = computed(() =>
+  props.topics.length ? Math.floor((100 * completed.value) / props.topics.length) : 0,
+);
 const read = computed(() => props.topics.reduce((sum, topic) => sum + topic.readCount, 0));
 const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.lessonCount, 0));
 const ready = computed(
@@ -249,7 +253,7 @@ async function selectAction(id: string) {
           <UiProgress v-if="total" :value="read" :max="total" :label="$t('progress.read')" />
           <div class="s-next-lesson__topics s-label">
             <span>{{ progress }}</span>
-            <span>{{ $n(completed / topics.length, { style: "percent" }) }}</span>
+            <span>{{ $n(percent / 100, { style: "percent" }) }}</span>
           </div>
           <a v-if="exercises?.length" href="#exercises" class="s-next-lesson__practice">
             <UiIcon name="exercise" />{{ $t("trackProgress.exercises") }}
@@ -333,6 +337,9 @@ async function selectAction(id: string) {
 @media (max-width: 52rem) {
   .s-track-workspace__practice {
     min-height: calc(100dvh - 9rem);
+  }
+  .s-track-workspace :deep(:is(a, button, input, summary)) {
+    scroll-margin-block: var(--s-16) calc(var(--s-24) + env(safe-area-inset-bottom));
   }
 }
 .s-track-reading {
@@ -445,12 +452,14 @@ async function selectAction(id: string) {
   margin-bottom: var(--s-3);
 }
 .s-next-lesson__topics {
+  justify-content: space-between;
   margin-top: var(--s-2);
 }
 .s-next-lesson__practice {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  min-height: var(--s-control-md);
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--s-2);
   font-weight: 600;
   padding-top: var(--s-4);
@@ -458,7 +467,8 @@ async function selectAction(id: string) {
   border-top: 1px solid var(--s-line);
 }
 .s-next-lesson__practice .s-label {
-  margin-inline-start: auto;
+  text-align: end;
+  text-wrap: balance;
   color: var(--s-stone);
 }
 .s-next-lesson__practice:hover {
@@ -491,6 +501,20 @@ async function selectAction(id: string) {
   .s-next-lesson__action .s-button {
     width: 100%;
     margin-top: var(--s-2);
+  }
+}
+@container s-main (max-width: 20rem) {
+  .s-track-workspace {
+    --track-inset: var(--s-3);
+  }
+  .s-track-tools > .s-button {
+    padding-inline: 0;
+  }
+  .s-track-tools__actions {
+    gap: var(--s-1);
+  }
+  .s-next-lesson__practice {
+    gap: var(--s-1);
   }
 }
 </style>

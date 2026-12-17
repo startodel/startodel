@@ -108,6 +108,11 @@ a.s-lessons__row:focus-visible {
   color: var(--s-muted);
 }
 @container (max-width: 30rem) {
+  .s-lessons__row {
+    grid-template-columns: auto minmax(0, 1fr) 1rem auto;
+    gap: var(--s-2);
+    padding-inline: var(--s-3);
+  }
   .s-lessons__facts {
     display: none;
   }
