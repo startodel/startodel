@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import manifest from "../../../docs/radio/recordings.json";
 import { bank } from "../app/radio/bank";
-import { jazz } from "../app/radio/jazz";
-import { lofi, lofiSampleIds } from "../app/radio/lofi";
+import { loadScore } from "../app/radio/sampler";
+import { lofiSampleIds } from "../app/radio/lofi";
 import { dampPianoChord } from "../app/radio/score-model";
 import { describe, expect, test } from "vite-plus/test";
 import { catalog, choosePiece, readStations, stations, type Piece } from "../app/radio/catalog";
@@ -44,6 +44,30 @@ describe("authored study music", () => {
     expect(() => choosePiece([], played)).toThrow(RangeError);
   });
 
+  test("rotates the two distinct Lo-fi charts, not two aliases for one recording", async () => {
+    const played = new Set<string>();
+    const first = choosePiece(["lofi"], played);
+    played.add(first.id);
+    const second = choosePiece(["lofi"], played, first);
+    expect(new Set([first.id, second.id])).toEqual(new Set(["lofi-preview", "noon-lane"]));
+    expect(await loadScore(first.id)).not.toBe(await loadScore(second.id));
+    played.add(second.id);
+    expect(choosePiece(["lofi"], played, second)).toBe(first);
+    await expect(loadScore("not-in-catalog")).rejects.toThrow(RangeError);
+  });
+
+  test("discarding a pending Jazz repeat preserves history for mixed playback", () => {
+    const first = choosePiece(["jazz"], new Set());
+    const played = new Set([first.id]);
+    expect(choosePiece(["jazz"], played, first)).toBe(first);
+    expect(played.has(first.id)).toBe(true);
+    const next = choosePiece(stations, played, first);
+    played.add(next.id);
+    const last = choosePiece(stations, played, next);
+    expect(last.station).toBe("lofi");
+    expect(last.id).not.toBe(next.id);
+  });
+
   test("all lo-fi sample map entries exist, including unused pitches", () => {
     for (const id of lofiSampleIds) expect(Object.hasOwn(bank, id)).toBe(true);
   });
@@ -55,16 +79,38 @@ describe("authored study music", () => {
     expect(dampPianoChord(1.9)).toBeCloseTo(1.117, 3);
   });
 
-  test("ties every scored event to a shipped recording and bounded playback", () => {
+  test("ties every scored event to a shipped recording and bounded playback", async () => {
     const ids = new Set<string>();
-    const scores = { jazz, lofi };
+    const voices = new Map([
+      ["jazz-preview", 905],
+      ["lofi-preview", 677],
+      ["noon-lane", 909],
+    ]);
+    expect(new Set(catalog.map((p) => p.id)).size).toBe(catalog.length);
     for (const piece of catalog) {
-      const score = scores[piece.station];
+      const score = await loadScore(piece.id);
       expect(score.seconds).toBe(piece.seconds);
       expect(score.seconds).toBeGreaterThanOrEqual(120);
       expect(score.seconds).toBeLessThanOrEqual(180);
       const notes = score.parts.flatMap((p) => p.notes);
-      expect(notes.length).toBe(piece.station === "jazz" ? 905 : 677);
+      expect(notes.length).toBe(voices.get(piece.id));
+      if (piece.id === "noon-lane") {
+        const used = new Set(notes.map((note) => note[1]));
+        expect(used.size).toBe(48);
+        expect([...used].filter((id) => id.startsWith("guitar_"))).toHaveLength(21);
+        expect([...used].filter((id) => id.startsWith("shaker_"))).toHaveLength(6);
+        expect([...used].filter((id) => id.startsWith("rim_"))).toHaveLength(3);
+        expect([...used].some((id) => /^(hat|ride|upright)_/.test(id))).toBe(false);
+        for (const part of score.parts) {
+          for (const [at, id, held, , shift = 0] of part.notes) {
+            expect(at + held + part.release).toBeLessThan(score.seconds);
+            if (id.startsWith("guitar_")) {
+              expect(Math.abs(shift)).toBeLessThanOrEqual(2);
+              expect(held + part.release).toBeLessThanOrEqual(1.6 / 2 ** (shift / 12));
+            }
+          }
+        }
+      }
       for (const [at, id, held, level, shift = 0] of notes) {
         expect([at, held, level, shift].every(Number.isFinite)).toBe(true);
         expect(at >= 0 && at < score.seconds && held > 0 && level > 0).toBe(true);
@@ -90,7 +136,7 @@ describe("authored study music", () => {
       const bytes = readFileSync(new URL(path, paths));
       expect(createHash("sha256").update(bytes).digest("hex")).toBe(info.sha256);
       expect(path.endsWith("-" + info.sha256.slice(0, 12) + ".ogg")).toBe(true);
-      expect(info.channels).toBe(id.startsWith("upright_") ? 2 : 1);
+      expect(info.channels).toBe(/^(upright|guitar)_/.test(id) ? 2 : 1);
     }
   });
 });

@@ -5,9 +5,9 @@ import { bank } from "./bank";
 const rate = 44_100;
 const gain = (ctx: OfflineAudioContext, value: number) => new GainNode(ctx, { gain: value });
 
-// Preserve the real upright's stereo recording without widening the bass.
+// Preserve the recorded piano and guitar width without widening the bass.
 // Encode M=(L+R)/2 and S=(L-R)/2, filter only S, then decode back to L/R.
-function stereoPiano(
+function stereoRecording(
   ctx: OfflineAudioContext,
   source: AudioNode,
   [width, cutoff, bias]: NonNullable<Part["stereo"]>,
@@ -49,7 +49,7 @@ function playPart(
       new BiquadFilterNode(ctx, { type: "peaking", frequency, Q: 0.86, gain: db }),
     );
   }
-  if (part.stereo) path = stereoPiano(ctx, path, part.stereo);
+  if (part.stereo) path = stereoRecording(ctx, path, part.stereo);
   if (part.pan !== 0) path = path.connect(new StereoPannerNode(ctx, { pan: part.pan }));
   path.connect(output);
 
@@ -117,9 +117,21 @@ async function recordings(ctx: OfflineAudioContext, score: Score, caller: AbortS
   }
 }
 
+export async function loadScore(id: string): Promise<Score> {
+  switch (id) {
+    case "lofi-preview":
+      return (await import("./lofi")).lofi;
+    case "jazz-preview":
+      return (await import("./jazz")).jazz;
+    case "noon-lane":
+      return (await import("./noon-lane")).noonLane;
+    default:
+      throw new RangeError("Unknown study music piece");
+  }
+}
+
 export async function renderPiece(piece: Piece, signal: AbortSignal) {
-  const score =
-    piece.station === "lofi" ? (await import("./lofi")).lofi : (await import("./jazz")).jazz;
+  const score = await loadScore(piece.id);
   signal.throwIfAborted();
   const ctx = new OfflineAudioContext(2, score.seconds * rate, rate);
   const samples = await recordings(ctx, score, signal);

@@ -4,7 +4,8 @@
     "piano": "https://raw.githubusercontent.com/freepats/upright-piano-KW/570f6c60ed2eff67accad3b85d5b452e57a3ad28/LICENSE",
     "bass": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.sneakybass/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d/LICENSE",
     "brush": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.swirly-drums/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5/license",
-    "kit": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE"
+    "kit": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/LICENSE",
+    "guitar": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/LICENSE.txt"
   },
   "samples": {
     "bass_1_A2": {
@@ -234,6 +235,186 @@
       "sourceSha256": "c290966dcd889ed05614fbec9505b2f2ad5df8210dd372691026233ae8b7983a",
       "channels": 2,
       "sha256": "9ca9953e270bc8894691327e2175704844357ccbb27fab38afa5007748509dd7"
+    },
+    "guitar_D3_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/D3_s3_soft_01.flac",
+      "sourceSha256": "8fe87a61c6ca112da3f9887778465706f09e4f8f41b8ce8266f89e420d383d40",
+      "channels": 2,
+      "sha256": "e0a795ae2d0c033982e3e6abb0c6fb49ae02a281ef7c285506f97e98a3d0eb29"
+    },
+    "guitar_D3_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/D3_s3_soft_02.flac",
+      "sourceSha256": "f722675977da4dcfb8741c02ca636ca9677d97c942ee630cf89165ebcb9cdc20",
+      "channels": 2,
+      "sha256": "e5befa54af60336690087d30cde1932fb0581aeab3daa01d7109c3f0dba3ebdd"
+    },
+    "guitar_D3_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/D3_s3_soft_03.flac",
+      "sourceSha256": "5fdfba7204239428c9b7b774266b2b4a4010654dfe96ddd86bb52cd576a54576",
+      "channels": 2,
+      "sha256": "b5325c3370c16c6546e45a878290f2be9715d735fb6b3bdac6bd4faa7e2168d9"
+    },
+    "guitar_E3_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E3_s3_soft_01.flac",
+      "sourceSha256": "1aac54539404791163836aa7ef41e66cb2bc0394980c31368db88eb5da682ad1",
+      "channels": 2,
+      "sha256": "28f4dc9b3606619501beca81ce80fde68dca35e1e7060836665ad29f048441a6"
+    },
+    "guitar_E3_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E3_s3_soft_02.flac",
+      "sourceSha256": "7aa8070532b60ab6e168dcbb6a438e17ac56f3cb23f818b5e887229bd3dfeebb",
+      "channels": 2,
+      "sha256": "4486ca5552498dc6abe899fdf40f70d023dd934296184f177f3f51bbf90a2b36"
+    },
+    "guitar_E3_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E3_s3_soft_03.flac",
+      "sourceSha256": "40a0d906217426f5bbf023fa2b0703298b3cac69813342deb41e5881458add3e",
+      "channels": 2,
+      "sha256": "56efcf25ff6786bc7f966bac9d45f9c43e726030d31cf7f0e0188f268b967752"
+    },
+    "guitar_G3_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G3_s4_soft_01.flac",
+      "sourceSha256": "47334e55a4bdf42d0304312d0f642225e825295883b0f9333d52bd5c36e666d4",
+      "channels": 2,
+      "sha256": "5b6c61f0c3a26be4b60e895f85d70a3e11ba7a0f610b2a13a78e668f7e62d06c"
+    },
+    "guitar_G3_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G3_s4_soft_02.flac",
+      "sourceSha256": "948fef664baadead0e94c41a632c38b43b08c7345d0fd70469add156b43a7853",
+      "channels": 2,
+      "sha256": "5e5cc98ca9730107d6477e87d1455107f3f5734f72b9a2f464f72ae8207c0b20"
+    },
+    "guitar_G3_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G3_s4_soft_03.flac",
+      "sourceSha256": "e51d02d83fb2150a652200c9c4b5531834651a852c22091d811a34b4dfbc87e2",
+      "channels": 2,
+      "sha256": "979bd14753939fc8ae05f2a8e33a519f5ed9ec134f9e15f4fc1f61197d9da010"
+    },
+    "guitar_B3_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/B3_s5_soft_01.flac",
+      "sourceSha256": "6cac717bc21af51918b863b670657cafa1a29c69bc119047739cd4119f4a6cf4",
+      "channels": 2,
+      "sha256": "5cb02abc8051c4ec7bf55a1fe4eab7ac370f32a28175f944c23291dbb0586832"
+    },
+    "guitar_B3_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/B3_s5_soft_02.flac",
+      "sourceSha256": "25b6264823db98c72e7e65cf9ad81e054beed59ff1b21336cbf3728157ee1cb3",
+      "channels": 2,
+      "sha256": "c211d193261956b71f79302073a2d51fa9e436a2a0ab8266bd841fd50e355a67"
+    },
+    "guitar_B3_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/B3_s5_soft_03.flac",
+      "sourceSha256": "b606318b3e337715f206f26aaeb0bda152b0132e4ad75a10870b77bd54fdcdfe",
+      "channels": 2,
+      "sha256": "c6e299a65a60a064a93b71f02587e31c4bca1f888b9346563bad6db17e68e602"
+    },
+    "guitar_Cs4_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/C%234_s5_soft_01.flac",
+      "sourceSha256": "96e55dd1a1aa0e956052bcde7a2cee92246a32bbe98634131c2f86d89de849bd",
+      "channels": 2,
+      "sha256": "5ffb60c49d826a28ea7e428405256aa80fe101702a99a66f1e8cf9324fd18ba6"
+    },
+    "guitar_Cs4_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/C%234_s5_soft_02.flac",
+      "sourceSha256": "50df57c8042b689580dd67992ff7361842e4fdf95f3142e2e0bb70f7d53a3cee",
+      "channels": 2,
+      "sha256": "5b5f9887a3aa7e4a0d40c83f1a2c6f002ed958dd92fda66e2952b5f482c40053"
+    },
+    "guitar_Cs4_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/C%234_s5_soft_03.flac",
+      "sourceSha256": "7adf3c3bf67da10e871d45ef79d23ac56e8b5519bce301fbb7813711b776b2ca",
+      "channels": 2,
+      "sha256": "5e2ecfcea00a62c2a7a652d4cd6260ee0c3105f86849cef66e7e8ecf26ca5f6b"
+    },
+    "guitar_E4_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E4_s6_soft_01.flac",
+      "sourceSha256": "ad29c42900cf3fa5b5dcbca6253f55f4d9619cca557c7cff0d4d908775fd63bd",
+      "channels": 2,
+      "sha256": "b50dfd7facf46ab663e7379e744650c1ec618955bbeabf9f87cae648f75b9e91"
+    },
+    "guitar_E4_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E4_s6_soft_02.flac",
+      "sourceSha256": "fd1cc586f2a82c192a7cc13240fde777c9eec81f0b9eb3b39cdc412bd153b2f2",
+      "channels": 2,
+      "sha256": "87499e9adc73aa30cc1308d15278e6802b3a41949a429671b24befce3e8b25ad"
+    },
+    "guitar_E4_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/E4_s6_soft_03.flac",
+      "sourceSha256": "4fd08850378afda8604e382a3ef5455847ee18a8401f7229f10a37f534fb22f5",
+      "channels": 2,
+      "sha256": "340e9e24f149104d4c8e3a0ae407e5cc302444c22ee9533fdf3be4073409f915"
+    },
+    "guitar_G4_1": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G4_s6_01.flac",
+      "sourceSha256": "a907b48090b4223b64f539b8a82d27940130a632705c72b4a548845a09fff946",
+      "channels": 2,
+      "sha256": "332d23ac3ca9ad6191da9769934c855800b21b9630d9b3e28b05517396f7d670"
+    },
+    "guitar_G4_2": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G4_s6_02.flac",
+      "sourceSha256": "969856173cf37577693d3b0fe301bfabc097101ef84378de0b9544969a4cfa93",
+      "channels": 2,
+      "sha256": "b70ac7996a9993a513323e6db8a939e2f51422260cc5e9b5c8c5171afbffbe91"
+    },
+    "guitar_G4_3": {
+      "url": "https://raw.githubusercontent.com/freepats/electric-guitar-FSBS-clean/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/samples/bridge/G4_s6_03.flac",
+      "sourceSha256": "3a40757461292aa73183b65507a930f7d9643e97f12f718f5c5dc8dae73b31ef",
+      "channels": 2,
+      "sha256": "4d1b18bfd3e622177dea23670da2a18cb89b1d22b49e8aaaf2e2c68797c327db"
+    },
+    "rim_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_crossstick_vl4.flac",
+      "sourceSha256": "5723f21370a6784b4f52fef43bc0c31751ffe45355cc0602cd7b595e80cf33e3",
+      "channels": 1,
+      "sha256": "347d9765555292f34df205c256b5ba123c6fe82711915f938b061d90ff5939c7"
+    },
+    "rim_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_crossstick_vl6.flac",
+      "sourceSha256": "6e29ca21f980b69847b41083500e6f3a501c7068b56a9556c1b8005d96b0e8bf",
+      "channels": 1,
+      "sha256": "ac2778028a8d50965c2fe2d0bca19ba5bbe2002d491aeefdb9a82555312d4c7c"
+    },
+    "rim_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/snaremic/snare/snaremic_snare_crossstick_vl8.flac",
+      "sourceSha256": "72213f5ffaadf7641e06de28ac9d8d7bfc1d0b2c9e2a1d4e68db219b5fb26359",
+      "channels": 1,
+      "sha256": "8e402bfae6a47e5ec8dd1d1b93990a2622f71ed87d28f18144d4643d94971e6d"
+    },
+    "shaker_D_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1D_rr1_Close.wav",
+      "sourceSha256": "b3aa3914ef344f3f4fffedb1aa7ccaae20db2d43a8386848c7944fadfed73e63",
+      "channels": 1,
+      "sha256": "60a549ff04aff4e9904de4cd2fca6ca8e275799a65cecb5f7cdd01853d310938"
+    },
+    "shaker_D_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1D_rr2_Close.wav",
+      "sourceSha256": "8e090bae2f9b79f21ee8703e3fd2009e4a57bc05719264b1864d2dbdbd0ef2cf",
+      "channels": 1,
+      "sha256": "809abad2c27582632006e8517d54861544d0c6658ed3033c93889cd13f7869e8"
+    },
+    "shaker_D_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1D_rr3_Close.wav",
+      "sourceSha256": "3496b1b86adb7b2c0c8bd796278ab071327ef037c6ef085712c7e58ad2038eb3",
+      "channels": 1,
+      "sha256": "e59531b38832cc833f146ffe9a07fc95f69821857201e3b53659c1e55baa05ef"
+    },
+    "shaker_U_1": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1U_rr1_Close.wav",
+      "sourceSha256": "4ae8e16412617c5d2c9fdb0fb9479cdef188462bc841c357e6521a6b732ed2c4",
+      "channels": 1,
+      "sha256": "3c96e1ab1fec0050fc61eaab37af4dbe62afc6d353bd8f186d591ebe4f2c360e"
+    },
+    "shaker_U_2": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1U_rr2_Close.wav",
+      "sourceSha256": "070f3c7e2040b4f9b94a4f6a17ad37cd75d212e4176457a0732176b40a0cc509",
+      "channels": 1,
+      "sha256": "7029bbc1830996ee039d31b336199962e21350fc57bba3dc9ba61f85def61b12"
+    },
+    "shaker_U_3": {
+      "url": "https://raw.githubusercontent.com/sfzinstruments/virtuosity_drums/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples/perc/close/shaker/LShaker_Shake1U_rr3_Close.wav",
+      "sourceSha256": "0cb2c0a7b898af055457d40f9b3012b3c0d5ff514724b98d6530ea7f009fb1c0",
+      "channels": 1,
+      "sha256": "84f0293eb109f0bff942f3ded12ae4afd290bfc2d6af4bcdd92cada89f5d8f4c"
     }
   }
 }

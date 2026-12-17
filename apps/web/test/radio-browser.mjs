@@ -117,7 +117,9 @@ async function readBundleAssets() {
   for (const name of files.filter((file) => /\.(?:js|css)$/.test(file))) {
     const data = await readFile(new URL(name, dir));
     const kind =
-      data.includes("Unknown study music sample") || data.includes("upright_1_")
+      data.includes("Unknown study music sample") ||
+      data.includes("upright_1_") ||
+      data.includes("guitar_")
         ? "score"
         : data.includes("s-nav-radio__signal")
           ? "navigation"
@@ -242,8 +244,8 @@ async function verifyScored(origin) {
   assert.equal(await deck.getByRole("checkbox").count(), 2);
   const jazz = deck.getByRole("checkbox", { name: "Джаз" });
   const lofi = deck.getByRole("checkbox", { name: "Lo-fi" });
-  await jazz.click();
-  assert(await lofi.isDisabled());
+  await lofi.click();
+  assert(await jazz.isDisabled());
   await deck.getByRole("slider").press("ArrowRight");
   await noPlayback(page, "scored: changing preferences");
   noRadioResources(seen, "scored: before Play", ["navigation", "player", "css"]);
@@ -299,12 +301,12 @@ async function verifyScored(origin) {
   assert.deepEqual(
     (await starts()).map(({ duration, id }) => [duration, id]),
     [
-      [146, 0],
-      [146, 0],
+      [150, 0],
+      [150, 0],
     ],
   );
   assert(await nextTrack(page).isDisabled());
-  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 22);
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 38);
   await page.keyboard.press("Escape");
   await deck.waitFor({ state: "hidden" });
   assert(await trigger.evaluate((e) => e === document.activeElement));
@@ -331,9 +333,9 @@ async function verifyScored(origin) {
       return response;
     };
   });
-  await jazz.click();
+  await lofi.click();
   await page.waitForFunction(() => !!radioProbe.pending);
-  await jazz.click();
+  await lofi.click();
   assert(
     await page.evaluate(() => {
       radioProbe.release();
@@ -360,7 +362,7 @@ async function verifyScored(origin) {
     };
     radioProbe.recover = () => (window.fetch = original);
   });
-  await jazz.click();
+  await lofi.click();
   await deck.getByText("Следующий трек не загрузился").waitFor();
   const attempts = await page.evaluate(() => radioProbe.attempts);
   assert.equal(attempts.length, 3);
@@ -374,27 +376,41 @@ async function verifyScored(origin) {
   await deck.getByRole("button", { name: "Загрузить следующий трек ещё раз" }).click();
   await page.waitForFunction(() => radioProbe.started.length >= 4, null, { timeout: 60_000 });
   const scheduled = (await starts()).at(-1);
-  assert.equal(scheduled.duration, 150);
+  assert([142, 146].includes(scheduled.duration));
   assert(scheduled.when > 140);
   assert.equal(await page.evaluate(() => radioProbe.workers.length), 0);
-  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 38);
+  // From a Jazz-only start, both Lo-fi charts must play before a repeat.
+  // Removing Jazz from the selection must keep the second chart queued.
+  await nextTrack(page).click();
+  await page.waitForFunction(() => radioProbe.started.length >= 6, null, { timeout: 60_000 });
+  const other = (await starts()).at(-1);
+  assert.equal((await starts()).at(-2).id, scheduled.id);
+  assert.notEqual(other.id, scheduled.id);
+  assert.deepEqual(
+    [scheduled.duration, other.duration].sort((a, b) => a - b),
+    [142, 146],
+  );
+  assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 68);
   assert.equal(await page.evaluate(() => radioProbe.lateVoices), 0);
   const meters = await page.evaluate(() => radioProbe.mixes);
-  assert.equal(meters.length, 2);
-  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905);
+  assert.equal(meters.length, 3);
+  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905 + 909);
   for (const { peak, side, rate } of meters) {
     assert.equal(rate, 44_100);
     assert(peak > 0.25 && peak < 0.95);
     assert(side > 0.15 && side < 0.5);
   }
   console.log("Scored stereo buffers (absolute peak, side/mid ratio, sample rate)", meters);
+  if (!(await jazz.isVisible())) await choices.click();
+  await jazz.click();
+  assert(await lofi.isDisabled());
   await nextTrack(page).click();
-  await page.waitForFunction(() => radioProbe.started.length >= 6);
+  await page.waitForFunction(() => radioProbe.started.length >= 8);
   assert.deepEqual(
     (await starts()).slice(-2).map((s) => s.id),
-    [scheduled.id, 0],
+    [other.id, scheduled.id],
   );
-  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905);
+  assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905 + 909);
   await pause.click();
   await page.waitForFunction(() => radioProbe.audio.at(-1).state === "suspended");
   await deck.getByRole("button", { name: "Продолжить" }).click();
@@ -408,7 +424,8 @@ async function verifyScored(origin) {
   await trigger.click();
   const english = page.getByRole("region", { name: "Study music" });
   await english.getByRole("button", { name: /Stations/ }).click();
-  assert.equal(await english.getByRole("checkbox", { checked: true }).count(), 2);
+  assert.equal(await english.getByRole("checkbox", { checked: true }).count(), 1);
+  assert(await english.getByRole("checkbox", { name: "Lo-fi" }).isChecked());
   assert.equal(await english.getByRole("slider").getAttribute("aria-valuetext"), "21%");
   await noPlayback(page, "scored: preferences after reload");
   assert.deepEqual(errors, []);

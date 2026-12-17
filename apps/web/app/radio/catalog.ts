@@ -10,6 +10,7 @@ export type Piece = {
 export const catalog: readonly Piece[] = [
   { id: "lofi-preview", station: "lofi", seconds: 146 },
   { id: "jazz-preview", station: "jazz", seconds: 150 },
+  { id: "noon-lane", station: "lofi", seconds: 142 },
 ];
 
 export function readStations(raw: unknown): Station[] {
@@ -30,11 +31,13 @@ export function choosePiece(
 ): Piece {
   const eligible = pieces.filter((song) => selected.includes(song.station));
   if (!eligible.length) throw new RangeError("No matching music");
+  // A queued repeat of the only song must not reset history when the
+  // listener adds another station before that repeat becomes current.
+  if (eligible.length === 1) return eligible[0]!;
   let pool = eligible.filter((song) => !played.has(song.id) && song.id !== current?.id);
   if (!pool.length) {
     played.clear();
     pool = eligible.filter((song) => song.id !== current?.id);
   }
-  if (!pool.length) return eligible[0]!;
   return pool[Math.floor(Math.random() * pool.length)]!;
 }

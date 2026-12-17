@@ -441,8 +441,15 @@ export function createLearningRadio(scored = false) {
     if (r.next && (r.next.starts <= r.ctx.currentTime + 0.04 || r.next.skipping)) return;
     failedPiece.value = undefined;
     const candidate = r.pending ?? r.next?.job;
+    // Two Lo-fi pieces are different songs: adding Jazz should not abort
+    // the second one. Replace only a queued replay of the current piece.
+    const current = r.current?.job;
     const repeating =
-      candidate && "piece" in candidate && r.current?.job.preset === candidate.preset;
+      candidate &&
+      "piece" in candidate &&
+      current &&
+      "piece" in current &&
+      current.piece.id === candidate.piece.id;
     if (candidate && selection.has(candidate.preset) && !(repeating && selection.size > 1)) return;
     if (r.pending) {
       if ("controller" in r.pending) r.pending.controller.abort();

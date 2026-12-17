@@ -17,6 +17,7 @@ jazz to Jazz on first use; it never replaces the existing preference key.
 | Station | New chart                                                 | Tempo   | Length | Distinct recordings |
 | ------- | --------------------------------------------------------- | ------- | ------ | ------------------- |
 | Lo-fi   | [After the rain](../../apps/web/app/radio/lofi.ts)        | 80 BPM  | 2:26   | 22                  |
+| Lo-fi   | [Noon Lane](../../apps/web/app/radio/noon-lane.ts)        | 88 BPM  | 2:22   | 48                  |
 | Jazz    | [A table by the window](../../apps/web/app/radio/jazz.ts) | 104 BPM | 2:30   | 38                  |
 
 These are **new arrangements for listening review**. They are not restored
@@ -25,9 +26,15 @@ chord voicings, bass, percussion, sparse responses and dynamics are fixed
 together. There is no runtime model, random note selection, synthesizer,
 looped recording or pre-rendered song in this mode.
 
-There is only one piece per station. Selecting one repeats it in full, with
-Next unavailable. Selecting both shuffles the first track and then alternates.
-Changing the selection replaces the pending track, not what is audible.
+Noon Lane uses 21 stereo guitar takes, 6 up/down shaker strokes and 3
+cross-stick hits, plus 18 existing plucks, kicks and brushes. It has no piano
+or cymbals. Each chord, bass pickup and occasional upper-string response is
+written into the 52-bar chart. The drums thin into bars 29–30 and then return.
+
+Lo-fi alternates its two pieces. Jazz alone repeats its one piece, with Next
+unavailable. Selecting both shuffles the three scores, not their notes. This
+is a short catalog, not half an hour of unique material. Changing stations
+can replace a pending track but never interrupts the audible one.
 An underway crossfade is allowed to finish. A failed initial load offers a
 manual retry. A failed preload leaves the current piece intact and waits
 2 s, then 8 s, between attempts. After the last failure, the player offers
@@ -37,12 +44,13 @@ cancels the pending work.
 An offline Web Audio graph decodes the chosen notes and hits in batches
 of up to six same-origin requests. It schedules two seconds of new voices
 at a time on one continuous clock; a ringing note and its filters are not
-restarted at a window boundary. Stereo upright recordings retain separate
+restarted at a window boundary. Stereo piano and guitar recordings retain separate
 mid/side processing. A live AudioContext handles the master volume, pause,
 crossfades and navigation exactly as in the regular player. At most two
 finished 44.1 kHz stereo float32 buffers are retained (about 100 MiB for
-both pieces, plus temporary source buffers, graph and browser overhead).
-Replays reuse those buffers. The browser's offline audio graph renders the
+the longest pair, plus temporary source buffers, graph and browser overhead).
+A two-piece rotation reuses both; preparing a third evicts the non-playing
+entry before rendering. The browser's offline audio graph renders the
 PCM; this preview still schedules it on the page rather than in a Worker.
 Moving the scheduling alone would not shrink the 99.6 MiB of finished
 stereo PCM. A standalone Chromium 158 run measured 2.0–4.7 s to render each
@@ -54,7 +62,7 @@ desktop Safari decoding, long hidden-tab playback and power use.
 
 ## Recordings and rights
 
-The 38 short files in [public/radio](../../apps/web/public/radio) are
+The 68 short files in [public/radio](../../apps/web/public/radio) are
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) recordings,
 separate from the MIT project code. They are public static assets; the
 signed-in desktop restriction applies to the player, not to asset URLs.
@@ -67,12 +75,14 @@ Change the filename whenever the audio changes.
 - [FreePats Upright Piano KW](https://github.com/freepats/upright-piano-KW/tree/570f6c60ed2eff67accad3b85d5b452e57a3ad28), Kawai recorded by Gonzalo and Roberto.
 - [Karoryfer Sneakybass](https://github.com/sfzinstruments/karoryfer.sneakybass/tree/cc1a67e5c913678b85eaad1a3b5cb180d3be3e2d), plucked bass.
 - [Karoryfer Swirly Drums](https://github.com/sfzinstruments/karoryfer.swirly-drums/tree/c40dafe0011cb2e54c0c220ff0fa308a11fc60f5), snare, foot hat and ride.
-- [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc), kick.
+- [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc), kick, shaker and snare cross-stick.
+- [FreePats Electric Guitar FSBS clean](https://github.com/freepats/electric-guitar-FSBS-clean/blob/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91/README.txt), bridge pickup.
 
 Derivatives were trimmed and faded with FFmpeg, resampled to 44.1 kHz and
 encoded with libvorbis. The upright retains stereo at quality 5, up to 2.96 s
 with a 200 ms fade. Mono limits (seconds / fade ms / kbps): bass 2.03/140/80,
 kick 0.94/130/64, hat 0.60/110/52, brush 0.94/150/59, ride 1.48/200/64.
+See [Noon Lane recording recipe](noon-lane.md) for all 30 new derivatives.
 A fresh encode can have a different container hash. Do not assume automated
 platform rights checks or future recordings will have the same outcome.
 
