@@ -202,6 +202,9 @@ test("prediction Checks compare exact stdout and leave incomplete runs unassesse
   const mismatch = predictionReport("Next", long + "b", { ...ok, stdout: long + "a" }).runResults;
   expect(mismatch.status).toBe("fail");
   expect(mismatch.tests[0]!.output).toHaveLength(500);
+  expect(mismatch.tests[0]!.message).toBe(
+    'Line 1, expected …"xxxxxxxxxxxxa", actual …"xxxxxxxxxxxxb"',
+  );
   for (const change of [
     { exitCode: 1 },
     { stdoutTruncated: true },
