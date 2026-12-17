@@ -376,18 +376,17 @@ function isCodeExample(block: Record<string, unknown> | undefined) {
   return block?.type === "code" || (block?.type === "comparison" && isCodeLanguage(block.language));
 }
 
-function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
+function collectExampleIdentifiers(
+  block: Record<string, unknown>,
+  declarations: Set<string>,
+  quizSources: Map<string, string | undefined>,
+) {
   if (typeof block.language !== "string") return;
   const languageParser = exampleParser(block.language);
   if (!languageParser) return;
-  const sources =
-    block.type === "comparison"
-      ? [block.before, block.after]
-      : Array.isArray(block.files)
-        ? block.files.map((file) => asRecord(file)?.code)
-        : [block.code];
-  for (const source of sources) {
-    if (typeof source !== "string") continue;
+  const blockId = typeof block.id === "string" ? block.id : undefined;
+  const collect = (source: unknown, forQuiz: boolean) => {
+    if (typeof source !== "string") return;
     languageParser.parse(source).iterate({
       enter(node) {
         // Follow top-level declarations and their binding patterns, skipping bodies and initializers.
@@ -406,18 +405,32 @@ function collectExampleIdentifiers(names: Set<string>, block: Record<string, unk
             return !node.node.getChild("⚠", "class", "VariableDefinition");
           case "VariableDeclaration":
             return ["const", "let", "var"].includes(node.node.firstChild?.name ?? "");
-          case "VariableDefinition":
-            if (node.to - node.from > 1) names.add(source.slice(node.from, node.to));
+          case "VariableDefinition": {
+            const name = source.slice(node.from, node.to);
+            if (name.length > 1) {
+              declarations.add(name);
+              if (forQuiz && !quizSources.has(name)) quizSources.set(name, blockId);
+            }
+            break;
+          }
         }
         return false;
       },
     });
-  }
+  };
+  if (block.type === "comparison") {
+    collect(block.before, true);
+    collect(block.after, true);
+  } else if (Array.isArray(block.files)) {
+    // Helper declarations still count for teaching vocabulary, not for stand-alone Quiz questions.
+    for (const item of block.files) {
+      const file = asRecord(item);
+      collect(file?.code, typeof block.entry === "string" && file?.path === block.entry);
+    }
+  } else collect(block.code, true);
 }
 
-function refersToExample(text: unknown, names: ReadonlySet<string>, allowGeneric: boolean) {
-  if (typeof text !== "string") return false;
-  if (names.size > 0 && text.match(IDENTIFIER)?.some((word) => names.has(word))) return true;
+function refersToExample(text: string, allowGeneric: boolean) {
   const words = normalizeQuestion(text).replace(
     /\b(?:which (?:one )?of the following|(?:all|none) of the above)\b/g,
     " ",
@@ -462,7 +475,7 @@ type CodeContext = {
   inLesson: boolean;
   followsCode: boolean;
   followsProseComparison: boolean;
-  identifiers: ReadonlySet<string>;
+  identifiers: ReadonlyMap<string, string | undefined>;
 };
 
 function questionNeedsCode(
@@ -471,21 +484,34 @@ function questionNeedsCode(
   inQuiz: boolean,
 ) {
   if (hasSnippet(question?.code)) return false;
-  if (examples.followsCode) return true;
   const optedIntoCode = hasCodeTag(question?.code);
-  const refers = (text: unknown, explicit: boolean) =>
-    (explicit || examples.inLesson || inQuiz) &&
-    refersToExample(text, examples.identifiers, explicit || !examples.followsProseComparison);
-  if (refers(question?.prompt, optedIntoCode)) return true;
-  if (optionList(question)?.some((option) => refers(option, optedIntoCode))) return true;
-  return (
-    Array.isArray(question?.variants) &&
-    question.variants.some(
-      (variant) =>
-        !hasSnippet(variant?.code) &&
-        refers(variant?.prompt, optedIntoCode || hasCodeTag(variant?.code)),
-    )
-  );
+  const fields = [question?.prompt, ...(optionList(question) ?? [])].map((text) => ({
+    text,
+    explicit: optedIntoCode,
+  }));
+  if (Array.isArray(question?.variants)) {
+    for (const variant of question.variants) {
+      if (!hasSnippet(variant?.code))
+        fields.push({
+          text: variant?.prompt,
+          explicit: optedIntoCode || hasCodeTag(variant?.code),
+        });
+    }
+  }
+
+  let needsCode = examples.followsCode;
+  for (const { text, explicit } of fields) {
+    if (typeof text !== "string" || !(explicit || examples.inLesson || inQuiz)) continue;
+    const name = examples.identifiers.size
+      ? text.match(IDENTIFIER)?.find((word) => examples.identifiers.has(word))
+      : undefined;
+    if (name) {
+      const blockId = examples.identifiers.get(name);
+      return blockId ? { name, blockId } : true;
+    }
+    needsCode ||= refersToExample(text, explicit || !examples.followsProseComparison);
+  }
+  return needsCode;
 }
 
 function fingerprint(prompt: string) {
@@ -755,7 +781,10 @@ function quizIssues(
         ),
       );
     }
-    if (questionNeedsCode(row, examples, inQuiz)) {
+    const needsCode = questionNeedsCode(row, examples, inQuiz);
+    if (needsCode) {
+      const reason =
+        needsCode === true ? "" : `: "${needsCode.name}" is declared in Block ${needsCode.blockId}`;
       issues.push(
         draft(
           {
@@ -763,7 +792,7 @@ function quizIssues(
             code: "quiz_question_needs_code",
             severity: "warning",
             patchPath: `${questionPath}.code`,
-            message: `${where} may need code. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
+            message: `${where} may need code${reason}. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
           },
           topicIndex,
           lessonIndex,
@@ -1297,11 +1326,12 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           (b) =>
             b?.type === "quiz" && Array.isArray(b.questions) && b.questions.some(questionHasCode),
         );
-      const exampleIdentifiers = new Set<string>();
+      const declarations = new Set<string>();
+      const exampleIdentifiers = new Map<string, string | undefined>();
       for (const [blockIndex, record] of records.entries()) {
         if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
-          collectExampleIdentifiers(exampleIdentifiers, record);
+          collectExampleIdentifiers(record, declarations, exampleIdentifiers);
         if (record?.type !== "quiz") continue;
         const previous = records[blockIndex - 1];
         const followsCode = isCodeExample(previous);
@@ -1344,7 +1374,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         records,
         teachingWords,
         vocabulary.byBlock,
-        exampleIdentifiers,
+        declarations,
       );
       if (!codeTopic) workedExample ||= teaching.workedSteps || records.some(hasAnnotatedExample);
       for (const issue of teaching.issues)
