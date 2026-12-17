@@ -94,7 +94,7 @@ describe.skipIf(!url)("Lesson flags", () => {
     expect(await outsider.ownLessonFlags(place)).toBeUndefined();
     expect(await learner.withdrawFlag(newer!.id)).toEqual({ id: newer!.id });
   });
-  test("each learner can submit 20 times per hour including updates and withdrawals", async () => {
+  test("creates and updates share each learner's 20-per-hour limit", async () => {
     await expect(
       learner.submitFlag(target, { kind: "error", comment: "x".repeat(501) }),
     ).rejects.toThrow();

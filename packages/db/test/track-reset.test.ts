@@ -2,8 +2,9 @@ import { pastAttempt } from "./exercise-lesson.ts";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { and, eq } from "drizzle-orm";
 import { createDatabase, forUser } from "@startodel/db";
-import { profiles, users } from "@startodel/db/schema";
+import { lessonProgress, profiles, users } from "@startodel/db/schema";
 import { nodeTrack, studyNode } from "./reset-fixture.ts";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -216,12 +217,22 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       topicId: personal.id,
       title: "An earlier attempt",
     }))!;
-    await learner.markLessonRead(personalLesson.id);
+    const read = (await learner.markLessonRead(personalLesson.id))!;
     await learner.enrollTrack(members[0]!.handle, track.slug);
     await learner.markLessonRead(lesson.id);
     const plan = await preview(learner);
     expect(plan.impact.conflicts).toContainEqual({ reason: "standalone", slug: topic.slug });
     expect(await commit(plan.snapshot, learner)).toBeUndefined();
+    expect(await learner.getLesson(personalLesson.id)).toEqual(personalLesson);
+    const [savedRead] = await db
+      .select()
+      .from(lessonProgress)
+      .where(and(eq(lessonProgress.userId, read.userId), eq(lessonProgress.id, read.id)));
+    expect(savedRead).toMatchObject({
+      id: read.id,
+      lessonId: personalLesson.id,
+      readAt: read.readAt,
+    });
     await author.detachTopicFromTrack(track.id, topic.id);
     await author.markLessonRead(lesson.id);
     await author.attachTopics(track.id, [topic.slug]);
