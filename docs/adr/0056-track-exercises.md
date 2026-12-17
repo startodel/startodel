@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [#423](https://github.com/startodel/startodel/issues/423) completes step 5b after the operator confirmed both zero gates. Track Exercises are the only Exercise format. Installations with old Lesson or Translation content must follow the [upgrade runbook](../ops/migrate-legacy-exercises.md) before migration 0051. Steps 4 and 5a describe the previous release.
+Accepted. [#423](https://github.com/startodel/startodel/issues/423) completes step 5b after the operator confirmed both zero gates. Track Exercises are the only Exercise format. Installations with old Lesson or Translation content must follow the [upgrade runbook](../ops/migrate-legacy-exercises.md) before migration 0051. Steps 4 and 5a describe the previous release. The Track Exercise Block Audits, Invite Gate and Track Flow Audit are not implemented yet and are tracked in [#505](https://github.com/startodel/startodel/issues/505).
 
 ## Context
 

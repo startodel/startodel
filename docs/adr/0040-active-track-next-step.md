@@ -12,7 +12,7 @@ A learner returning to a course could see an unrelated Review in place of its ne
 
 The active Track is the Owner's most recently studied Track whose Track Graph offers an unread Lesson or has the action `awaiting_author`. Active Enrollments and authored Tracks qualify. For an Enrollment, use the author’s member Lessons and the learner’s reads and same-slug ReviewItems. Rank Tracks by the latest Lesson read among their member Topics, then by creation time and ID, newest first. Shared Topics can give multiple Tracks the same read time. Skip Tracks with no Lesson read and Tracks whose graph action is `finished`. A newly unlocked Topic keeps the Track active even before its first Lesson is written. [ADR 0035](0035-unlock-on-completion.md)
 
-The Owner starts a first Track or continues an open GrillSession, in that order. Once those steps are clear, choose the next action in this order.
+The Owner starts a first Track, or continues an open GrillSession only while it has no questions yet or a question is unanswered or unjudged, in that order. A session whose every question is judged stays open until the learner finishes it, and the Next Step moves on. Once those steps are clear, choose the next action in this order.
 
 1. With an active Track, choose its oldest due Review. A Review belongs to the Track when its Topic is a member, even if another Track shares that Topic.
 2. When the active Track has no due Review, open the next unread Lesson from its Track Graph. For `awaiting_author`, open the Track and offer to have the agent write a Lesson for the unlocked Topic. If prerequisites block every unfinished Topic, open the Track to inspect them.
