@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
-import { useLearningRadioSession } from "../radio/session";
 import { appNavigation, type NavItem } from "../ui-types/nav";
 
 const { t } = useI18n();
 const { user } = useUserSession();
 const route = useRoute();
-const radio = useLearningRadioSession()?.enabled ?? false;
 const logout = useLogout();
 const collapsed = useCookie<boolean>("startodel-rail-collapsed", {
   default: () => false,
@@ -68,7 +66,6 @@ const navigation = computed(() => appNavigation(route.path, items.value));
       :items="items"
       :tracks="tracks"
       :user="user ?? undefined"
-      :radio="radio"
       :current="navigation.current"
       :current-track="navigation.currentTrack"
       :crumbs="navigation.crumbs"

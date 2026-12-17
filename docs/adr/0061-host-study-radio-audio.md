@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes [ADR 0059](0059-generate-study-music-in-the-browser.md) for the application player.
+Dropped. The study radio feature was removed from the application, including the hosted player, the host audio directory, and `NUXT_PUBLIC_LEARNING_RADIO`. This record is historical. It superseded [ADR 0059](0059-generate-study-music-in-the-browser.md) for the application player before removal.
 
 ## Context
 
@@ -14,4 +14,4 @@ Use an optional, read-only host directory with a small versioned manifest and op
 
 ## Consequences
 
-The operator manages audio rights, storage, permissions, and backups. New audio and an atomic manifest replacement do not require a build. Installations can use any compatible Docker host without a dependency on Dokploy, an object store or a generation service. Generator code may remain for offline experimentation but is not part of player delivery. See the [deployment instructions](../deploy.md#optional-study-radio).
+The operator manages audio rights, storage, permissions, and backups. New audio and an atomic manifest replacement do not require a build. Installations can use any compatible Docker host without a dependency on Dokploy, an object store or a generation service. Generator code may remain for offline experimentation but is not part of player delivery. The deployment instructions for the host directory were removed with the feature.
