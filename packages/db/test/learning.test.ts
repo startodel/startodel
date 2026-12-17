@@ -683,7 +683,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await expect(
       alice.moveLesson(lesson.id, undefined, undefined, outside.id),
     ).rejects.toMatchObject({ cause: { code: "23503" } });
-    await expect(alice.deleteLesson(lesson.id)).rejects.toMatchObject({ cause: { code: "23503" } });
+    await expect(alice.deleteLesson(lesson.id)).rejects.toThrow(RangeError);
+    await expect(
+      db.$client.query("delete from lessons where user_id=$1 and id=$2", [owners[0], lesson.id]),
+    ).rejects.toMatchObject({ code: "23503", constraint: "track_exercise_lessons_lesson_fk" });
     expect(await alice.moveLesson(lesson.id, undefined, undefined, end.id)).toMatchObject({
       topicId: end.id,
     });
