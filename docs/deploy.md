@@ -86,7 +86,7 @@ Once startup finishes, expect `{"ok":true,"db":"up"}`. The image healthcheck rea
 
 ## Optional study radio
 
-The player is off by default. To enable it, prepare a persistent directory on the same host as the application, outside its source checkout, image and public web root. Add this read-only directory mount to the web application and set `NUXT_PUBLIC_LEARNING_RADIO=true`:
+The player is off by default. To enable it, prepare a persistent directory on the same host as the application, outside its source checkout, image and public web root. Set `NUXT_PUBLIC_LEARNING_RADIO=true` on the web application. Mount the whole directory, not just `playlist.json`, so the container sees atomic playlist replacements. With Docker Compose, use a read-only bind mount:
 
 ```yaml
 # Apply to the web service in your deployment, not the database.
@@ -99,7 +99,11 @@ volumes:
       create_host_path: false
 ```
 
-With `docker run`, use `--mount type=bind,src=/absolute/path/to/radio-data,dst=/data/radio,readonly`. In a Dokploy **Application**, use a read-only bind mount from the deployment host's persistent directory to the same target. Mount the directory, not the individual playlist file, so an atomic replacement becomes visible to the container. Make the directory traversable and its files readable by the image's non-root `node` user (UID/GID 1000 in the unmodified image). Do not grant the service write access. If deploying multiple web replicas, provide the same data to all of them. `NUXT_LEARNING_RADIO_DIR` can override the default container path if needed.
+With `docker run`, use `--mount type=bind,src=/absolute/path/to/radio-data,dst=/data/radio,readonly`.
+
+In a **Dokploy Application** (v0.31.7), open **Advanced → Volumes → Add Volume**, choose **Bind Mount**, enter the absolute host directory as **Host Path** and `/data/radio` as **Mount Path**, then redeploy. The Application form has [no read-only mount option](https://github.com/Dokploy/dokploy/issues/1950). Before deploying, make a host account **other than UID 1000** own the directory, `playlist.json` and the MP3s. Set the directory to `0755` and the files to `0644`. The unmodified app runs as `node` (UID 1000): it can read the files but cannot modify or replace them. This relies on filesystem permissions, not a read-only mount.
+
+For any deployment, the directory must be traversable and its files readable by the app. If deploying multiple web replicas, provide the same data to all of them. Set `NUXT_LEARNING_RADIO_DIR` only if you change the default container path, `/data/radio`.
 
 Place MP3s you have permission to use in that directory, with a UTF-8 `playlist.json`:
 
@@ -117,9 +121,17 @@ Place MP3s you have permission to use in that directory, with a UTF-8 `playlist.
 }
 ```
 
-Use unique IDs and filenames, flat `.mp3` filenames without spaces, and a positive duration in milliseconds. There are at most 500 entries and the manifest must fit in 256 KiB. Symlinks and missing or unreadable files are not advertised or served. To update the library without rebuilding, put new files in place first, write a temporary manifest in the same directory, then rename it over `playlist.json` in one operation. Use new IDs and filenames for replacements. Removing an ID can interrupt open players when they request another byte range, even if its file still exists. Keep old entries during an additive rollout where possible. New browser sessions read the new catalog. Back up the directory separately. The repository's MIT license covers the implementation, not audio you provide.
+Start each ID and filename with an ASCII letter or digit. IDs may also contain `_` and `-` (up to 64 characters total). Filenames are flat: the stem may also contain `_`, `-` and `.` (up to 120 characters), followed by lowercase `.mp3`. Both titles must be nonempty after trimming (up to 120 characters each). Use an integer duration of 1–86,400,000 milliseconds. The manifest accepts only the fields shown above, at most 500 entries and at most 256 KiB.
 
-When enabled, signed-in Users on desktop get one shuffled station, without repeat until the cycle ends. The player does not generate audio. It streams same-origin MP3 ranges, with the flag and Session checked on each request. When disabled or no usable catalog is available, the navigation control stays hidden. To roll back, turn off the flag and redeploy; the music directory is unchanged.
+**Add a track without redeploying:**
+
+1. As the host account that owns the catalog, copy the MP3 into the mounted directory under a new filename; give it mode `0644` (for example, `chmod 644 study-002.mp3`).
+2. Copy the current `playlist.json` to `playlist.json.new` in the same directory. Append an entry with a new `id`, both titles, the exact `file` name and its `durationMs`. Run `chmod 644 playlist.json.new`, then `mv playlist.json.new playlist.json` from that directory to publish the complete catalog atomically.
+3. Reload the signed-in desktop app to pick up the new track. No rebuild or redeploy is needed for catalog updates. Keep existing entries where possible: removing an ID can interrupt listeners when their player requests another byte range.
+
+**If the player is missing:** With the flag enabled, signed-out requests to `GET /api/radio` and `GET /api/radio/tracks/<id>` return **401**. With the flag off, both return **404** before checking the Session. When signed in, inspect `GET /api/radio`: invalid JSON, a schema violation or a duplicate ID or filename makes the **whole** catalog empty (`{"tracks":[]}`), without an operator-facing log. The navigation control stays hidden on reload. With a valid manifest, a missing, unreadable, empty or symlinked MP3 skips only that entry; its track URL returns **404**.
+
+The desktop player streams one shuffled station from same-origin MP3s, without repeating a track until the cycle ends. To roll back, turn off the flag and redeploy; the music directory is unchanged. Back up the directory separately. The repository's MIT license covers the implementation, not audio you provide.
 
 ## Runner
 
