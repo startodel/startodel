@@ -84,6 +84,43 @@ Once startup finishes, expect `{"ok":true,"db":"up"}`. The image healthcheck rea
 6. Open **Advanced** at `/settings/connect`, create a personal MCP Token, copy it and connect the agent to `https://<domain>/mcp` using Streamable HTTP. [MCP client setup](../README.md#connect-your-agent-in-3-steps)
 7. To redeploy on every push, install the Dokploy GitHub App on the account or organization that owns the repository and grant it access to the repository. In the application, select that GitHub provider as the source with branch `main` and turn on **Autodeploy**. Each push to `main` then builds and deploys the new commit, and startup migrations run as described below. [Dokploy auto deploy](https://docs.dokploy.com/docs/core/auto-deploy)
 
+## Optional study radio
+
+The player is off by default. To enable it, prepare a persistent directory on the same host as the application, outside its source checkout, image and public web root. Add this read-only directory mount to the web application and set `NUXT_PUBLIC_LEARNING_RADIO=true`:
+
+```yaml
+# Apply to the web service in your deployment, not the database.
+volumes:
+  - type: bind
+    source: ./radio-data
+    target: /data/radio
+    read_only: true
+    bind:
+      create_host_path: false
+```
+
+With `docker run`, use `--mount type=bind,src=/absolute/path/to/radio-data,dst=/data/radio,readonly`. In a Dokploy **Application**, use a read-only bind mount from the deployment host's persistent directory to the same target. Mount the directory, not the individual playlist file, so an atomic replacement becomes visible to the container. Make the directory traversable and its files readable by the image's non-root `node` user (UID/GID 1000 in the unmodified image). Do not grant the service write access. If deploying multiple web replicas, provide the same data to all of them. `NUXT_LEARNING_RADIO_DIR` can override the default container path if needed.
+
+Place MP3s you have permission to use in that directory, with a UTF-8 `playlist.json`:
+
+```json
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "study-001",
+      "title": { "en": "First track", "ru": "Первый трек" },
+      "file": "study-001.mp3",
+      "durationMs": 150000
+    }
+  ]
+}
+```
+
+Use unique IDs and filenames, flat `.mp3` filenames without spaces, and a positive duration in milliseconds. There are at most 500 entries and the manifest must fit in 256 KiB. Symlinks and missing or unreadable files are not advertised or served. To update the library without rebuilding, put new files in place first, write a temporary manifest in the same directory, then rename it over `playlist.json` in one operation. Use new IDs and filenames for replacements. Removing an ID can interrupt open players when they request another byte range, even if its file still exists. Keep old entries during an additive rollout where possible. New browser sessions read the new catalog. Back up the directory separately. The repository's MIT license covers the implementation, not audio you provide.
+
+When enabled, signed-in Users on desktop get one shuffled station, without repeat until the cycle ends. The player does not generate audio. It streams same-origin MP3 ranges, with the flag and Session checked on each request. When disabled or no usable catalog is available, the navigation control stays hidden. To roll back, turn off the flag and redeploy; the music directory is unchanged.
+
 ## Runner
 
 The optional [Runner](adr/0053-code-runner-service.md) is a private service. Follow the [Runner host runbook](ops/runner-host.md) for setup, verification, deployment and rollback. Leave `NUXT_RUNNER_URL` and `NUXT_RUNNER_SECRET` empty until both pinned sandbox images pass the gVisor acceptance gate.

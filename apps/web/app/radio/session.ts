@@ -1,5 +1,5 @@
 import type { InjectionKey } from "vue";
-import type { LearningRadio } from "./station";
+import type { PlaylistRadio, RadioTrack } from "./playlist";
 
 // The root keeps the transport alive across learning routes, but must not import it.
 // Only the lazy player supplies the factory, after the radio popover is opened.
@@ -8,20 +8,39 @@ function learningRadioSession() {
   const flag = String(useRuntimeConfig().public.learningRadio) === "true";
   const owner = computed(() => (flag ? user.value?.id : undefined));
   const desktop = ref(false);
-  const enabled = computed(() => Boolean(owner.value && desktop.value));
   const route = useRoute();
-  const radio = shallowRef<LearningRadio>();
+  const tracks = shallowRef<RadioTrack[]>([]);
+  const eligible = computed(() =>
+    Boolean(owner.value && desktop.value && route.meta.layout === "app"),
+  );
+  const enabled = computed(() => eligible.value && tracks.value.length > 0);
+  const radio = shallowRef<PlaylistRadio>();
   const stop = () => radio.value?.stop();
 
   if (import.meta.client && flag) {
     watch(
       owner,
-      (id) => {
+      () => {
         stop();
-        radio.value?.preferences(id);
+        radio.value = undefined;
+        tracks.value = [];
       },
       { flush: "sync" },
     );
+    watch([owner, eligible], async ([id, ready], _, onCleanup) => {
+      if (!id || !ready || tracks.value.length) return;
+      const request = new AbortController();
+      onCleanup(() => request.abort());
+      try {
+        const catalog = await $fetch<{ tracks: RadioTrack[] }>("/api/radio", {
+          signal: request.signal,
+          retry: 0,
+        });
+        if (!request.signal.aborted) tracks.value = catalog.tracks;
+      } catch {
+        // Unavailable station: hide the control without interrupting the lesson.
+      }
+    });
     watch(
       () => route.meta.layout,
       (layout) => {
@@ -53,10 +72,10 @@ function learningRadioSession() {
     enabled,
     radio,
     stop,
-    activate(create: () => LearningRadio) {
+    activate(create: (tracks: readonly RadioTrack[]) => PlaylistRadio) {
       if (!import.meta.client || !enabled.value || route.meta.layout !== "app") return;
       if (!radio.value) {
-        radio.value = create();
+        radio.value = create(tracks.value);
         radio.value.preferences(owner.value);
       }
       return radio.value;

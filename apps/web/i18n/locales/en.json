@@ -53,20 +53,11 @@
   },
   "radio": {
     "title": "Study music",
-    "sound": "Genres",
     "volume": "Volume",
     "play": "Play",
     "pause": "Pause",
     "next": "Next track",
     "resume": "Resume",
-    "style": {
-      "cafe": "Quiet jazz",
-      "pocket": "Soft beats",
-      "daylight": "Light groove",
-      "ambient": "Ambient",
-      "downtempo": "Downtempo",
-      "house": "Soft House"
-    },
     "state": {
       "off": "Off",
       "playing": "Playing",
@@ -74,8 +65,7 @@
       "silent": "Muted",
       "preparing": "Preparing…",
       "error": "Could not play audio. Please try again."
-    },
-    "shuffle": "Mix · {count}"
+    }
   },
   "nav": {
     "programme": "Track programme",
