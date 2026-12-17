@@ -1,21 +1,13 @@
 <script setup lang="ts">
 import { SliderRange, SliderRoot, SliderThumb, SliderTrack } from "reka-ui";
 import { useLearningRadioSession } from "../../radio/session";
-import { createLearningRadio } from "../../radio/station";
+import { createPlaylistRadio } from "../../radio/playlist";
 
 const props = defineProps<{ preview?: boolean }>();
 const session = useLearningRadioSession();
-const radio = props.preview ? undefined : session?.activate(createLearningRadio);
-const { t } = useI18n();
-const styles = computed(() => [
-  { value: "cafe" as const, label: t("radio.style.cafe") },
-  { value: "pocket" as const, label: t("radio.style.pocket") },
-  { value: "daylight" as const, label: t("radio.style.daylight") },
-  { value: "ambient" as const, label: t("radio.style.ambient") },
-  { value: "downtempo" as const, label: t("radio.style.downtempo") },
-  { value: "house" as const, label: t("radio.style.house") },
-]);
-const genres = computed(() => (props.preview ? ["pocket"] : (radio?.genres.value ?? ["pocket"])));
+const radio = props.preview ? undefined : session?.activate(createPlaylistRadio);
+const { t, locale } = useI18n();
+const trackTitle = computed(() => radio?.current.value?.title[locale.value === "ru" ? "ru" : "en"]);
 const volume = computed(() => (props.preview ? 20 : (radio?.volume.value ?? 20)));
 const phase = computed(() => (props.preview ? "off" : (radio?.phase.value ?? "off")));
 const canSkip = computed(() => radio?.canSkip.value ?? false);
@@ -50,7 +42,7 @@ onMounted(() => {
 function play() {
   if (props.preview || !radio || phase.value === "preparing") return;
   if (phase.value === "playing" || phase.value === "paused") radio.toggle();
-  else void radio.start();
+  else radio.start();
 }
 
 function setLevel(levels?: number[]) {
@@ -77,7 +69,7 @@ function setLevel(levels?: number[]) {
         @click="play"
       />
       <div class="s-learning-radio-station__station">
-        <strong>{{ $t("radio.title") }}</strong>
+        <strong :title="trackTitle">{{ trackTitle || $t("radio.title") }}</strong>
         <p class="s-label" role="status">
           <span
             v-if="phase === 'playing' && volume"
@@ -122,27 +114,6 @@ function setLevel(levels?: number[]) {
       </SliderRoot>
       <span aria-hidden="true">{{ volume }}%</span>
     </div>
-    <UiCollapsible :title="$t('radio.sound')" class="s-learning-radio-station__genres">
-      <template #meta>
-        <template v-if="genres.length === 1">
-          {{ styles.find((item) => item.value === genres[0])?.label }}
-        </template>
-        <template v-else>
-          <UiIcon name="shuffle" :size="14" />
-          {{ $t("radio.shuffle", { count: genres.length }) }}
-        </template>
-      </template>
-      <div class="s-learning-radio-station__choices">
-        <UiCheckbox
-          v-for="item in styles"
-          :key="item.value"
-          :model-value="genres.includes(item.value)"
-          :disabled="preview || (genres.length === 1 && genres.includes(item.value))"
-          @update:model-value="radio?.setGenre(item.value, $event)"
-          >{{ item.label }}</UiCheckbox
-        >
-      </div>
-    </UiCollapsible>
   </section>
 </template>
 
@@ -198,7 +169,9 @@ function setLevel(levels?: number[]) {
   color: var(--s-ink);
   line-height: 1.3;
   letter-spacing: -0.02em;
-  text-wrap: balance;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .s-learning-radio-station__station p {
   margin: 0;
@@ -251,7 +224,7 @@ function setLevel(levels?: number[]) {
   }
 }
 .s-learning-radio-station__volume {
-  padding: var(--s-1) var(--s-4);
+  padding: var(--s-1) var(--s-4) var(--s-2);
   grid-template-columns: auto minmax(0, 1fr) 4ch;
   text-align: end;
 }
@@ -294,46 +267,5 @@ function setLevel(levels?: number[]) {
   .s-learning-radio-station__slider:not(:active) .s-learning-radio-station__fill {
     transition: right var(--s-dur-1) var(--s-ease);
   }
-}
-.s-learning-radio-station .s-learning-radio-station__genres {
-  border: none;
-  border-top: 1px solid var(--s-line);
-  border-radius: 0 0 var(--s-radius-md) var(--s-radius-md);
-  background: transparent;
-}
-.s-learning-radio-station__genres :deep(.s-collapsible__trigger) {
-  border-radius: inherit;
-  padding-inline: var(--s-4);
-  text-align: start;
-}
-.s-learning-radio-station__genres :deep(.s-collapsible__trigger:focus-visible) {
-  outline-offset: -3px;
-}
-.s-learning-radio-station__genres :deep(.s-collapsible__caret) {
-  order: 1;
-  rotate: 90deg;
-}
-.s-learning-radio-station__genres
-  :deep(.s-collapsible__trigger[data-state="open"] .s-collapsible__caret) {
-  rotate: -90deg;
-}
-.s-learning-radio-station__genres :deep(.s-collapsible__meta) {
-  display: flex;
-  align-items: center;
-  gap: var(--s-1);
-}
-.s-learning-radio-station__genres :deep(.s-collapsible__inner) {
-  padding: var(--s-1) var(--s-4);
-}
-.s-learning-radio-station__choices {
-  display: grid;
-  font-size: var(--s-text-sm);
-}
-.s-learning-radio-station__choices :deep(.s-check) {
-  min-height: var(--s-control-sm);
-  align-items: center;
-}
-.s-learning-radio-station__choices :deep(.s-check__box) {
-  margin-top: 0;
 }
 </style>

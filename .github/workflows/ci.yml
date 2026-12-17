@@ -76,8 +76,10 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm lab:seed
       - run: pnpm build
-      - name: Test learning radio opt-in, bundle isolation and real audio transition
-        run: node apps/web/test/radio-browser.mjs
+      - name: Test authenticated study radio and audio transitions
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          node apps/web/test/radio-browser.mjs
       - run: pnpm shot /ru/tracks/lab-gorizontali --as learner --width 390
       - run: pnpm shots --deterministic
         env:

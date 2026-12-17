@@ -65,3 +65,4 @@
 - [ADR 0057. Optional home start](adr/0057-optional-home-start.md)
 - [ADR 0058. Auto-migrate the remaining legacy in-Lesson Exercises](adr/0058-auto-migrate-legacy-exercises.md)
 - [ADR 0060. Add answer and order Steps to Track Exercises](adr/0060-non-code-exercise-steps.md)
+- [ADR 0061. Host study radio audio outside the image](adr/0061-host-study-radio-audio.md)
