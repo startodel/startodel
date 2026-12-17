@@ -43,12 +43,23 @@ export function validationPage(
   }
   let start = 0;
   if (cursor !== undefined) {
+    const invalid = () => new RangeError(`Invalid ${field} for this Track.`);
     const [payload, signature, extra] = cursor.split(".");
-    if (!payload || extra !== undefined || signature !== sign(payload))
-      throw new RangeError(`Invalid ${field} for this Track.`);
-    const [before, current, after]: [string | null, string, string | null] = JSON.parse(
-      Buffer.from(payload, "base64url").toString(),
-    );
+    if (!payload || extra !== undefined || signature !== sign(payload)) throw invalid();
+    let boundary: unknown;
+    try {
+      boundary = JSON.parse(Buffer.from(payload, "base64url").toString());
+    } catch {
+      throw invalid();
+    }
+    if (!Array.isArray(boundary) || boundary.length !== 3) throw invalid();
+    const [before, current, after]: unknown[] = boundary;
+    if (
+      (before !== null && typeof before !== "string") ||
+      typeof current !== "string" ||
+      (after !== null && typeof after !== "string")
+    )
+      throw invalid();
     start = keys.indexOf(current);
     if (start < 0) {
       // Deleted or no longer a candidate. Prefer the previous boundary so newly
