@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromePath, chromium } from "./browser.ts";
+import { assertNoStore, checkRadioTrackCache } from "./radio-cache.mjs";
 import { localGitHub } from "./github.ts";
 import { accounts, seedLab } from "./lab/seed.mjs";
 import { freePort, githubEnv, signInFixture, startScreenshotServer } from "./screenshot-server.mjs";
@@ -104,14 +105,23 @@ try {
     const origin = await start(enabled, dir);
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await setup(context, origin);
+    if (!enabled) {
+      assertNoStore(await context.request.get(origin + "/api/radio"), 401);
+      assertNoStore(await context.request.get(origin + "/api/radio/tracks/one"), 401);
+    }
     await signInFixture(context.request, origin, accounts.learner.login);
     const page = await context.newPage();
     await load(page, origin, path);
     assert.equal(await station(page).count(), 0);
     const catalog = await context.request.get(origin + "/api/radio");
-    assert.equal(catalog.status(), enabled ? 200 : 404);
+    assertNoStore(catalog, enabled ? 200 : 404);
     if (enabled) assert.deepEqual(await catalog.json(), { tracks: [] });
-    assert.equal((await context.request.get(origin + "/api/radio/tracks/one")).status(), 404);
+    assertNoStore(
+      await context.request.get(origin + "/api/radio/tracks/one", {
+        headers: { "If-None-Match": "*" },
+      }),
+      404,
+    );
     assert.equal((await watchAudio(page)).sources.length, 0);
     await context.close();
   }
@@ -119,36 +129,21 @@ try {
   const origin = await start(true, directory);
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await setup(context, origin);
-  assert.equal((await context.request.get(origin + "/api/radio")).status(), 401);
-  assert.equal((await context.request.get(origin + "/api/radio/tracks/one")).status(), 401);
+  assertNoStore(await context.request.get(origin + "/api/radio"), 401);
+  assertNoStore(
+    await context.request.get(origin + "/api/radio/tracks/one", {
+      headers: { "If-None-Match": "*" },
+    }),
+    401,
+  );
   await signInFixture(context.request, origin, accounts.learner.login);
   const catalog = await context.request.get(origin + "/api/radio");
-  assert.match(catalog.headers()["cache-control"], /private, no-store/);
+  assertNoStore(catalog, 200);
   assert.deepEqual(await catalog.json(), {
     tracks: tracks.map(({ file: _file, ...track }) => track),
   });
-  const url = origin + "/api/radio/tracks/one";
-  const head = await context.request.head(url);
-  assert.equal(head.status(), 200);
-  assert.equal(head.headers()["content-type"], "audio/mpeg");
-  assert.match(head.headers()["cache-control"], /private, no-store/);
-  assert.equal(head.headers()["accept-ranges"], "bytes");
-  assert.equal((await head.body()).length, 0);
-  const partial = await context.request.get(url, { headers: { Range: "bytes=0-31" } });
-  assert.equal(partial.status(), 206);
-  assert.equal(
-    partial.headers()["content-range"],
-    "bytes 0-31/" + head.headers()["content-length"],
-  );
-  assert.equal((await partial.body()).length, 32);
-  assert.equal(
-    (await context.request.get(url, { headers: { Range: "bytes=9999999-" } })).status(),
-    416,
-  );
-  assert.equal(
-    (await context.request.get(origin + "/api/radio/tracks/fixture-one.mp3")).status(),
-    404,
-  );
+  await checkRadioTrackCache(context, origin, join(directory, tracks[0].file));
+  assertNoStore(await context.request.get(origin + "/api/radio/tracks/fixture-one.mp3"), 404);
 
   const mobile = await browser.newContext({
     viewport: { width: 900, height: 390 },
