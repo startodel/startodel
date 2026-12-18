@@ -150,7 +150,7 @@ export function enrollmentForUser(db: Connection, userId: string) {
             .where(match)
             .returning();
         }
-        if (freshCode) {
+        if (freshCode && (!existing || existing.revokedAt)) {
           await tx
             .update(inviteCodes)
             .set({ redeemedBy: userId, enrollmentId: enrollment!.id, redeemedAt: now })
