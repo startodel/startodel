@@ -1,8 +1,10 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
 
-export async function startBuiltServer(env: NodeJS.ProcessEnv) {
-  const app = fork(new URL("./serve.mjs", import.meta.url), ["--built"], {
+export async function startBuiltServer(env: NodeJS.ProcessEnv, buildDir?: string) {
+  const args = ["--built"];
+  if (buildDir) args.push("--build-dir", buildDir);
+  const app = fork(new URL("./serve.mjs", import.meta.url), args, {
     execArgv: [],
     env: { ...process.env, ...env },
   });
