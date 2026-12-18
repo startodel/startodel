@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@intlify/message-compiler": "11.4.23",
+    "@startodel/youtube-brand": "workspace:*",
     "vite-plus": "1.8.0"
   },
   "engines": {

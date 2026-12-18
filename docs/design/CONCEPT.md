@@ -133,3 +133,5 @@ A GrillSession is a bench test with three states, and the interface names each o
 ## Motion and brand
 
 Transitions use 120, 200 or 320ms. Respect reduced motion, including the flow along a satisfied TopicEdge. The mark is an S-shaped trace between a solid pad and an open ring. Brand assets live in `apps/web/public/brand/`. The share card template is at `/design/og`.
+
+[YouTube captions, end cards and OBS overlays](YOUTUBE.md) use the light board with the light theme’s ink and copper.

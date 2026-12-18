@@ -9,11 +9,12 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
-RUN corepack install && pnpm install --frozen-lockfile
+# Keep both commands scoped to web. After COPY, a root build can install the video kit.
+RUN corepack install && pnpm --filter @startodel/web... install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
-RUN NITRO_PRESET=node-server pnpm build && find apps/web/.output -name '*.map' -delete
+RUN NITRO_PRESET=node-server pnpm --filter @startodel/web build && find apps/web/.output -name '*.map' -delete
 
 FROM node AS runtime
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000

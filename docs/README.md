@@ -4,6 +4,7 @@
 - [Deployment guide](deploy.md) — run the image with Docker or Dokploy.
 - [Domain glossary](CONTEXT.md) — the terms used in Startodel's learning model.
 - [Design concept](design/CONCEPT.md) — the visual identity, its metaphor and the rules that follow from it.
+- [YouTube content](design/YOUTUBE.md) — animated captions, end cards, thumbnail guidelines and OBS overlays.
 - [Design migration plan](design/MIGRATION.md) — the order in which pages move onto the design system and what to delete afterwards.
 - [Planned components](design/PLANNED.md) — interface built ahead of the roadmap features, by issue, with the words it proposes.
 - [ADR 0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md) — how and why this project records decisions.
