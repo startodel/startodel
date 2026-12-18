@@ -1183,12 +1183,34 @@ export function learningMcpTests(
       const target = { exerciseId: saved.id };
       const get = () => call("get_track_exercise", target);
       const redacted = await get();
+      expect(redacted.translations).toEqual([
+        { language: "ru", status: "current", exercise: { title: "Столица" } },
+      ]);
+      expect(
+        (await call("list_track_exercises", ref)).find((e: { id: string }) => e.id === saved.id),
+      ).not.toHaveProperty("translations");
       expect(JSON.stringify(redacted)).not.toMatch(/acceptedAnswers|Афины|Athens/);
+      const { language, exercise } = redacted.translations[0];
+      expect(
+        (
+          await call(
+            "update_track_exercise",
+            {
+              ...target,
+              expectedRevision: redacted.revision,
+              body: { ...body, acceptedAnswers: ["Rome"] },
+              translation: { language, exercise },
+            },
+            true,
+          )
+        ).error,
+      ).toMatch(/acceptedAnswers/);
+      expect(await get()).toEqual(redacted);
       const edit = await call("update_track_exercise", {
         ...target,
         expectedRevision: redacted.revision,
         body: { ...redacted.body, title: "City" },
-        translation: redacted.translations[0],
+        translation: { language, exercise },
       });
       expect(await call("read_track_exercise", { ...target, language: "ru" })).toMatchObject({
         body: { title: "Столица" },
@@ -1222,6 +1244,11 @@ export function learningMcpTests(
         expectedRevision: third.revision,
         body: { ...body, acceptedAnswers: ["Sparta"] },
       });
+      const stale = await call("get_track_exercise", { exerciseId: third.id });
+      expect(stale.translations).toEqual([
+        { language: "ru", status: "stale", exercise: { title: "Столица" } },
+      ]);
+      expect(JSON.stringify(stale)).not.toMatch(/acceptedAnswers|Афины|Sparta/);
       expect(
         await call("read_track_exercise", { exerciseId: third.id, language: "ru" }),
       ).toMatchObject({ body: { title: "Capital" } });
@@ -1326,7 +1353,10 @@ export function learningMcpTests(
       const kept = await call("update_track_exercise", {
         ...update,
         body: edited,
-        translation: original.translations[0],
+        translation: {
+          language: original.translations[0].language,
+          exercise: original.translations[0].exercise,
+        },
       });
       const track = await owner.setTrackVisibility(ref.trackId, "public", true);
       const learner = await connect(undefined, app.origin);
@@ -1407,6 +1437,10 @@ export function learningMcpTests(
       });
       expect(replaced.hash).not.toBe(kept.hash);
       expect((await history())[0].versionStatus).toBe("outdated");
+      const stale = await get();
+      expect(stale.translations[0].status).toBe("stale");
+      expect(ids(stale.translations[0].exercise.items)).toEqual(neutral);
+      expect(JSON.stringify(stale)).not.toContain("correctOrder");
       await owner.markLessonRead(id);
       expect((await call("submit_exercise_attempt", { ...target, order: key })).assessment).toBe(
         "not-yet",
