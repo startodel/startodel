@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks. [ADR 0024](0024-lesson-block-edits.md) assigns a missing Block id and adds Block-level writes. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) moves prediction and trace into runnable Code Blocks and [ADR 0055](0055-optional-exercise-practice.md) adds Exercise v2, makes Exercises optional per Topic and retires `requiredForPracticeCompletion`.
+Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks. [ADR 0024](0024-lesson-block-edits.md) assigns a missing Block id and adds Block-level writes. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) moves prediction and trace into runnable Code Blocks and [ADR 0055](0055-optional-exercise-practice.md) adds Exercise v2, makes Exercises optional per Topic and retires `requiredForPracticeCompletion`. [ADR 0056](0056-track-exercises.md) and [#423](https://github.com/startodel/startodel/issues/423) retire the Lesson Exercise Block and the warning `exercise_solution_without_code`.
 
 ## Context
 
@@ -10,9 +10,11 @@ A Lesson can interleave prose, examples, external resources and practice. Record
 
 ## Decision
 
-Store full Lesson content as an ordered JSONB array of Theory, Code, Callout, Link, Video, Quiz and Exercise Blocks. Keep documentation and YouTube videos as links. Each Block carries a type and a stable ID unique in the Lesson. Validate writes with the shared Zod discriminated union and LessonBlocks schema in the framework-free core package.
+Store full Lesson content as an ordered JSONB array of Theory, Code, Callout, Link, Video, Quiz and Exercise Blocks. **Historical ([ADR 0056](0056-track-exercises.md), [#423](https://github.com/startodel/startodel/issues/423)).** The Exercise Block type is retired. Practice is a Track Exercise created with `create_track_exercise`. Keep documentation and YouTube videos as links. Each Block carries a type and a stable ID unique in the Lesson. Validate writes with the shared Zod discriminated union and LessonBlocks schema in the framework-free core package.
 
 Each authored Quiz option stores its `text` and optional single-line inline `feedback` together. On Lesson and Translation writes, a plain string option is shorthand for an object with only `text`. Moving an option moves its feedback in the same edit, and every Question Variant shares those options. A parallel feedback array would need a separate edit to preserve that association. `correctIndex` and Quiz Attempts still address authored indices. The question’s `explanation` summarizes why the correct answer is right.
+
+**Historical ([ADR 0056](0056-track-exercises.md), [#423](https://github.com/startodel/startodel/issues/423)).** The Exercise Block rules below, including `requiredForPracticeCompletion` and `exercise_solution_without_code`, describe a retired Block type. That warning is removed. Read attempts with `list_exercise_attempts`.
 
 An Exercise uses Markdown for its `prompt`, `hints` and `solution`. The learner can reveal the solution after trying the Exercise. Put solution code in a fenced block with a language. Supply `starterCode` as raw source without a Markdown fence.
 
