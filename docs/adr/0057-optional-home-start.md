@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the onboarding gate in [ADR 0040](0040-active-track-next-step.md) and the questionnaire consent step in [ADR 0030](0030-terms-acceptance-history-and-published-terms-version.md).
+Accepted. Supersedes the onboarding gate in [ADR 0040](0040-active-track-next-step.md) and the questionnaire consent step in [ADR 0030](0030-terms-acceptance-history-and-published-terms-version.md). [ADR 0062](0062-shared-sign-in-return.md) returns header sign-in on a shared Track or Lesson to that page without starting the Track.
 
 ## Context
 
