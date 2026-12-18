@@ -1379,11 +1379,18 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const current = async () => (await list(a)).find((row: { id: string }) => row.id === id);
 
     const initialized = await (await initialize("  <editor>  ", "  1.2  ")).json();
+    const guided = await (
+      await rpc("tools/call", { name: "get_guide", arguments: {} }, headers)
+    ).json();
+    expect(guided.result.content[0].type).toBe("text");
+    const { contractVersion } = JSON.parse(guided.result.content[0].text);
+    expect(contractVersion).toMatch(/^[a-f0-9]{12}$/);
     expect(initialized.result.serverInfo).toMatchObject({
       name: "Startodel",
-      version: "1.0.0",
+      version: `1.0.0+${contractVersion}`,
       icons: serverIcons(publicOrigin),
     });
+    expect(initialized.result.serverInfo.version).toMatch(/^1\.0\.0\+[a-f0-9]{12}$/);
     const first = await current();
     expect(first).toMatchObject({
       clientName: "<editor>",
@@ -1395,7 +1402,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       (await db.$client.query("select xmin from mcp_tokens where id=$1", [id])).rows[0].xmin;
     const initialVersion = await rowVersion();
     await rpc("ping", {}, headers);
-    await initialize("<editor>", "1.2");
+    const warmed = await (await initialize("<editor>", "1.2")).json();
+    expect(warmed.result.serverInfo.version).toBe(`1.0.0+${contractVersion}`);
     expect(await rowVersion()).toBe(initialVersion);
     expect(await current()).toEqual(first);
     await initialize("🧭".repeat(129), "v".repeat(65));
