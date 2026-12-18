@@ -9794,9 +9794,9 @@ export function learningMcpTests(
         ops: [{ op: "patch", blockId: "q", set: { "questions[0].prompt": "Translated prompt" } }],
       });
       const translated = { trackId: track.id, language: "ru", query: "Translated" };
-      expect(await call("search_track_content", translated, true)).toEqual({
-        error: "Language is not an Available Language of this Track",
-      });
+      expect((await call("search_track_content", translated)).matches).toMatchObject([
+        { patchPath: "questions[0].prompt" },
+      ]);
       await call("update_track", { id: track.id, availableLanguages: ["en", "ru"] });
       expect((await call("search_track_content", translated)).matches).toMatchObject([
         { patchPath: "questions[0].prompt" },

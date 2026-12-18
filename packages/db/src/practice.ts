@@ -25,7 +25,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
-import { quizTranslationVersion } from "./translations.ts";
+import { quizTranslationVersion, readableTopicTranslation } from "./translations.ts";
 import { earnedLessonMastery, raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, levelOneReviewTopics, recordReview } from "./mastery.ts";
 import {
@@ -46,6 +46,7 @@ async function practiceContent(
   topicId: string,
   lock: boolean,
   language?: string,
+  trackId?: string,
 ) {
   if (lock) {
     await lockStudyTopics(
@@ -84,6 +85,13 @@ async function practiceContent(
       and(
         eq(lessonTranslations.userId, lessons.userId),
         eq(lessonTranslations.lessonId, lessons.id),
+        readableTopicTranslation(
+          userId,
+          lessons.userId,
+          lessons.topicId,
+          lessonTranslations.language,
+          trackId,
+        ),
         sql`${lessonTranslations.language} = ${language ?? ""} and ${lessonTranslations.language} <> ${lessons.language}`,
       ),
     )
@@ -295,10 +303,10 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         upcoming: rows.filter((r) => r.dueAt >= dueBefore),
       };
     },
-    getPractice(topicId: string, language?: string) {
+    getPractice(topicId: string, language?: string, trackId?: string) {
       return db.transaction(
         async (tx) => {
-          const content = await practiceContent(tx, userId, topicId, false, language);
+          const content = await practiceContent(tx, userId, topicId, false, language, trackId);
           if (!content) return;
           const questions = content.quizzes.flatMap(({ lessonId, shown: quiz }) =>
             quiz.questions.map((question, index) => ({
@@ -332,10 +340,11 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         response: QuizResponse;
       },
       language?: string,
+      trackId?: string,
     ) {
       return db.transaction(
         async (tx) => {
-          const content = await practiceContent(tx, userId, topicId, false, language);
+          const content = await practiceContent(tx, userId, topicId, false, language, trackId);
           if (!content) return;
           if (input.revision !== content.revision) return "stale" as const;
           const block = content.quizzes.find(
@@ -355,9 +364,15 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    submitPractice(topicId: string, revision: string, answers: Submission[], language?: string) {
+    submitPractice(
+      topicId: string,
+      revision: string,
+      answers: Submission[],
+      language?: string,
+      trackId?: string,
+    ) {
       return db.transaction(async (tx) => {
-        const content = await practiceContent(tx, userId, topicId, true, language);
+        const content = await practiceContent(tx, userId, topicId, true, language, trackId);
         if (!content) return;
         if (content.revision !== revision) return "stale" as const;
         const submitted = new Map(answers.map((a) => [a.lessonId + "/" + a.blockId, a]));

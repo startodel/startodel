@@ -9,11 +9,13 @@ export default defineHandler(async (event) => {
   const topicId = rowId(event, "topicId");
   const input = quizCheckInput.safeParse(await readBody(event));
   if (!input.success) throw createError({ status: 400, message: "Invalid Practice answer" });
-  const { readingLanguage } = found(
+  const { readingLanguage, track } = found(
     await practiceReading(data, topicId, requestTrackRef(event), requestUiLocale(event)),
   );
   try {
-    const result = found(await data.checkPracticeAnswer(topicId, input.data, readingLanguage));
+    const result = found(
+      await data.checkPracticeAnswer(topicId, input.data, readingLanguage, track?.id),
+    );
     if (result === "stale")
       throw createError({
         status: 409,
