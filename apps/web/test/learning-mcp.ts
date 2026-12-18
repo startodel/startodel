@@ -4822,7 +4822,14 @@ export function learningMcpTests(
       const first = await call("create_track", { title: "First" });
       const second = await call("create_track", { title: "Second" });
       const track = { id: first.id, slug: first.slug };
-      expect(first.authoring).toMatchObject({ track, emptyTopics: 0, totalTopics: 0, next: [] });
+      expect(first.authoring).toMatchObject({
+        track,
+        emptyTopics: 0,
+        totalTopics: 0,
+        next: [],
+        message:
+          "No Topics are attached. Next: call upsert_topics to create Topics or list_topics to reuse them, then attach_topics_to_track.",
+      });
       const topics = [
         { slug: "authoring", title: "Authoring" },
         { slug: "tools", title: "Tools" },
