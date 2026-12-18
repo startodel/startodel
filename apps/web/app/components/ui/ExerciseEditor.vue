@@ -7,6 +7,7 @@ const props = defineProps<{
   savedAnswer?: string;
   readOnly?: boolean;
   hideReset?: boolean;
+  preserveSelection?: boolean;
   language: string;
   /** Only Exercise drafts persist. A Code Block supplies an in-memory copy. */
   lessonId?: string;
@@ -86,6 +87,23 @@ onMounted(async () => {
     emit("positioned");
   }
 });
+// Removing a cached Step from the document also removes the browser's
+// selection. Keep its document offsets until the user tabs back into the
+// editor. A pointer press deliberately chooses a new position instead.
+const caret = shallowRef<EditorView["state"]["selection"]>();
+function rememberCaret(event: FocusEvent) {
+  if (view && event.target === view.contentDOM && props.preserveSelection)
+    caret.value = view.state.selection;
+}
+function resumeEditor(event: FocusEvent) {
+  if (!view || !caret.value || event.target !== view.contentDOM) return;
+  const selection = caret.value;
+  caret.value = undefined;
+  view.dispatch({ selection });
+  const anchor = view.domAtPos(selection.main.anchor);
+  const head = view.domAtPos(selection.main.head);
+  document.getSelection()?.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
+}
 onBeforeUnmount(() => view?.destroy());
 function reset() {
   if (!view) return;
@@ -111,7 +129,12 @@ function reset() {
       >
     </div>
     <pre v-if="!ready" class="s-editor__fallback">{{ savedAnswer ?? starter }}</pre>
-    <div ref="host" />
+    <div
+      ref="host"
+      @pointerdown.capture="caret = undefined"
+      @focusin="resumeEditor"
+      @focusout="rememberCaret"
+    />
   </div>
 </template>
 <style scoped>

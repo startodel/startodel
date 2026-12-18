@@ -235,6 +235,7 @@ async function check(assessment?: "got-it" | "not-yet") {
                 :language="file.path.split('.').at(-1)!"
                 :read-only="referenceAnswer || readOnly || file.role !== 'starter'"
                 hide-reset
+                preserve-selection
                 :destination="destination"
                 @change="!referenceAnswer && file.role === 'starter' && (edits[file.path] = $event)"
                 @keydown.esc.stop
