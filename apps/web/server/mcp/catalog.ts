@@ -247,7 +247,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (!graph) return;
       const viewed = await data.presentTrack(graph.track, language);
       const publicLink = await ownerPublicTrackLink(graph.track, language);
-      const topics = await data.presentTopics(graph.topics, language);
+      const topics = await data.presentTopics(graph.topics, language, graph.track.id);
       const byId = new Map(topics.map((topic) => [topic.id, topic]));
       const edges = graph.edges.map((edge) => {
         const from = byId.get(edge.fromTopicId)!;
@@ -268,7 +268,11 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
           ...(publicLink && { publicUrl: new URL(publicLink.to, origin).href }),
         },
         topics: topics.map((t) => ({ ...t, url: entityUrl(origin, "topics", t.id) })),
-        suggestedNextTopics: await data.presentTopics(graph.suggestedNextTopics, language),
+        suggestedNextTopics: await data.presentTopics(
+          graph.suggestedNextTopics,
+          language,
+          graph.track.id,
+        ),
         edges,
       };
     },

@@ -1,4 +1,4 @@
-import { enrolledTrack, readableTopic } from "./enrollment.ts";
+import { enrolledTrack } from "./enrollment.ts";
 import {
   applyLessonTranslation,
   applyTermTranslation,
@@ -18,10 +18,17 @@ import {
   type TranslationStatus,
 } from "@startodel/core";
 import { createHash } from "node:crypto";
-import { or, and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
+import { or, and, eq, inArray, getTableColumns, sql, type SQLWrapper } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
-import { lessons, lessonTranslations, topicTranslations, trackTranslations } from "./schema.ts";
+import {
+  lessons,
+  lessonTranslations,
+  topicTranslations,
+  tracks,
+  trackTranslations,
+} from "./schema.ts";
 
 type Db = Connection | Transaction;
 
@@ -58,35 +65,80 @@ function languageTag(language: string) {
   return TranslationLanguage.parse(language);
 }
 
+// A standalone Topic may be read through any active Enrollment that publishes the
+// language. Inside a Track the same Enrollment must grant both access and language.
+export function readableTopicTranslation(
+  userId: string,
+  owner: AnyPgColumn,
+  topicId: SQLWrapper,
+  language: SQLWrapper,
+  trackId?: string,
+) {
+  return or(
+    eq(owner, userId),
+    sql`exists (
+    select 1 from track_topics member join tracks t on t.id = member.track_id
+    where member.topic_id = ${topicId} and ${enrolledTrack(userId, sql`t.id`)}
+      and ${language} = any(t.available_languages)
+      ${trackId ? sql`and t.id = ${trackId}` : sql.empty()}
+  )`,
+  )!;
+}
+
 async function trackTranslationRows(db: Db, userId: string, ids: string[], language: string) {
   if (!ids.length) return [];
   return db
-    .select()
+    .select(getTableColumns(trackTranslations))
     .from(trackTranslations)
+    .innerJoin(tracks, eq(tracks.id, trackTranslations.trackId))
     .where(
       and(
-        or(eq(trackTranslations.userId, userId), enrolledTrack(userId, trackTranslations.trackId)),
+        or(
+          eq(trackTranslations.userId, userId),
+          and(
+            enrolledTrack(userId, tracks.id),
+            sql`${trackTranslations.language} = any(${tracks.availableLanguages})`,
+          ),
+        ),
         eq(trackTranslations.language, languageTag(language)),
         inArray(trackTranslations.trackId, ids),
       ),
     );
 }
 
-async function topicTranslationRows(db: Db, userId: string, ids: string[], language: string) {
+async function topicTranslationRows(
+  db: Db,
+  userId: string,
+  ids: string[],
+  language: string,
+  trackId?: string,
+) {
   if (!ids.length) return [];
   return db
     .select()
     .from(topicTranslations)
     .where(
       and(
-        readableTopic(userId, topicTranslations.userId, topicTranslations.topicId),
+        readableTopicTranslation(
+          userId,
+          topicTranslations.userId,
+          topicTranslations.topicId,
+          topicTranslations.language,
+          trackId,
+        ),
         eq(topicTranslations.language, languageTag(language)),
         inArray(topicTranslations.topicId, ids),
       ),
     );
 }
 
-async function lessonTranslationRows(db: Db, userId: string, ids: string[], language: string) {
+async function lessonTranslationRows(
+  db: Db,
+  userId: string,
+  ids: string[],
+  language: string,
+  trackId?: string,
+) {
   if (!ids.length) return [];
   return db
     .select({
@@ -97,7 +149,13 @@ async function lessonTranslationRows(db: Db, userId: string, ids: string[], lang
     .innerJoin(lessons, eq(lessons.id, lessonTranslations.lessonId))
     .where(
       and(
-        readableTopic(userId, lessons.userId, lessons.topicId),
+        readableTopicTranslation(
+          userId,
+          lessons.userId,
+          lessons.topicId,
+          lessonTranslations.language,
+          trackId,
+        ),
         eq(lessonTranslations.language, languageTag(language)),
         inArray(lessonTranslations.lessonId, ids),
       ),
@@ -156,6 +214,7 @@ export async function presentTopics<T extends TopicText>(
   userId: string,
   rows: T[],
   language?: string,
+  trackId?: string,
 ): Promise<(T & { translation: TranslationStatus })[]> {
   if (!rows.length) return [];
   if (!language || !TranslationLanguage.safeParse(language).success)
@@ -165,6 +224,7 @@ export async function presentTopics<T extends TopicText>(
     userId,
     rows.filter((row) => row.language !== language).map((row) => row.id),
     language,
+    trackId,
   );
   const byId = new Map(translated.map((row) => [row.topicId, row]));
   return rows.map((row) => {
@@ -192,6 +252,7 @@ export async function presentLessons<T extends LessonText>(
   userId: string,
   rows: T[],
   language?: string,
+  trackId?: string,
 ): Promise<
   (T & { translation: TranslationStatus; quizTranslationFallbacks?: QuizTranslationFallback[] })[]
 > {
@@ -203,6 +264,7 @@ export async function presentLessons<T extends LessonText>(
     userId,
     rows.filter((row) => row.language !== language).map((row) => row.id),
     language,
+    trackId,
   );
   const byId = new Map(translated.map((row) => [row.lessonId, row]));
   return rows.map((row) => presentLessonText(row, language, byId.get(row.id), []));
@@ -252,10 +314,11 @@ export async function lessonReading<T extends LessonText>(
   userId: string,
   row: T,
   language: string,
+  trackId?: string,
 ) {
   const [overlay] =
     language !== row.language && TranslationLanguage.safeParse(language).success
-      ? await lessonTranslationRows(db, userId, [row.id], language)
+      ? await lessonTranslationRows(db, userId, [row.id], language, trackId)
       : [];
   const quizRevision = createHash("sha256")
     .update(
@@ -277,12 +340,14 @@ export async function presentLessonSummaries<T extends LessonSummary>(
   userId: string,
   rows: T[],
   language?: string,
+  trackId?: string,
 ) {
   const presented = await presentLessons(
     db,
     userId,
     rows.map((row) => ({ ...row, blocks: [], terms: [] })),
     language,
+    trackId,
   );
   return presented.map(({ blocks: _blocks, terms: _terms, ...row }) => row);
 }
@@ -483,21 +548,25 @@ export function translationsForUser(db: Connection, userId: string) {
       if (language) assertRequestedLanguage(language, [topic.language]);
       return presentTopics(db, userId, [topic], language).then((rows) => rows[0]!);
     },
-    presentTopics<T extends TopicText>(rows: T[], language?: string) {
-      return presentTopics(db, userId, rows, language);
+    presentTopics<T extends TopicText>(rows: T[], language?: string, trackId?: string) {
+      return presentTopics(db, userId, rows, language, trackId);
     },
     presentLesson<T extends LessonText>(lesson: T, language?: string) {
       if (language) assertRequestedLanguage(language, [lesson.language]);
       return presentLessons(db, userId, [lesson], language).then((rows) => rows[0]!);
     },
-    presentLessons<T extends LessonText>(rows: T[], language?: string) {
-      return presentLessons(db, userId, rows, language);
+    presentLessons<T extends LessonText>(rows: T[], language?: string, trackId?: string) {
+      return presentLessons(db, userId, rows, language, trackId);
     },
-    presentLessonSummaries<T extends LessonSummary>(rows: T[], language?: string) {
-      return presentLessonSummaries(db, userId, rows, language);
+    presentLessonSummaries<T extends LessonSummary>(
+      rows: T[],
+      language?: string,
+      trackId?: string,
+    ) {
+      return presentLessonSummaries(db, userId, rows, language, trackId);
     },
-    lessonReading<T extends LessonText>(row: T, language: string) {
-      return lessonReading(db, userId, row, language);
+    lessonReading<T extends LessonText>(row: T, language: string, trackId?: string) {
+      return lessonReading(db, userId, row, language, trackId);
     },
   };
 }

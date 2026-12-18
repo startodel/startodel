@@ -28,11 +28,17 @@ export default defineHandler(async (event) => {
         "Expected a Practice Quiz revision and a submission for every Quiz. " + quizAnswersMessage,
     });
   try {
-    const { readingLanguage } = found(
+    const { readingLanguage, track } = found(
       await practiceReading(data, topicId, requestTrackRef(event), requestUiLocale(event)),
     );
     const result = found(
-      await data.submitPractice(topicId, input.data.revision, input.data.answers, readingLanguage),
+      await data.submitPractice(
+        topicId,
+        input.data.revision,
+        input.data.answers,
+        readingLanguage,
+        track?.id,
+      ),
     );
     if (result === "stale")
       throw createError({

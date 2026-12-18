@@ -612,7 +612,7 @@ async function presentedQuiz(
 ) {
   const track = await readingForUser(tx, userId).trackForTopic(lesson.topicId, reading.trackRef);
   const language = track ? resolveReadingLanguage(track, reading.uiLocale) : lesson.language;
-  const shown = await lessonReading(tx, userId, lesson, language);
+  const shown = await lessonReading(tx, userId, lesson, language, track?.id);
   if (reading.revision !== undefined && reading.revision !== shown.quizRevision)
     throw new StaleLessonQuiz();
   const quiz = shown.lesson.blocks.find((block) => block.id === blockId);

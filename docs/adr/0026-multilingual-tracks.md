@@ -30,7 +30,7 @@ A **Translation** is the learner-facing text of one Track, Topic or Lesson in a 
 
 A null translated audience or objectives field falls back to the original. A translated objectives array replaces the whole original list, including when empty. Editing either original field advances its entity’s revision.
 
-Topic and Lesson Translations are shared by every Track that includes the Topic, like the Lessons themselves.
+Topic and Lesson Translations are shared by every Track that includes the Topic, like the Lessons themselves. Sharing the text does not publish it in another Track. An Owner can explicitly preview an unpublished Translation. In an Enrollment, a Track-scoped read applies only that Track’s Available Languages. A standalone Topic or Lesson needs at least one active Enrollment in a member Track offering the language. Removing a language or leaving the last such Track hides the Translation on the next read, without changing progress.
 
 A new Topic takes the language passed to `upsert_topics`, then the Primary Language of the Track it is attached to in the same flow, then the Owner's preferred UI language, then the title rule of ADR 0016. A new Lesson takes the language passed to `create_lesson`, otherwise its Topic's original language. The Lesson's original language therefore normally matches the Primary Language of the Track it was created for. A reused Topic can have a different original language from a new Track's Primary Language. In that Track, its text needs a Translation into the Primary Language like any other language.
 

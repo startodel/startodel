@@ -61,10 +61,15 @@ function untranslated<T extends TextRow>(rows: T[], language: string) {
 }
 
 /** One ordered list for the active Track. Keep Block content out of navigation. */
-async function programme(data: UserData, topics: { id: string }[], language: string) {
+async function programme(
+  data: UserData,
+  topics: { id: string }[],
+  language: string,
+  trackId?: string,
+) {
   const rows = await data.listLessonSummaries(topics.map((topic) => topic.id));
   const translated = TranslationLanguage.safeParse(language).success
-    ? await data.presentLessonSummaries(rows, language)
+    ? await data.presentLessonSummaries(rows, language, trackId)
     : untranslated(rows, language);
   return withLang(translated, language).map(({ id, topicId, title, lang, readAt }) => ({
     id,
@@ -87,14 +92,14 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
     readingLanguage,
   );
   const topics = canTranslate
-    ? await data.presentTopics(graph.topics, readingLanguage)
+    ? await data.presentTopics(graph.topics, readingLanguage, graph.track.id)
     : untranslated(graph.topics, readingLanguage);
   const suggested = canTranslate
-    ? await data.presentTopics(graph.suggestedNextTopics, readingLanguage)
+    ? await data.presentTopics(graph.suggestedNextTopics, readingLanguage, graph.track.id)
     : untranslated(graph.suggestedNextTopics, readingLanguage);
   return {
     ...graph,
-    programme: await programme(data, graph.topics, readingLanguage),
+    programme: await programme(data, graph.topics, readingLanguage, graph.track.id),
     readingLanguage,
     publicLink: await ownerPublicTrackLink(graph.track, uiLocale),
     track: track!,
@@ -121,7 +126,7 @@ export async function presentLessonPage(
     lesson: presented,
     quizRevision,
     overlay,
-  } = await data.lessonReading(details.lesson, readingLanguage);
+  } = await data.lessonReading(details.lesson, readingLanguage, track?.id);
   const [lesson] = withLang([presented], readingLanguage);
   const blockLanguages = Object.fromEntries(
     details.lesson.blocks.map((block) => {
@@ -141,14 +146,14 @@ export async function presentLessonPage(
   const [topic] = topicRow
     ? withLang(
         canTranslate
-          ? await data.presentTopics([topicRow], readingLanguage)
+          ? await data.presentTopics([topicRow], readingLanguage, track?.id)
           : untranslated([topicRow], readingLanguage),
         readingLanguage,
       )
     : [];
   const currentGraph = details.graphs.find((graph) => graph.trackId === member?.id);
   const [outline, { nextStep: step, secondaryReview }] = await Promise.all([
-    programme(data, currentGraph?.topics ?? [details.topic], readingLanguage),
+    programme(data, currentGraph?.topics ?? [details.topic], readingLanguage, track?.id),
     data.getLessonNextStep(details, member?.id),
   ]);
   const summaryById = new Map(outline.map((row) => [row.id, row]));
@@ -167,7 +172,7 @@ export async function presentLessonPage(
   const graphTopicRows = await data.topicsByIds(topicIds);
   const graphTopics = withLang(
     canTranslate
-      ? await data.presentTopics(graphTopicRows, readingLanguage)
+      ? await data.presentTopics(graphTopicRows, readingLanguage, track?.id)
       : untranslated(graphTopicRows, readingLanguage),
     readingLanguage,
   );
@@ -237,18 +242,25 @@ export async function presentLessonPage(
         lang: full?.lang,
       };
     }),
-    graphs: details.graphs.map((graph) => ({
-      ...graph,
-      externalPrerequisites: graph.externalPrerequisites.map((item) => ({
-        ...item,
-        title: graphById.get(item.id)?.title ?? item.title,
-        lang: graphById.get(item.id)?.lang,
-      })),
-      topics: graph.topics.map((item) => {
-        const nextTopic = graphById.get(item.id);
-        return { ...item, title: nextTopic?.title ?? item.title, lang: nextTopic?.lang };
-      }),
-    })),
+    graphs: details.graphs.map((graph) => {
+      // The sidebar also contains other member Tracks. Do not copy the selected
+      // Track's translated titles into one that does not publish this language.
+      const memberTrack = trackById.get(graph.trackId);
+      const showTitles =
+        memberTrack &&
+        (!memberTrack.enrolled || memberTrack.availableLanguages.includes(readingLanguage));
+      return {
+        ...graph,
+        externalPrerequisites: graph.externalPrerequisites.map((item) => {
+          const row = memberTrack && !memberTrack.enrolled ? graphById.get(item.id) : undefined;
+          return { ...item, title: row?.title ?? item.title, lang: row?.lang };
+        }),
+        topics: graph.topics.map((item) => {
+          const row = showTitles ? graphById.get(item.id) : undefined;
+          return { ...item, title: row?.title ?? item.title, lang: row?.lang };
+        }),
+      };
+    }),
   };
 }
 
@@ -265,7 +277,7 @@ export async function presentTopicPage(
   const canTranslate = TranslationLanguage.safeParse(readingLanguage).success;
   const [topic] = withLang(
     canTranslate
-      ? await data.presentTopics([details.topic], readingLanguage)
+      ? await data.presentTopics([details.topic], readingLanguage, track?.id)
       : untranslated([details.topic], readingLanguage),
     readingLanguage,
   );
@@ -275,19 +287,19 @@ export async function presentTopicPage(
     topic: topic!,
     lessons: withLang(
       canTranslate
-        ? await data.presentLessonSummaries(details.lessons, readingLanguage)
+        ? await data.presentLessonSummaries(details.lessons, readingLanguage, track?.id)
         : untranslated(details.lessons, readingLanguage),
       readingLanguage,
     ),
     prerequisites: withLang(
       canTranslate
-        ? await data.presentTopics(details.prerequisites, readingLanguage)
+        ? await data.presentTopics(details.prerequisites, readingLanguage, track?.id)
         : untranslated(details.prerequisites, readingLanguage),
       readingLanguage,
     ),
     dependents: withLang(
       canTranslate
-        ? await data.presentTopics(details.dependents, readingLanguage)
+        ? await data.presentTopics(details.dependents, readingLanguage, track?.id)
         : untranslated(details.dependents, readingLanguage),
       readingLanguage,
     ),
@@ -325,13 +337,13 @@ export async function presentPractice(
   const reading = await practiceReading(data, topicId, trackRef, uiLocale);
   if (!reading) return;
   const { topic, track, readingLanguage } = reading;
-  const result = await data.getPractice(topicId, readingLanguage);
+  const result = await data.getPractice(topicId, readingLanguage, track?.id);
   if (!result) return;
   const { translations, ...practice } = result;
   const canTranslate = TranslationLanguage.safeParse(readingLanguage).success;
   const [presentedTopic] = withLang(
     canTranslate
-      ? await data.presentTopics([topic], readingLanguage)
+      ? await data.presentTopics([topic], readingLanguage, track?.id)
       : untranslated([topic], readingLanguage),
     readingLanguage,
   );
