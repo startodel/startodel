@@ -8,8 +8,11 @@ import type { TrackCheckIssue } from "./track-check.ts";
 const markdown = lessonMarkdownParser();
 
 // Match one separator after the keyword. [^=]+ consumes any additional whitespace.
-// Python `from <module> import ...` is the same shared import boilerplate.
-const testImport = /^(?:import\b|from\s+\S+\s+import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()/;
+// The whole trimmed line must be the import. Python `from <module> import ...`
+// is the same shared boilerplate as a JS import or require. A second statement
+// on that line, such as an assertion after a semicolon, stays distinctive.
+const testImport =
+  /^(?:import\b|from\s+\S+\s+import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()[^;]*(?:;\s*)?$/;
 
 // Zero-argument constructor or collection setup, such as
 // `const controller = new AbortController();` or `controller = AbortController()`.
@@ -39,6 +42,11 @@ export function distinctiveHiddenTestLines(source: string) {
     .filter(
       (line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !isSharedTestBoilerplate(line),
     );
+}
+
+/** A Hidden Test line is copied only when one trimmed line of the visible text is that line. */
+export function hiddenTestLineCopied(value: string, line: string) {
+  return value.split(/[\r\n]/).some((row) => row.trim() === line);
 }
 
 // Match an author's promise to teach, including short references without a verb.

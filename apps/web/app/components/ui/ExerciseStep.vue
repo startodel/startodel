@@ -32,6 +32,7 @@ const { starters, text, original, edits, changed } = useExerciseDraft(
   props.step.stepId,
   props.task,
   props.referenceAnswer,
+  props.closed || props.step.solved,
 );
 const readOnly = computed(() => props.closed || props.step.solved);
 const confirming = ref(false);

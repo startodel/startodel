@@ -1,5 +1,5 @@
 import { itemsInOrder, ExerciseOrder } from "@startodel/core";
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type { VisibleTask } from "../ui-types/exercise";
 
 // One draft per signed-in learner and Step. The original Block Hash stays stable across Reading Languages.
@@ -11,6 +11,8 @@ export function useExerciseDraft(
   stepId: string | null,
   task: VisibleTask,
   referenceAnswer = false,
+  // A solved or closed Step already shows its saved attempt. Leave that text alone.
+  keepInitial = false,
 ) {
   const prefix = userId ? `startodel:exercise-v2:${userId}:track:${exerciseId}:` : undefined;
   const version = prefix ? prefix + hash + ":" : undefined;
@@ -25,12 +27,16 @@ export function useExerciseDraft(
       ? { answer: "" }
       : Object.fromEntries(starters.map((file) => [file.path, file.content]));
   const edits = ref({ ...original });
-  try {
-    if (prefix && version && key) {
+  // Storage is read after mount so the server render and the first client render match.
+  let hydrated = false;
+  function loadDraft() {
+    try {
+      if (!prefix || !version || !key) return;
       for (const stored of Object.keys(localStorage)) {
         if (stored.startsWith(prefix) && !stored.startsWith(version))
           localStorage.removeItem(stored);
       }
+      if (keepInitial) return;
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
       if (items && saved) {
         // Ignore invalid or incomplete saved permutations.
@@ -40,17 +46,21 @@ export function useExerciseDraft(
       for (const path of Object.keys(original)) {
         if (typeof saved?.[path] === "string") edits.value[path] = saved[path];
       }
+    } catch {
+      // Invalid or unavailable storage leaves the editor usable in memory.
     }
-  } catch {
-    // Invalid or unavailable storage leaves the editor usable in memory.
   }
+  onMounted(() => {
+    loadDraft();
+    hydrated = true;
+  });
   const changed = computed(() =>
     Object.keys(original).some((path) => edits.value[path] !== original[path]),
   );
   watch(
     edits,
     () => {
-      if (!key) return;
+      if (!hydrated || !key) return;
       try {
         if (changed.value) localStorage.setItem(key, JSON.stringify(edits.value));
         else localStorage.removeItem(key);
