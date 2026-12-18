@@ -63,12 +63,17 @@ export function validationPage(
     start = keys.indexOf(current);
     if (start < 0) {
       // Deleted or no longer a candidate. Prefer the previous boundary so newly
-      // inserted candidates at that boundary are not silently skipped.
-      const previous = before === null ? -1 : keys.indexOf(before);
-      if (before === null || previous >= 0) start = previous + 1;
-      else if (!keys.length) start = 0;
-      else if (after !== null) start = keys.indexOf(after);
-      if (start < 0) throw new RangeError(`Stale ${field}. Restart without a cursor.`);
+      // inserted candidates at that boundary are not silently skipped. When that
+      // boundary is gone too, reject the cursor: resuming at the following anchor
+      // would skip an insert before it and still count that insert in checkedBefore.
+      // An empty candidate list has nothing left to check.
+      if (before === null) start = 0;
+      else {
+        const previous = keys.indexOf(before);
+        if (previous >= 0) start = previous + 1;
+        else if (!keys.length) start = 0;
+        else throw new RangeError(`Stale ${field}. Restart without a cursor.`);
+      }
     }
   }
   function continuation(index: number) {
