@@ -442,13 +442,22 @@ async function learnerResults(db: Connection, base: SQL) {
     block: StoredExercise | null;
     at: string;
   }>(sql`
-    with ${base} select a.id,l.lesson_title as lesson,a.block_id as "blockId",a.answer,a.assessment,a.created_at as at,
+    with ${base}
+    select a.id,coalesce(origin.title,ml.lesson_title,(
+        select l.title from track_exercise_lessons link join lessons l on l.id=link.lesson_id
+        where link.exercise_id=e.id and link.kind='unlockedBy' order by link.position limit 1
+      )) as lesson,coalesce(s.block_id,a.block_id,e.body->>'title',e.body#>>'{statement,goal}') as "blockId",
+      a.answer,a.assessment,a.created_at as at,
       a.feedback,a.assessment_method as "assessmentMethod",a.server_verified as "serverVerified",a.evidence,a.assessed_at as "assessedAt",
       a.exercise_hash as "exerciseHash",e.body as block
-    from member_lessons l join exercise_attempts a on a.lesson_id=l.lesson_id and a.user_id=l.user_id
-    left join track_exercise_sources s on s.lesson_id=a.lesson_id and s.block_id=a.block_id and s.track_id=l.track_id
-    left join track_exercises e on e.id=s.exercise_id
-    where (a.track_id=l.track_id or a.track_id is null)
+    from cohort c join exercise_attempts a on a.user_id=c.user_id and (a.track_id=c.track_id or a.track_id is null)
+    left join track_exercise_sources s on s.track_id=c.track_id and
+      (s.exercise_id=a.exercise_id or (s.lesson_id=a.lesson_id and s.block_id=a.block_id))
+    left join track_exercises e on e.track_id=c.track_id and e.id=coalesce(a.exercise_id,s.exercise_id)
+    left join lessons origin on origin.id=s.lesson_id
+    -- Keep legacy answers even when the Exercise no longer has a source mapping.
+    left join member_lessons ml on ml.enrollment_id=c.id and ml.lesson_id=a.lesson_id
+    where e.id is not null or ml.lesson_id is not null
     order by a.created_at,a.id`);
   const { rows: grills } = await db.execute<{
     id: string;
