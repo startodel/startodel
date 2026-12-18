@@ -9,6 +9,14 @@ export function isTopicComplete({ lessonCount, readCount }: TopicReading) {
   return lessonCount > 0 && readCount === lessonCount;
 }
 
+/** Unread Lessons, a catalog the learner has read, or no Lesson read yet.
+ * Optional Exercises are not part of this check. */
+export function classifyReading(topics: readonly TopicReading[]) {
+  if (topics.some((topic) => topic.readCount < topic.lessonCount)) return "blocked" as const;
+  if (topics.some((topic) => topic.readCount > 0)) return "complete" as const;
+  return "empty" as const;
+}
+
 export const PREREQUISITE_MASTERY_LEVEL = 2;
 
 /** Reading completes a prerequisite. Earned Mastery also unlocks its dependents,

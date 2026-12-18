@@ -112,5 +112,23 @@ export function nextStep({
           : "No Track Topics are ready. Check for missing prerequisites or plan the next Track.",
         ...(trackId ? {} : { prompt: "Call get_guide and help me plan my next Track." }),
       };
+    case "complete": {
+      const open = step.practice?.unsolved ?? 0;
+      return {
+        ...context,
+        id: "agent-workflow" as const,
+        readingComplete: true as const,
+        unsolvedExercises: open,
+        why: open
+          ? `All Lessons are read. ${open} optional ${open === 1 ? "Exercise is" : "Exercises are"} still open on “${step.practice!.title}”.`
+          : "All Lessons are read. Nothing is due today.",
+        ...(step.practice
+          ? {
+              href: privateTrackPath(step.practice.slug) + "#exercises",
+              label: "Open practice",
+            }
+          : { prompt: "Call get_guide and help me plan my next Track." }),
+      };
+    }
   }
 }

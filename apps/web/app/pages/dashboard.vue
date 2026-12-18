@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
-import { primaryReviewCount } from "../../shared/next-step";
-import type { DashboardNext } from "../ui-types/dashboard";
+import { dashboardNext } from "../ui-types/dashboard-next";
 definePageMeta({ layout: "app" });
-const { t, n } = useI18n();
+const { t, n, locale } = useI18n();
 const me = useMe();
 const agentPromptDismissed = useCookie<boolean>(
   "startodel-agent-prompt-" + me.value!.profile.userId,
@@ -35,64 +34,28 @@ const levels = computed(() =>
   trackLevels(progress.value?.perTopic ?? [], progress.value?.edges ?? []),
 );
 const step = computed(() => data.value?.nextStep);
-const hero = computed<DashboardNext | undefined>(() => {
+const reviewDate = computed(() => {
+  if (reviewsError.value || !reviews.value) return;
+  const upcoming = reviews.value.upcoming[0];
+  if (!upcoming) return null;
+  return new Intl.DateTimeFormat(locale.value, {
+    day: "numeric",
+    month: "long",
+    timeZone: reviews.value.timeZone,
+  }).format(new Date(upcoming.dueAt));
+});
+const hero = computed(() => {
   const board = data.value;
   if (!board) return;
-  const s = board.nextStep;
-  switch (s.kind) {
-    case "study":
-      return {
-        mode: "study",
-        title: s.topic.title,
-        kind: t("next.study"),
-        why: t("next.lessonReady"),
-        to: { path: "/lessons/" + s.topic.firstLessonId, query: { track: s.topic.trackSlug } },
-        action: t("next.openLesson"),
-      };
-    case "awaiting_author":
-      if (!s.topic)
-        return {
-          title: s.track.title,
-          kind: t("track.awaitingAuthor"),
-          why: t("track.awaitingExplanation"),
-          to: privateTrackPath(s.track.slug),
-          action: t("next.openTrack"),
-        };
-      return {
-        title: s.topic.title,
-        kind: t("track.awaitingAuthor"),
-        why: t("next.noLessons"),
-        to: privateTrackPath(s.topic.trackSlug),
-        action: t("next.openTrack"),
-        prompt: t("next.lessonPrompt", { slug: s.topic.slug }),
-        tool: "create_lesson",
-      };
-    case "review": {
-      const count = primaryReviewCount(board.dueReviewsCount, board.secondaryReview);
-      return {
-        mode: "review",
-        topicId: s.topicId,
-        count,
-        title: s.title,
-        kind: t("next.reviewKind"),
-        to: s.href,
-        action: t("next.review", s.href === "/reviews" ? count : 1),
-      };
-    }
-    case "grill":
-      return {
-        title: s.title,
-        kind: t("next.grill"),
-        why:
-          t("grill.unanswered", { count: n(s.unanswered) }) +
-          " · " +
-          t("grill.waitingCount", { waiting: n(s.waiting) }),
-        to: "/grills/" + s.id,
-        action: t("next.continue"),
-      };
-    case "plan":
-      return { title: t("next.plan"), prompt: t("next.planPrompt") };
-  }
+  return dashboardNext(board.nextStep, {
+    t,
+    n,
+    dueReviewsCount: board.dueReviewsCount,
+    secondaryReview: board.secondaryReview,
+    browseTo: browseTo.value,
+    agentConnected: board.hasConnectedAgent,
+    reviewDate: reviewDate.value,
+  });
 });
 const tracks = computed(() =>
   data.value?.tracks.map((track) => ({

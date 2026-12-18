@@ -67,6 +67,10 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
     case "grill-session":
       return `Продолжите «${step.title}». Без ответа: ${step.unanswered}. Ожидают оценки: ${step.waiting}.`;
     default:
+      if ("readingComplete" in step && step.readingComplete)
+        return step.unsolvedExercises
+          ? `Все уроки прочитаны. Необязательных задач ещё не решено: ${step.unsolvedExercises}.`
+          : "Все уроки прочитаны. На сегодня повторений нет.";
       if ("href" in step) return ru.track.awaitingExplanation;
       if (scoped) return "В этом треке пока нет тем с уроками, готовых к изучению.";
       return "Пока нет тем, готовых к изучению. Проверьте предварительные требования или спланируйте следующий трек.";

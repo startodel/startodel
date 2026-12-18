@@ -61,11 +61,15 @@ const remaining = computed(() => {
       :kind="next.kind"
       :why="next.why"
       :prompt="next.prompt"
+      :prompt-label="next.promptLabel"
       :tool="next.tool"
     >
-      <template v-if="next.to" #actions>
-        <UiButton variant="primary" :to="next.to" icon-right="arrow-right">{{
+      <template v-if="next.to || next.reviewTo" #actions>
+        <UiButton v-if="next.to" variant="primary" :to="next.to" icon-right="arrow-right">{{
           next.action
+        }}</UiButton>
+        <UiButton v-if="next.reviewTo" icon="review" :to="next.reviewTo" icon-right="arrow-right">{{
+          next.reviewAction
         }}</UiButton>
       </template>
     </UiNextUp>

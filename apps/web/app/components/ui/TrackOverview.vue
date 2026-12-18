@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TrackExerciseSummary } from "../../ui-types/exercise";
 import { studyOrder, type TrackLanguage, type TrackNextAction } from "@startodel/core";
+import { openExerciseCount } from "../../ui-types/track-finish";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
 import type { ProgrammeLesson, LinkTarget } from "../../ui-types/nav";
@@ -84,6 +85,7 @@ const ready = computed(
     props.exercises?.filter((exercise) => !exercise.locked && exercise.outcome === "not-started")
       .length,
 );
+const openExercises = computed(() => openExerciseCount(props.exercises));
 const graph = ref(false);
 const about = ref(false);
 const aboutId = useId();
@@ -242,9 +244,26 @@ async function selectAction(id: string) {
         >
           {{ $t("track.awaitingExplanation") }}
         </UiNotice>
-        <h2 v-else-if="nextAction?.kind === 'finished'" class="s-subtitle s-cluster">
-          <UiIcon name="check" />{{ $t("dashboard.completed") }}
-        </h2>
+        <div v-else-if="nextAction?.kind === 'finished'" class="s-next-lesson__action">
+          <h2 class="s-subtitle s-cluster">
+            <UiIcon name="check" />{{
+              openExercises ? $t("track.allRead") : $t("dashboard.completed")
+            }}
+          </h2>
+          <p v-if="openExercises" class="s-next-lesson__context">
+            {{ $t("track.practiceLeft", countArgs(openExercises)) }}
+          </p>
+          <UiButton
+            v-if="openExercises"
+            variant="primary"
+            size="lg"
+            icon="exercise"
+            icon-right="arrow-right"
+            :to="{ path: '/tracks/' + track.slug, hash: '#exercises' }"
+          >
+            {{ $t("track.openPractice") }}
+          </UiButton>
+        </div>
         <div class="s-next-lesson__progress">
           <div class="s-next-lesson__reading">
             <span>{{ $t("progress.read") }}</span>

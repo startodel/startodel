@@ -1,5 +1,10 @@
 import { expect, test } from "vite-plus/test";
-import { isTopicBlocked, unmetPrerequisites, trackNextAction } from "@startodel/core";
+import {
+  classifyReading,
+  isTopicBlocked,
+  unmetPrerequisites,
+  trackNextAction,
+} from "@startodel/core";
 
 const topics = [
   { id: "a", level: 1, lessonCount: 2, readCount: 2 },
@@ -17,6 +22,24 @@ const edges = [
   { from: "c", to: "d" },
   { from: "d", to: "e" },
 ];
+
+test("reading completion ignores optional Exercises and empty Topics", () => {
+  expect(classifyReading([])).toBe("empty");
+  expect(classifyReading([{ lessonCount: 0, readCount: 0 }])).toBe("empty");
+  expect(classifyReading([{ lessonCount: 2, readCount: 1 }])).toBe("blocked");
+  expect(
+    classifyReading([
+      { lessonCount: 2, readCount: 2 },
+      { lessonCount: 1, readCount: 0 },
+    ]),
+  ).toBe("blocked");
+  expect(
+    classifyReading([
+      { lessonCount: 2, readCount: 2 },
+      { lessonCount: 0, readCount: 0 },
+    ]),
+  ).toBe("complete");
+});
 
 test("a Topic with no incoming TopicEdge is ready", () => {
   expect(isTopicBlocked("a", (id) => topics.find((topic) => topic.id === id), edges)).toBe(false);
