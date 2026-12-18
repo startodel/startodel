@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import type { PublicTrackExercise } from "@startodel/core";
-import type { StepState } from "../../ui-types/exercise";
 defineProps<{
   statement: PublicTrackExercise["statement"];
-  steps: StepState[];
-  busy: boolean;
   lang?: string;
 }>();
-const selected = defineModel<number>("selected", { required: true });
 </script>
 <template>
   <div class="s-stack s-statement">
@@ -40,23 +36,6 @@ const selected = defineModel<number>("selected", { required: true });
         </li>
       </ul>
     </section>
-    <section v-if="steps[0]?.stepId">
-      <h3 class="s-eyebrow">{{ $t("exercisePractice.steps") }}</h3>
-      <ol class="s-cluster s-solve__steps">
-        <li v-for="(item, i) in steps" :key="item.stepId!">
-          <UiButton
-            size="sm"
-            :aria-pressed="selected === i"
-            :disabled="busy"
-            :icon="item.solved ? 'check' : 'pad'"
-            @click="selected = i"
-          >
-            {{ $t("exercisePractice.step", { id: $n(i + 1) }) }} ·
-            {{ item.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
-          </UiButton>
-        </li>
-      </ol>
-    </section>
   </div>
 </template>
 <style scoped>
@@ -67,8 +46,8 @@ const selected = defineModel<number>("selected", { required: true });
   padding-left: var(--s-5);
   list-style: disc;
 }
-.s-solve__steps {
-  --s-gap: var(--s-2);
+.s-statement:empty {
+  display: none;
 }
 .s-solve__examples {
   display: grid;

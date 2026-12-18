@@ -272,8 +272,12 @@ export async function checkTrackExercisePage({
     assert.ok(
       await target.evaluate((el) => {
         const box = el.getBoundingClientRect();
+        const switcher = document.querySelector(".s-track-exercise__switch");
         return (
           el.matches(":focus-visible") &&
+          (!switcher ||
+            switcher.contains(el) ||
+            box.top >= switcher.getBoundingClientRect().bottom) &&
           box.top >= document.querySelector(".s-topbar").getBoundingClientRect().bottom &&
           box.bottom <= document.querySelector(".s-shell__tabs").getBoundingClientRect().top
         );
@@ -506,5 +510,109 @@ export async function checkTrackExercisePage({
   await visit(url);
   assert.deepEqual(await values(), keyOrder);
   assert.equal(await controls.count(), 0);
+  assert.equal(runner.requests.length, calls);
+
+  // A runtime belongs to the whole Exercise, even on the two Steps without an editor.
+  const mixed = await owner.createTrackExercise(track.id, {
+    unlockedBy: [start.id],
+    body: {
+      ...body,
+      title: russian ? "На градус теплее" : "One degree warmer",
+      steps: [
+        {
+          kind: "answer",
+          hints: [],
+          explanation: russian ? "Ноль плюс один равен одному." : "Zero plus one is one.",
+          id: "temperature",
+          mode: "number",
+          value: 1,
+          tolerance: 0,
+          instructions: russian ? "Какое число следует за нулём?" : "Which integer follows zero?",
+        },
+        body.steps[0],
+        {
+          id: "sort",
+          kind: "order",
+          items,
+          hints: [],
+          explanation: russian ? "От −8 °C до +2 °C." : "From −8 °C to +2 °C.",
+          instructions: russian ? "Упорядочите температуры." : "Sort the temperatures.",
+        },
+      ],
+    },
+  });
+  const mixedPath = prefix + "/exercises/" + mixed.id;
+  await visit(mixedPath);
+  const steps = page.locator(".s-solve__steps button");
+  const statement = page.locator(".s-track-exercise__statement");
+  const panes = page.locator(".s-track-exercise__switch button");
+  const fits = async () =>
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await field.fill("4");
+  assert.ok((await statement.boundingBox()).y < (await field.boundingBox()).y);
+  assert.equal(await panes.count(), 0);
+  await steps.nth(1).press("Enter");
+  await editor.waitFor();
+  assert.ok((await statement.boundingBox()).x < (await editor.boundingBox()).x);
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("const draft = 42;");
+  await button(copy.lesson.showHint).click();
+  await page.getByText(hint).waitFor();
+  await capture("mixed-code");
+
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    // Place the caret before the semicolon. It should stay there through both switches.
+    await editor.press("Control+Home");
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowLeft");
+    await panes.first().press("Space");
+    await statement.waitFor();
+    await visibleFocus(panes.first());
+    assert.ok(await run.isHidden());
+    await fits();
+    await panes.last().press("Space");
+    await visibleFocus(panes.last());
+    await editor.waitFor();
+    assert.equal(await editor.textContent(), "const draft = 42;");
+    assert.equal(await steps.nth(1).getAttribute("aria-pressed"), "true");
+    await fits();
+    await steps.nth(2).press("Enter");
+    await visibleFocus(steps.nth(2));
+    assert.equal(await panes.count(), 0);
+    await fits();
+    await control(1, 0).press("Enter");
+    await visibleFocus(control(0, 1));
+    const reordered = await values();
+    await steps.first().press("Enter");
+    assert.equal(await field.inputValue(), "4");
+    await steps.nth(1).press("Enter");
+    await visibleFocus(steps.nth(1));
+    await page.getByText(hint).waitFor();
+    assert.equal(await editor.textContent(), "const draft = 42;");
+    await editor.focus();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Tab");
+    await visibleFocus(run);
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.insertText("0");
+    assert.equal(await editor.textContent(), "const draft = 420;");
+    await page.keyboard.press("Backspace");
+    await steps.nth(2).press("Enter");
+    assert.deepEqual(await values(), reordered);
+    await steps.nth(1).press("Enter");
+  }
+  await steps.first().press("Enter");
+  await field.fill("1");
+  await field.press("Enter");
+  await page.getByText(copy.exercisePractice.correct, { exact: true }).waitFor();
+  await visit(mixedPath);
+  await editor.waitFor();
+  assert.equal(await editor.textContent(), "const draft = 42;");
+  assert.equal(await steps.nth(1).getAttribute("aria-pressed"), "true");
+  await page.locator(".s-track-exercise__head").getByRole("link", { name: track.title }).click();
+  await page.waitForURL(new URL(path + "#exercises", page.url()).href);
+  await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(runner.requests.length, calls);
 }

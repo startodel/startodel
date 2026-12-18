@@ -1056,6 +1056,7 @@
     "helped": "Solved with help",
     "related": "Related Lessons",
     "statement": "Statement",
+    "codeStep": "Code · {step} of {total}",
     "warning": "Revealing the solution closes the entire Exercise as solved with help. You won’t be able to submit another answer.",
     "confirm": "Reveal and close",
     "closed": "This Exercise is closed. You can still compare your work with the solution.",

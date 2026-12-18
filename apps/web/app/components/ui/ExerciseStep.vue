@@ -509,7 +509,19 @@ async function check(assessment?: "got-it" | "not-yet") {
 }
 .s-exercise-step--page :deep(.s-editor .cm-content),
 .s-exercise-step--page :deep(.s-editor .s-editor__fallback) {
-  min-height: clamp(18rem, 44dvh, 36rem);
+  min-height: clamp(16rem, 34dvh, 32rem);
+}
+@container s-workbench (max-width: 26rem) {
+  .s-exercise-step.s-exercise-step--page :deep(.cm-scroller) {
+    max-height: clamp(12rem, 29dvh, 18rem);
+  }
+  .s-exercise-step--page :deep(.s-editor .cm-content),
+  .s-exercise-step--page :deep(.s-editor .s-editor__fallback) {
+    min-height: clamp(12rem, 29dvh, 18rem);
+  }
+  .s-exercise-step--page :deep(.s-workbench__actions .s-button) {
+    flex-grow: 1;
+  }
 }
 .s-exercise-step__order {
   display: grid;
