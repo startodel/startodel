@@ -2649,6 +2649,71 @@ export function learningMcpTests(
       15000,
     );
 
+    test.each([
+      ["check_track", "outputCursor"],
+      ["validate_exercise", "exerciseCursor"],
+    ] as const)(
+      "%s rejects a cursor when its current and previous anchors are deleted and a candidate was inserted",
+      async (tool, field) => {
+        const { fake, call, appSecret, ref, id, author } = await runnerFixture();
+        const sign = (boundary: [string | null, string, string | null]) => {
+          const payload = Buffer.from(JSON.stringify(boundary)).toString("base64url");
+          return (
+            payload +
+            "." +
+            createHmac("sha256", appSecret)
+              .update(`mcp:${field}:${ref.trackId}:${payload}`)
+              .digest("base64url")
+          );
+        };
+        // Keys are E, C, D. The cursor still names deleted A and B, with C as the next anchor.
+        const block = (blockId: string) => ({
+          ...example,
+          id: blockId,
+          code: `console.log(${JSON.stringify(blockId)})`,
+          expectedOutput: "",
+        });
+        let before: string;
+        let current: string;
+        let after: string;
+        let sources: string[];
+        if (field === "outputCursor") {
+          await author.seedBlocks(id, ["E", "C", "D"].map(block));
+          const key = (blockId: string) => id + ":" + blockId;
+          before = key("A");
+          current = key("B");
+          after = key("C");
+          sources = ["E", "C", "D"].map((blockId) => block(blockId).code);
+        } else {
+          const save = (output: string) =>
+            call("create_track_exercise", {
+              ...ref,
+              unlockedBy: [id],
+              body: predictionBody(output),
+            });
+          await save("E");
+          const kept = await save("C");
+          await save("D");
+          before = "A";
+          current = "B";
+          after = kept.id;
+          sources = ["E", "C", "D"].map((output) => `console.log("${output}")`);
+        }
+
+        expect(
+          (await call(tool, { ...ref, [field]: sign([before, current, after]) }, true)).error,
+        ).toBe(`Stale ${field}. Restart without a cursor.`);
+        expect(fake.requests).toHaveLength(0);
+
+        // A cursor with no previous anchor restarts at the first candidate, so E is checked.
+        const resumed = await call(tool, { ...ref, [field]: sign([null, current, after]) });
+        const counts = field === "outputCursor" ? resumed.outputChecks : resumed.summary;
+        expect(counts).toMatchObject({ total: 3, pending: 0, checkedBefore: 0 });
+        expect(fake.requests.map((request) => request.files[0]?.content)).toEqual(sources);
+      },
+      20000,
+    );
+
     test("validate_exercise batches preserve single findings and put failures before inconclusive Exercises", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
       const save = (output: string) =>
