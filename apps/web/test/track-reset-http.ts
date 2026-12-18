@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import { nodeTrack, studyNode } from "../../../packages/db/test/reset-fixture";
@@ -30,12 +29,30 @@ export function trackResetHttpTests(
   }
   async function whileLocked(userId: string, body: () => Promise<void>) {
     const gate = await environment().db.$client.connect();
+    let open = false;
     try {
       await gate.query("begin");
+      open = true;
+      // Fail fast if another session already holds the row. The timeout does not
+      // cancel the lock once it is acquired.
+      await gate.query("set local lock_timeout = '2s'");
+      await gate.query("set local statement_timeout = '3s'");
       await gate.query("select id from users where id=$1 for update", [userId]);
-      await body();
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Reset lock was held too long")), 10000);
+        body().then(
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          (error: unknown) => {
+            clearTimeout(timer);
+            reject(error);
+          },
+        );
+      });
     } finally {
-      await gate.query("rollback");
+      if (open) await gate.query("rollback").catch(() => undefined);
       gate.release();
     }
   }
@@ -209,20 +226,26 @@ export function trackResetHttpTests(
         const [name, value] = learner.cookie.split("=");
         await page.context().addCookies([{ name: name!, value: value!, url: publicOrigin }]);
         await page.goto(confirmationUrl);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const approve = page.getByRole("button", { name: ru.resetTrack.approve });
         await approve.waitFor();
+        expect(await approve.isDisabled()).toBe(true);
         await page.getByRole("checkbox").tap();
         expect(await approve.isEnabled()).toBe(true);
+        await approve.scrollIntoViewIfNeeded();
+        const posted = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" && response.url().includes("/api/track-reset/"),
+          { timeout: 10000 },
+        );
         await whileLocked(learner.id, async () => {
           await approve.tap();
+          expect((await posted).status()).toBe(503);
           await page.getByText(ru.resetTrack.busyTitle).waitFor();
         });
         expect(await page.getByText(ru.resetTrack.busy).count()).toBe(1);
         expect(await page.getByText(ru.resetTrack.failed).count()).toBe(0);
         expect(await approve.isEnabled()).toBe(true);
-        const shot = new URL("../../../.screenshots/reset-busy.png", import.meta.url);
-        mkdirSync(new URL("./", shot), { recursive: true });
-        await page.screenshot({ path: shot.pathname, fullPage: true });
         await approve.tap();
         await page.getByText(ru.resetTrack.done).waitFor();
         expect((await learner.preview(fixture.track.id)).status).toBe("empty");
