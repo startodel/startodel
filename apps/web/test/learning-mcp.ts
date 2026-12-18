@@ -498,8 +498,16 @@ export function learningMcpTests(
         exitCode: 2,
       });
       fake.result.status = "timeout";
-      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+      expect((await preview()).results[0].outputCheck).toEqual({
+        status: "not_verified",
+        reason: "timeout",
+      });
       fake.result.status = "ok";
+      fake.status = 502;
+      expect((await preview()).results[0].outputCheck).toEqual({
+        status: "not_verified",
+        reason: "runner_unavailable",
+      });
       fake.status = 503;
       expect((await preview()).results[0].outputCheck).toEqual({
         status: "not_verified",
@@ -653,6 +661,75 @@ export function learningMcpTests(
       }));
     }
 
+    test("check_track reports unverified blocks, stops when the runner is down, and warns on a nonzero exit", async () => {
+      const { fake, call, ref, id, topicId, author } = await runnerFixture();
+      await author.seedBlocks(id, outputPrograms(4));
+      fake.replies.push(
+        { status: "timeout", stdout: "", exitCode: null },
+        { stdout: "", exitCode: 2 },
+      );
+      fake.statusAt.set(3, 502);
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.outputChecks).toEqual({
+        total: 4,
+        verified: 1,
+        matched: 1,
+        mismatched: 0,
+        notVerified: 1,
+        pending: 2,
+        nextCursor: expect.any(String),
+        reason: "runner_unavailable",
+      });
+      expect(fake.requests).toHaveLength(3);
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_not_verified",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "p0",
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/timeout/),
+        }),
+      );
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_nonzero_exit",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "p1",
+          message: expect.stringMatching(/expectedOutput[\s\S]*code 2/),
+        }),
+      );
+      expect(
+        report.issues.filter((issue: { code: string }) =>
+          issue.code.startsWith("expected_output_"),
+        ),
+      ).toHaveLength(2);
+      fake.result.stdout = "";
+      const rest = await call("check_track", {
+        ...ref,
+        outputCursor: report.outputChecks.nextCursor,
+      });
+      expect(rest.outputChecks).toEqual({
+        total: 4,
+        verified: 2,
+        matched: 2,
+        mismatched: 0,
+        notVerified: 0,
+        pending: 0,
+        checkedBefore: 2,
+      });
+      expect(fake.requests).toHaveLength(5);
+      expect(
+        rest.issues.filter((issue: { code: string }) => issue.code.startsWith("expected_output_")),
+      ).toEqual([]);
+    }, 15000);
+
     test("check_track resumes after the author budget resets, with no gaps or duplicate runs", async () => {
       const { app, fake, ref, id, call, author } = await runnerFixture("100", "5");
       const blocks = outputPrograms(8);
@@ -684,11 +761,26 @@ export function learningMcpTests(
         checkedBefore: 5,
       });
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(blocks.map((b) => b.code));
-      expect(rest.issues.slice(0, -3)).toEqual(first.issues.slice(0, -4));
-      expect(rest.issues.slice(-3)).toMatchObject([
-        { blockId: "p5" },
-        { blockId: "p6" },
-        { blockId: "p7" },
+      const outputIssue = (issue: { code: string }) => issue.code.startsWith("expected_output_");
+      expect(rest.issues.filter((issue: { code: string }) => !outputIssue(issue))).toEqual(
+        first.issues.filter((issue: { code: string }) => !outputIssue(issue)),
+      );
+      expect(
+        first.issues.filter(
+          (issue: { code: string }) => issue.code === "expected_output_not_verified",
+        ),
+      ).toMatchObject([
+        {
+          blockId: "p0",
+          lessonId: id,
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/stdout_truncated/),
+        },
+      ]);
+      expect(rest.issues.filter(outputIssue)).toMatchObject([
+        { code: "expected_output_mismatch", blockId: "p5" },
+        { code: "expected_output_mismatch", blockId: "p6" },
+        { code: "expected_output_mismatch", blockId: "p7" },
       ]);
     }, 15000);
 
@@ -3244,7 +3336,15 @@ export function learningMcpTests(
       const ref = { trackId: track.id };
       expect((await author.call("get_lesson", { id })).blocks).toEqual([block]);
       expect(await author.call("check_track", ref)).toMatchObject({
-        outputChecks: { verified: 0, notVerified: 1 },
+        outputChecks: {
+          verified: 0,
+          matched: 0,
+          mismatched: 0,
+          notVerified: 0,
+          pending: 1,
+          reason: "runner_unavailable",
+          nextCursor: expect.any(String),
+        },
       });
       expect(
         (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
@@ -3256,7 +3356,9 @@ export function learningMcpTests(
         set: { title: "Translated", prediction: "Что выведет программа?" },
       };
       const original = await author.call("edit_lesson_blocks", { id, ops: [patch], dryRun: true });
-      expect(original.results).toMatchObject([{ outputCheck: { status: "not_verified" } }]);
+      expect(original.results).toMatchObject([
+        { outputCheck: { status: "not_verified", reason: "runner_unavailable" } },
+      ]);
       const preview = await author.call("update_lesson_block", {
         ...translated,
         blockId: block.id,
@@ -3959,6 +4061,7 @@ export function learningMcpTests(
         "incomplete_report",
         "runner_rate_limited",
         "runner_busy",
+        "runner_unavailable",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",

@@ -85,7 +85,15 @@ export interface RunResult {
 export type OutputCheck =
   | { status: "match"; exitCode?: number }
   | { status: "mismatch"; diff: string; exitCode?: number }
-  | { status: "not_verified" };
+  | { status: "not_verified"; reason?: string };
+
+function unverifiedReason(result: RunResult): string {
+  if (result.status !== "ok") return result.status;
+  if (result.signal !== null) return "signal";
+  if (result.stdoutTruncated) return "stdout_truncated";
+  if (result.stderrTruncated) return "stderr_truncated";
+  return "no_exit_code";
+}
 
 export function compareExpectedOutput(expected: string, result: RunResult): OutputCheck {
   const { stdout, exitCode } = result;
@@ -96,7 +104,7 @@ export function compareExpectedOutput(expected: string, result: RunResult): Outp
     result.stdoutTruncated ||
     result.stderrTruncated
   )
-    return { status: "not_verified" };
+    return { status: "not_verified", reason: unverifiedReason(result) };
   const exit = exitCode === 0 ? {} : { exitCode };
   if (expected === stdout) return { status: "match", ...exit };
 
