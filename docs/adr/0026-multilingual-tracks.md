@@ -69,7 +69,7 @@ Lesson Progress, Mastery, Quiz Attempts, ReviewItems and soft-lock opens stay ke
 
 The **Reading Language** is the language a Track's content is shown in.
 
-- Signed-in Owner on a private Track: the remembered choice for that Track, otherwise the UI language if it is in Available Languages, otherwise the Primary Language. A language switcher on the Track lists Available Languages and remembers the choice per Track. A private Lesson page uses the Reading Language of the Track it was opened from, otherwise the same default.
+- Signed-in workspace readers use their remembered choice for that Track, otherwise the UI language if it is in Available Languages, otherwise the Primary Language. The Track menu offers a choice when at least two languages are available. The Owner’s choice stays on the Track. Each learner’s choice belongs to their Enrollment and applies only while the language is available. The Programme, Exercises, individual Exercises and Lessons opened from the Track use this same preference.
 - Public pages use the language of the URL, as below. Public reads apply stored Translations only for the Track's Available Languages. The switcher links to the other language's URL.
 
 When the Lesson, Topic or Track text has no Translation in the Reading Language, the reader shows the original with a "not translated yet" banner. When the Translation is stale, the reader shows it with an "original updated" banner that links to the original. HTML `lang`, Open Graph and structured data describe the language actually shown.

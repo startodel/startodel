@@ -1,3 +1,4 @@
+import { explanation } from "../../../packages/db/test/exercise-lesson";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 
@@ -110,6 +111,13 @@ export function translationVisibilityHttpTests(
       },
       "en",
     );
+
+    const exercise = (await owner.data.createTrackExercise(track.id, {
+      body: { ...explanation, title: "Задача" },
+      unlockedBy: [lesson.id],
+      relatedLessons: [lesson.id],
+      translation: { language: "en", exercise: { title: marker + " exercise" } },
+    }))!;
 
     const other = await owner.data.createTrack({
       title: "Другой",
@@ -308,5 +316,61 @@ export function translationVisibilityHttpTests(
     await learner.data.leaveTrack(other.id);
     await explicit(false);
     expect(await state()).toEqual(before);
+
+    // Both the Track and the reader are part of the preference. In particular,
+    // never use the author's choice as the default for a new learner.
+    const choose = async (language: string) =>
+      (
+        await request("/api/tracks/" + track.id + "/reading-language", learner.cookie, "PATCH", {
+          language,
+        })
+      ).status;
+    expect(await choose("en")).toBe(400);
+    await owner.data.updateTrack(track.id, { availableLanguages: ["ru", "en"] });
+    await owner.data.setReadingLanguage(track.id, "en");
+    expect((await learner.data.getTrack(track.id))!.readingLanguage).toBeNull();
+    async function read(locale: string, english: boolean) {
+      for (const [path, text] of [
+        ["/api/tracks/" + track.id + "/graph", english ? marker + " exercise" : "Задача"],
+        ["/api/lessons/" + lesson.id, english ? marker + " lesson" : "Урок"],
+        ["/api/exercises/" + exercise.id, english ? marker + " exercise" : "Задача"],
+      ] as const) {
+        const response = await fetch(origin() + path, {
+          headers: {
+            cookie: learner.cookie,
+            "x-startodel-track": track.id,
+            "x-startodel-locale": locale,
+          },
+        });
+        expect(response.status, path).toBe(200);
+        // The separate public share destination follows the UI locale. Only
+        // the workspace and the exercise back link use the reader's choice.
+        const value = await response.json();
+        if (path.startsWith("/api/tracks/")) {
+          expect(value.readingLanguage).toBe(english ? "en" : "ru");
+          expect(value.track.title).toBe(english ? marker + " track" : "Трек");
+          expect(value.exercises[0].title).toBe(text);
+          expect(value.programme[0].title).toBe(english ? marker + " lesson" : "Урок");
+        } else if (path.startsWith("/api/lessons/")) {
+          expect(value.lesson.title).toBe(text);
+        } else {
+          expect(value.body.title).toBe(text);
+          expect(value.track.title).toBe(english ? marker + " track" : "Трек");
+          expect(value.relatedLessons[0].title).toBe(english ? marker + " lesson" : "Урок");
+        }
+      }
+    }
+    await read("ru", false);
+    await read("en", true);
+    expect(await choose("ru")).toBe(200);
+    await read("en", false);
+    expect((await owner.data.getTrack(track.id))!.readingLanguage).toBe("en");
+    expect(await choose("en")).toBe(200);
+    await read("ru", true);
+    await owner.data.updateTrack(track.id, { availableLanguages: ["ru"] });
+    await read("en", false);
+    expect((await learner.data.getTrack(track.id))!.readingLanguage).toBeNull();
+    await learner.data.leaveTrack(track.id);
+    expect(await choose("ru")).toBe(404);
   }, 30000);
 }

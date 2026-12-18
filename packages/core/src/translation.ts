@@ -195,7 +195,7 @@ export function translationStatus(
 }
 
 /**
- * The Owner's remembered choice, otherwise the UI language when the Track offers it,
+ * The reader's remembered choice, otherwise the UI language when the Track offers it,
  * otherwise the Primary Language.
  */
 export function resolveReadingLanguage(

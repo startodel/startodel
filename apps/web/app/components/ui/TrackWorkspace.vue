@@ -136,6 +136,9 @@ async function selectAction(id: string) {
                     icon="more"
                     :label="$t('track.actions')"
                   />
+                  <template v-if="reading && reading.languages.length > 1" #extra>
+                    <UiReadingLanguage v-bind="reading" />
+                  </template>
                 </UiMenu>
                 <UiTrackLanguageEditor
                   v-if="!track.enrolled && actionsButton"
@@ -156,10 +159,6 @@ async function selectAction(id: string) {
           </p>
         </div>
       </div>
-      <div v-if="reading && reading.languages.length > 1" class="s-track-reading">
-        <span class="s-label">{{ $t("reading.label") }}</span>
-        <UiReadingLanguage v-bind="reading" />
-      </div>
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <slot />
     </template>
@@ -174,21 +173,6 @@ async function selectAction(id: string) {
     scroll-margin-block: var(--s-16) calc(var(--s-24) + env(safe-area-inset-bottom));
   }
 }
-.s-track-reading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
-}
-.s-track-reading > .s-cluster {
-  --s-gap: var(--s-2);
-  min-width: 0;
-}
-.s-track-reading :deep(.s-segmented) {
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-
 .s-track-tools,
 .s-track-tools__actions,
 .s-track-about {
@@ -222,11 +206,6 @@ async function selectAction(id: string) {
   }
   .s-track-tools > .s-button {
     padding-inline: 0 var(--s-2);
-  }
-}
-@container s-main (max-width: 44rem) {
-  .s-track-reading {
-    justify-content: space-between;
   }
 }
 @container s-main (max-width: 20rem) {

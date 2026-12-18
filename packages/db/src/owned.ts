@@ -11,9 +11,19 @@ const {
   pinOrder: _pinOrder,
   ...trackColumns
 } = getTableColumns(tracks);
+// The author's choice is private. Read only the active learner's preference
+// and ignore it as soon as the Track stops offering that language.
+export function workspaceReadingLanguage(userId: string) {
+  return sql<string | null>`case when ${tracks.userId} = ${userId} then ${tracks.readingLanguage}
+    else (select e.reading_language from enrollments e
+      where e.user_id = ${userId} and e.track_id = tracks.id and e.left_at is null
+        and e.reading_language = any(tracks.available_languages)) end`;
+}
+
 export function workspaceTrackColumns(userId: string) {
   return {
     ...trackColumns,
+    readingLanguage: workspaceReadingLanguage(userId),
     userId: sql<string | null>`case when ${tracks.userId} = ${userId} then ${tracks.userId} end`,
     pinOrder: sql<
       number | null

@@ -91,6 +91,7 @@ const layer = useLayer();
             </template>
           </DropdownMenuItem>
         </template>
+        <slot name="extra" />
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
