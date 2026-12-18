@@ -115,7 +115,6 @@ export function trackExercisesForOwner(
       .select({
         id: tracks.id,
         language: tracks.language,
-        availableLanguages: tracks.availableLanguages,
       })
       .from(tracks)
       .where(and(eq(tracks.userId, userId), parent))
@@ -297,8 +296,6 @@ export function trackExercisesForOwner(
           throw new RangeError("Replace the legacy body before translating.");
         const { language, exercise } = TrackExerciseTranslation.parse(patch.translation);
         assertTranslationLanguage(track.language, language);
-        if (!track.availableLanguages.includes(language))
-          throw new RangeError("Choose an Available Language.");
         const previous = current?.translations.find((t) => t.language === language);
         // current.translations only contains rows current for the pre-edit source.
         localizedExercise(
