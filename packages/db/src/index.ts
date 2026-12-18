@@ -20,6 +20,7 @@ export {
 export { recordPageVisit, type VisitorInput } from "./traffic.ts";
 export { platformStats } from "./platform-stats.ts";
 export { forUser } from "./for-user.ts";
+export { isTrackResetBusy, trackResetBusy } from "./track-reset.ts";
 export type { McpCredential } from "./mcp-activity.ts";
 export { resolveMcpToken } from "./mcp-tokens.ts";
 

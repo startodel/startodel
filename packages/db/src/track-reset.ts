@@ -45,6 +45,21 @@ async function lockScope(tx: Transaction, userId: string, trackId: string) {
     and session_id in (${sessions}) for update nowait`);
 }
 
+// NOWAIT could not take the reset locks. The approved snapshot was not checked
+// and may still be valid, so a caller retries instead of treating it as stale.
+export const trackResetBusy = { busy: true } as const;
+
+export function isTrackResetBusy(result: unknown): result is typeof trackResetBusy {
+  return !!result && typeof result === "object" && "busy" in result && result.busy === true;
+}
+
+function lockNotAvailable(error: unknown) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return [error, cause].some(
+    (item) => !!item && typeof item === "object" && "code" in item && item.code === "55P03",
+  );
+}
+
 const anchorTables = [
   ["mastery", topicMastery],
   ["unlocks", topicOpens],
@@ -232,8 +247,9 @@ export function resetsForUser(db: Connection, userId: string) {
           return plan.impact.track;
         });
       } catch (error) {
-        const cause = error instanceof Error ? error.cause : undefined;
-        if (cause && typeof cause === "object" && "code" in cause && cause.code === "55P03") return;
+        // Expiry, a snapshot mismatch and a plan that is no longer ready return
+        // undefined above. A lock miss is a different, retryable outcome.
+        if (lockNotAvailable(error)) return trackResetBusy;
         throw error;
       }
     },

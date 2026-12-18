@@ -2,8 +2,8 @@ import { pastAttempt } from "./exercise-lesson.ts";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { and, eq } from "drizzle-orm";
-import { createDatabase, forUser } from "@startodel/db";
+import { and, eq, sql } from "drizzle-orm";
+import { createDatabase, forUser, isTrackResetBusy, trackResetBusy } from "@startodel/db";
 import { lessonProgress, profiles, users } from "@startodel/db/schema";
 import { nodeTrack, studyNode } from "./reset-fixture.ts";
 
@@ -134,13 +134,38 @@ describe.skipIf(!url)("exclusive Track progress", () => {
     await db.transaction(async (tx) => {
       const writer = forUser(tx, members[0]!.id);
       await writer.recordReviewResult(topic.id, "weak");
-      expect(await commit(changed.snapshot)).toBeUndefined();
+      expect(await commit(changed.snapshot)).toEqual(trackResetBusy);
     });
     expect(await commit(changed.snapshot)).toBeUndefined();
     const last = await preview();
     expect(last.impact.counts.reviewResults).toBe(1);
     const deliveries = await Promise.all([commit(last.snapshot), commit(last.snapshot)]);
-    expect(deliveries.filter(Boolean)).toHaveLength(1);
+    expect(deliveries.filter((result) => result && !isTrackResetBusy(result))).toHaveLength(1);
+    expect(deliveries.filter((result) => !result || isTrackResetBusy(result))).toHaveLength(1);
+    expect((await preview()).impact.status).toBe("empty");
+  });
+
+  test("a lock timeout stays retryable while expiry, a mismatch and a plan that is not ready do not", async () => {
+    const { track, lesson } = fixture;
+    expect(await author.resetTrackProgress(track.id, "unused", Date.now() + 60000)).toBeUndefined();
+    await author.markLessonRead(lesson.id);
+    const plan = await preview();
+    expect(plan.impact.status).toBe("ready");
+    expect(
+      await author.resetTrackProgress(track.id, plan.snapshot, Date.now() - 1),
+    ).toBeUndefined();
+    expect((await preview()).impact.counts.reads).toBe(1);
+    await db.transaction(async (holding) => {
+      await holding.execute(sql`select id from users where id=${members[0]!.id} for update`);
+      expect(await commit(plan.snapshot)).toEqual(trackResetBusy);
+    });
+    expect((await preview()).snapshot).toBe(plan.snapshot);
+    await author.markLessonRead(lesson.id);
+    expect(await commit(plan.snapshot)).toBeUndefined();
+    const current = await preview();
+    expect(current.snapshot).not.toBe(plan.snapshot);
+    expect(await commit(current.snapshot)).toMatchObject({ id: track.id });
+    expect(await commit(current.snapshot)).toBeUndefined();
     expect((await preview()).impact.status).toBe("empty");
   });
 
