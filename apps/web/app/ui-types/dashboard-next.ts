@@ -116,7 +116,7 @@ export function dashboardNext(
         .filter(Boolean)
         .join(" ");
       return {
-        title: t("track.allRead"),
+        title: open ? t("track.allRead") : t("dashboard.completed"),
         why: why || undefined,
         to: step.practice
           ? { path: "/tracks/" + step.practice.slug, hash: "#exercises" }

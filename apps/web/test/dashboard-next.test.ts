@@ -80,14 +80,15 @@ test("a finished Track, a blocked Track and a Review due now stay distinct in En
   });
   expect(done?.title).not.toBe(en.dashboard.completed);
   expect(rest).toMatchObject({
-    title: en.track.allRead,
+    title: en.dashboard.completed,
     why: en.next.completeQuiet,
     action: en.homeStart.browse,
     to: browseTo,
   });
+  expect(rest?.title).not.toBe(en.track.allRead);
   expect(rest).not.toHaveProperty("prompt");
   expect(rest).not.toHaveProperty("reviewTo");
-  expect(unknown).toMatchObject({ title: en.track.allRead, action: en.homeStart.browse });
+  expect(unknown).toMatchObject({ title: en.dashboard.completed, action: en.homeStart.browse });
   expect(unknown?.why).toBeUndefined();
 });
 
@@ -104,10 +105,11 @@ test("the same dashboard states stay distinct in Russian, without dashes or мы
     promptLabel: ru.next.planOptional,
   });
   expect(rest).toMatchObject({
-    title: "Все уроки прочитаны",
+    title: "Трек пройден",
     why: "На сегодня повторений нет.",
     action: "Открыть публичный трек",
   });
+  expect(rest?.title).not.toBe("Все уроки прочитаны");
   expect(rest?.prompt).toBeUndefined();
   const fresh = [
     t("track.allRead"),

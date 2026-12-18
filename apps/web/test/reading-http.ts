@@ -1484,7 +1484,7 @@ export function readingHttpTests(
       blocks: [quiz],
     }))!;
     await data.markLessonRead(lesson.id);
-    await data.createTrackExercise(track.id, {
+    const exercise = (await data.createTrackExercise(track.id, {
       unlockedBy: [lesson.id],
       body: {
         type: "exercise",
@@ -1505,7 +1505,7 @@ export function readingHttpTests(
         rubric: ["Names the order."],
         explanation: "Send, then receive.",
       },
-    });
+    }))!;
 
     async function page(path: string) {
       const response = await request(path, cookie);
@@ -1550,6 +1550,22 @@ export function readingHttpTests(
       expect(card).not.toContain(messages.next.plan);
       expect(card).not.toContain(messages.next.planPrompt);
       expect(card).not.toContain(messages.dashboard.completed);
+    }
+
+    await env().db.$client.query(
+      "insert into track_exercise_outcomes(user_id, exercise_owner_id, exercise_id, outcome) values ($1,$1,$2,'solved')",
+      [user.id, exercise.id],
+    );
+    for (const [prefix, messages] of [
+      ["/ru", ru],
+      ["", en],
+    ] as const) {
+      const html = await page(prefix + "/dashboard");
+      const card = html.match(/<section class="s-next"[\s\S]*?<\/section>/)?.[0] ?? "";
+      expect(card).toContain(messages.dashboard.completed);
+      expect(card).toContain(messages.homeStart.browse);
+      expect(card).not.toContain(messages.track.allRead);
+      expect(card).not.toContain(messages.track.openPractice);
     }
 
     await env().db.$client.query(
