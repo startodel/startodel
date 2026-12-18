@@ -59,7 +59,7 @@ export function topicSelectionHttpTests(
   });
 
   test.runIf(!!chromePath())(
-    "the Track is usable before reviews load and late progress preserves #exercises",
+    "the Programme stays usable while reviews load and shares its graph with Exercises",
     async () => {
       const cookie = await signIn("topic-query");
       const { user } = await (await request("/api/me", cookie)).json();
@@ -112,42 +112,63 @@ export function topicSelectionHttpTests(
           { times: 1 },
         );
         const [response] = await Promise.all([
-          page.goto(origin + "/tracks/" + track.slug + "#exercises"),
+          page.goto(origin + "/tracks/" + track.slug),
           page.waitForRequest(endpoint),
         ]);
         const html = (await response!.text()).split('<script type="application/json"')[0]!;
         expect(html).toContain(next.title);
-        expect(html).toContain('id="exercises"');
+        expect(html).not.toContain("s-track-exercises");
+        expect(html).toContain('href="/tracks/' + track.slug + '/exercises"');
         expect(html).not.toContain('class="s-track-progress__next"');
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-        // Exercise the fallback for browsers without native scroll anchoring.
-        await page.addStyleTag({ content: "html { overflow-anchor: none }" });
-        await page.evaluate(() => document.fonts.ready);
-        const tasks = page.locator("#exercises");
         await page.locator('.s-course__row[aria-current="step"]').waitFor();
-        expect(await tasks.locator('a[href="/exercises/' + exercise.id + '"]').isVisible()).toBe(
-          true,
-        );
+        const tabs = page.locator(".s-track-nav__links");
+        expect(await tabs.locator('[aria-current="page"]').innerText()).toBe("Programme");
+        const practice = origin + "/tracks/" + track.slug + "/exercises";
+        const tasks = page.locator(".s-track-exercises");
+        const requests: string[] = [];
+        page.on("request", (req) => requests.push(new URL(req.url()).pathname));
+        await tabs.getByRole("link", { name: "Exercises · 1" }).click();
+        await page.waitForURL(practice);
+        await tasks.locator('a[href="/exercises/' + exercise.id + '"]').waitFor();
+        expect(
+          await tabs.getByRole("link", { name: "Exercises · 1" }).getAttribute("aria-current"),
+        ).toBe("page");
         await tasks.locator(".s-practice-switch button").last().press("Enter");
         await tasks.getByRole("searchbox").waitFor();
-        const top = async () => (await tasks.boundingBox())!.y;
-        const before = await top();
-        expect(before).toBeGreaterThanOrEqual(
-          (await page.locator(".s-topbar").boundingBox())!.height,
-        );
-        expect(before).toBeLessThan(100);
-        const review = page.locator(".s-track-progress__next");
-        expect(await review.count()).toBe(0);
+        expect(requests.filter((path) => /^\/api\/(tracks|topics)\//.test(path))).toEqual([]);
         release();
+        await page.goBack();
+        await page.locator(".s-course").waitFor();
+        const review = page.locator(".s-track-progress__next");
         await review.waitFor();
         expect(await review.getAttribute("href")).toContain("/reviews/" + first.id + "/practice");
         expect(await page.getByRole("button", { name: /Quiz mistakes/ }).count()).toBe(0);
-        expect(Math.abs((await top()) - before)).toBeLessThan(2);
-        expect(await tasks.getByRole("searchbox").isVisible()).toBe(true);
+        expect(requests.filter((path) => /^\/api\/(tracks|topics)\//.test(path))).toEqual([]);
         await page.route(endpoint, (route) => route.fulfill({ status: 422 }), { times: 1 });
         await page.reload();
         await page.locator(".s-track-progress button").click();
         await review.waitFor();
+        requests.length = 0;
+        await page.goto(practice);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await tasks.waitFor();
+        expect(
+          requests.filter((path) =>
+            /\/(graph|progress|audit|analytics)$|^\/api\/topics\//.test(path),
+          ),
+        ).toEqual([]);
+        const errors: string[] = [];
+        page.on("console", (message) => {
+          if (message.type() === "error") errors.push(message.text());
+        });
+        await page.goto(origin + "/ru/tracks/" + track.slug + "?from=old#exercises");
+        await page.waitForURL(origin + "/ru/tracks/" + track.slug + "/exercises?from=old");
+        await tasks.waitFor();
+        expect(
+          await tabs.getByRole("link", { name: "Задачи · 1" }).getAttribute("aria-current"),
+        ).toBe("page");
+        expect(errors).toEqual([]);
       } finally {
         release();
         await browser.close();

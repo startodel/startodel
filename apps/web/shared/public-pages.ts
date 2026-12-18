@@ -11,5 +11,7 @@ export function isPublicPage(path: string) {
 
 /** A workspace page that can redirect to a public Track or Lesson. */
 export function cabinetResourceKind(path: string) {
-  return /^\/(lessons|tracks)\/[^/]+\/?$/.exec(basePath(path))?.[1];
+  const base = basePath(path);
+  if (/^\/tracks\/[^/]+(?:\/exercises)?\/?$/.test(base)) return "tracks";
+  if (/^\/lessons\/[^/]+\/?$/.test(base)) return "lessons";
 }

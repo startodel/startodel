@@ -56,6 +56,14 @@ export interface ExerciseActions {
   history(step?: StepState): Promise<ExerciseHistoryEntry[] | undefined>;
 }
 
+export type PracticeView = {
+  expanded: boolean;
+  catalog: boolean;
+  search: string;
+  filter: "all" | "ready" | "locked" | "results";
+  offset: number;
+};
+
 export type TrackExerciseOutcome = "not-started" | "solved" | "solved-with-help";
 export type ExerciseLesson = { id: string; title: string };
 export type TrackExerciseSummary = {

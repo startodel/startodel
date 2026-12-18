@@ -1,4 +1,4 @@
-import { privateTrackPath } from "../../shared/locale";
+import { privateTrackPath, trackExercisesPath } from "../../shared/locale";
 import { primaryReviewCount } from "../../shared/next-step";
 import type { DashboardNext } from "./dashboard";
 import type { LinkTarget } from "./nav";
@@ -118,9 +118,7 @@ export function dashboardNext(
       return {
         title: open ? t("track.allRead") : t("dashboard.completed"),
         why: why || undefined,
-        to: step.practice
-          ? { path: "/tracks/" + step.practice.slug, hash: "#exercises" }
-          : browseTo,
+        to: step.practice ? trackExercisesPath(step.practice.slug) : browseTo,
         action: step.practice ? t("track.openPractice") : t("homeStart.browse"),
         ...(reviewDate
           ? {

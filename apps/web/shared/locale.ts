@@ -18,6 +18,10 @@ export function privateTrackPath(slug: string, locale: UiLocale = "en") {
   return localizedPath("/tracks/" + encodeURIComponent(slug), locale);
 }
 
+export function trackExercisesPath(slug: string, locale: UiLocale = "en") {
+  return privateTrackPath(slug, locale) + "/exercises";
+}
+
 export function alternateUrls(origin: string, path: string) {
   const en = origin + localizedPath(path, "en");
   return { en, ru: origin + localizedPath(path, "ru"), "x-default": en };

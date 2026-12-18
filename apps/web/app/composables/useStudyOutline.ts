@@ -24,9 +24,17 @@ export function useRailOutline() {
 export function useStudyOutline(source: () => StudyOutline | undefined) {
   const outline = useRailOutline();
   if (!outline) return;
+  // Only the visible page should drive the rail when switching cached Track tabs.
+  const active = ref(true);
+  onActivated(() => {
+    active.value = true;
+  });
+  onDeactivated(() => {
+    active.value = false;
+  });
   onMounted(() => {
     watch(
-      source,
+      () => (active.value ? source() : undefined),
       (data, _, onCleanup) => {
         if (!data) return;
         outline.value = data;

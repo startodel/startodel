@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TrackExerciseSummary } from "../../../ui-types/exercise";
 import { isTopicComplete, type TrackVisibility, type TrackLanguage } from "@startodel/core";
 import {
   sampleExerciseV2,
@@ -57,6 +58,30 @@ function save() {
 }
 const example = useSampleExercisePractice();
 const lessonTo = () => screenPath("lesson");
+const practiceTo = { path: screenPath("track"), query: { state: "exercises" } };
+const exercises: TrackExerciseSummary[] = [
+  {
+    id: "lag",
+    title: sampleExerciseV2.statement.goal,
+    locked: false,
+    remaining: [],
+    outcome: "not-started",
+  },
+  {
+    id: "prior",
+    title: "Clear the interval",
+    locked: true,
+    remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
+    outcome: "solved",
+  },
+  {
+    id: "timers",
+    title: "Compare two timers",
+    locked: true,
+    remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
+    outcome: "not-started",
+  },
+];
 </script>
 <template>
   <ShowcaseApp :current-track="state === 'topic' ? undefined : 'node'">
@@ -81,7 +106,7 @@ const lessonTo = () => screenPath("lesson");
             ? 'solved-with-help'
             : 'not-started'
       "
-      :back-to="screenPath('track')"
+      :back-to="practiceTo"
       :lesson-to="lessonTo"
     />
     <UiTrackNavigation
@@ -93,46 +118,14 @@ const lessonTo = () => screenPath("lesson");
       <UiContentAudit v-if="state === 'audit'" v-bind="sampleContentAudit" />
       <UiInviteCodes v-else v-bind="invites" />
     </UiTrackNavigation>
-    <UiTrackOverview
+    <UiTrackWorkspace
       v-else
-      v-model:selected="selected"
+      :practice="state === 'exercises'"
+      :programme-to="screenPath('track')"
+      :practice-to="practiceTo"
+      :exercise-count="exercises.length"
       :track="track"
       :links="sampleTrackPages"
-      :topics="topics"
-      :programme="sampleProgramme"
-      :exercises="[
-        {
-          id: 'lag',
-          title: sampleExerciseV2.statement.goal,
-          locked: false,
-          remaining: [],
-          outcome: 'not-started',
-        },
-        {
-          id: 'prior',
-          title: 'Clear the interval',
-          locked: true,
-          remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
-          outcome: 'solved',
-        },
-        {
-          id: 'timers',
-          title: 'Compare two timers',
-          locked: true,
-          remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
-          outcome: 'not-started',
-        },
-      ]"
-      :exercise-to="() => ({ path: screenPath('track'), query: { state: 'exercise' } })"
-      :edges="edges"
-      :details="details"
-      :next-action="
-        state === 'finished'
-          ? { kind: 'finished' }
-          : state === 'awaiting'
-            ? { kind: 'awaiting_author' }
-            : { kind: 'lesson', lessonId: sampleProgramme.find((l) => !l.read)!.id, started: true }
-      "
       :public-link="{ to: screenPath('public-track'), url: publicUrl }"
       :save-language="
         (tag) => {
@@ -162,8 +155,6 @@ const lessonTo = () => screenPath("lesson");
             }
           : undefined
       "
-      :lesson-to="lessonTo"
-      :topic-to="(id) => ({ path: screenPath('track'), query: { topic: id } })"
       @visibility="((agree = false), (open = true))"
     >
       <UiTrackVisibility
@@ -174,17 +165,49 @@ const lessonTo = () => screenPath("lesson");
         :saving="saving"
         @save="save"
       />
-      <template #progress>
-        <UiTrackProgress :data="sampleTrackProgress" :example-to="screenPath('lesson')" />
-      </template>
-      <template #summary>
-        <UiTrackAuthorSummary
-          :links="sampleTrackPages"
-          :audit="sampleContentAudit"
-          :learners="overview.counts"
-          :codes="invites.codes"
-        />
-      </template>
-    </UiTrackOverview>
+      <UiTrackPractice
+        v-if="state === 'exercises'"
+        :track="track.slug"
+        :exercises="exercises"
+        :lesson-to="lessonTo"
+        :exercise-to="() => ({ path: screenPath('track'), query: { state: 'exercise' } })"
+      />
+      <UiTrackOverview
+        v-else
+        :practice-to="practiceTo"
+        :exercises="exercises"
+        v-model:selected="selected"
+        :track="track"
+        :topics="topics"
+        :programme="sampleProgramme"
+        :edges="edges"
+        :details="details"
+        :next-action="
+          state === 'finished'
+            ? { kind: 'finished' }
+            : state === 'awaiting'
+              ? { kind: 'awaiting_author' }
+              : {
+                  kind: 'lesson',
+                  lessonId: sampleProgramme.find((l) => !l.read)!.id,
+                  started: true,
+                }
+        "
+        :lesson-to="lessonTo"
+        :topic-to="(id) => ({ path: screenPath('track'), query: { topic: id } })"
+      >
+        <template #progress>
+          <UiTrackProgress :data="sampleTrackProgress" :example-to="screenPath('lesson')" />
+        </template>
+        <template #summary>
+          <UiTrackAuthorSummary
+            :links="sampleTrackPages"
+            :audit="sampleContentAudit"
+            :learners="overview.counts"
+            :codes="invites.codes"
+          />
+        </template>
+      </UiTrackOverview>
+    </UiTrackWorkspace>
   </ShowcaseApp>
 </template>

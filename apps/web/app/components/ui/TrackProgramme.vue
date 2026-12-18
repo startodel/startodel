@@ -4,6 +4,7 @@ import type { BoardTopic, TopicState } from "../../ui-types/board";
 /** The expanded Topic follows the URL. The next Lesson's Topic stays marked while browsing. */
 const props = defineProps<{
   topics: BoardTopic[];
+  titled?: boolean;
   current?: string;
   states: Map<string, TopicState>;
 }>();
@@ -17,7 +18,9 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   <section class="s-stack" style="--s-gap: var(--s-3)" :aria-label="$t('nav.programme')">
     <header class="s-course-head">
       <div class="s-cluster">
-        <h2 class="s-subtitle">{{ graph ? $t("track.graph") : $t("track.programme") }}</h2>
+        <h2 v-if="graph || titled" class="s-subtitle">
+          {{ graph ? $t("track.graph") : $t("track.programme") }}
+        </h2>
         <span class="s-label"
           >{{ $t("count.topics", countArgs(topics.length)) }} ·
           {{ $t("count.lessons", countArgs(total)) }}</span

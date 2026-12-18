@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TrackPageLinks } from "../../ui-types/track";
 const props = defineProps<{
-  links?: TrackPageLinks;
+  links?: Partial<TrackPageLinks>;
   page: keyof TrackPageLinks;
   trackTitle?: string;
   lang?: string;
@@ -9,6 +9,12 @@ const props = defineProps<{
 const { t } = useI18n();
 const entries = computed(() => [
   { id: "track", to: props.links?.track, label: t("trackPages.track") },
+  {
+    id: "exercises",
+    to: props.links?.exercises?.to,
+    label: t("trackProgress.exercises"),
+    count: props.links?.exercises?.count,
+  },
   { id: "audit", to: props.links?.audit, label: t("trackPages.audit") },
   { id: "analytics", to: props.links?.analytics, label: t("trackPages.analytics") },
   { id: "codes", to: props.links?.codes, label: t("trackPages.codes") },
@@ -16,12 +22,24 @@ const entries = computed(() => [
 const title = computed(
   () =>
     ({
-      track: props.trackTitle ?? "",
+      track: "",
+      exercises: "",
       audit: t("audit.title"),
       analytics: t("analytics.title"),
       codes: t("invite.title"),
     })[props.page],
 );
+// A narrow author navigation scrolls horizontally. Keep the active link in view
+// on direct visits without scrolling the document or moving keyboard focus.
+const navigation = useTemplateRef("navigation");
+onMounted(() => {
+  const bar = navigation.value;
+  const current = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+  if (bar && current) {
+    const clipped = current.getBoundingClientRect().right - bar.getBoundingClientRect().right;
+    if (clipped > 0) bar.scrollLeft += clipped;
+  }
+});
 </script>
 <template>
   <div class="s-stack">
@@ -36,6 +54,7 @@ const title = computed(
       <div class="s-track-nav">
         <nav
           v-if="links"
+          ref="navigation"
           class="s-tabs__list s-track-nav__links"
           :aria-label="t('trackPages.label')"
         >
@@ -46,7 +65,8 @@ const title = computed(
                 :href="href"
                 :aria-current="entry.id === page ? 'page' : undefined"
                 @click="navigate"
-                >{{ entry.label }}</a
+                >{{ entry.label
+                }}<span v-if="entry.count" class="s-tabs__count"> · {{ $n(entry.count) }}</span></a
               >
             </NuxtLinkLocale>
           </template>
@@ -54,7 +74,7 @@ const title = computed(
         <slot name="tools" />
       </div>
     </div>
-    <h2 v-if="page !== 'track'" class="s-subtitle">{{ title }}</h2>
+    <h2 v-if="title" class="s-subtitle">{{ title }}</h2>
     <slot />
   </div>
 </template>
@@ -73,8 +93,8 @@ const title = computed(
 }
 .s-track-nav .s-tabs__list.s-track-nav__links {
   border: none;
-  flex-wrap: wrap;
-  gap: 0 var(--s-6);
+  max-width: 100%;
+  gap: var(--s-6);
 }
 .s-track-nav .s-track-nav__links .s-tabs__tab {
   font-size: var(--s-text-md);
@@ -96,12 +116,20 @@ const title = computed(
 @container s-main (max-width: 36rem) {
   .s-track-nav .s-tabs__list.s-track-nav__links {
     width: 100%;
-    gap: 0 var(--s-2);
+    gap: var(--s-4);
+  }
+  .s-track-nav .s-tabs__list.s-track-nav__links:has(> :nth-child(3)) {
+    gap: var(--s-2);
     justify-content: space-between;
   }
   .s-track-nav .s-track-nav__links .s-tabs__tab {
     min-height: var(--s-control-md);
     font-size: var(--s-text-sm);
+  }
+}
+@container s-main (max-width: 23rem) {
+  .s-track-nav__links:has(> :nth-child(5)) .s-tabs__count {
+    display: none;
   }
 }
 </style>

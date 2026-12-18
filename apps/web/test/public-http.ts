@@ -1158,6 +1158,7 @@ export function publicHttpTests(
     for (const prefix of ["", "/ru"]) {
       for (const [cabinet, canonical] of [
         ["/tracks/" + track.slug, page],
+        ["/tracks/" + track.slug + "/exercises", page],
         ["/lessons/" + lesson.id, page + "/lessons/" + lesson.id],
       ]) {
         for (const cookie of ["", b]) {
@@ -3225,6 +3226,7 @@ export function publicHttpTests(
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     for (const [from, to] of [
       ["/ru/tracks/" + bilingual.slug, ruTrack],
+      ["/ru/tracks/" + bilingual.slug + "/exercises", ruTrack],
       ["/ru/lessons/" + translated.id, "/ru" + stalePath],
       ["/ru/lessons/" + missing.id, missingPath],
       ["/tracks/" + russian.slug, onlyRu],

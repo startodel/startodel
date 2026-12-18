@@ -26,6 +26,7 @@ export const screenPath = (screen: string) => `/design/screens/${screen}`;
 
 export const sampleTrackPages = {
   track: screenPath("track"),
+  exercises: { to: { path: screenPath("track"), query: { state: "exercises" } }, count: 3 },
   audit: { path: screenPath("track"), query: { state: "audit" } },
   analytics: screenPath("analytics"),
   codes: { path: screenPath("track"), query: { state: "codes" } },

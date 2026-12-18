@@ -1,3 +1,4 @@
+import { nextStep } from "../server/lib/next-step";
 import { referenceBody } from "../../../packages/db/test/exercise-lesson.ts";
 import { randomUUID } from "node:crypto";
 import { forUser, type Database } from "@startodel/db";
@@ -1429,6 +1430,10 @@ export function readingHttpTests(
     expect(russianTrack).toContain("Русский");
     expect(russianTrack).toContain('lang="ru"');
 
+    const russianPractice = await page("/ru/tracks/" + track.slug + "/exercises");
+    expect(russianPractice).toContain("Циклы");
+    expect(russianPractice).toContain(ru.reading.label);
+
     const missingPage = await page("/ru/lessons/" + missing.id + "?track=" + track.slug);
     expect(missingPage).toContain(ru.reading.missingTitle);
     expect(missingPage).toContain(ru.reading.missing);
@@ -1523,6 +1528,10 @@ export function readingHttpTests(
     const queue = await (await request("/api/reviews", cookie)).json();
     const upcoming = queue.upcoming[0];
     expect(upcoming?.topicId).toBe(topic.id);
+    expect(nextStep(await data.getNextStepState())).toMatchObject({
+      href: "/tracks/" + track.slug + "/exercises",
+      unsolvedExercises: 1,
+    });
     const date = new Intl.DateTimeFormat("ru", {
       day: "numeric",
       month: "long",
@@ -1545,7 +1554,7 @@ export function readingHttpTests(
       expect(card).toContain(messages.track.allRead);
       expect(card).toContain(messages.track.openPractice);
       expect(card).toContain(prefix ? "Осталась 1 задача" : "1 exercise still open");
-      expect(card).toContain(prefix + "/tracks/" + track.slug + "#exercises");
+      expect(card).toContain(prefix + "/tracks/" + track.slug + "/exercises");
       expect(card).toContain(messages.next.completeReview.replace("{date}", formatted));
       expect(card).not.toContain(messages.next.plan);
       expect(card).not.toContain(messages.next.planPrompt);
@@ -1647,14 +1656,26 @@ export function readingHttpTests(
     async function page(path: string) {
       const response = await request(path, cookie);
       expect(response.status, path).toBe(200);
-      return (await response.text()).split('<script type="application/json"')[0]!;
+      // Check rendered elements without the inline component styles in the head.
+      return (await response.text())
+        .split("</head>")[1]!
+        .split('<script type="application/json"')[0]!;
     }
 
     for (const [prefix, messages] of [
       ["/ru", ru],
       ["", en],
     ] as const) {
-      const open = await page(prefix + "/tracks/" + track.slug);
+      const path = prefix + "/tracks/" + track.slug;
+      const open = await page(path);
+      expect(open).not.toContain("s-track-exercises");
+      expect(open.split('href="' + path + '/exercises"')).toHaveLength(4);
+      const practice = await page(path + "/exercises");
+      expect(practice).toContain("s-track-exercises");
+      expect(practice).toContain(messages.trackProgress.exercises + '<span class="s-tabs__count"');
+      expect(practice).toMatch(/<span class="s-tabs__count"[^>]*> · 2<\/span>/);
+      expect(practice).toContain('href="' + prefix + "/exercises/" + first.id + '"');
+      expect(practice).not.toMatch(/s-next-lesson|s-course__row|s-track-summary/);
       expect(open).toContain(messages.track.allRead);
       expect(open).toContain(messages.track.openPractice);
       expect(open).not.toContain(messages.dashboard.completed);
@@ -1686,6 +1707,11 @@ export function readingHttpTests(
       expect(empty).toContain(messages.dashboard.completed);
       expect(empty).not.toContain(messages.track.allRead);
       expect(empty).not.toContain(messages.track.openPractice);
+      expect(empty).not.toMatch(/href="[^"]*\/exercises"/);
+      const direct = await page(prefix + "/tracks/" + bare.slug + "/exercises");
+      expect(direct).toContain(messages.trackPractice.empty);
+      expect(direct).toContain(messages.track.backToProgramme);
+      expect(direct).not.toMatch(/href="[^"]*\/exercises"|s-track-exercises/);
     }
   });
 }
