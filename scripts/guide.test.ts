@@ -6,6 +6,7 @@ import {
   TopicObjectives,
   TopicSlug,
   TrackExerciseInput,
+  acceptsAnswer,
   checkTrack,
   exerciseV2Issues,
   lessonSizeWarnings,
@@ -143,11 +144,65 @@ test("the editorial Quiz explains each answer and gives feedback on every miscon
   }
 });
 
-test("the Exercise quality example is a warning-free Track Exercise body", () => {
-  const example = /^```json\n([\s\S]*?)\n```$/m.exec(workflow("references/exercise-quality"))?.[1];
-  if (!example) throw new Error("Missing Exercise v2 example");
-  const body = TrackExerciseInput.shape.body.parse(JSON.parse(example));
-  expect(exerciseV2Issues(body)).toEqual([]);
+test("every Exercise quality example is a warning-free Track Exercise body", () => {
+  const examples = [
+    ...workflow("references/exercise-quality").matchAll(/^```json\n([\s\S]*?)\n```$/gm),
+  ].map(([, json]) => JSON.parse(json) as Record<string, unknown>);
+  expect(examples.map((example) => example.kind)).toEqual(["write", "order", "answer", "explain"]);
+  const bodies = examples.map((example) => TrackExerciseInput.shape.body.parse(example));
+  for (const body of bodies) expect(exerciseV2Issues(body)).toEqual([]);
+  const [order, answer, explain] = [examples[1]!, examples[2]!, examples[3]!];
+  for (const example of [order, answer]) {
+    expect(example).not.toHaveProperty("runtime");
+    expect(example).not.toHaveProperty("command");
+    expect(example).not.toHaveProperty("files");
+    expect(example).not.toHaveProperty("checks");
+    expect(example.statement).toMatchObject({ examples: [] });
+  }
+  const items = order.items as { id: string }[];
+  const ids = items.map((item) => item.id);
+  expect(ids).toEqual(["marathon", "salamis", "delian", "peloponnesian"]);
+  expect(ids.slice().sort()).not.toEqual(ids);
+  expect(items.every((item) => !/^\d+$/.test(item.id))).toBe(true);
+  expect(order).not.toHaveProperty("correctOrder");
+  expect(answer).toMatchObject({ mode: "number", value: 2.5, tolerance: 0.05 });
+  expect(JSON.stringify(answer.statement)).toMatch(/milliseconds/);
+  expect(answer).not.toHaveProperty("acceptedAnswers");
+  const number = bodies[2];
+  if (!number || !("kind" in number) || number.kind !== "answer")
+    throw new Error("Expected a numeric answer");
+  for (const input of ["2.45", "2.5", "2.55", "2,5"])
+    expect(acceptsAnswer(number, input)).toBe(true);
+  for (const input of ["2.44", "2.56", "2.5 ms"]) expect(acceptsAnswer(number, input)).toBe(false);
+  expect(explain).toMatchObject({ files: [], checks: [] });
+  expect(explain).not.toHaveProperty("runtime");
+  expect(explain).not.toHaveProperty("command");
+  expect(explain.rubric).toHaveLength(3);
+  const lessonId = "lesson";
+  const report = checkTrack({
+    topics: ["practice"],
+    edges: [],
+    topicsContent: [
+      {
+        topicId: "topic",
+        slug: "practice",
+        lessons: [
+          {
+            id: lessonId,
+            title: "Practice",
+            blocks: [{ type: "theory", id: "idea", markdown: "Use the idea on a new case." }],
+          },
+        ],
+      },
+    ],
+    exercises: bodies.map((body, index) => ({
+      id: "exercise-" + index,
+      body,
+      unlockedBy: [lessonId],
+      relatedLessons: [lessonId],
+    })),
+  });
+  expect(report.issues.filter((issue) => issue.code.startsWith("exercise_"))).toEqual([]);
 });
 
 test("every worked reference payload passes its content write schema", () => {

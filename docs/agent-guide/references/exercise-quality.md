@@ -133,3 +133,145 @@ Before saving, check the draft against these questions.
   "explanation": "Seven rolls fill one tray and part of another, so rounding 7/6 up gives two labels. Rounding leaves whole numbers unchanged, including zero. The guard rejects negative orders before rounding can hide the error."
 }
 ```
+
+## Worked Track Exercise body: chronological order
+
+Create the items in the correct order. Ids name the events and do not sort into that order. Omit `runtime`, `files` and `checks`. Leave `examples` empty.
+
+```json
+{
+  "type": "exercise",
+  "kind": "order",
+  "title": "Order four Athenian events",
+  "introduction": "A museum label lists four moments in classical Athens as a jumble. A visitor asks you to put them in time.",
+  "statement": {
+    "goal": "Arrange the events from earliest to latest.",
+    "requirements": ["Include each event once."],
+    "examples": [],
+    "constraints": ["Treat each event as one moment."],
+    "estimatedMinutes": 5
+  },
+  "difficulty": "easy",
+  "capstone": false,
+  "items": [
+    {
+      "id": "marathon",
+      "text": "Athenians repel a Persian landing at Marathon"
+    },
+    {
+      "id": "salamis",
+      "text": "Greek ships defeat the Persian fleet at Salamis"
+    },
+    {
+      "id": "delian",
+      "text": "Athens organizes the Delian League against Persia"
+    },
+    {
+      "id": "peloponnesian",
+      "text": "Sparta and Athens begin the Peloponnesian War"
+    }
+  ],
+  "hints": [
+    {
+      "tier": "nudge",
+      "text": "Later institutions depend on earlier events. If one event creates the condition another needs, only one order is possible. A label that sorts the same events another way is wrong."
+    },
+    {
+      "tier": "concept",
+      "text": "Separate the two battles against Persia from the alliance and from the war between Greek cities. Ask which later event needs a Persian defeat before it can exist."
+    },
+    {
+      "tier": "near-solution",
+      "text": "Hold the alliance aside until you know which Persian battle had to come first. Place only that earliest battle, then decide the rest."
+    }
+  ],
+  "explanation": "The landing at Marathon comes before the sea battle at Salamis. Athens organizes the Delian League after those Persian defeats. The Peloponnesian War, between Sparta and Athens, comes last."
+}
+```
+
+## Worked Track Exercise body: numeric answer
+
+State the unit in the prompt. Set `mode` to `number` with `value` and an absolute `tolerance`. Omit `acceptedAnswers`, `runtime`, `files` and `checks`. Leave `examples` empty.
+
+```json
+{
+  "type": "exercise",
+  "kind": "answer",
+  "title": "Match the sunny exposure",
+  "introduction": "You metered a sunlit wall at f/16 and 1/100 s with ISO 100. You switch the camera to ISO 400 and keep f/16.",
+  "statement": {
+    "goal": "Give the shutter speed that keeps the same exposure, in milliseconds.",
+    "requirements": ["Give the speed to one decimal place."],
+    "examples": [],
+    "constraints": ["Change only the shutter."],
+    "estimatedMinutes": 5
+  },
+  "difficulty": "easy",
+  "capstone": false,
+  "mode": "number",
+  "value": 2.5,
+  "tolerance": 0.05,
+  "hints": [
+    {
+      "tier": "nudge",
+      "text": "One stop doubles or halves the light. When the ISO rises by one stop, the same shutter collects twice as much light, so a matching exposure needs a shutter twice as fast. Count the stops before you change the shutter."
+    },
+    {
+      "tier": "concept",
+      "text": "The camera moves from ISO 100 to ISO 400 while the aperture stays at f/16. The original shutter in the introduction is the quantity you will scale."
+    },
+    {
+      "tier": "near-solution",
+      "text": "Count how many times the ISO doubles between the two settings. Leave the conversion into milliseconds until that count is settled."
+    }
+  ],
+  "explanation": "ISO 400 is two stops more sensitive than ISO 100, a factor of four. 1/100 s is 10 ms, and dividing by four gives 2.5 ms."
+}
+```
+
+## Worked Track Exercise body: written explanation
+
+`explain` still takes empty `files` and `checks` arrays. Omit `runtime` and `command`. Put the criteria in `rubric` and the model answer in `explanation`. Leave `examples` empty.
+
+```json
+{
+  "type": "exercise",
+  "kind": "explain",
+  "title": "Read the aperture, not the motive",
+  "introduction": "A sunny outdoor frame has EXIF of f/2.8, 1/1000 s and ISO 100. The caption says the photographer opened the aperture to blur the background.",
+  "statement": {
+    "goal": "Separate the recorded exposure from the claimed motive.",
+    "requirements": [
+      "State only what the EXIF records.",
+      "Mark any motive as an inference and name evidence that would test it."
+    ],
+    "examples": [],
+    "constraints": ["Use only this frame and its caption."],
+    "estimatedMinutes": 6
+  },
+  "difficulty": "easy",
+  "capstone": false,
+  "files": [],
+  "checks": [],
+  "hints": [
+    {
+      "tier": "nudge",
+      "text": "A source supports only what it states. A purpose or result that the source never mentions is an inference, even when it is plausible. Ask for a further record before you treat that inference as fact."
+    },
+    {
+      "tier": "concept",
+      "text": "Read the EXIF line and the caption as two different sentences. Note which details each one actually contains."
+    },
+    {
+      "tier": "near-solution",
+      "text": "Write a first sentence that uses only the aperture, shutter and ISO from the EXIF. Do not add a reason yet."
+    }
+  ],
+  "rubric": [
+    "Reports the recorded aperture, shutter and ISO without stating a purpose.",
+    "Treats the blur motive as an inference rather than a fact in the EXIF.",
+    "Names a record that could test the motive, such as the photographer's stated intent or a comparison frame."
+  ],
+  "explanation": "The EXIF records f/2.8, 1/1000 s and ISO 100. It does not say why the aperture was open. Claiming the photographer wanted background blur is an inference. A note in the photographer's own words, or a second frame of the same subject at a smaller aperture, would test that inference."
+}
+```
