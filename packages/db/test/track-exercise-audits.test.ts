@@ -195,6 +195,46 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
     }
   });
 
+  test("deleting the Track while an Exercise audit waits does not deadlock with the cascading run deletion", async () => {
+    const { track, lesson } = await fixture();
+    const exercise = (await owner.createTrackExercise(track.id, {
+      body: explanation,
+      unlockedBy: [lesson.id],
+    }))!;
+    const run = (await owner.startAuditRun(track.id))!;
+    let audit!: Promise<unknown>;
+    await db.transaction(async (removing) => {
+      await removing.execute(
+        sql`select id from tracks where id=${track.id} and user_id=${owners[0]} for update`,
+      );
+      const waiter = Promise.withResolvers<number>();
+      audit = db.transaction(async (recording) => {
+        const { rows } = await recording.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        );
+        waiter.resolve(rows[0]!.pid);
+        return forUser(recording, owners[0]!).recordBlockAudits(run.id, [
+          { exerciseId: exercise.id, hash: blockHash(explanation), level: "green" },
+        ]);
+      });
+      // Observe both outcomes: deadlock detection may abort either transaction.
+      void audit.catch(() => {});
+      const pid = await waiter.promise;
+      await expect
+        .poll(
+          async () =>
+            (
+              await removing.execute<{ blocked: boolean }>(
+                sql`select pg_backend_pid() = any(pg_blocking_pids(${pid})) as blocked`,
+              )
+            ).rows[0]!.blocked,
+        )
+        .toBe(true);
+      await forUser(removing, owners[0]!).deleteTrack(track.id);
+    });
+    expect(await audit).toBeUndefined();
+  });
+
   test("a change holding the Track lock cannot race past the Invite Gate or stale Exercise audit check", async () => {
     const { track, lesson } = await fixture();
     const a = (await owner.createTrackExercise(track.id, {

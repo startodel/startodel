@@ -335,6 +335,27 @@ export function auditsForOwner(db: Connection, ownerId: string) {
     },
     recordBlockAudits(runId: string, input: BlockAudit[]) {
       return db.transaction(async (tx) => {
+        if (
+          Array.isArray(input) &&
+          input.some((a) => a && typeof a === "object" && "exerciseId" in a)
+        ) {
+          // A Track deletion takes the parent lock first and cascades to its Audit Runs.
+          // Locate the parent without locking the child, then recheck the run below.
+          const [parent] = await tx
+            .select({ id: tracks.id })
+            .from(tracks)
+            .where(
+              and(
+                eq(tracks.userId, ownerId),
+                inArray(
+                  tracks.id,
+                  tx.select({ id: auditRuns.trackId }).from(auditRuns).where(ownRun(runId)),
+                ),
+              ),
+            )
+            .for("share");
+          if (!parent) return;
+        }
         const [run] = await tx.select().from(auditRuns).where(ownRun(runId)).for("update");
         if (!run) return;
         if (run.finishedAt) throw new RangeError("Audit Run is finished");
@@ -342,8 +363,6 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         const lessonAudits = audits.filter((a) => "lessonId" in a);
         const exerciseAudits = audits.filter((a) => "exerciseId" in a);
         if (exerciseAudits.length) {
-          // Exercise writers and the Invite Gate take this same Track lock before child locks.
-          await auditTrackText(tx, ownerId, run.trackId).for("share");
           const rows = await exerciseRows(
             tx,
             ownerId,
