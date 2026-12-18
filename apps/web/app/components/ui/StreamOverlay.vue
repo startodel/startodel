@@ -50,8 +50,9 @@ const now = computed(
   () =>
     clock.value ?? (props.demo ? demoStart.value : Date.parse(props.snapshot?.generatedAt ?? "")),
 );
+const demoTurn = computed(() => Math.max(0, Math.floor((now.value - demoStart.value) / 10000)));
 const preview = computed<PublicOverlay>(() => {
-  const turn = Math.max(0, Math.floor((now.value - demoStart.value) / 10000));
+  const turn = demoTurn.value;
   const feed = Array.from({ length: 6 }, (_, index): OverlayEvent => {
     const n = turn - index;
     const slot = ((-n % 6) + 6) % 6;
@@ -105,7 +106,12 @@ function ago(at: string) {
       </header>
       <dl class="s-overlay__metrics">
         <div v-for="key in metricKeys" :key="key">
-          <dt>{{ metricLabels[key] }}</dt>
+          <dt>
+            <span>{{ metricLabels[key] }}</span>
+            <span>{{
+              key === "onlineNow" ? $t("overlay.window30m") : $t("overlay.window24h")
+            }}</span>
+          </dt>
           <dd>{{ data?.metrics[key] ?? "…" }}</dd>
         </div>
       </dl>
@@ -134,8 +140,8 @@ function ago(at: string) {
               <p class="s-overlay__action">
                 {{ verbs[item.kind] }}<template v-if="item.detail"> · {{ item.detail }}</template>
               </p>
-              <p v-if="item.itemTitle || item.trackTitle" class="s-overlay__subject">
-                {{ item.itemTitle || item.trackTitle }}
+              <p v-if="item.kind !== 'new_learner'" class="s-overlay__subject">
+                {{ item.itemTitle ?? item.trackTitle ?? $t("overlay.personalTrack") }}
               </p>
             </div>
           </li>
@@ -231,6 +237,10 @@ function ago(at: string) {
   font-size: var(--s-text-xs);
   line-height: 1.35;
 }
+.s-overlay__metrics dt span {
+  display: block;
+  white-space: nowrap;
+}
 .s-overlay__metrics dd {
   margin: 0;
   font-size: var(--s-text-2xl);
@@ -257,11 +267,17 @@ function ago(at: string) {
   position: relative;
 }
 .s-overlay__event {
+  /* Align every kind to the same three-line slot. A signup has no subject;
+     replacing it must not shift the bottom-anchored header or statistics. */
+  --overlay-row-padding: var(--s-2);
+  min-block-size: calc(
+    1px + 2 * var(--overlay-row-padding) + 2.9 * var(--s-text-xs) + 1.45 * var(--s-text-md)
+  );
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
   border-top: 1px solid var(--s-line);
-  padding: var(--s-2) var(--s-3);
+  padding: var(--overlay-row-padding) var(--s-3);
   background: var(--s-surface);
 }
 .s-overlay__icon {
@@ -317,6 +333,13 @@ function ago(at: string) {
   padding: var(--s-2) var(--s-3) var(--s-4);
   color: var(--s-muted);
 }
+/* Vue retains a leaving row until the next frame. It must not temporarily
+   become a seventh grid row, moving the entire overlay up and back. */
+.s-overlay-event-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  visibility: hidden;
+}
 .s-overlay-event-enter-active,
 .s-overlay-event-move {
   transition:
@@ -341,7 +364,7 @@ function ago(at: string) {
     padding-block: var(--s-2);
   }
   .s-overlay__event {
-    padding-block: var(--s-1);
+    --overlay-row-padding: calc(var(--s-1) / 2);
   }
 }
 @media (prefers-reduced-motion: reduce) {

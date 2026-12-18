@@ -10,6 +10,8 @@ test("the widget's live, anonymous, empty and demo states have localized copy", 
     expect(value, key).not.toMatch(/[—–]|(?<!\p{L})(?:мы|наш[а-я]*)(?!\p{L})/iu);
   }
   expect(ru.overlay.learner).toBe("Участник");
+  expect(ru.overlay.personalTrack).toBe("Личный трек");
+  expect(en.overlay.personalTrack).toBe("Personal track");
   expect(en.overlay.learner).toBe("Learner");
 });
 
