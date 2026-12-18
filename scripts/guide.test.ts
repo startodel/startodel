@@ -152,7 +152,7 @@ test("every Exercise quality example is a warning-free Track Exercise body", () 
   const bodies = examples.map((example) => TrackExerciseInput.shape.body.parse(example));
   for (const body of bodies) expect(exerciseV2Issues(body)).toEqual([]);
   const [order, answer, explain] = [examples[1]!, examples[2]!, examples[3]!];
-  for (const example of [order, answer]) {
+  for (const example of [order, answer, explain]) {
     expect(example).not.toHaveProperty("runtime");
     expect(example).not.toHaveProperty("command");
     expect(example).not.toHaveProperty("files");
@@ -174,9 +174,6 @@ test("every Exercise quality example is a warning-free Track Exercise body", () 
   for (const input of ["2.45", "2.5", "2.55", "2,5"])
     expect(acceptsAnswer(number, input)).toBe(true);
   for (const input of ["2.44", "2.56", "2.5 ms"]) expect(acceptsAnswer(number, input)).toBe(false);
-  expect(explain).toMatchObject({ files: [], checks: [] });
-  expect(explain).not.toHaveProperty("runtime");
-  expect(explain).not.toHaveProperty("command");
   expect(explain.rubric).toHaveLength(3);
   const lessonId = "lesson";
   const report = checkTrack({

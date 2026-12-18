@@ -297,6 +297,98 @@ test("predict shows a program and has an answer, explain has a rubric", () => {
     expect(Block.safeParse(input).success).toBe(false);
 });
 
+test("explain and predict omit empty file and Check lists, and write and fix still require files", () => {
+  const { files: _files, checks: _checks, kind: _kind, ...base } = task;
+  const statement = { ...shared.statement, examples: [] };
+  const explain = {
+    ...shared,
+    statement,
+    ...base,
+    kind: "explain" as const,
+    rubric: ["Separates the record from the inference."],
+    explanation: "The frame records the exposure. The motive is an inference.",
+  };
+  const shown = { path: "frame.txt", role: "readonly" as const, content: "f/2.8" };
+  const explainStep = {
+    id: "why",
+    instructions: "Separate the record from the motive.",
+    ...base,
+    kind: "explain" as const,
+    rubric: explain.rubric,
+    explanation: explain.explanation,
+  };
+  const predictStep = {
+    id: "output",
+    instructions: "State the printed line.",
+    ...base,
+    kind: "predict" as const,
+    explanation: "The program prints the sum.",
+    files: [{ ...visible, role: "readonly" as const }, solution],
+  };
+  const stepped = { ...shared, statement, steps: [explainStep, predictStep] };
+  const { id: _id, ...draft } = explain;
+  for (const body of [explain, { ...explain, files: [shown, solution] }, stepped]) {
+    const parsed = ExerciseV2Input.parse(body);
+    expect(parsed).toMatchObject(
+      "steps" in body
+        ? { steps: [{ files: [], checks: [] }, { checks: [] }] }
+        : { files: "files" in body ? body.files : [], checks: [] },
+    );
+    const { id: _id, ...withoutId } = body;
+    expect(TrackExerciseInput.shape.body.parse(withoutId)).toMatchObject(
+      "steps" in parsed ? { steps: parsed.steps } : { files: parsed.files, checks: parsed.checks },
+    );
+  }
+  expect(TrackExerciseEdit.parse(draft)).toMatchObject({ files: [], checks: [] });
+  function messages(value: unknown) {
+    const parsed = ExerciseV2Input.safeParse(value);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return "";
+    return parsed.error.issues.map((issue) => issue.message).join("\n");
+  }
+  const rejected = "Only write and fix accept Checks, hidden tests or starters";
+  const hidden = { ...visible, role: "hiddenTest" as const, path: "secret.test.js" };
+  expect(messages({ ...explain, checks: [check] })).toContain(rejected);
+  expect(messages({ ...explain, files: [hidden, solution] })).toContain(rejected);
+  expect(messages({ ...explain, files: [starter, solution] })).toContain(rejected);
+  expect(messages({ ...stepped, steps: [{ ...explainStep, checks: [check] }] })).toContain(
+    rejected,
+  );
+  const predict = {
+    ...shared,
+    statement,
+    ...base,
+    kind: "predict" as const,
+    explanation: "The program prints the sum.",
+    files: [{ ...visible, role: "readonly" as const }, solution],
+  };
+  expect(ExerciseV2Input.parse(predict)).toMatchObject({ checks: [] });
+  const { files: _predictFiles, ...predictWithoutFiles } = predict;
+  const missingProgram = messages(predictWithoutFiles);
+  expect(missingProgram).toContain("Supply the reference answer in a nonblank solution file");
+  expect(missingProgram).toContain("Show the program in a readonly or test file for predict");
+  for (const kind of ["write", "fix"] as const) {
+    const omitted = { ...shared, ...base, kind, explanation: "Use addition." };
+    expect(messages(omitted)).toContain("Supply an editable starter file for write or fix");
+    expect(
+      messages({
+        ...omitted,
+        ...runtime,
+        files: [starter, visible, solution],
+      }),
+    ).toContain("Supply at least one Check for executable work");
+    const { id: _id, ...track } = omitted;
+    expect(TrackExerciseInput.shape.body.safeParse(track).success).toBe(false);
+    expect(
+      messages({
+        ...shared,
+        ...runtime,
+        steps: [{ id: "work", instructions: "Change the program.", ...base, kind }],
+      }),
+    ).toContain("Supply an editable starter file for write or fix");
+  }
+});
+
 test("visible files and Checks alone reach the learner", () => {
   const block = ExerciseV2Input.parse({
     ...exercise,
