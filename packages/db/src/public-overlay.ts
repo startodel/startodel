@@ -13,7 +13,8 @@ export async function publicOverlayActivity(db: Connection): Promise<PublicOverl
     with actions(user_id, at, completed) as (
       select user_id, read_at, true from lesson_progress where read_at ${day}
       union all select user_id, created_at, true from quiz_attempts where created_at ${day}
-      union all select user_id, updated_at, true from track_exercise_outcomes where updated_at ${day}
+      -- Revealing a solution creates solved-with-help without a successful attempt.
+      union all select user_id, updated_at, outcome = 'solved' from track_exercise_outcomes where updated_at ${day}
       union all select user_id, created_at, false from exercise_attempts where created_at ${recent}
       union all select user_id, answered_at, false from grill_questions where answered_at ${recent}
       union all select user_id, created_at, false from enrollments where created_at ${recent}
@@ -36,7 +37,7 @@ export async function publicOverlayActivity(db: Connection): Promise<PublicOverl
       union all
       select 'exercise_solved', o.id, o.user_id, t.title, coalesce(x.body->>'title', x.body#>>'{statement,goal}'), null, o.updated_at
       from track_exercise_outcomes o join track_exercises x on x.id = o.exercise_id
-      join tracks t on t.id = x.track_id and t.visibility = 'public' where o.updated_at ${week}
+      join tracks t on t.id = x.track_id and t.visibility = 'public' where o.outcome = 'solved' and o.updated_at ${week}
       union all
       select 'track_joined', e.id, e.user_id, t.title, null, null, e.created_at
       from enrollments e join tracks t on t.id = e.track_id and t.visibility = 'public' where e.created_at ${week}

@@ -92,8 +92,17 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
         values (${a},uuidv7(),1,'Private grill',now())`);
         await tx.execute(sql`insert into exercise_attempts(user_id,track_owner_id,track_id,exercise_id,answer)
         values (${f},${a},${book},${exercise},'Private answer')`);
+        const beforeReveal = await publicOverlayActivity(tx);
+        const revealer = randomUUID();
+        await tx.execute(sql`insert into users(id,handle,login,created_at)
+          values (${revealer},'revealer','never-display',now()-interval '10 days')`);
+        await tx.execute(sql`insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome)
+          values (${revealer},${a},${exercise},'solved-with-help')`);
         const snapshot = await publicOverlayActivity(tx);
-        expect(snapshot.metrics).toEqual({ onlineNow: 6, newcomers24h: 0, completions24h: 6 });
+        expect(snapshot.feed).toEqual(beforeReveal.feed);
+        expect(snapshot.metrics.onlineNow).toBe(beforeReveal.metrics.onlineNow + 1);
+        expect(snapshot.metrics.completions24h).toBe(beforeReveal.metrics.completions24h);
+        expect(snapshot.metrics).toEqual({ onlineNow: 7, newcomers24h: 0, completions24h: 6 });
         expect(snapshot.feed.length).toBe(5);
         const event = (kind: string) => snapshot.feed.find((row) => row.kind === kind);
         expect(event("quiz_passed")).toMatchObject({

@@ -1487,6 +1487,13 @@ export function publicHttpTests(
       "insert into lesson_progress(user_id, lesson_owner_id, lesson_id, read_at) select $1, $2, id, now() from unnest($3::uuid[]) as id",
       [reader.id, author.id, [lesson.id, sourceLesson.id, privateLesson.id]],
     );
+    await db.$client.query(
+      `with x as (insert into track_exercises(user_id,track_id,position,body)
+         values ($1,$2,0,'{"title":"Reveal-only exercise sentinel"}') returning id)
+       insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome)
+         select $3,$1,x.id,'solved-with-help' from x`,
+      [author.id, track.id, reader.id],
+    );
     await expect
       .poll(
         async () => {
@@ -1510,6 +1517,7 @@ export function publicHttpTests(
       "onlineNow",
     ]);
     expect(value.feed.length).toBeLessThanOrEqual(8);
+    expect(JSON.stringify(value.feed)).not.toContain("Reveal-only exercise sentinel");
     expect(value.feed).toContainEqual(
       expect.objectContaining({ kind: "lesson_read", itemTitle: sourceLesson.title, handle: null }),
     );
