@@ -49,3 +49,7 @@ Tool-only clients can discover every chapter and worked reference with `read_gui
 `get_guide` defaults to `mode: "learn"` and keeps the learner’s Next Step from [ADR 0040](0040-active-track-next-step.md). In `mode: "author"`, use the Track Audience and omit the Owner’s Profile and progress. Without a Track, suggest choosing an owned Track with `list_tracks`. An Enrollment grants read access only. Offer reading and in-app Flags without embedding chapters that recommend edits.
 
 For an owned Track, suggest the first empty Topic, an open Flag and a subject needing inspection. Before the final `check_track` step, point to `get_track_audit` for missing Topic or Track Flow Audits and outstanding yellow or red findings. Keep the bounded reads of [ADR 0049](0049-subject-audits.md). The guide never runs the publishing checks. Passing them alone cannot confirm a Content Audit.
+
+## Amendment (accepted 2026-12-18)
+
+`initialize` reports `serverInfo.version` as `1.0.0+${contractVersion}`. An MCP client can detect a catalog change from that field without calling `get_guide`. Platform Owners and other learners each receive the version of the catalog they can see. Every request sets the version, including the first request before the per-catalog cache exists.

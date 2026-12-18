@@ -1,7 +1,7 @@
 import { requestTrackReset } from "../lib/track-reset";
 import { publicLinkFromTargets } from "../lib/public-link";
 import { ownerPublicTrackLink } from "../lib/reading";
-import { McpServer } from "@modelcontextprotocol/server";
+import { McpServer, type Implementation } from "@modelcontextprotocol/server";
 import {
   TrackPublishError,
   InviteAuditError,
@@ -48,10 +48,14 @@ export function createToolServer(
   platform: PlatformStats | undefined,
   connectionId?: string,
 ) {
-  const server = new McpServer(
-    { name: "Startodel", version: "1.0.0", icons: serverIcons(origin) },
-    { instructions },
-  );
+  // initialize reads this object when the request is handled. The version is filled in
+  // after registration, because the hash covers every Tool on this catalog.
+  const serverInfo: Implementation = {
+    name: "Startodel",
+    version: "1.0.0",
+    icons: serverIcons(origin),
+  };
+  const server = new McpServer(serverInfo, { instructions });
   const cachedVersion = contractVersions.get(!!platform);
   const catalog: ToolCatalog = {};
   const register = registerTools(server, cachedVersion ? undefined : catalog);
@@ -303,6 +307,7 @@ export function createToolServer(
   );
   const contractVersion = cachedVersion ?? deriveContractVersion(catalog, sections);
   if (!cachedVersion) contractVersions.set(!!platform, contractVersion);
+  serverInfo.version = `1.0.0+${contractVersion}`;
   for (const section of sections) {
     server.registerResource(
       section.id,

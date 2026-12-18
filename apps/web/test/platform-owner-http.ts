@@ -184,6 +184,61 @@ export function platformOwnerHttpTests() {
       expect(owner.contractVersion).not.toBe(learner.contractVersion);
     });
 
+    test("the first initialize on a fresh server reports each catalog contractVersion", async () => {
+      const databaseUrl = new URL(process.env.DATABASE_URL_TEST!);
+      databaseUrl.searchParams.set("options", "-c search_path=" + schema + " -c timezone=UTC");
+      const fresh = await startBuiltServer({
+        DATABASE_URL: databaseUrl.href,
+        NUXT_APP_SECRET: secret,
+        MAIL_TRANSPORT: "capture",
+        NUXT_OAUTH_GITHUB_REDIRECT_URL: issuer + "/auth/github",
+        NUXT_PLATFORM_OWNER_IDS: otherOwner + ", " + owner.toUpperCase(),
+      });
+      try {
+        const post = (token: string, method: string, params: object) =>
+          fetch(fresh.origin + "/mcp", {
+            method: "POST",
+            headers: {
+              authorization: "Bearer " + token,
+              accept: "application/json, text/event-stream",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          });
+        const initialize = async (token: string) => {
+          const response = await post(token, "initialize", {
+            protocolVersion: "2025-11-25",
+            capabilities: {},
+            clientInfo: { name: "catalog", version: "0" },
+          });
+          expect(response.status).toBe(200);
+          return response.json();
+        };
+        const guideVersion = async (token: string) => {
+          const response = await post(token, "tools/call", { name: "get_guide", arguments: {} });
+          expect(response.status).toBe(200);
+          const body = await response.json();
+          expect(body.result.isError).toBeFalsy();
+          return JSON.parse(body.result.content[0].text).contractVersion as string;
+        };
+
+        const learnerInit = await initialize(regularToken);
+        const ownerInit = await initialize(ownerToken);
+        const learnerVersion = learnerInit.result.serverInfo.version as string;
+        const ownerVersion = ownerInit.result.serverInfo.version as string;
+        expect(learnerVersion).toMatch(/^1\.0\.0\+[a-f0-9]{12}$/);
+        expect(ownerVersion).toMatch(/^1\.0\.0\+[a-f0-9]{12}$/);
+        expect(learnerVersion).not.toBe("1.0.0");
+        expect(ownerVersion).not.toBe(learnerVersion);
+        expect(learnerVersion).toBe(`1.0.0+${await guideVersion(regularToken)}`);
+        expect(ownerVersion).toBe(`1.0.0+${await guideVersion(ownerToken)}`);
+        expect((await initialize(regularToken)).result.serverInfo.version).toBe(learnerVersion);
+        expect((await initialize(ownerToken)).result.serverInfo.version).toBe(ownerVersion);
+      } finally {
+        await fresh.close();
+      }
+    }, 60_000);
+
     test("the overview counts distinct people, current content and recorded learning", async () => {
       const traffic = {
         visits7d: 5,
