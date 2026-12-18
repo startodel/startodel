@@ -229,16 +229,31 @@ export async function checkTrackExercisePage({
   await list.getByText(copy.trackPractice.done).waitFor();
   assert.equal(await list.getByRole("link", { name: body.title }).count(), 1);
   await capture("outcomes");
-  for (let i = 3; i <= 11; i++) {
+  for (let i = 3; i <= 12; i++) {
     await owner.createTrackExercise(track.id, {
       body: { ...body, title: body.title + " " + i },
       unlockedBy: [start.id],
     });
   }
+  const extra = await lesson(russian ? "Слагаемые" : "Addends");
+  await owner.createTrackExercise(track.id, {
+    body: {
+      ...body,
+      title: russian
+        ? "Восстановите порядок сложения нескольких целых чисел"
+        : "Reconstruct the order of addition for several integers",
+    },
+    unlockedBy: [extra.id],
+  });
   await page.setViewportSize({ width: 320, height: 700 });
   const selected = path + "?topic=" + topic.id + "&extra=kept";
   await visit(selected);
-  await page.locator(".s-next-lesson__practice").press("Enter");
+  const shortcut = page.locator(".s-next-lesson__practice");
+  const [icon, arrow] = await shortcut
+    .locator(".s-icon")
+    .evaluateAll((icons) => icons.map((el) => el.getBoundingClientRect().top));
+  assert.ok(Math.abs(icon - arrow) < 1, "The exercise count and arrow stay together");
+  await shortcut.press("Enter");
   const address = new URL(selected + "#exercises", page.url()).href;
   await page.waitForURL(address);
   await page.goBack();
@@ -251,14 +266,50 @@ export async function checkTrackExercisePage({
   });
   assert.equal(await list.locator(".s-practice-ready a").count(), 4);
   await list.locator(".s-practice-more").press("Enter");
-  assert.equal(await list.locator(".s-practice-ready a").count(), 9);
+  const links = list.locator(".s-practice-ready a");
+  assert.equal(await links.count(), 10);
+  const visibleFocus = async (target) => {
+    assert.ok(
+      await target.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return (
+          el.matches(":focus-visible") &&
+          box.top >= document.querySelector(".s-topbar").getBoundingClientRect().bottom &&
+          box.bottom <= document.querySelector(".s-shell__tabs").getBoundingClientRect().top
+        );
+      }),
+    );
+  };
+  await visibleFocus(links.nth(4));
+  await page.keyboard.press("Tab");
+  await visibleFocus(links.nth(5));
+  await list.locator(".s-practice-more").press("Space");
+  await visibleFocus(list.locator(".s-practice-more"));
+  await group(copy.trackPractice.after).press("Enter");
+  const number = list.locator('.s-practice-group li[value="13"] .s-label');
+  assert.ok(
+    await number.evaluate(
+      (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+    ),
+  );
+  await list.locator(".s-practice-head a").press("Enter");
+  await page.waitForURL(new URL(selected + "#s-main", address).href);
+  assert.ok(
+    await page.evaluate(
+      () =>
+        document.querySelector("h1").getBoundingClientRect().top >=
+        document.querySelector(".s-topbar").getBoundingClientRect().bottom,
+    ),
+  );
+  await shortcut.press("Enter");
+  await page.waitForURL(address);
   await catalog.press("Space");
   assert.equal(await catalog.getAttribute("aria-pressed"), "true");
   const catalogRows = list.locator(".s-practice-rows li");
   assert.equal(await catalogRows.count(), 10);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
-  assert.equal(await catalogRows.count(), 1);
+  assert.equal(await catalogRows.count(), 3);
   assert.equal(await catalogRows.first().getAttribute("value"), "11");
   const search = list.getByRole("searchbox");
   await search.fill("#02");
@@ -268,7 +319,7 @@ export async function checkTrackExercisePage({
   await list.locator(".s-practice-filters button").nth(1).press("Space");
   await list.getByText(copy.ui.noMatch).waitFor();
   await search.fill("");
-  assert.equal(await catalogRows.count(), 9);
+  assert.equal(await catalogRows.count(), 10);
   await page.setViewportSize({ width: 1440, height: 900 });
   // One non-code page covers both keyboards and both outcomes without hitting the Runner.
   const key = {

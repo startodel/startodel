@@ -576,6 +576,11 @@ export async function checkTrackWorkspace({
     await visit(prefix + path);
     await fit();
     assert.equal(await main.locator(".s-track-nav__links,.s-track-reading").count(), 0);
+    // The returning learner has finished one of eight Topics (12.5%).
+    assert.equal(
+      (await action.locator(".s-next-lesson__topics span").last().innerText()).replace(/\s/g, ""),
+      await page.locator(".s-programme__track .s-rail__percent").innerText(),
+    );
     await capture(index ? "learner-resume-1440" : "learner-start-1440-dark");
     await setup(index ? 768 : 390, index ? "dark" : "light");
     await visit(prefix + path);

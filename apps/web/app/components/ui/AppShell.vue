@@ -201,6 +201,7 @@ async function setCollapsed(value: boolean) {
   }
   .s-shell__main {
     padding: var(--s-5) var(--s-4) var(--s-10);
+    scroll-margin-top: var(--s-12);
   }
   .s-shell__main--flush {
     padding: 0;
