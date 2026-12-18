@@ -10,15 +10,6 @@ const props = defineProps<{
 defineEmits<{ load: [] }>();
 const { t } = useI18n();
 const track = computed(() => props.data?.perTrack[0]);
-function lessonTo({ lessonId, blockId }: { lessonId: string; blockId?: string }): LinkTarget {
-  return (
-    props.exampleTo ?? {
-      path: "/lessons/" + lessonId,
-      query: { track: track.value?.trackSlug },
-      hash: blockId ? "#lesson-block-" + blockId : undefined,
-    }
-  );
-}
 const next = computed(() => {
   const step = props.data?.nextStep;
   if (!step) return;
@@ -29,7 +20,10 @@ const next = computed(() => {
         icon: "lesson" as const,
         label: t("next.openLesson"),
         title: step.topic.title,
-        to: lessonTo({ lessonId: step.topic.firstLessonId }),
+        to: {
+          path: "/lessons/" + step.topic.firstLessonId,
+          query: { track: track.value?.trackSlug },
+        },
       };
     case "review":
       return {
@@ -50,7 +44,7 @@ const next = computed(() => {
 </script>
 <template>
   <div
-    v-if="failed || next || data?.dueReviews.length || data?.quizMistakes.length"
+    v-if="failed || next || data?.dueReviews.length"
     class="s-track-progress"
     role="group"
     :aria-label="$t('trackProgress.title')"
@@ -92,24 +86,6 @@ const next = computed(() => {
             "
             >{{ review.title }}</NuxtLinkLocale
           >
-        </div>
-      </UiModal>
-      <UiModal v-if="data.quizMistakes.length" :title="$t('trackProgress.mistakes')">
-        <template #trigger>
-          <UiButton variant="ghost" size="sm" icon="list" icon-right="chevron-right"
-            >{{ $t("trackProgress.mistakes") }} · {{ $n(data.quizMistakes.length) }}</UiButton
-          >
-        </template>
-        <div class="s-stack">
-          <div
-            v-for="q in data.quizMistakes"
-            :key="[q.lessonId, q.blockId, q.questionIndex].join('/')"
-          >
-            <NuxtLinkLocale class="s-link" :to="lessonTo(q)">{{ q.prompt }}</NuxtLinkLocale>
-            <p class="s-muted">
-              {{ $t("trackProgress.answer", { answer: q.chosen ?? $t("quiz.unknown") }) }}
-            </p>
-          </div>
         </div>
       </UiModal>
     </template>

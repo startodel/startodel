@@ -889,8 +889,6 @@
   "trackProgress": {
     "title": "Track progress",
     "reviews": "Due Reviews",
-    "mistakes": "Quiz mistakes",
-    "answer": "Your answer was {answer}",
     "exercises": "Exercises"
   },
   "trackPractice": {

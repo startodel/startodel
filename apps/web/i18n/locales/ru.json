@@ -889,8 +889,6 @@
   "trackProgress": {
     "title": "Прогресс по треку",
     "reviews": "Темы для повторения",
-    "mistakes": "Ошибки в тестах",
-    "answer": "Вы ответили «{answer}»",
     "exercises": "Задачи"
   },
   "trackPractice": {

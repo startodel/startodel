@@ -141,7 +141,7 @@ export function topicSelectionHttpTests(
         release();
         await review.waitFor();
         expect(await review.getAttribute("href")).toContain("/reviews/" + first.id + "/practice");
-        await page.getByRole("button", { name: /Quiz mistakes/ }).waitFor();
+        expect(await page.getByRole("button", { name: /Quiz mistakes/ }).count()).toBe(0);
         expect(Math.abs((await top()) - before)).toBeLessThan(2);
         expect(await tasks.getByRole("searchbox").isVisible()).toBe(true);
         await page.route(endpoint, (route) => route.fulfill({ status: 422 }), { times: 1 });

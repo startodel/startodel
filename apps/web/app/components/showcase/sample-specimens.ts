@@ -306,14 +306,5 @@ export const sampleTrackProgress = {
   ],
   nextStep: { kind: "review", title: "Event loop", href: "/reviews" },
   dueReviews: [{ topicId: "loop", title: "Event loop", hasQuiz: true }],
-  quizMistakes: [
-    {
-      lessonId: "events",
-      blockId: "quiz",
-      questionIndex: 0,
-      prompt: "Which callback runs first?",
-      chosen: "The timer",
-    },
-  ],
   trackExercises: { total: 3, solved: 1, solvedWithHelp: 1 },
 } satisfies import("../../ui-types/track").TrackProgress;
