@@ -89,13 +89,6 @@ export interface TrackProgress {
     lessonCount: number;
   }[];
   trackExercises?: { total: number; solved: number; solvedWithHelp: number };
-  quizMistakes: {
-    lessonId: string;
-    blockId: string;
-    questionIndex: number;
-    prompt: string;
-    chosen: string | null;
-  }[];
   dueReviews: { topicId: string; title: string; hasQuiz: boolean }[];
   nextStep:
     | { kind: "review"; title: string; href: string }
