@@ -635,9 +635,25 @@ async function exercise() {
           const card = document.querySelector(".s-overlay__feed");
           const list = card.querySelector("ol");
           const nums = [...metrics.querySelectorAll("dd")];
-          const rows = [...list.children];
+          // A first live poll can replace all SSR fixtures. A leaving row is
+          // deliberately retained out of flow until Chromium finishes its
+          // transition; it is not part of the current keyed snapshot.
+          const activeRows = () => [
+            ...list.querySelectorAll(":scope > li:not(.s-overlay-event-leave-active)"),
+          ];
+          const rows = activeRows();
           const initial = header.getBoundingClientRect().top;
-          const state = { header, metrics, card, list, nums, rows, initial, maxJump: 0 };
+          const state = {
+            header,
+            metrics,
+            card,
+            list,
+            nums,
+            rows,
+            activeRows,
+            initial,
+            maxJump: 0,
+          };
           const observer = new MutationObserver(() => {
             state.maxJump = Math.max(
               state.maxJump,
@@ -656,7 +672,12 @@ async function exercise() {
               s.metrics === document.querySelector(".s-overlay__metrics") &&
               s.list === s.card.querySelector("ol") &&
               s.nums.every((v, i) => v === s.metrics.querySelectorAll("dd")[i]),
-            rows: s.rows.slice(0, n).every((v, i) => v === s.list.children[i + offset]),
+            rows:
+              s.rows.length === 6 &&
+              s.activeRows().length === 6 &&
+              s.rows.slice(0, n).every((v, i) => v === s.activeRows()[i + offset]),
+            order: s.activeRows().map((e) => e.innerText),
+            previous: s.rows.map((e) => e.innerText),
             maxJump: s.read(),
           }),
           [n, offset],
