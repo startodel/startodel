@@ -8924,6 +8924,128 @@ export function learningMcpTests(
       });
     });
 
+    test("update_lesson names omitted link.url and callout.variant and does not write", async () => {
+      const { call, client } = await connect();
+      const db = environment().db;
+      await call("upsert_topics", {
+        topics: [{ slug: "boundaries", title: "Boundaries", language: "en" }],
+      });
+      const link = {
+        id: "docs",
+        type: "link",
+        url: "https://example.com/docs",
+        title: "Documentation",
+      };
+      const callout = {
+        id: "careful",
+        type: "callout",
+        variant: "tip",
+        markdown: "Check the boundary first.",
+      };
+      const blocks = [
+        ...Array.from({ length: 9 }, (_, index) => ({
+          id: "t" + index,
+          type: "theory",
+          markdown: "Idea " + index + ".",
+        })),
+        link,
+        callout,
+      ];
+      const { id } = await call("create_lesson", {
+        topic: "boundaries",
+        title: "Edges",
+        language: "en",
+        blocks,
+      });
+      const original = await call("get_lesson", { id });
+      const lessonRow = async () =>
+        (await db.$client.query("select revision, updated_at from lessons where id = $1", [id]))
+          .rows[0];
+      const translationCount = async () =>
+        (
+          await db.$client.query(
+            "select count(*)::int as count from lesson_translations where lesson_id = $1",
+            [id],
+          )
+        ).rows[0].count;
+      const before = await lessonRow();
+      expect(await translationCount()).toBe(0);
+      expect((await call("get_lesson", { id, language: "ru" })).translation).toBe("missing");
+      const translated = [
+        ...blocks.slice(0, 9).map((block) => ({ ...block, markdown: "Идея." })),
+        { ...link, title: "Документация" },
+        { ...callout, markdown: "Проверьте край." },
+      ];
+      const without = (source: Record<string, unknown>[], index: number, field: string) =>
+        source.map((block, i) => {
+          if (i !== index) return block;
+          const copy = { ...block };
+          delete copy[field];
+          return copy;
+        });
+      async function rejected(payload: unknown[]) {
+        const result = CallToolResultSchema.parse(
+          await client.callTool({
+            name: "update_lesson",
+            arguments: { id, language: "ru", dryRun: true, blocks: payload },
+          }),
+        );
+        expect(result.isError).toBe(true);
+        const content = result.content[0];
+        if (content?.type !== "text") throw new Error("Expected validation text");
+        expect(await call("get_lesson", { id })).toEqual(original);
+        expect(await translationCount()).toBe(0);
+        expect(await lessonRow()).toEqual(before);
+        return content.text;
+      }
+      const missingUrl = await rejected(without(translated, 9, "url"));
+      expect(missingUrl).toContain("blocks.9.url");
+      expect(missingUrl).not.toContain("blocks.10.variant");
+      const missingVariant = await rejected(without(translated, 10, "variant"));
+      expect(missingVariant).toContain("blocks.10.variant");
+      expect(missingVariant).not.toContain("blocks.9.url");
+      const missingBoth = await rejected(without(without(translated, 9, "url"), 10, "variant"));
+      expect(missingBoth).toContain("blocks.9.url");
+      expect(missingBoth).toContain("blocks.10.variant");
+      const preview = await call("update_lesson", {
+        id,
+        language: "ru",
+        dryRun: true,
+        blocks: translated,
+      });
+      expect(preview).toMatchObject({ dryRun: true, id, revision: original.revision });
+      expect(await call("get_lesson", { id })).toEqual(original);
+      expect((await call("get_lesson", { id, language: "ru" })).translation).toBe("missing");
+      expect(await translationCount()).toBe(0);
+      expect(await lessonRow()).toEqual(before);
+      const saved = await call("update_lesson", { id, language: "ru", blocks: translated });
+      expect(saved.blocks[9]).toMatchObject({
+        id: "docs",
+        type: "link",
+        url: link.url,
+        title: "Документация",
+      });
+      expect(saved.blocks[10]).toMatchObject({
+        id: "careful",
+        type: "callout",
+        variant: "tip",
+        markdown: "Проверьте край.",
+      });
+      expect(await call("get_lesson", { id })).toEqual(original);
+      expect(await lessonRow()).toEqual(before);
+      expect(await translationCount()).toBe(1);
+      const reading = await call("get_lesson", { id, language: "ru" });
+      expect(reading).toMatchObject({
+        translation: "up_to_date",
+        blocks: [
+          expect.objectContaining({ id: "t0", markdown: "Идея." }),
+          ...Array.from({ length: 8 }, () => expect.anything()),
+          expect.objectContaining({ url: link.url, title: "Документация" }),
+          expect.objectContaining({ variant: "tip", markdown: "Проверьте край." }),
+        ],
+      });
+    });
+
     test("Lesson Terms round-trip through authoring, Track content and ID-keyed Translations", async () => {
       const { call, client } = await connect();
       const contract = (await client.listTools()).tools.find(

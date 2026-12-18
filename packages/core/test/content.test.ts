@@ -1,7 +1,10 @@
 import { expect, test } from "vite-plus/test";
+import { z } from "zod";
 import {
   Block,
   BlockInput,
+  BlockUpdatePayload,
+  LessonBlockUpdates,
   LessonBlocks,
   lessonSizeMetrics,
   prepareLessonBlocks,
@@ -435,6 +438,63 @@ test("authored options keep their inline feedback and validate it at the option 
     0,
     "feedback",
   ]);
+});
+
+test("a Lesson Translation names omitted immutable Block fields", () => {
+  const opening = Array.from({ length: 9 }, (_, index) => ({
+    type: "theory",
+    id: "t" + index,
+    markdown: "Idea " + index + ".",
+  }));
+  const link = {
+    id: "docs",
+    type: "link",
+    url: "https://example.com/docs",
+    title: "Документация",
+  };
+  const callout = {
+    id: "careful",
+    type: "callout",
+    variant: "tip",
+    markdown: "Проверьте край.",
+  };
+  const shape = z.object({
+    blocks: LessonBlockUpdates,
+    language: z.string(),
+    dryRun: z.boolean(),
+  });
+  const paths = (blocks: unknown[]) => {
+    const result = shape.safeParse({ language: "en", dryRun: true, blocks });
+    expect(result.success).toBe(false);
+    if (result.success) return "";
+    return result.error.issues.map((issue) => issue.path.join(".")).join(", ");
+  };
+  const translated = [...opening, link, callout];
+  const without = (blocks: Record<string, unknown>[], index: number, field: string) =>
+    blocks.map((block, i) => {
+      if (i !== index) return block;
+      const copy = { ...block };
+      delete copy[field];
+      return copy;
+    });
+  expect(paths(without(translated, 9, "url"))).toBe("blocks.9.url");
+  expect(paths(without(translated, 10, "variant"))).toBe("blocks.10.variant");
+  expect(paths(without(without(translated, 9, "url"), 10, "variant"))).toBe(
+    "blocks.9.url, blocks.10.variant",
+  );
+  expect(shape.safeParse({ language: "en", dryRun: true, blocks: translated }).success).toBe(true);
+  expect(BlockUpdatePayload.safeParse({ type: "code", title: "Two files" }).success).toBe(true);
+  const notes = LessonBlockUpdates.safeParse([
+    {
+      type: "code",
+      id: "demo",
+      language: "js",
+      code: "const a = 1\n",
+      notes: [{ line: 2, text: "Missing" }],
+    },
+  ]);
+  expect(notes.success).toBe(false);
+  if (!notes.success) expect(notes.error.issues[0]?.message).toContain("notes[0].line");
 });
 
 test("Track Audience and Topic Objectives validate single lines and preserve authored markers", () => {
