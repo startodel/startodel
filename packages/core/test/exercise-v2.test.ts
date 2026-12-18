@@ -56,6 +56,90 @@ const exercise = { ...shared, ...runtime, ...task };
 const step = { ...task, id: "implement", instructions: "Add the numbers." };
 const stepped = { ...shared, ...runtime, steps: [step, { ...step, id: "repair", kind: "fix" }] };
 
+test("check_track measures only displayed Exercise files and fenced lines in authored fields", () => {
+  const fence = (n: number) =>
+    ["Long prose. ".repeat(11), "", "```js", "a".repeat(n), "```"].join("\n");
+  function findingsAt(n: number, multi: boolean) {
+    const source = ["a".repeat(80), "b".repeat(n)].join("\n");
+    const files = [
+      { ...starter, content: source },
+      { path: "data.js", role: "readonly", content: source },
+      { ...visible, content: visible.content + "\n//" + "t".repeat(90) },
+      { ...solution, content: solution.content + "\n//" + "s".repeat(90) },
+      {
+        path: "other.test.js",
+        role: "hiddenTest",
+        content: "test('private', () => {})\n//" + "h".repeat(90),
+      },
+    ];
+    const task = {
+      ...step,
+      instructions: fence(n),
+      files,
+      checks: [check, { ...check, id: "private", visibility: "hidden" }],
+    };
+    const { id: _stepId, ...single } = task;
+    const body = TrackExerciseInput.shape.body.parse({
+      ...shared,
+      id: undefined,
+      ...runtime,
+      introduction: fence(n),
+      statement: {
+        ...shared.statement,
+        goal: fence(n),
+        requirements: [fence(80), fence(n)],
+        constraints: [fence(n)],
+      },
+      ...(multi ? { steps: [task] } : single),
+    });
+    const report = checkTrack({
+      topics: ["test"],
+      edges: [],
+      topicsContent: [
+        {
+          topicId: "topic",
+          slug: "test",
+          lessons: [
+            {
+              id: "lesson",
+              title: "Test",
+              blocks: [{ type: "theory", id: "intro", markdown: "Trace the program." }],
+            },
+          ],
+        },
+      ],
+      exercises: [{ id: "exercise", body, unlockedBy: ["lesson"], relatedLessons: [] }],
+    });
+    expect(report.ok).toBe(true);
+    return report.issues.filter(({ code }) => code === "code_line_too_long");
+  }
+  for (const multi of [true, false]) {
+    expect(findingsAt(80, multi)).toEqual([]);
+    const findings = findingsAt(81, multi);
+    const prefix = multi ? "steps[0]." : "";
+    const paths = [
+      "introduction",
+      "statement.goal",
+      "statement.requirements[1]",
+      "statement.constraints[0]",
+      prefix + "instructions",
+      prefix + "files[0].content",
+      prefix + "files[1].content",
+    ];
+    expect(findings).toHaveLength(paths.length);
+    expect(new Set(findings.map(({ patchPath }) => patchPath))).toEqual(new Set(paths));
+    for (const finding of findings) {
+      expect(finding).toMatchObject({ exerciseId: "exercise", severity: "warning" });
+      expect(finding.stepId).toBe(finding.patchPath?.startsWith("steps[") ? step.id : undefined);
+      expect(finding.message).toMatch(
+        finding.patchPath?.endsWith(".content")
+          ? /Line 2 .*81 characters/
+          : /Line 4 .*81 characters/,
+      );
+    }
+  }
+});
+
 test("a Track Exercise keeps the v2 Block Hash and requires executable write and fix tasks", () => {
   const { id, ...body } = stepped;
   const lesson = "abcd1234-0000-4000-8000-000000000001";

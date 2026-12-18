@@ -6,6 +6,7 @@ import {
 } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { distinctiveHiddenTestLines, lessonTeachingIssues } from "./lesson-quality.ts";
+import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
@@ -25,6 +26,7 @@ import {
   ANSWER_SKEW_MIN_SHARE_NUMERATOR,
   LESSON_TARGET_MINUTES,
   lessonSizeMetrics,
+  visitBlockFields,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -81,6 +83,7 @@ export type TrackCheckIssueCode =
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_code_too_long"
+  | "code_line_too_long"
   | "lesson_too_many_code_blocks"
   // Legacy reports can contain these two codes. New checks never emit them.
   | "theory_too_short"
@@ -236,6 +239,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
+  "code_line_too_long",
   "lesson_too_many_code_blocks",
   "theory_too_short",
   "code_explanation_too_short",
@@ -971,6 +975,62 @@ function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
   return issues;
 }
 
+const CODE_LINE_LIMIT = 80;
+const markdown = lessonMarkdownParser();
+
+/** Report one line per field; for a fence the line number is relative to the Markdown field. */
+function codeLineWarning(patchPath: string, value: string, fenced = false) {
+  if (value.length <= CODE_LINE_LIMIT) return;
+  let length = CODE_LINE_LIMIT;
+  let line = 0;
+  function scan(source: string, firstLine: number) {
+    for (const [i, text] of source.split(/\r\n?|\n/).entries()) {
+      if (text.length <= length) continue;
+      // Count Unicode code points, not UTF-16 code units.
+      const chars = Array.from(text).length;
+      if (chars > length) {
+        length = chars;
+        line = firstLine + i;
+      }
+    }
+  }
+  if (fenced) {
+    if (!value.includes("```") && !value.includes("~~~")) return;
+    for (const token of markdown.parse(value, {}))
+      if (token.type === "fence" && token.map) scan(token.content, token.map[0] + 2);
+  } else scan(value, 1);
+  if (line)
+    return {
+      code: "code_line_too_long" as const,
+      severity: "warning" as const,
+      patchPath,
+      message: `Line ${line} in ${patchPath} is ${length} characters; break it into lines of at most ${CODE_LINE_LIMIT}.`,
+    };
+}
+
+function* exerciseCodeLines(body: StoredExercise) {
+  const { statement } = body;
+  yield codeLineWarning("introduction", body.introduction, true);
+  yield codeLineWarning("statement.goal", statement.goal, true);
+  for (const key of ["requirements", "constraints"] as const)
+    for (const [i, value] of statement[key].entries())
+      yield codeLineWarning(`statement.${key}[${i}]`, value, true);
+
+  for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
+    const prefix = "steps" in body ? `steps[${i}].` : "";
+    const step = "steps" in body ? { stepId: body.steps[i]!.id } : {};
+    if ("instructions" in task && typeof task.instructions === "string") {
+      const warning = codeLineWarning(prefix + "instructions", task.instructions, true);
+      if (warning) yield { ...warning, ...step };
+    }
+    for (const [j, file] of task.files.entries()) {
+      if (file.role !== "starter" && file.role !== "readonly") continue;
+      const warning = codeLineWarning(`${prefix}files[${j}].content`, file.content);
+      if (warning) yield { ...warning, ...step };
+    }
+  }
+}
+
 export const MIN_WRITE_CHECKS = 3;
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">> &
   Pick<TrackCheckIssue, "stepId">;
@@ -1150,6 +1210,8 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           }),
         );
       }
+      for (const warning of exerciseCodeLines(body))
+        if (warning) issues.push(draft({ ...warning, slugs: [], exerciseId }));
       for (const warning of exerciseV2Issues(body))
         issues.push(draft({ ...warning, severity: "warning", slugs: [], exerciseId }));
     }
@@ -1337,6 +1399,24 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(record, declarations, exampleIdentifiers);
+        if (record?.type === "code" || record?.type === "quiz")
+          visitBlockFields(record, (path, value, group) => {
+            // Quiz prompts are inline-only today; a legacy prompt may still contain a fence.
+            if (group !== "code" && !(record.type === "quiz" && path.endsWith(".prompt"))) return;
+            const warning = codeLineWarning(path, value, group !== "code");
+            if (warning)
+              issues.push(
+                draft(
+                  {
+                    ...place,
+                    blockId: typeof record.id === "string" ? record.id : undefined,
+                    ...warning,
+                  },
+                  topicIndex + 1,
+                  lessonIndex,
+                ),
+              );
+          });
         if (record?.type !== "quiz") continue;
         const previous = records[blockIndex - 1];
         const followsCode = isCodeExample(previous);
