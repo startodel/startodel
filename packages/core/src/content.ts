@@ -988,8 +988,18 @@ export function blockUnionError(
       if (detail) return detail;
     }
   }
-  // A patch set shares the op union with replace. Surface the key or value
-  // error instead of the outer "Invalid input".
+  // A patch set shares this union with replace, update, and insert. Surface a
+  // set error only for an input that is itself a patch set. Other ops fail the
+  // set branch too, and that branch's "expected record" message is not theirs.
+  const input = issue.input;
+  if (
+    !input ||
+    typeof input !== "object" ||
+    !("op" in input) ||
+    input.op !== "patch" ||
+    !("set" in input)
+  )
+    return;
   for (const nested of issue.errors.flat()) {
     if (nested.path[0] === "set") return nested.path.join(".") + ": " + nested.message;
   }

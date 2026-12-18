@@ -65,22 +65,23 @@ const check = {
   onFail: "Check both inputs.",
 };
 
+async function toolText(client: Client, name: string, args: Record<string, unknown>) {
+  const result = await client.callTool({ name, arguments: args });
+  expect(result.isError, name).toBe(true);
+  const content = result.content[0];
+  if (content?.type !== "text") throw new Error("Expected text from " + name);
+  expect(content.text, name).toContain("Input validation error");
+  expect(content.text, name).not.toContain("handler reached");
+  return content.text;
+}
+
 async function rejection(
   client: Client,
   name: string,
   args: Record<string, unknown>,
   field: string,
 ) {
-  const result = await client.callTool({
-    name,
-    arguments: args,
-  });
-  expect(result.isError, name + " " + field).toBe(true);
-  const content = result.content[0];
-  if (content?.type !== "text") throw new Error("Expected text from " + name);
-  expect(content.text, name).toContain("Input validation error");
-  expect(content.text, name + " " + field).toContain(field);
-  expect(content.text, name).not.toContain("handler reached");
+  expect(await toolText(client, name, args), name + " " + field).toContain(field);
 }
 
 test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON Schema keywords", async () => {
@@ -190,24 +191,33 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
       },
       "checks",
     );
-    await rejection(
-      learner.client,
-      "edit_lesson_blocks",
-      {
+    const link = { type: "link", title: "Docs" };
+    const callout = { type: "callout", title: "Careful", markdown: "Watch this." };
+    for (const [label, op] of [
+      ["update link", { op: "update", blockId: "intro", block: link }],
+      ["update callout", { op: "update", blockId: "intro", block: callout }],
+      ["insert link", { op: "insert", block: link }],
+      ["unknown op", { op: "rename", blockId: "intro" }],
+    ] as const) {
+      const text = await toolText(learner.client, "edit_lesson_blocks", {
         lessonId: lesson,
-        ops: [{ op: "patch", blockId: "intro", set: {} }],
-      },
-      "path",
-    );
-    await rejection(
-      learner.client,
-      "edit_lesson_blocks",
-      {
-        lessonId: lesson,
-        ops: [{ op: "patch", blockId: "intro", set: { ["a".repeat(201)]: "x" } }],
-      },
-      "Invalid key",
-    );
+        ops: [op],
+      });
+      expect(text, label).not.toContain("set:");
+      expect(text, label).not.toContain("expected record");
+    }
+    const emptySet = await toolText(learner.client, "edit_lesson_blocks", {
+      lessonId: lesson,
+      ops: [{ op: "patch", blockId: "intro", set: {} }],
+    });
+    expect(emptySet).toContain("set:");
+    expect(emptySet).toContain("path");
+    const longKey = await toolText(learner.client, "edit_lesson_blocks", {
+      lessonId: lesson,
+      ops: [{ op: "patch", blockId: "intro", set: { ["a".repeat(201)]: "x" } }],
+    });
+    expect(longKey).toContain("set.");
+    expect(longKey).toContain("Invalid key");
 
     const saved = await learner.client.callTool({
       name: "create_track_exercise",
