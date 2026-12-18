@@ -1,20 +1,87 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { expect, test } from "vite-plus/test";
+import { advertisedJsonSchema } from "../server/mcp/json-schema";
 import { createToolServer } from "../server/mcp/tools";
 import type { PlatformStats } from "../server/mcp/platform";
 import type { UserData } from "../server/mcp/register";
 
 const banned = ["not", "propertyNames", "$ref", "$defs", "if", "then", "else", "x-mcp-omit"];
+const unicodeProperty = /\\[pP]\{/;
+const schemaValue = new Set([
+  "additionalItems",
+  "additionalProperties",
+  "contains",
+  "contentSchema",
+  "else",
+  "if",
+  "items",
+  "not",
+  "then",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+]);
+const schemaList = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+const schemaMap = new Set(["dependentSchemas", "patternProperties", "properties"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function at(value: unknown, path: string[]): unknown {
+  let current = value;
+  for (const key of path) {
+    if (!isRecord(current)) return;
+    current = current[key];
+  }
+  return current;
+}
 
 function offenders(value: unknown, path = ""): string[] {
   if (Array.isArray(value))
     return value.flatMap((item, index) => offenders(item, path + "[" + index + "]"));
-  if (!value || typeof value !== "object") return [];
+  if (!isRecord(value)) return [];
   return Object.entries(value).flatMap(([key, child]) => {
     const here = path + "." + key;
     return [...(banned.includes(key) ? [here] : []), ...offenders(child, here)];
   });
+}
+
+function advertisedIssues(value: unknown, path = ""): string[] {
+  if (value === true) return [path + " boolean true"];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      typeof item === "boolean" ? [] : advertisedIssues(item, path + "[" + index + "]"),
+    );
+  }
+  if (!isRecord(value)) return [];
+  const issues: string[] = [];
+  if (typeof value.pattern === "string") {
+    if (unicodeProperty.test(value.pattern)) issues.push(path + ".pattern " + value.pattern);
+    try {
+      new RegExp(value.pattern);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "invalid pattern";
+      issues.push(path + ".pattern " + message);
+    }
+  }
+  if (typeof value.items === "boolean") issues.push(path + ".items boolean");
+  for (const [key, child] of Object.entries(value)) {
+    const here = path + "." + key;
+    if (child === true && schemaValue.has(key)) issues.push(here + " boolean true");
+    if (schemaList.has(key) && Array.isArray(child)) {
+      for (const [index, item] of child.entries()) {
+        if (item === true) issues.push(here + "[" + index + "] boolean true");
+      }
+    }
+    if (schemaMap.has(key) && isRecord(child)) {
+      for (const [name, item] of Object.entries(child)) {
+        if (item === true) issues.push(here + "." + name + " boolean true");
+      }
+    }
+    if (typeof child !== "boolean") issues.push(...advertisedIssues(child, here));
+  }
+  return issues;
 }
 
 const data = new Proxy({} as UserData, {
@@ -84,6 +151,36 @@ async function rejection(
   expect(await toolText(client, name, args), name + " " + field).toContain(field);
 }
 
+test("advertised schemas omit unicode property patterns and boolean true subschemas", () => {
+  expect(
+    advertisedJsonSchema({
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        answer: { type: "string", pattern: "[^\\s\\p{P}]", minLength: 1 },
+        other: { type: "string", pattern: "\\P{L}+" },
+        kept: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+        flag: { const: true },
+      },
+      anyOf: [
+        true,
+        { type: "array", items: true, uniqueItems: true },
+        { additionalProperties: true },
+      ],
+    }),
+  ).toEqual({
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      answer: { type: "string", minLength: 1 },
+      other: { type: "string" },
+      kept: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+      flag: { const: true },
+    },
+    anyOf: [{}, { type: "array", items: {}, uniqueItems: true }, { additionalProperties: {} }],
+  });
+});
+
 test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON Schema keywords", async () => {
   const learner = await connect();
   const owner = await connect({} as PlatformStats);
@@ -109,25 +206,39 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         (branch) => !Object.hasOwn(branch.properties ?? {}, "id"),
       ),
     ).toBe(true);
-    const blocks = JSON.stringify(
-      learnerTools.find((tool) => tool.name === "edit_lesson_blocks")!.inputSchema,
-    );
+    const blocksSchema = learnerTools.find(
+      (tool) => tool.name === "edit_lesson_blocks",
+    )!.inputSchema;
+    const blocks = JSON.stringify(blocksSchema);
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
+    const expectedCount = { learner: 75, owner: 83 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],
     ] as const) {
-      expect(tools.length, label).toBeGreaterThan(10);
+      expect(tools, label).toHaveLength(expectedCount[label]);
       for (const tool of tools) {
         const found = [
           ...offenders(tool.inputSchema, tool.name + ".inputSchema"),
           ...offenders(tool.outputSchema, tool.name + ".outputSchema"),
+          ...advertisedIssues(tool.inputSchema, tool.name + ".inputSchema"),
+          ...advertisedIssues(tool.outputSchema, tool.name + ".outputSchema"),
         ];
         expect(found, label + " " + tool.name).toEqual([]);
       }
     }
+    const branches = at(blocksSchema, ["properties", "ops", "items", "anyOf"]);
+    const setBranch = Array.isArray(branches)
+      ? branches.find((branch) => isRecord(at(branch, ["properties", "set"])))
+      : undefined;
+    const setVariants = at(setBranch, ["properties", "set", "additionalProperties", "anyOf"]);
+    expect(isRecord(setBranch) && setBranch.additionalProperties).toBe(false);
+    expect(Array.isArray(setVariants)).toBe(true);
+    if (!Array.isArray(setVariants)) throw new Error("expected set variants");
+    expect(setVariants[4]).toMatchObject({ type: "array", items: {} });
+    expect(setVariants[5]).toMatchObject({ type: "object", additionalProperties: {} });
 
     const create = { trackId: lesson, body: answer, unlockedBy: [lesson] };
     await rejection(
@@ -157,6 +268,14 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
       },
       "checks",
     );
+    for (const sample of ["...", "!!!"]) {
+      const text = await toolText(learner.client, "create_track_exercise", {
+        ...create,
+        body: { ...answer, acceptedAnswers: [sample] },
+      });
+      expect(text, sample).toContain("acceptedAnswers");
+      expect(text, sample).toContain("Supply a non-empty answer before trailing punctuation");
+    }
     await rejection(
       learner.client,
       "update_track_exercise",
