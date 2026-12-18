@@ -1070,7 +1070,8 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         if (file.role !== "hiddenTest") inspect(`${prefix}files[${j}].content`, file.content);
       });
       inspect(`${prefix}explanation`, task.explanation);
-      task.rubric?.forEach((item, j) => inspect(`${prefix}rubric[${j}]`, item));
+      if ("rubric" in task && task.rubric)
+        task.rubric.forEach((item, j) => inspect(`${prefix}rubric[${j}]`, item));
     }
   }
   return issues;

@@ -158,7 +158,8 @@ function overlayTask(
     task.checks = task.checks.map((check, i) => ({ ...check, ...checks[i] }));
   }
   if (fields.rubric) {
-    if (task.kind !== "explain" || fields.rubric.length !== task.rubric?.length)
+    if (task.kind !== "explain") throw new RangeError("Keep the original rubric.");
+    if (fields.rubric.length !== task.rubric?.length)
       throw new RangeError("Keep the original rubric.");
     task.rubric = fields.rubric;
   }

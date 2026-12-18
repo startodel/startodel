@@ -3,6 +3,7 @@ import type { mcpData } from "../lib/database";
 import { RunnerError } from "../lib/runner";
 import { isUuid, LessonTerm, MasteryLevel, TopicSlug, TrackSlug } from "@startodel/core";
 import { z } from "zod";
+import { advertisedJsonSchema } from "./json-schema";
 
 export type UserData = NonNullable<Awaited<ReturnType<typeof mcpData>>>["data"];
 export const id = z.guid();
@@ -134,6 +135,45 @@ export type ToolCatalog = Record<
   { description?: string; inputSchema: object; outputSchema?: object; annotations?: object }
 >;
 
+type ListedSchema = {
+  "~standard": {
+    jsonSchema: {
+      input: (params?: { target?: string }) => object;
+      output: (params?: { target?: string }) => object;
+    };
+  };
+};
+
+// tools/list converts the schema the SDK stores. Wrap it so that conversion
+// matches the catalog hash and omits keywords ChatGPT Apps rejects.
+function advertise<T extends z.ZodType>(schema: T): T & ListedSchema {
+  const original = schema["~standard"] as unknown as ListedSchema["~standard"] &
+    Record<string, unknown>;
+  const cache = new Map<"input" | "output", object>();
+  const convert = (io: "input" | "output") => {
+    const cached = cache.get(io);
+    if (cached) return structuredClone(cached);
+    const json = advertisedJsonSchema(original.jsonSchema[io]({ target: "draft-2020-12" }));
+    if (!json || typeof json !== "object" || Array.isArray(json))
+      throw new Error("MCP tool schema must be a JSON object");
+    cache.set(io, json);
+    return structuredClone(json);
+  };
+  const standard = {
+    ...original,
+    jsonSchema: {
+      input: () => convert("input"),
+      output: () => convert("output"),
+    },
+  };
+  return new Proxy(schema, {
+    get(target, prop, receiver) {
+      if (prop === "~standard") return standard;
+      return Reflect.get(target, prop, receiver);
+    },
+  }) as T & ListedSchema;
+}
+
 export function registerTools(server: McpServer, catalog?: ToolCatalog) {
   return function register<Shape extends z.ZodRawShape>(
     name: string,
@@ -143,20 +183,22 @@ export function registerTools(server: McpServer, catalog?: ToolCatalog) {
     annotations?: { readOnlyHint: boolean; destructiveHint?: boolean },
     outputSchema?: z.ZodObject,
   ) {
+    const listedInput = advertise(inputSchema);
+    const listedOutput = outputSchema && advertise(resultSchema(outputSchema));
     const config = {
       description,
-      inputSchema,
+      inputSchema: listedInput,
       annotations,
-      outputSchema: outputSchema && resultSchema(outputSchema),
+      outputSchema: listedOutput,
     };
     if (catalog) {
       catalog[name] = {
         ...config,
-        inputSchema: inputSchema.toJSONSchema({ io: "input" }),
-        outputSchema: config.outputSchema?.toJSONSchema(),
+        inputSchema: listedInput["~standard"].jsonSchema.input(),
+        outputSchema: listedOutput?.["~standard"].jsonSchema.output(),
       };
     }
-    server.registerTool<z.ZodObject, typeof inputSchema>(name, config, async (args) => {
+    server.registerTool<z.ZodObject, typeof listedInput>(name, config, async (args) => {
       try {
         const value = await run(args);
         if (value !== undefined) return toolResult(name, value);

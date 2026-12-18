@@ -7,6 +7,8 @@ import {
   BlockPatchSet,
   checkTrack,
   BlockUpdatePayload,
+  MigratedExercise,
+  TrackExerciseEdit,
   TrackExerciseInput,
   blockHash,
   publicExercise,
@@ -719,4 +721,65 @@ test("ordered items have a stable learner-specific shuffle, never the key even w
     ],
   });
   expect(report.issues.map((i) => i.code)).not.toContain("topic_without_write_exercise");
+});
+
+test("answer and order tasks reject a rubric, a Block id and Checks with a field error", () => {
+  const lesson = "11111111-1111-4111-8111-111111111111";
+  const { id, ...answer } = shortAnswer;
+  const items = ["lake", "park", "bridge"].map((item) => ({ id: item, text: item }));
+  const { id: _orderId, ...order } = {
+    ...shared,
+    kind: "order" as const,
+    items,
+    hints: [],
+    explanation: "Private.",
+  };
+  const checkRow = {
+    id: "pair",
+    title: "Adds a pair",
+    visibility: "visible" as const,
+    onFail: "Check both inputs.",
+  };
+  function messages(
+    schema: {
+      safeParse: (
+        value: unknown,
+      ) =>
+        | { success: true }
+        | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+    },
+    value: unknown,
+  ) {
+    const parsed = schema.safeParse(value);
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return "";
+    return parsed.error.issues
+      .map((issue) => issue.path.join(".") + " " + issue.message)
+      .join("\n");
+  }
+  for (const schema of [TrackExerciseInput.shape.body, TrackExerciseEdit]) {
+    expect(messages(schema, { ...answer, rubric: ["x"] })).toContain("rubric");
+    expect(messages(schema, { ...order, rubric: ["x"] })).toContain("rubric");
+    expect(messages(schema, { id, ...answer })).toContain("id");
+    expect(messages(schema, { ...answer, checks: [checkRow] })).toContain("checks");
+    expect(messages(schema, { ...order, checks: [checkRow] })).toContain("checks");
+  }
+  expect(messages(TrackExerciseInput, { body: { id, ...answer }, unlockedBy: [lesson] })).toContain(
+    "id",
+  );
+  const migrated = {
+    type: "exercise" as const,
+    kind: "explain" as const,
+    introduction: "Explain the sequence.",
+    statement: { goal: "Describe it.", requirements: [], constraints: [], examples: [] },
+    capstone: false as const,
+    hints: [],
+    files: [{ path: "solution.txt", role: "solution" as const, content: "Because." }],
+    checks: [] as [],
+    explanation: "Because.",
+  };
+  expect(MigratedExercise.parse(migrated)).toMatchObject({ checks: [] });
+  expect(messages(MigratedExercise, { ...migrated, checks: ["nope"] })).toContain("checks");
+  for (const schema of [TrackExerciseInput, TrackExerciseEdit, ExerciseV2Input, MigratedExercise])
+    expect(JSON.stringify(schema.toJSONSchema({ io: "input" }))).not.toContain('"not"');
 });
