@@ -735,22 +735,41 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
         }
         await owner.updateLesson(lesson.id, { blocks: [example, followUp] });
       }
-      await page.setViewportSize({ width, height: width === 390 ? 1440 : 1200 });
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await visit((ru ? "/ru" : "") + "/lessons/" + lesson.id);
-      const block = page.locator("#lesson-block-double");
+      const preview = page.locator("#lesson-block-double .s-program__preview");
+      const trigger = page
+        .locator("#lesson-block-double")
+        .getByRole("button", { name: run.tryIt, exact: true });
+      const block = page.getByRole("dialog", { name: program.title });
       const button = (name) => block.getByRole("button", { name, exact: true });
       const capture = async (state) => {
         await page.mouse.move(0, 0);
         await shot(`lesson-code-panel-${locale}-${state}-${width}`, { fullPage: false });
       };
-      await block.locator("pre span[style]").first().waitFor();
+      await preview.locator("pre span[style]").first().waitFor();
       await page.evaluate(() => document.fonts.ready);
-      assert.equal(await button(run.start).count(), 0);
-      if (predict) await capture("collapsed");
-      await button(run.open).click();
-      await block.locator("pre span[style]").first().waitFor();
+      assert.equal(await page.getByRole("button", { name: run.start, exact: true }).count(), 0);
       const next = page.locator("#lesson-block-next");
+      await trigger.scrollIntoViewIfNeeded();
       const before = await next.boundingBox();
+      const y = await page.evaluate(() => scrollY);
+      if (predict) await capture("collapsed");
+      await trigger.click();
+      await block.locator("pre span[style]").first().waitFor();
+      assert.ok(await preview.isVisible());
+      assert.ok(
+        await block.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return (
+            el.classList.contains("s-modal--side") &&
+            rect.right === innerWidth &&
+            rect.height === innerHeight &&
+            el.scrollWidth <= el.clientWidth
+          );
+        }),
+      );
+      assert.equal((await next.boundingBox()).y, before.y);
       if (predict) await block.getByLabel(run.prediction).fill("42");
       else assert.equal(await block.getByLabel(run.prediction).count(), 0);
       if (mode === "edit-code") {
@@ -769,6 +788,11 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       if (predict) await capture("after");
       await button(run.notes).click();
       assert.equal(await block.locator(".s-code__notes").count(), 0);
+      assert.equal((await next.boundingBox()).y, before.y);
+      await page.keyboard.press("Escape");
+      await block.waitFor({ state: "hidden" });
+      await trigger.and(page.locator(":focus")).waitFor();
+      assert.equal(await page.evaluate(() => scrollY), y);
       assert.equal((await next.boundingBox()).y, before.y);
     }
   }

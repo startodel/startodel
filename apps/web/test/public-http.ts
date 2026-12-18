@@ -485,12 +485,16 @@ export function publicHttpTests(
     }
   }, 30000);
 
-  async function openCode(block: import("playwright").Locator, name = en.run.open) {
-    await block.page().waitForFunction("window.useNuxtApp?.().isHydrating === false");
+  async function openCode(block: import("playwright").Locator, name = en.run.tryIt) {
+    const page = block.page();
+    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
     await block.getByRole("button", { name, exact: true }).press("Enter");
+    const drawer = page.locator(".s-modal--side[role=dialog]");
+    await drawer.waitFor();
+    return drawer;
   }
 
-  test("Code Block previews open in place and return focus to the disclosure", async () => {
+  test("Inspect keeps the Lesson in place and returns focus on close, Escape and backdrop", async () => {
     const { owner, lesson, track, app, group } = await codeLesson();
     await owner.updateLesson(lesson.id, {
       blocks: [
@@ -507,7 +511,7 @@ export function publicHttpTests(
     });
     const browser = await chromium.launch({ executablePath: chromePath() });
     onTestFinished(() => browser.close());
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1440, height: 480 } });
     page.setDefaultTimeout(5000);
     await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
     await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
@@ -518,26 +522,37 @@ export function publicHttpTests(
     const plain = page.locator("#lesson-block-plain");
     expect(await plain.innerText()).toContain("Read the declaration.");
     expect(await plain.locator("pre").innerText()).toContain("const n = 1;");
-    const open = plain.getByRole("button", { name: "Open", exact: true });
-    expect(await open.getAttribute("aria-expanded")).toBe("false");
-    const panel = plain.locator('[id="' + (await open.getAttribute("aria-controls")) + '"]');
-    expect(await panel.isHidden()).toBe(true);
-    await open.press("Enter");
-    const close = plain.getByRole("button", { name: "Close", exact: true });
-    expect(await close.getAttribute("aria-expanded")).toBe("true");
-    expect(await panel.evaluate((el) => el === document.activeElement)).toBe(true);
-    await panel.locator("pre span[style]").first().waitFor();
-    expect(await panel.innerText()).toContain("The binding is constant.");
-    expect(await panel.getByRole("button", { name: "Run" }).count()).toBe(0);
-    await close.press("Space");
-    expect(await panel.isHidden()).toBe(true);
-    expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
-
-    await openCode(workers);
+    const trigger = plain.getByRole("button", { name: en.run.inspect, exact: true });
+    expect(await trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(await trigger.getAttribute("aria-expanded")).toBeNull();
+    await page.evaluate(() => document.fonts.ready);
+    await trigger.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const y = await page.evaluate(() => scrollY);
+    expect(y).toBeGreaterThan(0);
     const before = await plain.boundingBox();
-    await workers.getByRole("tab", { name: "worker.js" }).click();
-    expect(await workers.locator("pre").innerText()).toContain("console.log('original')");
-    expect((await plain.boundingBox())!.y).toBe(before!.y);
+    for (const dismiss of ["button", "Escape", "backdrop"]) {
+      const drawer = await openCode(plain, en.run.inspect);
+      await drawer.getByRole("heading", { name: en.block.code }).waitFor();
+      await drawer.locator("pre span[style]").first().waitFor();
+      expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      expect(await drawer.innerText()).toContain("The binding is constant.");
+      expect(await drawer.getByRole("button", { name: en.run.start }).count()).toBe(0);
+      expect(await plain.locator(".s-program__preview").isVisible()).toBe(true);
+      expect(await plain.boundingBox()).toEqual(before);
+      if (dismiss === "button") await drawer.getByRole("button", { name: en.ui.close }).click();
+      else if (dismiss === "Escape") await page.keyboard.press("Escape");
+      else await page.locator(".s-modal__scrim").click({ position: { x: 10, y: 200 } });
+      await drawer.waitFor({ state: "hidden" });
+      await trigger.and(page.locator(":focus")).waitFor();
+      expect(await page.evaluate(() => scrollY)).toBe(y);
+      expect(await plain.boundingBox()).toEqual(before);
+    }
+
+    const drawer = await openCode(workers, en.run.inspect);
+    await drawer.getByRole("heading", { name: group.entry }).waitFor();
+    await drawer.getByRole("tab", { name: "worker.js" }).click();
+    expect(await drawer.locator("pre").innerText()).toContain("console.log('original')");
+    expect(await workers.locator("pre").innerText()).toContain("new Worker");
   }, 30000);
 
   test("Prediction code keeps lines compact and reveals output and Code Notes without moving the next Block", async () => {
@@ -571,8 +586,7 @@ export function publicHttpTests(
       .context()
       .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
     await page.goto(app.origin + "/ru/t/" + track.slug + "/lessons/" + lesson.id);
-    const block = page.locator("#lesson-block-one");
-    await openCode(block, ru.run.open);
+    const block = await openCode(page.locator("#lesson-block-one"), ru.run.tryIt);
     const pre = block.locator(".s-code__pre");
     await pre.locator("span[style]").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -619,13 +633,22 @@ export function publicHttpTests(
     expect(scroll).toBe(80);
     await block.getByRole("button", { name: ru.ui.copy, exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
-    await page.setViewportSize({ width: 390, height: 1100 });
-    await block.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.setViewportSize({ width: 390, height: 480 });
+    const body = block.locator(".s-modal__body");
+    const pageY = await page.evaluate(() => scrollY);
     const next = page.locator("#lesson-block-plain");
     const before = await next.boundingBox();
     fake.result.stdout = "Result\n".repeat(200);
     await block.getByRole("button", { name: ru.run.skip }).press("Enter");
     await block.getByText(ru.run.finished, { exact: true }).waitFor();
+    await block.locator(".s-program__status:focus").waitFor();
+    expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const output = block.locator(".s-output pre");
+    expect(await output.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(480);
+    await output.hover();
+    await page.mouse.wheel(0, 150);
+    await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => scrollY)).toBe(pageY);
     expect((await next.boundingBox())!.y).toBe(before!.y);
     const toggle = block.getByRole("button", { name: ru.run.notes, exact: true });
     await toggle.click();
@@ -658,9 +681,8 @@ export function publicHttpTests(
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
-    const block = page.locator("#lesson-block-workers");
     expect(await page.getByText(group.prediction).count()).toBe(0);
-    await openCode(block);
+    const block = await openCode(page.locator("#lesson-block-workers"));
     expect(await block.getByRole("textbox").count()).toBe(0);
     expect(await block.getByRole("button", { name: /Edit copy|Reset|Skip/ }).count()).toBe(0);
     await block.getByRole("button", { name: en.run.start, exact: true }).click();
@@ -701,8 +723,7 @@ export function publicHttpTests(
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
-    const block = page.locator("#lesson-block-workers");
-    await openCode(block);
+    const block = await openCode(page.locator("#lesson-block-workers"));
     const notes = block.getByRole("listitem");
     const lines = block.locator("pre code > span");
     const marker = lines.first().getByRole("button");
@@ -740,8 +761,8 @@ export function publicHttpTests(
     await marker.tap();
     expect(await active()).toBe(2);
     expect(await block.getByRole("button", { name: "Edit copy" }).count()).toBe(0);
-    const editable = page.locator("#lesson-block-edit");
-    await openCode(editable);
+    await page.keyboard.press("Escape");
+    const editable = await openCode(page.locator("#lesson-block-edit"));
     expect(await editable.getByText(group.prediction).count()).toBe(0);
     expect(await editable.getByLabel(en.run.prediction).count()).toBe(0);
     await editable.getByRole("button", { name: "Edit copy" }).tap();
@@ -803,8 +824,7 @@ export function publicHttpTests(
       await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
       await page.goto(url);
       await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-      const block = page.locator("#lesson-block-math");
-      await openCode(block);
+      const block = await openCode(page.locator("#lesson-block-math"));
       const editor = block.locator(".cm-content:visible");
       await editor.waitFor();
       await editor.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -884,144 +904,180 @@ export function publicHttpTests(
     page.setDefaultTimeout(5000);
     const cover = "/t/" + track.slug;
     const path = cover + "/lessons/" + lesson.id;
-    const block = page.locator("#lesson-block-workers");
+    const workers = page.locator("#lesson-block-workers");
     const single = page.locator("#lesson-block-one");
     const editable = page.locator("#lesson-block-edit");
-    const button = (name: string, example = block) =>
-      example.getByRole("button", { name, exact: true });
-    const editor = editable.locator(".cm-content:visible");
-    const main = editable.getByRole("tab", { name: /main.js.*entry/i });
-    const worker = editable.getByRole("tab", { name: "worker.js" });
-    const lead = block.getByText("The worker logs the original text.");
-    const answer = block.getByRole("textbox", { name: en.run.prediction });
     await page.goto(app.origin + cover);
-    await block.locator(".s-code__pre").waitFor();
-    expect(await block.locator(".s-program__status").count()).toBe(0);
+    await workers.locator(".s-code__pre").waitFor();
+    expect(await workers.locator(".s-program__status").count()).toBe(0);
     await page.goto(app.origin + path);
-    await openCode(block);
-    await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
+    const drawer = await openCode(workers, en.run.inspect);
+    const button = (name: string) => drawer.getByRole("button", { name, exact: true });
+    const editor = drawer.locator(".cm-content:visible");
+    const main = drawer.getByRole("tab", { name: /main.js.*entry/i });
+    const worker = drawer.getByRole("tab", { name: "worker.js" });
+    const lead = drawer.getByText("The worker logs the original text.");
+    const answer = drawer.getByRole("textbox", { name: en.run.prediction });
+    await drawer.getByRole("link", { name: "Sign in to run this code" }).waitFor();
     expect(await lead.isVisible()).toBe(true);
     expect(await answer.count()).toBe(0);
-    expect(await block.innerText()).toContain(files["main.js"]);
+    expect(await drawer.innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
     expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
     expect(await single.locator(".s-code__pre").innerText()).toContain("const n: number");
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(env().origin + path);
-    await openCode(block);
-    await block.getByText(en.run.unavailable).waitFor();
+    await openCode(workers, en.run.inspect);
+    await drawer.getByText(en.run.unavailable).waitFor();
     expect(await lead.isVisible()).toBe(true);
     expect(await answer.count()).toBe(0);
-    expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
+    expect(await drawer.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
     expect(await page.locator(".s-editor").count()).toBe(0);
     expect(fake.requests).toHaveLength(0);
     await page.goto(app.origin + path);
-    await openCode(block);
     await openCode(single);
-    await openCode(editable);
     await editor.waitFor();
     await page
       .context()
       .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
-    async function edit(text: string, field = editor) {
-      await field.click();
+    async function edit(text: string) {
+      await editor.click();
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace");
       await page.keyboard.insertText(text);
     }
-    expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
-    expect(await single.locator(".s-code__lang").innerText()).toBe("ts");
-    await edit("const n = 2", single.locator(".cm-content"));
-    await single.getByRole("button", { name: "Copy" }).click();
+    expect(await drawer.locator(".s-code__title").innerText()).toBe("value.ts");
+    expect(await drawer.locator(".s-code__lang").innerText()).toBe("ts");
+    await edit("const n = 2");
+    await page.keyboard.press("Escape");
+    await single.locator("button:focus").waitFor();
+    await openCode(single);
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("const n = 2");
+    await drawer.getByRole("button", { name: "Copy" }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("const n = 2");
-    await single.getByRole("button", { name: "Reset" }).click();
-    expect(await single.locator(".cm-content").innerText()).toContain("const n: number");
-    expect(await block.locator(".cm-content").count()).toBe(0);
+    await drawer.getByRole("button", { name: "Reset" }).click();
+    expect(await drawer.locator(".cm-content").innerText()).toContain("const n: number");
+    await button(en.ui.close).click();
+    await openCode(workers);
+    expect(await drawer.locator(".cm-content").count()).toBe(0);
     expect(await lead.count()).toBe(0);
     expect(await button("Run").isDisabled()).toBe(true);
     await answer.fill("first\nsecond");
-    await block.getByLabel(en.run.stdin).fill("21");
+    await drawer.getByLabel(en.run.stdin).fill("21");
+    await page.keyboard.press("Escape");
+    await openCode(workers);
+    expect(await answer.inputValue()).toBe("first\nsecond");
+    expect(await drawer.getByLabel(en.run.stdin).inputValue()).toBe("21");
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      "**/code/workers/run",
+      async (route) => {
+        const response = await route.fetch();
+        await pending;
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
     await button("Run").click();
-    await block.getByText("Worker ready").waitFor();
-    expect(await block.innerText()).toContain("41 ms");
+    await button(en.run.running).waitFor();
+    await page.keyboard.press("Escape");
+    await openCode(workers);
+    expect(await button(en.run.running).getAttribute("aria-busy")).toBe("true");
+    release();
+    await drawer.getByText("Worker ready").waitFor();
+    expect(await drawer.innerText()).toContain("41 ms");
     expect(fake.requests[0]?.stdin).toBe("21");
     expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(
       group.files.map((file) => file.code),
     );
     expect(await lead.isVisible()).toBe(true);
-    const prediction = block.locator(".s-program__prediction pre");
+    const prediction = drawer.locator(".s-program__prediction pre");
     expect(await prediction.textContent()).toBe("first\nsecond");
     await button(en.ui.close).press("Space");
-    expect(await block.locator("pre").innerText()).toContain(files["main.js"]);
-    await openCode(block);
+    expect(await workers.locator("pre").innerText()).toContain(files["main.js"]);
+    await openCode(workers);
+    expect(await lead.isVisible()).toBe(true);
+    expect(await answer.count()).toBe(0);
+    expect(await drawer.getByLabel(en.run.stdin).inputValue()).toBe("21");
+    expect(await drawer.innerText()).toContain("Worker ready");
     expect(await prediction.textContent()).toBe("first\nsecond");
     fake.result.stdout = "New output\n";
     await button("Run").click();
-    await block.getByText("New output").waitFor();
+    await drawer.getByText("New output").waitFor();
     expect(await prediction.textContent()).toBe("first\nsecond");
 
+    await button(en.ui.close).click();
+    await openCode(editable);
     await edit("first()");
-    await editable.getByLabel(en.run.stdin).fill("сыр\n123\n");
+    await drawer.getByLabel(en.run.stdin).fill("сыр\n123\n");
     await worker.click();
     await edit("second()");
     await main.click();
     await editor.getByText("first", { exact: true }).waitFor();
-    expect(await editable.locator(".s-code__lang").innerText()).toBe("js");
-    await button("Copy", editable).click();
+    expect(await drawer.locator(".s-code__lang").innerText()).toBe("js");
+    await button("Copy").click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("first()");
-    await button("Run", editable).click();
-    await editable.getByText("New output").waitFor();
+    await button("Run").click();
+    await drawer.getByText("New output").waitFor();
     expect(fake.requests.at(-1)?.stdin).toBe("сыр\n123\n");
     expect(fake.requests.at(-1)?.files.map((file) => file.content)).toEqual([
       "second()",
       "first()",
     ]);
-    await button(en.ui.close, editable).press("Space");
+    await button(en.ui.close).press("Space");
     expect(await editable.locator("pre").innerText()).toContain(files["main.js"]);
     await openCode(editable);
     await editor.waitFor();
     expect(await editor.innerText()).toBe("first()");
-    await button("Reset", editable).click();
+    expect(await drawer.getByLabel(en.run.stdin).inputValue()).toBe("сыр\n123\n");
+    expect(await drawer.innerText()).toContain("New output");
+    await button("Reset").click();
     expect(await editor.innerText()).toContain(files["main.js"]);
     await worker.click();
     await editor.waitFor();
     expect(await editor.innerText()).toBe("second()");
-    await button("Reset all", editable).click();
+    await button("Reset all").click();
     await editor.waitFor();
     expect(await editor.innerText()).toContain("original");
     await edit("local()");
     fake.result.stdout = "Local output\n";
-    await button("Run", editable).click();
-    await editable.getByText("Local output").waitFor();
+    await button("Run").click();
+    await drawer.getByText("Local output").waitFor();
     expect(fake.requests.at(-1)?.files[0]?.content).toBe("local()");
     await page.reload();
-    await openCode(block);
+    await openCode(workers);
+    expect(await answer.inputValue()).toBe("");
+    await page.keyboard.press("Escape");
     await openCode(editable);
     await editor.waitFor();
-    expect(await answer.inputValue()).toBe("");
     await worker.click();
     await editor.waitFor();
     expect(await editor.innerText()).toContain("original");
 
     await page.goto(app.origin + "/ru" + path);
-    await openCode(block, ru.run.open);
-    await openCode(single, ru.run.open);
-    await block.getByText("Файлы", { exact: true }).waitFor();
-    expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
+    await openCode(workers, ru.run.tryIt);
+    await drawer.getByText("Файлы", { exact: true }).waitFor();
+    expect(await drawer.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
     fake.result.status = "output_limit";
     fake.result.stdoutTruncated = true;
     fake.result.exitCode = null;
-    expect(await block.getByText("Что выведет поток?").isVisible()).toBe(true);
+    expect(await drawer.getByText("Что выведет поток?").isVisible()).toBe(true);
     expect(await button(ru.run.start).isDisabled()).toBe(true);
     await button(ru.run.skip).click();
-    await block.getByText(ru.run.outputLimit).waitFor();
-    expect(await block.getByText(ru.run.prediction).count()).toBe(0);
+    await drawer.getByText(ru.run.outputLimit).waitFor();
+    expect(await drawer.getByText(ru.run.prediction).count()).toBe(0);
     expect(await button(ru.run.start).isEnabled()).toBe(true);
-    expect(await block.innerText()).toContain(ru.run.truncated);
+    expect(await drawer.innerText()).toContain(ru.run.truncated);
 
-    const start = single.getByRole("button", { name: ru.run.start });
+    await page.keyboard.press("Escape");
+    await openCode(single, ru.run.tryIt);
+    const start = drawer.getByRole("button", { name: ru.run.start });
     Object.assign(fake.result, {
       status: "ok",
       exitCode: 2,
@@ -1029,9 +1085,9 @@ export function publicHttpTests(
       stderr: "<b>diagnostic</b>",
     });
     await start.click();
-    await single.getByText("<b>diagnostic</b>", { exact: true }).waitFor();
-    expect(await single.innerText()).toContain("Код выхода 2");
-    expect(await single.innerText()).toContain(ru.run.finished);
+    await drawer.getByText("<b>diagnostic</b>", { exact: true }).waitFor();
+    expect(await drawer.innerText()).toContain("Код выхода 2");
+    expect(await drawer.innerText()).toContain(ru.run.finished);
     for (const [status, label] of [
       ["timeout", ru.run.timeout],
       ["memory_limit", ru.run.memory],
@@ -1040,11 +1096,11 @@ export function publicHttpTests(
       fake.result.status = status;
       fake.result.exitCode = null;
       await start.click();
-      await single.getByText(label, { exact: true }).waitFor();
+      await drawer.getByText(label, { exact: true }).waitFor();
     }
     fake.status = 503;
     await start.click();
-    await single.getByText(ru.run.busy).waitFor();
+    await drawer.getByText(ru.run.busy).waitFor();
   }, 30000);
 
   test("independent curriculum fixtures can publish the same Track title and resolve their own Lessons", async () => {
