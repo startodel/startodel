@@ -1,4 +1,20 @@
 const LOCAL_DEF = /^#\/(\$defs|definitions)\/([^/~%]*)$/;
+const UNICODE_PROPERTY_ESCAPE = /\\[pP]\{/;
+const SCHEMA_VALUE = new Set([
+  "additionalItems",
+  "additionalProperties",
+  "contains",
+  "contentSchema",
+  "else",
+  "if",
+  "items",
+  "not",
+  "then",
+  "unevaluatedItems",
+  "unevaluatedProperties",
+]);
+const SCHEMA_LIST = new Set(["allOf", "anyOf", "oneOf", "prefixItems"]);
+const SCHEMA_MAP = new Set(["dependentSchemas", "patternProperties", "properties"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -15,10 +31,12 @@ function defName(ref: string) {
 /**
  * Shape a Zod JSON Schema for tools/list.
  * z.record advertises key checks as propertyNames, and recursive JSON uses $ref
- * and $defs. ChatGPT Apps rejects those keywords. Local references are inlined
- * and a cycle becomes an unconstrained schema. propertyNames is omitted; the
- * Zod schema still checks the keys at runtime. An unresolved $ref is kept so a
- * catalog test can see it.
+ * and $defs. ChatGPT Apps rejects those keywords, Unicode property escapes in
+ * pattern, and a boolean true subschema. Local references are inlined and a
+ * cycle becomes {}. propertyNames is omitted, and a pattern containing \p{ or
+ * \P{ is omitted. The Zod schema still checks keys and patterns at runtime.
+ * additionalProperties: false is kept. An unresolved $ref is kept so a catalog
+ * test can see it.
  */
 export function advertisedJsonSchema(schema: unknown): unknown {
   const defs: Record<string, unknown> = {};
@@ -38,7 +56,7 @@ export function advertisedJsonSchema(schema: unknown): unknown {
       if (name === undefined || !Object.hasOwn(defs, name)) {
         return { ...walkFields(node), $ref: ref };
       }
-      if (visiting.has(name)) return true;
+      if (visiting.has(name)) return {};
       visiting.add(name);
       try {
         const { $ref: _ref, ...rest } = node;
@@ -54,10 +72,31 @@ export function advertisedJsonSchema(schema: unknown): unknown {
     return walkFields(node);
   }
 
+  function constrain(value: unknown) {
+    const node = walk(value);
+    return node === true ? {} : node;
+  }
+
   function walkFields(node: Record<string, unknown>) {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node)) {
       if (key === "$defs" || key === "definitions" || key === "propertyNames") continue;
+      if (key === "pattern" && typeof value === "string" && UNICODE_PROPERTY_ESCAPE.test(value))
+        continue;
+      if (SCHEMA_VALUE.has(key)) {
+        out[key] = constrain(value);
+        continue;
+      }
+      if (SCHEMA_LIST.has(key) && Array.isArray(value)) {
+        out[key] = value.map((item) => constrain(item));
+        continue;
+      }
+      if (SCHEMA_MAP.has(key) && isRecord(value)) {
+        const mapped: Record<string, unknown> = {};
+        for (const [name, child] of Object.entries(value)) mapped[name] = constrain(child);
+        out[key] = mapped;
+        continue;
+      }
       out[key] = walk(value);
     }
     const properties = out.properties;
@@ -68,5 +107,5 @@ export function advertisedJsonSchema(schema: unknown): unknown {
     return out;
   }
 
-  return walk(schema);
+  return constrain(schema);
 }
