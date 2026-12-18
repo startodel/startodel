@@ -3,6 +3,8 @@ import { blockHash, TrackExerciseInput } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { explanation } from "../../../packages/db/test/exercise-lesson";
 
+import { chromePath, chromium } from "./browser";
+
 export function exerciseAuditHttpTests(
   database: () => Database,
   request: (path: string, cookie?: string, method?: string, body?: unknown) => Promise<Response>,
@@ -181,21 +183,28 @@ export function exerciseAuditHttpTests(
     const edited = { ...body, title: "Revised stops" };
     await data.updateTrackExercise(exercise.id, { body: edited }, exercise.revision);
     const page = "/tracks/" + track.slug + "/audit";
-    for (const [prefix, heading, summary] of [
-      ["", "Track Exercises", "0 of 1 Exercises green"],
-      ["/ru", "Задачи", "Зелёных задач: 0 из 1"],
-    ]) {
-      const response = await request(prefix + page, author.cookie);
-      expect(response.status).toBe(200);
-      const visible = (await response.text())
-        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-        .replace(/<[^>]*>/g, " ");
-      expect(visible).toContain(heading);
-      expect(visible).toContain(summary);
-      expect(visible).toContain("Revised stops");
-      expect(visible).toContain(
-        prefix ? "Предыдущая оценка: Crossings verified." : "Previous audit: Crossings verified.",
-      );
+    const executablePath = chromePath();
+    const browser = executablePath ? await chromium.launch({ executablePath }) : null;
+    try {
+      const rendered = await browser?.newPage({ javaScriptEnabled: false });
+      for (const [prefix, heading, summary] of [
+        ["", "Track Exercises", "0 of 1 Exercises green"],
+        ["/ru", "Задачи", "Зелёных задач: 0 из 1"],
+      ]) {
+        const response = await request(prefix + page, author.cookie);
+        expect(response.status).toBe(200);
+        const html = await response.text();
+        if (rendered) await rendered.setContent(html);
+        const visible = rendered ? await rendered.locator("body").innerText() : html;
+        expect(visible).toContain(heading);
+        expect(visible).toContain(summary);
+        expect(visible).toContain("Revised stops");
+        expect(visible).toContain(
+          prefix ? "Предыдущая оценка: Crossings verified." : "Previous audit: Crossings verified.",
+        );
+      }
+    } finally {
+      await browser?.close();
     }
   }, 30000);
 }
