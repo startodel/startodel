@@ -2,6 +2,7 @@
 import type { ExerciseReport } from "@startodel/core";
 const props = defineProps<{
   running?: boolean;
+  emphasizeFailures?: boolean;
   checks?: { title: string }[];
   report?: ExerciseReport;
 }>();
@@ -31,11 +32,18 @@ const tests = computed(
 );
 </script>
 <template>
-  <section class="s-runner" :class="'is-' + status" :aria-label="t('testRunner.label')">
+  <section
+    class="s-runner"
+    :class="['is-' + status, { 's-runner--emphasis': emphasizeFailures }]"
+    :aria-label="t('testRunner.label')"
+  >
     <header class="s-runner__head">
       <p class="s-runner__status" role="status">
         <UiPending v-if="running" />
-        <UiIcon v-else-if="status === 'error'" name="alert" />
+        <UiIcon
+          v-else-if="status === 'error' || (emphasizeFailures && status === 'fail')"
+          name="alert"
+        />
         <UiIcon v-else :name="status === 'pass' ? 'check' : status === 'idle' ? 'list' : 'pad'" />
         <span>{{ words[status] }}</span>
       </p>
@@ -45,7 +53,7 @@ const tests = computed(
         <div class="s-runner__line">
           <span>{{ test.name }}</span>
           <UiBadge
-            :tone="test.status === 'pass' ? 'sage' : 'neutral'"
+            :tone="test.status === 'pass' ? 'sage' : emphasizeFailures ? 'oxide' : 'neutral'"
             :icon="test.status === 'pass' ? 'check' : test.status === 'error' ? 'alert' : 'x'"
           >
             {{
@@ -141,5 +149,37 @@ const tests = computed(
   color: var(--s-ink);
   font: 400 var(--s-text-xs) / 1.6 var(--s-font-mono);
   tab-size: 2;
+}
+.s-runner--emphasis .s-runner__head {
+  padding: 0.875rem var(--s-4);
+}
+.s-runner--emphasis .s-runner__test {
+  padding-inline: var(--s-4);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.s-runner--emphasis.is-fail .s-runner__status {
+  color: var(--s-oxide);
+}
+.s-runner--emphasis .s-runner__test:has(.s-badge--oxide) {
+  background: var(--s-bg);
+}
+.s-runner--emphasis .s-runner__difference {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+}
+.s-runner--emphasis .s-runner__difference > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  max-width: 100%;
+}
+.s-runner--emphasis .s-runner__difference dd {
+  background: transparent;
+  font-weight: 600;
+  margin: 0;
+  padding: 0;
 }
 </style>
