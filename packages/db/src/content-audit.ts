@@ -322,9 +322,17 @@ export function auditsForOwner(db: Connection, ownerId: string) {
           .orderBy(lessons.id)
           .for("update", { of: lessons });
         const byLesson = new Map(rows.map((row) => [row.id, row.blocks]));
-        for (const audit of audits) {
-          const block = byLesson.get(audit.lessonId)?.find((b) => b.id === audit.blockId);
-          if (!block) return;
+        for (const [index, audit] of audits.entries()) {
+          const blocks = byLesson.get(audit.lessonId);
+          if (!blocks)
+            throw new RangeError(
+              `audits[${index}] lessonId ${audit.lessonId} was not found on this Track.`,
+            );
+          const block = blocks.find((b) => b.id === audit.blockId);
+          if (!block)
+            throw new RangeError(
+              `audits[${index}] blockId ${audit.blockId} was not found in lessonId ${audit.lessonId}.`,
+            );
           if (blockHash(block) !== audit.hash)
             throw new RangeError(
               `Block ${audit.blockId} has a different Block Hash. Read its current content and audit it again.`,

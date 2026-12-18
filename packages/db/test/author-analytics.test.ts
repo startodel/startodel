@@ -393,7 +393,91 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     );
     await author.deleteLessonBlock(lesson.id, "scan");
     expect((await audit())!.subjects.lessons).toEqual([]);
-    expect(await author.recordSubjectAudits(next.id, [finding])).toBeUndefined();
+    await expect(author.recordSubjectAudits(next.id, [finding])).rejects.toThrow(
+      new RangeError(`audits[0] (lesson_flow) lessonId ${lesson.id} has nothing to hash.`),
+    );
+  });
+
+  test("a bad audit batch names the item that is missing or has nothing to hash", async () => {
+    const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Scans",
+      blocks: [{ id: "scan", type: "theory", markdown: "Visit each row." }],
+    }))!;
+    const bare = (await author.createLesson({
+      topicId: topic.id,
+      title: "Costs",
+      blocks: [{ id: "cost", type: "theory", markdown: "Compare estimates." }],
+    }))!;
+    const run = (await author.startAuditRun(source.id))!;
+    const report = (await author.getTrackAudit(source.id))!;
+    const block = report.lessons.find((row) => row.id === lesson.id)!.blocks[0]!;
+    const good = {
+      lessonId: lesson.id,
+      blockId: block.blockId,
+      hash: block.hash,
+      level: "green" as const,
+    };
+    const missingLesson = randomUUID();
+    await expect(
+      author.recordBlockAudits(run.id, [
+        good,
+        { lessonId: missingLesson, blockId: "scan", hash: block.hash, level: "green" },
+      ]),
+    ).rejects.toThrow(
+      new RangeError(`audits[1] lessonId ${missingLesson} was not found on this Track.`),
+    );
+    await expect(
+      author.recordBlockAudits(run.id, [{ ...good, blockId: "missing" }]),
+    ).rejects.toThrow(
+      new RangeError(`audits[0] blockId missing was not found in lessonId ${lesson.id}.`),
+    );
+    expect(await author.recordBlockAudits(run.id, [good])).toEqual({ recorded: 1 });
+
+    const placeholder = "ab".repeat(32);
+    const flow = report.subjects.lessons.find((row) => row.lessonId === lesson.id)!.flow!;
+    await expect(
+      author.recordSubjectAudits(run.id, [
+        { kind: "lesson_flow", lessonId: lesson.id, hash: flow.currentHash, level: "green" },
+        { kind: "lesson_summary", lessonId: bare.id, hash: placeholder, level: "green" },
+      ]),
+    ).rejects.toThrow(
+      new RangeError(`audits[1] (lesson_summary) lessonId ${bare.id} has nothing to hash.`),
+    );
+    expect((await author.listAuditRuns(source.id))![0]).toMatchObject({
+      id: run.id,
+      subjectAuditCount: 0,
+    });
+    const absent = randomUUID();
+    await expect(
+      author.recordSubjectAudits(run.id, [
+        { kind: "lesson_summary", lessonId: absent, hash: placeholder, level: "green" },
+      ]),
+    ).rejects.toThrow(
+      new RangeError(`audits[0] (lesson_summary) lessonId ${absent} was not found on this Track.`),
+    );
+    await expect(
+      author.recordSubjectAudits(run.id, [
+        {
+          kind: "lesson_term",
+          lessonId: lesson.id,
+          termId: "scan",
+          hash: placeholder,
+          level: "green",
+        },
+      ]),
+    ).rejects.toThrow(
+      new RangeError(
+        `audits[0] (lesson_term) termId scan on lessonId ${lesson.id} was not found on this Track.`,
+      ),
+    );
+    expect(
+      await author.recordSubjectAudits(run.id, [
+        { kind: "lesson_flow", lessonId: lesson.id, hash: flow.currentHash, level: "green" },
+      ]),
+    ).toEqual({ recorded: 1 });
   });
 
   test.each(["yellow", "red", "unchecked"] as const)(
@@ -446,11 +530,13 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       );
     await expect(insert(theirs.id, members[0]!.id)).rejects.toMatchObject({ code: "23503" });
     await expect(insert(theirs.id, members[2]!.id)).rejects.toMatchObject({ code: "23503" });
-    expect(
-      await other.recordBlockAudits(theirs.id, [
+    await expect(
+      other.recordBlockAudits(theirs.id, [
         { lessonId: lesson.id, blockId: "scan", hash: audit.block_hash, level: "green" },
       ]),
-    ).toBeUndefined();
+    ).rejects.toThrow(
+      new RangeError(`audits[0] lessonId ${lesson.id} was not found on this Track.`),
+    );
     await author.deleteLesson(lesson.id);
     expect(
       (await db.$client.query("select id from block_audits where id=$1", [audit.id])).rows,
