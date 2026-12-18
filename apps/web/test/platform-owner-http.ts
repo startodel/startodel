@@ -1,4 +1,9 @@
 import { blockHash, type LessonBlocks } from "@startodel/core";
+import {
+  explanation,
+  pastAttempt,
+  sourceExercise,
+} from "../../../packages/db/test/exercise-lesson.ts";
 import { signAccess } from "../server/lib/oauth-jwt";
 import {
   beginAuthorization,
@@ -9,7 +14,7 @@ import {
 } from "@startodel/db";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
 import { trafficCollectionTests } from "./traffic-http";
 import { startBuiltServer } from "./built-server";
 
@@ -635,6 +640,185 @@ export function platformOwnerHttpTests() {
         for (const identifier of Object.values(row)) expect(json).not.toContain(identifier);
       expect(json).not.toMatch(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i);
       expect(json).not.toMatch(/Hidden (Topic|Track)|private (Topic|Track) title/);
+    });
+    describe("Track Exercise attribution", () => {
+      const pupil = crypto.randomUUID();
+      const noRunner = async () => {
+        throw new Error("An explanation does not run code");
+      };
+
+      async function fixture() {
+        const author = forUser(db, otherOwner);
+        const learner = forUser(db, pupil);
+        const track = await author.createTrack({ title: "Main programme" });
+        const shared = await author.createTrack({ title: "Private programme" });
+        const topics = await Promise.all(
+          ["First", "Second", "Optional"].map((title) =>
+            author.upsertTopic({ slug: title.toLowerCase(), title }),
+          ),
+        );
+        const [first, second, optional] = topics;
+        await author.attachTopics(
+          track.id,
+          topics.map((topic) => topic.slug),
+        );
+        await author.attachTopics(shared.id, [first!.slug]);
+        await db.$client.query("update tracks set visibility='public' where id=$1", [track.id]);
+        await db.$client.query("insert into enrollments(user_id,track_id) values ($1,$2),($1,$3)", [
+          pupil,
+          track.id,
+          shared.id,
+        ]);
+        async function lesson(topicId: string, title: string) {
+          return (await author.createLesson({ topicId, title }))!.id;
+        }
+        const one = await lesson(first!.id, "Reading one");
+        const two = await lesson(first!.id, "Reading two");
+        const three = await lesson(second!.id, "Reading three");
+        const extra = await lesson(optional!.id, "Extra reading");
+        for (const id of [one, two, three]) await learner.markLessonRead(id);
+        // Keep prerequisites unlocked without making the learner active in the reporting window.
+        await db.$client.query(
+          "update lesson_progress set read_at=current_date-40 where user_id=$1",
+          [pupil],
+        );
+        return { author, learner, track, one, two, three, extra };
+      }
+
+      beforeEach(async () => {
+        await db.$client.query(
+          "insert into users(id,handle,login) values ($1,'study-author','study-author'),($2,'study-pupil','study-pupil')",
+          [otherOwner, pupil],
+        );
+      });
+      afterEach(async () => {
+        // Remove the fixture as a unit so the other reports retain their exact platform totals.
+        await db.$client.query("delete from users where id=$1", [pupil]);
+        await db.$client.query("delete from track_exercises where user_id=$1", [otherOwner]);
+        await db.$client.query("delete from users where id=$1", [otherOwner]);
+      });
+
+      async function reports(excludeOwners = true) {
+        const study = await call("get_learner_study", { excludeOwners, days: 7, limit: 100 });
+        const { topTopics } = await call("get_content_health", { excludeOwners });
+        const main = (relation: string) =>
+          study.tracks.find(
+            (row: { title: string | null; relation: string }) =>
+              row.title === "Main programme" && row.relation === relation,
+          );
+        const enrolled = main("enrolled");
+        const shared = study.tracks.find(
+          (row: { learner: number; title: string | null }) =>
+            row.learner === enrolled.learner && row.title === null,
+        );
+        const top = (title: string) =>
+          topTopics.find((topic: { title: string | null }) => topic.title === title);
+        expect(JSON.stringify([study, topTopics])).not.toMatch(
+          /Private programme|study-pupil|study-author|private submission|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i,
+        );
+        return { learners: study.learners, enrolled, shared, authored: main("authored"), top };
+      }
+
+      test("native submissions count once per Track, once per prerequisite Topic and only in the study window", async () => {
+        const { author, learner, track, one, two, three, extra } = await fixture();
+        const exercise = (await author.createTrackExercise(track.id, {
+          body: {
+            type: "exercise",
+            introduction: explanation.introduction,
+            statement: explanation.statement,
+            difficulty: "easy",
+            capstone: false,
+            steps: ["begin", "end"].map((id) => ({
+              id,
+              kind: "explain",
+              instructions: "Explain the " + id + ".",
+              rubric: ["Names the event."],
+              files: [],
+              checks: [],
+              hints: [],
+              explanation: "Send then receive.",
+            })),
+          },
+          unlockedBy: [one, two, three],
+          relatedLessons: [extra],
+        }))!;
+        const before = await reports();
+        expect(before.enrolled).toMatchObject({ exerciseAttempts: 0, topics: [] });
+        const submit = (actor: typeof learner, stepId = "begin") =>
+          actor.checkTrackExercise(exercise.id, { stepId, answer: "private submission" }, noRunner);
+        const first = (await submit(learner))!;
+        const after = await reports();
+        expect(after.enrolled).toMatchObject({
+          lessonsRead: 0,
+          exerciseAttempts: 1,
+          lastActivityAt: first.createdAt.toISOString(),
+        });
+        expect(after.enrolled.topics.map((topic: { title: string }) => topic.title).sort()).toEqual(
+          ["First", "Second"],
+        );
+        expect(after.shared).toEqual(before.shared);
+        expect(after.learners).toEqual({
+          withActivity: before.learners.withActivity + 1,
+          enrolledWithoutActivity: before.learners.enrolledWithoutActivity - 1,
+        });
+        for (const title of ["First", "Second"]) {
+          expect(after.top(title)).toMatchObject({ learners: 1, attempts: 1 });
+        }
+        expect(after.top("Optional")).toBeUndefined();
+
+        await submit(learner);
+        await submit(learner, "end");
+        expect((await reports()).enrolled.exerciseAttempts).toBe(3);
+        // Age out the original submission; its retry and the next Step stay in the window.
+        await db.$client.query(
+          "update exercise_attempts set created_at=current_date-40 where id=$1",
+          [first.id],
+        );
+        for (const id of [one, two, three]) await author.markLessonRead(id);
+        await submit(author);
+        const filtered = await reports();
+        expect(filtered.authored).toBeUndefined();
+        expect(filtered.enrolled.exerciseAttempts).toBe(2);
+        const included = await reports(false);
+        expect(included.authored.exerciseAttempts).toBe(1);
+        for (const title of ["First", "Second"]) {
+          expect(filtered.top(title)).toMatchObject({ learners: 1, attempts: 3 });
+          expect(included.top(title)).toMatchObject({ learners: 2, attempts: 4 });
+        }
+      });
+
+      test("a migrated Exercise follows edited prerequisites without moving its legacy history", async () => {
+        const { author, learner, track, one, extra } = await fixture();
+        const exercise = await sourceExercise(db, author, track.id, one, "old-block");
+        await pastAttempt(db, learner, one, "old-block", "private submission");
+        await pastAttempt(db, learner, one, "old-block", "private submission", track.id);
+        await learner.checkTrackExercise(exercise.id, { answer: "private submission" }, noRunner);
+        const before = await reports();
+        expect(before.top("First")).toMatchObject({ learners: 1, attempts: 3 });
+        expect(before.enrolled.exerciseAttempts).toBe(3);
+        // Only the unscoped legacy attempt follows the shared Topic onto the private Track.
+        expect(before.shared).toMatchObject({
+          exerciseAttempts: 1,
+          title: null,
+          topics: [{ title: null }],
+        });
+
+        expect(before.top("Optional")).toBeUndefined();
+        await author.updateTrackExercise(exercise.id, { unlockedBy: [extra] });
+        const after = await reports();
+        expect(after.top("First")).toMatchObject({ learners: 1, attempts: 2 });
+        expect(after.top("Optional")).toEqual({
+          title: "Optional",
+          learners: 1,
+          lessonReads: 0,
+          attempts: 1,
+        });
+        expect(after.enrolled.exerciseAttempts).toBe(3);
+        expect(after.enrolled.topics.map((topic: { title: string }) => topic.title).sort()).toEqual(
+          ["First", "Optional"],
+        );
+        expect(after.shared).toEqual(before.shared);
+      });
     });
     trafficCollectionTests(
       () => ({ db, origin: app.origin, issuer, secret }),

@@ -4,11 +4,24 @@ import { includedUsers, periodStart, utcString } from "./platform-report-sql.ts"
 
 // A Lesson read is one retained receipt. Quiz Attempts follow the Lesson across Tracks.
 // Exercise Attempts can also name the specific Track where the learner submitted them.
-const study = sql`select user_id, lesson_id, null::uuid as track_id, read_at as stamp,
-    1 as reads, 0 as quizzes, 0 as exercises, 0 as correct, 0 as total
-  from lesson_progress where read_at is not null
-  union all select user_id, lesson_id, null, created_at, 0, 1, 0, correct, total from quiz_attempts
-  union all select user_id, lesson_id, track_id, created_at, 0, 0, 1, 0, 0 from exercise_attempts`;
+// A current attempt spans all prerequisite Topics, but only its first distinct Topic carries
+// its Track-level count. All of those Topics belong to the named Track by foreign key.
+const study = sql`select r.user_id, l.topic_id, null::uuid as track_id, r.read_at as stamp,
+    1 as reads, 0 as quizzes, 0 as exercises, 0 as track_exercises, 0 as correct, 0 as total
+  from lesson_progress r join lessons l on l.id=r.lesson_id where r.read_at is not null
+  union all
+  select q.user_id, l.topic_id, null, q.created_at, 0, 1, 0, 0, q.correct, q.total
+  from quiz_attempts q join lessons l on l.id=q.lesson_id
+  union all
+  select a.user_id, l.topic_id, a.track_id, a.created_at, 0, 0, 1, 1, 0, 0
+  from exercise_attempts a join lessons l on l.id=a.lesson_id where a.exercise_id is null
+  union all
+  select a.user_id, x.topic_id, a.track_id, a.created_at, 0, 0, 1, x.track_count, 0, 0
+  from exercise_attempts a cross join lateral (
+    select topic_id, (row_number() over (order by topic_id)=1)::int as track_count
+    from track_exercise_lessons where exercise_id=a.exercise_id and kind='unlockedBy'
+    group by topic_id
+  ) x where a.exercise_id is not null`;
 
 export async function topStudyTopics(db: Connection, included: ReturnType<typeof includedUsers>) {
   const { rows } = await db.execute(sql`
@@ -18,7 +31,7 @@ export async function topStudyTopics(db: Connection, included: ReturnType<typeof
       ) then p.title end as title,
       count(distinct e.user_id)::int as learners, sum(e.reads)::int as "lessonReads",
       sum(e.quizzes+e.exercises)::int as attempts
-    from (${study}) e join lessons l on l.id=e.lesson_id join topics p on p.id=l.topic_id
+    from (${study}) e join topics p on p.id=e.topic_id
     where ${included(sql`e.user_id`)}
     group by p.id order by learners desc, "lessonReads" desc, attempts desc, p.id limit 10`);
   return rows;
@@ -40,11 +53,11 @@ export async function learnerStudy(
       select user_id, track_id, 'enrolled', left_at is not null, revoked_at is not null from enrollments
       where ${included()}
     ), studied as (
-      select e.user_id, l.topic_id, e.track_id, sum(reads) as reads, sum(quizzes) as quizzes,
-        sum(exercises) as exercises, sum(correct) as correct, sum(total) as total, max(stamp) as latest
-      from (${study}) e join lessons l on l.id=e.lesson_id
+      select e.user_id, e.topic_id, e.track_id, sum(reads) as reads, sum(quizzes) as quizzes,
+        sum(track_exercises) as exercises, sum(correct) as correct, sum(total) as total, max(stamp) as latest
+      from (${study}) e
       where ${included(sql`e.user_id`)} and stamp between ${periodStart({ days })} and now()
-      group by e.user_id, l.topic_id, e.track_id
+      group by e.user_id, e.topic_id, e.track_id
     ), topic_counts as (
       select r.user_id, r.track_id, tt.topic_id, sum(s.reads) as reads, sum(s.quizzes) as quizzes,
         sum(s.exercises) as exercises, sum(s.correct) as correct, sum(s.total) as total, max(s.latest) as latest
