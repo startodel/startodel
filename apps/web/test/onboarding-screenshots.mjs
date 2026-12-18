@@ -23,7 +23,9 @@ export async function checkOnboarding({
     await shot("home-start-" + width);
   }
   await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).click();
-  await page.waitForURL(origin + "/settings/connect");
+  await page.waitForURL(
+    (url) => url.pathname === "/settings/connect" && url.searchParams.get("learn") === "1",
+  );
   assert.equal((await owner.getProfile()).onboardedAt, null);
   await page.getByRole("heading", { name: messages.dashboard.connect, exact: true }).waitFor();
   if (cascade) await checkCascade(page, "/settings/connect");

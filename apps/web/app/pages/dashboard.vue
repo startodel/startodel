@@ -2,6 +2,7 @@
 import { privateTrackPath } from "../../shared/locale";
 import { primaryReviewCount } from "../../shared/next-step";
 import type { DashboardNext } from "../ui-types/dashboard";
+import { firstTrackConnectTo } from "../utils/connect-agents";
 definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
 const me = useMe();
@@ -138,7 +139,12 @@ function practiceTo(id: string) {
     :load-failed="!!error"
     :first-track="
       data && step?.kind === 'first-track'
-        ? { connected: data.hasConnectedAgent, prompt: firstPrompt, browseTo }
+        ? {
+            connected: data.hasConnectedAgent,
+            prompt: firstPrompt,
+            connectTo: firstTrackConnectTo,
+            browseTo,
+          }
         : undefined
     "
     :reading="reading"

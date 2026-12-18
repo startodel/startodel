@@ -17,15 +17,22 @@ const props = withDefaults(
     prompt?: string;
     /** Opened from Connections, with a way back to Settings throughout setup. */
     settings?: boolean;
+    /**
+     * The first connection from an empty dashboard. After the agent connects, show the
+     * starter prompt and a way back to Tracks. Settings leaves this unset.
+     */
+    firstTrack?: boolean;
     /** Where the learner goes next. */
     next: LinkTarget;
+    /** Where a first-time learner returns after the agent connects. */
+    tracksTo?: LinkTarget;
     nextLabel?: string;
     /** The personal MCP Token, shown once after it is issued. */
     issued?: { token: string };
     tokenBusy?: boolean;
     tokenError?: string;
   }>(),
-  { agents: () => [] },
+  { agents: () => [], tracksTo: "/dashboard" },
 );
 const emit = defineEmits<{ token: [name: string]; dismiss: [] }>();
 const client = defineModel<AgentClient>("client", { default: "claude" });
@@ -91,10 +98,16 @@ const tokenConfig = computed(() =>
         </li>
       </ul>
       <template v-if="prompt && !adding">
-        <p class="s-connect__text">{{ t("agent.ask") }}</p>
-        <UiAgentPrompt :text="prompt" tool="get_guide" />
+        <p v-if="firstTrack" class="s-connect__text">{{ t("dashboard.sendPrompt") }}</p>
+        <p v-else class="s-connect__text">{{ t("agent.ask") }}</p>
+        <UiAgentPrompt :text="prompt" :tool="firstTrack ? undefined : 'get_guide'" />
       </template>
-      <div v-if="!settings" class="s-cluster">
+      <div v-if="firstTrack && !adding" class="s-cluster">
+        <UiButton variant="primary" size="lg" :to="tracksTo" icon-right="arrow-right">{{
+          t("dashboard.returnTracks")
+        }}</UiButton>
+      </div>
+      <div v-else-if="!settings" class="s-cluster">
         <UiButton variant="primary" size="lg" :to="next" icon-right="arrow-right">{{
           nextLabel ?? t("agent.done")
         }}</UiButton>

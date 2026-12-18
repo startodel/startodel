@@ -1,6 +1,7 @@
+import { unref, type MaybeRef } from "vue";
 import { activeConnections, pollsForAnotherAgent } from "../utils/connect-agents";
 
-export function useConnectAgent() {
+export function useConnectAgent(options?: { includeExisting?: MaybeRef<boolean> }) {
   const { t } = useI18n();
   const { data: tokens, refresh, status } = useFetch("/api/mcp-tokens");
   const endpoint = useMe().value?.mcpUrl;
@@ -14,7 +15,9 @@ export function useConnectAgent() {
       (agent) => agent.via === "oauth" || agent.lastActiveAt,
     ),
   );
-  // Settings already lists the Owner's agents. Confirm only connections made during this visit.
+  // Settings lists agents that were already connected and confirms only one made during
+  // this visit. The empty-dashboard entry keeps an agent that is already active, so a
+  // refresh still shows the first prompt.
   const existing = shallowRef<Set<string>>();
   const key = (agent: { via: string; id: string }) => agent.via + ":" + agent.id;
   watchEffect(() => {
@@ -22,6 +25,7 @@ export function useConnectAgent() {
       existing.value = new Set(allAgents.value.map(key));
   });
   const agents = computed(() => {
+    if (unref(options?.includeExisting)) return allAgents.value;
     const before = existing.value;
     return before ? allAgents.value.filter((agent) => !before.has(key(agent))) : [];
   });

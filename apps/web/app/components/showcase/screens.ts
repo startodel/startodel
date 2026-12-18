@@ -122,6 +122,7 @@ const screens: ScreenInfo[] = [
       { id: "settings", label: "From Settings" },
       { id: "settings-created", label: "Personal token created" },
       { id: "settings-connected", label: "New connection from Settings" },
+      { id: "learning", label: "First Track" },
     ],
   },
   {

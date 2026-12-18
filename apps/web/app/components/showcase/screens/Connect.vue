@@ -22,15 +22,31 @@ function create() {
 </script>
 <template>
   <ShowcaseApp
-    v-if="state === 'settings' || state === 'settings-connected' || state === 'settings-created'"
+    v-if="
+      state === 'settings' ||
+      state === 'settings-connected' ||
+      state === 'settings-created' ||
+      state === 'learning'
+    "
     current="settings"
     :crumbs="[{ label: $t('nav.settings') }]"
   >
     <UiConnectAgent
       settings
+      :first-track="state === 'learning'"
       :next="screenPath('settings')"
+      :tracks-to="screenPath('dashboard')"
       :endpoint="sampleMcpUrl"
-      :agents="state === 'settings-connected' ? sampleConnectAgents.slice(0, 1) : []"
+      :agents="
+        state === 'settings-connected' || state === 'learning'
+          ? sampleConnectAgents.slice(0, 1)
+          : []
+      "
+      :prompt="
+        state === 'learning'
+          ? $t('next.buildPrompt', { goals: $t('onboarding.internals') })
+          : undefined
+      "
       :issued="issued ? { token: sampleToken } : undefined"
       :token-busy="busy"
       @token="create"
