@@ -20,11 +20,11 @@ export async function checkOutput(
     const result = await runForUser(userId, request, "author", signal);
     return compareExpectedOutput(block.expectedOutput, result);
   } catch (error) {
-    if (error instanceof RunnerError && error.retryAfterSeconds)
+    if (error instanceof RunnerError)
       return {
         status: "not_verified",
         reason: error.code,
-        retryAfterSeconds: error.retryAfterSeconds,
+        ...(error.retryAfterSeconds && { retryAfterSeconds: error.retryAfterSeconds }),
       };
     return { status: "not_verified" };
   }
@@ -72,8 +72,23 @@ export async function checkTrackOutput(
       stopped = { reason: check.reason, retryAfterSeconds: check.retryAfterSeconds };
       break;
     }
-    if (check.status === "match") matched++;
-    if (check.status === "mismatch") {
+    if (check.status === "not_verified" && check.reason === "runner_unavailable") {
+      stopped = { reason: "runner_unavailable" };
+      break;
+    }
+    if (check.status === "match") {
+      matched++;
+      if (check.exitCode)
+        report.issues.push({
+          code: "expected_output_nonzero_exit",
+          severity: "warning",
+          slugs: [slug],
+          topicId,
+          lessonId,
+          blockId: block.id,
+          message: `Standard output matches expectedOutput, but the program exited with code ${check.exitCode}.`,
+        });
+    } else if (check.status === "mismatch") {
       mismatched++;
       report.issues.push({
         code: "expected_output_mismatch",
@@ -87,6 +102,19 @@ export async function checkTrackOutput(
           "Standard output differs from expectedOutput." +
           (check.exitCode ? ` Program exited with code ${check.exitCode}.` : ""),
         diff: check.diff,
+      });
+    } else {
+      report.issues.push({
+        code: "expected_output_not_verified",
+        severity: "warning",
+        slugs: [slug],
+        topicId,
+        lessonId,
+        blockId: block.id,
+        patchPath: "expectedOutput",
+        message: check.reason
+          ? `Expected output was not verified (${check.reason}).`
+          : "Expected output was not verified.",
       });
     }
   }

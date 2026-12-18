@@ -329,19 +329,41 @@ test("only complete runs are comparable, even when a program exits nonzero", () 
   const failed = { ...finished, exitCode: 2 };
   expect(compareExpectedOutput("", failed)).toEqual({ status: "match", exitCode: 2 });
   expect(compareExpectedOutput("x", failed)).toMatchObject({ status: "mismatch", exitCode: 2 });
-  for (const partial of [
-    { status: "timeout" },
-    { status: "memory_limit" },
-    { status: "error" },
-    { status: "output_limit" },
-    { stdoutTruncated: true },
-    { stderrTruncated: true },
-    { exitCode: null },
-    { signal: "SIGKILL" },
-  ] as const)
+  const incomplete = [
+    [{ status: "timeout" }, "timeout"],
+    [{ status: "memory_limit" }, "memory_limit"],
+    [{ status: "error" }, "error"],
+    [{ status: "output_limit" }, "output_limit"],
+    [{ stdoutTruncated: true }, "stdout_truncated"],
+    [{ stderrTruncated: true }, "stderr_truncated"],
+    [{ exitCode: null }, "no_exit_code"],
+    [{ signal: "SIGKILL" }, "signal"],
+  ] as const;
+  for (const [partial, reason] of incomplete)
     expect(compareExpectedOutput("x", { ...finished, ...partial })).toEqual({
       status: "not_verified",
+      reason,
     });
+  expect(
+    compareExpectedOutput("x", {
+      ...finished,
+      status: "timeout",
+      exitCode: null,
+      signal: "SIGKILL",
+      stdoutTruncated: true,
+    }),
+  ).toEqual({ status: "not_verified", reason: "timeout" });
+  expect(compareExpectedOutput("x", { ...finished, exitCode: null, signal: "SIGTERM" })).toEqual({
+    status: "not_verified",
+    reason: "signal",
+  });
+  expect(
+    compareExpectedOutput("x", {
+      ...finished,
+      stdoutTruncated: true,
+      stderrTruncated: true,
+    }),
+  ).toEqual({ status: "not_verified", reason: "stdout_truncated" });
 });
 
 test("Code Notes address displayed lines of their own file, with an inclusive end", () => {
