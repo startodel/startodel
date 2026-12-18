@@ -3329,7 +3329,12 @@ export function learningMcpTests(
       const author = await connect();
       const learner = await connect();
       const data = forUser(db, author.user.id);
-      const track = await data.createTrack({ title: "Output", slug: fixtureIdentity("output") });
+      const track = await data.createTrack({
+        title: "Output",
+        slug: fixtureIdentity("output"),
+        language: "en",
+        availableLanguages: ["en", "ru"],
+      });
       const topic = await data.upsertTopic({ slug: "output", title: "Output", language: "en" });
       await data.attachTopics(track.id, [topic.slug]);
       const block = {
@@ -3410,6 +3415,7 @@ export function learningMcpTests(
         await learner.call("get_track_content", ref),
         await learner.call("get_track_content", { ...ref, format: "markdown" }),
       ];
+      reads.push(await author.call("get_track_content", { ...ref, language: "ru" }));
       expect(reads[3].blocks[0].title).toBe("Translated");
       expect(reads[3].blocks[0].prediction).toBe("Что выведет программа?");
       for (const read of reads) {

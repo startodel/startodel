@@ -205,7 +205,9 @@ export function registerTrackContent(register: Register, data: UserData) {
               flowAudit: flow?.audit,
               ...projectLessonContent(
                 { ...row, terms },
-                track.enrolled ? blocks.map(withoutExpectedOutput) : blocks,
+                track.enrolled || (args.language !== undefined && args.language !== row.language)
+                  ? blocks.map(withoutExpectedOutput)
+                  : blocks,
                 args,
                 byLesson.get(row.id),
                 lessonSummary,
