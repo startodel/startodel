@@ -1,7 +1,8 @@
+import { forAuditTestUser } from "./audit-fixture.ts";
 import { randomInt } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
+import { createDatabase, publicReader, signInWithGitHub } from "@startodel/db";
 import { lessonTranslations, users } from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
@@ -29,7 +30,7 @@ const quiz = {
 
 describe.skipIf(!url)("translations", () => {
   let db: ReturnType<typeof createDatabase>;
-  let alice: ReturnType<typeof forUser>;
+  let alice: ReturnType<typeof forAuditTestUser>;
   let bob: typeof alice;
   let owners: string[];
   let handle: string;
@@ -49,8 +50,8 @@ describe.skipIf(!url)("translations", () => {
       login: fixtureIdentity("b"),
     });
     owners = [a.id, b.id];
-    alice = forUser(db, a.id);
-    bob = forUser(db, b.id);
+    alice = forAuditTestUser(db, a.id);
+    bob = forAuditTestUser(db, b.id);
     handle = (await alice.getPublicHandle())!;
   });
   afterEach(async () => {

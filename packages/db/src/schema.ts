@@ -1023,6 +1023,55 @@ export const blockAudits = pgTable(
   ],
 );
 
+export const trackExerciseAudits = pgTable(
+  "track_exercise_audits",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    runId: uuid("run_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    exerciseId: uuid("exercise_id").notNull(),
+    blockHash: text("block_hash").notNull(),
+    level: text("level").$type<BlockAudit["level"]>().notNull(),
+    category: text("category").$type<NonNullable<BlockAudit["category"]>>(),
+    comment: text("comment"),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "track_exercise_audits_exercise_fk",
+      columns: [t.ownerId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "track_exercise_audits_run_fk",
+      columns: [t.ownerId, t.runId],
+      foreignColumns: [auditRuns.ownerId, auditRuns.id],
+    }).onDelete("cascade"),
+    unique().on(t.runId, t.exerciseId),
+    index("track_exercise_audits_latest_idx").on(
+      t.ownerId,
+      t.exerciseId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check("track_exercise_audits_hash", sql`${t.blockHash} ~ '^[0-9a-f]{64}$'`),
+    check("track_exercise_audits_level", sql`${t.level} in ('green','yellow','red')`),
+    check(
+      "track_exercise_audits_category",
+      sql`${t.category} in ('facts','code','fluff','gaps','clarity')`,
+    ),
+    check(
+      "track_exercise_audits_feedback",
+      sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
+    ),
+  ],
+);
+
 export const subjectAudits = pgTable(
   "subject_audits",
   {

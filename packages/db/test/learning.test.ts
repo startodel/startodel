@@ -1,3 +1,4 @@
+import { forAuditTestUser, fixtureAuditHash } from "./audit-fixture.ts";
 import { pastAttempt, sourceExercise } from "./exercise-lesson.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import {
@@ -18,14 +19,14 @@ import {
 } from "@startodel/core";
 import { inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
+import { createDatabase, publicReader, signInWithGitHub } from "@startodel/db";
 import { users } from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("two independent Topic Catalogs", () => {
   let db: ReturnType<typeof createDatabase>;
-  let alice: ReturnType<typeof forUser>;
+  let alice: ReturnType<typeof forAuditTestUser>;
   let bob: typeof alice;
   let owners: string[];
   let handle: string;
@@ -44,8 +45,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       login: fixtureIdentity("b"),
     });
     owners = [a.id, b.id];
-    alice = forUser(db, a.id);
-    bob = forUser(db, b.id);
+    alice = forAuditTestUser(db, a.id);
+    bob = forAuditTestUser(db, b.id);
     handle = (await alice.getPublicHandle())!;
   });
   afterEach(async () => {
@@ -499,7 +500,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         throw new Error("Unexpected Runner");
       });
     const { pending } = await db.transaction(async (tx) => {
-      await forUser(tx, owners[0]!).updateTrackExercise(
+      await forAuditTestUser(tx, owners[0]!).updateTrackExercise(
         exercise.id,
         { body: { ...body, correctOrder: order.toReversed() } },
         exercise.revision,
@@ -573,6 +574,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         unlockedBy: [send.id],
         translation: translation(["Афины"], ["Тибр"]),
       }))!;
+      const original = await alice.getTrackExercise(saved.id);
       const redacted = translation();
       for (const keys of [["Rome"], oldKeys.toReversed()]) {
         await expect(
@@ -582,7 +584,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
             saved.revision,
           ),
         ).rejects.toThrow(new RangeError("Translate acceptedAnswers for every text answer Step."));
-        expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+        expect(await alice.getTrackExercise(saved.id)).toEqual(original);
       }
       // An explicit replacement for this Step can coexist with a retained key
       // on a different, unchanged Step.
@@ -600,10 +602,12 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         { body: body(["Paris"]) },
         current.revision,
       ))!;
+      const staleRead = await alice.getTrackExercise(saved.id);
+      expect(staleRead?.translations).toMatchObject([{ language: "ru", status: "stale" }]);
       await expect(
         alice.updateTrackExercise(saved.id, { translation: redacted }, stale.revision),
       ).rejects.toThrow(new RangeError("Translate acceptedAnswers for every text answer Step."));
-      expect(await alice.getTrackExercise(saved.id)).toEqual(stale);
+      expect(await alice.getTrackExercise(saved.id)).toEqual(staleRead);
     },
   );
 
@@ -653,7 +657,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       );
     // Hold the author lock while the learner reads and checks against the prior committed key.
     const { updated, pending } = await db.transaction(async (tx) => {
-      const updated = (await forUser(tx, owners[0]!).updateTrackExercise(
+      const updated = (await forAuditTestUser(tx, owners[0]!).updateTrackExercise(
         exercise.id,
         { translation: translation("Карта", "Афины город") },
         exercise.revision,
@@ -796,7 +800,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         [owners[0], trackId, end.id],
       ),
     ).rejects.toMatchObject({ code: "23503", constraint: "track_exercise_lessons_membership_fk" });
-    expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+    expect(await alice.getTrackExercise(saved.id)).toEqual({
+      ...saved,
+      auditHash: fixtureAuditHash(explanation),
+      audit: "unchecked",
+    });
   });
 
   test("moving a Lesson retries when its former Topic disappears while waiting for a Track", async () => {
@@ -814,7 +822,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         alice.moveLesson(lesson.id, undefined, undefined, end.id),
       ]);
       await waitForAuthorLock(tx);
-      const author = forUser(tx, owners[0]!);
+      const author = forAuditTestUser(tx, owners[0]!);
       await author.moveLesson(lesson.id, undefined, undefined, interim.id);
       await tx.execute(sql`delete from topics where user_id=${owners[0]} and id=${start.id}`);
       return { pending };
@@ -839,7 +847,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         alice.moveLesson(lesson.id, undefined, undefined, end.id),
       ]);
       await waitForAuthorLock(tx);
-      const author = forUser(tx, owners[0]!);
+      const author = forAuditTestUser(tx, owners[0]!);
       await author.attachTopics(lateTrack.id, [start.slug]);
       const exercise = await author.createTrackExercise(lateTrack.id, {
         body: explanation,
@@ -867,7 +875,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       );
       const pending = Promise.allSettled([alice.detachTopicFromTrack(track.id, topic.id)]);
       await waitForAuthorLock(tx);
-      const exercise = await forUser(tx, owners[0]!).createTrackExercise(track.id, {
+      const exercise = await forAuditTestUser(tx, owners[0]!).createTrackExercise(track.id, {
         body: explanation,
         unlockedBy: [lesson.id],
       });
@@ -893,7 +901,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       await alice.setTrackVisibility(track.id, "public", true);
       await bob.enrollTrack(handle, track.slug);
       const { pending } = await db.transaction(async (tx) => {
-        await forUser(tx, owners[1]!).markLessonRead(lesson.id);
+        await forAuditTestUser(tx, owners[1]!).markLessonRead(lesson.id);
         const deletion =
           entity === "Lesson" ? alice.deleteLesson(lesson.id) : alice.deleteTopic(topic.id);
         const pending = Promise.allSettled([deletion]);
@@ -925,7 +933,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         }),
       ]);
       await waitForAuthorLock(tx);
-      await forUser(tx, owners[0]!).updateTopic(topic.id, { title: "More events" });
+      await forAuditTestUser(tx, owners[0]!).updateTopic(topic.id, { title: "More events" });
       return { pending };
     });
     expect((await pending)[0]).toMatchObject({
@@ -946,7 +954,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       );
       const pending = Promise.allSettled([alice.deleteTopic(topic.id)]);
       await waitForAuthorLock(tx);
-      const exercise = await forUser(tx, owners[0]!).createTrackExercise(track.id, {
+      const exercise = await forAuditTestUser(tx, owners[0]!).createTrackExercise(track.id, {
         body: explanation,
         unlockedBy: [lesson.id],
       });
@@ -980,7 +988,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         );
         const pending = Promise.allSettled([alice.deleteTopic(topic.id)]);
         await waitForAuthorLock(tx);
-        const author = forUser(tx, owners[0]!);
+        const author = forAuditTestUser(tx, owners[0]!);
         if (operation === "attach")
           expect(await author.attachTopics(track.id, [topic.slug])).toHaveLength(1);
         else
@@ -2142,11 +2150,15 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [{ type: "theory", markdown: "Each job runs in order." }],
     }))!;
     await db.transaction(async (deleting) => {
-      await forUser(deleting, owners[0]!).deleteLesson(lesson.id);
+      await forAuditTestUser(deleting, owners[0]!).deleteLesson(lesson.id);
       await expect(
         db.transaction(async (publishing) => {
           await publishing.execute(sql`set local lock_timeout = '250ms'`);
-          await forUser(publishing, owners[0]!).setTrackVisibility(track.id, "public", true);
+          await forAuditTestUser(publishing, owners[0]!).setTrackVisibility(
+            track.id,
+            "public",
+            true,
+          );
         }),
       ).rejects.toMatchObject({ cause: { code: "55P03" } });
     });
@@ -2381,10 +2393,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         rows: [connection],
       } = await batchTx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
       const { batch } = await db.transaction(async (singleTx) => {
-        await forUser(singleTx, owners[0]!).addEdge(a.id, b.id);
+        await forAuditTestUser(singleTx, owners[0]!).addEdge(a.id, b.id);
         let finished = false;
         const batch = Promise.allSettled([
-          forUser(batchTx, owners[0]!).addEdges([{ from: "b", to: "a" }]),
+          forAuditTestUser(batchTx, owners[0]!).addEdges([{ from: "b", to: "a" }]),
         ]).finally(() => {
           finished = true;
         });
@@ -2415,7 +2427,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await expect(
       db.transaction(
         async (tx) => {
-          const catalog = forUser(tx, owners[0]!);
+          const catalog = forAuditTestUser(tx, owners[0]!);
           expect(await catalog.listEdges()).toEqual([]);
           await alice.addEdge(a.id, b.id);
           await catalog.addEdges([{ from: "b", to: "a" }]);
@@ -3493,7 +3505,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const track = await alice.createTrack("Enrollment in progress");
     await alice.setTrackVisibility(track.id, "public", true);
     const { pending } = await db.transaction(async (tx) => {
-      expect(await forUser(tx, owners[1]!).enrollTrack(handle, track.slug)).toBeDefined();
+      expect(await forAuditTestUser(tx, owners[1]!).enrollTrack(handle, track.slug)).toBeDefined();
       const pending = Promise.allSettled([alice.deleteTrack(track.id)]);
       await waitForAuthorLock(tx);
       return { pending };

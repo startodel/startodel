@@ -925,6 +925,9 @@
       "invite_needs_lesson": "Add at least one Lesson to open this Track by invitation.",
       "audit_unchecked": "Lesson {lesson}, Block {block}: unchecked.",
       "audit_yellow": "Lesson {lesson}, Block {block}: yellow.",
+      "exercise_audit_unchecked": "Exercise {exercise}: unchecked.",
+      "exercise_audit_yellow": "Exercise {exercise}: yellow.",
+      "exercise_audit_red": "Exercise {exercise}: red.",
       "audit_red": "Lesson {lesson}, Block {block}: red."
     },
     "copy": "Copy public URL",
@@ -1789,6 +1792,8 @@
     "revokedCount": "Revoked"
   },
   "audit": {
+    "trackExercises": "Track Exercises",
+    "exerciseSummary": "{green} of {total} Exercises green",
     "trackAndTopics": "Track and Topics",
     "trackText": "Track text",
     "trackFlow": "Track flow",
@@ -1805,7 +1810,7 @@
     "ready": "All content checks for invite access pass.",
     "openNeedsReview": "This Track remains open by invitation. Its content needs checking.",
     "blocked": "Fix these issues before opening by invitation.",
-    "requirements": "Before opening by invitation, add at least one Lesson, fix publishing errors and audit every Block green.",
+    "requirements": "Before opening by invitation, add at least one Lesson, fix publishing errors and audit every Block and Track Exercise green.",
     "columns": {
       "item": "Item",
       "block": "Block",

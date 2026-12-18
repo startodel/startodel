@@ -1,5 +1,5 @@
 import { catalogForUser } from "./catalog.ts";
-import { trackExercisesForOwner } from "./track-exercises.ts";
+import { trackExercisesForCheck } from "./track-exercises.ts";
 import {
   blockHash,
   checkTrack,
@@ -158,7 +158,7 @@ export function trackChecks(db: Connection, userId: string) {
       checkWriteExercise,
       description: loaded.graph.track.description,
       track: loaded.graph.track,
-      exercises: await trackExercisesForOwner(db, userId).listTrackExercises(loaded.graph.track.id),
+      exercises: await trackExercisesForCheck(db, userId, loaded.graph.track.id),
       topicsContent: loaded.topics.map((topic) => ({
         slug: topic.slug,
         topicId: topic.id,

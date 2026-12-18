@@ -38,7 +38,20 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
           select r.id, r.owner_id, 'topic_summary', p.id, ${canonicalHash({ title: "Cost", summary: "Read cost." })}, 'green'
           from audit_runs r join topics p on p.user_id=r.owner_id`);
 
-        for (const file of migrations.filter((file) => file >= "0039")) await apply(file);
+        for (const file of migrations.filter((file) => file >= "0039" && file < "0052"))
+          await apply(file);
+        await tx.execute(`insert into lessons(user_id,topic_id,title,language,position) select user_id,id,'Source','en',0 from topics;
+          insert into block_audits(run_id,owner_id,lesson_id,block_id,block_hash,level)
+            select r.id,r.owner_id,l.id,'source',repeat('a',64),'green' from audit_runs r join lessons l on l.user_id=r.owner_id`);
+        const savedAudits = async () => ({
+          blocks: (await tx.execute("select * from block_audits order by id")).rows,
+          subjects: (await tx.execute("select * from subject_audits order by id")).rows,
+        });
+        const before = await savedAudits();
+        expect(before.blocks).toHaveLength(1);
+        expect(before.subjects).toHaveLength(2);
+        for (const file of migrations.filter((file) => file >= "0052")) await apply(file);
+        expect(await savedAudits()).toEqual(before);
         const {
           rows: [user],
         } = await tx.execute<{ id: string }>("select id from users");

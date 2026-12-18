@@ -24,6 +24,11 @@ import {
   ne,
   sql,
 } from "drizzle-orm";
+import {
+  latestExerciseAudits,
+  exerciseVerdict,
+  type ExerciseAuditHash,
+} from "./track-exercise-audits.ts";
 import { checkRevision } from "./content-write.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -38,47 +43,59 @@ import {
   trackTopics,
 } from "./schema.ts";
 
-export function trackExercisesForOwner(db: Connection, userId: string) {
+function read(connection: Connection, userId: string) {
+  const ids = (kind: typeof links.$inferSelect.kind) =>
+    sql<string[]>`coalesce(array_agg(${links.lessonId} order by ${links.position})
+      filter (where ${links.kind} = ${kind}), '{}')`;
+  return connection
+    .select({
+      ...getTableColumns(trackExercises),
+      localized: exerciseTranslations,
+      unlockedBy: ids("unlockedBy"),
+      relatedLessons: ids("relatedLessons"),
+    })
+    .from(trackExercises)
+    .leftJoin(links, and(eq(links.userId, userId), eq(links.exerciseId, trackExercises.id)))
+    .groupBy(trackExercises.id)
+    .orderBy(trackExercises.position);
+}
+
+function withHash(row: Awaited<ReturnType<typeof read>>[number]) {
+  return { ...row, ...exerciseVersionData(row.body, row.localized) };
+}
+
+function forAuthor({ localized, ...row }: ReturnType<typeof withHash>) {
+  const current = new Set(row.translations.map(({ language }) => language));
+  return {
+    ...row,
+    hash: visibleVersion(row),
+    body: ownerBody(row.body),
+    translations: localized.map(({ language, exercise }) => ({
+      language,
+      status: current.has(language) ? ("current" as const) : ("stale" as const),
+      exercise: ownerBody(exercise),
+    })),
+  };
+}
+
+// Track validation only needs the authoring projection, not audit metadata.
+export async function trackExercisesForCheck(db: Connection, userId: string, trackId: string) {
+  const rows = await read(db, userId).where(
+    and(eq(trackExercises.userId, userId), eq(trackExercises.trackId, trackId)),
+  );
+  return rows.map((row) => forAuthor(withHash(row)));
+}
+
+export function trackExercisesForOwner(
+  db: Connection,
+  userId: string,
+  exerciseAuditHash: ExerciseAuditHash,
+) {
   const inTrack = (trackId: string) =>
     and(eq(trackExercises.userId, userId), eq(trackExercises.trackId, trackId));
 
-  function read(connection: Connection) {
-    const ids = (kind: typeof links.$inferSelect.kind) =>
-      sql<string[]>`coalesce(array_agg(${links.lessonId} order by ${links.position})
-        filter (where ${links.kind} = ${kind}), '{}')`;
-    return connection
-      .select({
-        ...getTableColumns(trackExercises),
-        localized: exerciseTranslations,
-        unlockedBy: ids("unlockedBy"),
-        relatedLessons: ids("relatedLessons"),
-      })
-      .from(trackExercises)
-      .leftJoin(links, and(eq(links.userId, userId), eq(links.exerciseId, trackExercises.id)))
-      .groupBy(trackExercises.id)
-      .orderBy(trackExercises.position);
-  }
-
-  function withHash(row: Awaited<ReturnType<typeof read>>[number]) {
-    return { ...row, ...exerciseVersionData(row.body, row.localized) };
-  }
-
-  function forAuthor({ localized, ...row }: ReturnType<typeof withHash>) {
-    const current = new Set(row.translations.map(({ language }) => language));
-    return {
-      ...row,
-      hash: visibleVersion(row),
-      body: ownerBody(row.body),
-      translations: localized.map(({ language, exercise }) => ({
-        language,
-        status: current.has(language) ? ("current" as const) : ("stale" as const),
-        exercise: ownerBody(exercise),
-      })),
-    };
-  }
-
   async function getTrackExercise(id: string, connection: Connection) {
-    const [row] = await read(connection).where(ownedId(trackExercises, userId, id));
+    const [row] = await read(connection, userId).where(ownedId(trackExercises, userId, id));
     return row && withHash(row);
   }
 
@@ -324,7 +341,13 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
     deleteTrackExercise,
     async getTrackExercise(id: string) {
       const row = await getTrackExercise(id, db);
-      return row && forAuthor(row);
+      if (!row) return;
+      const { hash: auditHash, level: audit } = exerciseVerdict(
+        row,
+        await latestExerciseAudits(db, userId, row.trackId, [id]),
+        exerciseAuditHash,
+      );
+      return { ...forAuthor(row), auditHash, audit };
     },
     async listTrackExercises(trackId: string) {
       const [track] = await db
@@ -332,7 +355,14 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
         .from(tracks)
         .where(ownedId(tracks, userId, trackId));
       if (!track) return;
-      return (await read(db).where(inTrack(trackId))).map((row) => forAuthor(withHash(row)));
+      const [rows, latest] = await Promise.all([
+        read(db, userId).where(inTrack(trackId)),
+        latestExerciseAudits(db, userId, trackId),
+      ]);
+      return rows.map((row) => {
+        const { hash: auditHash, level: audit } = exerciseVerdict(row, latest, exerciseAuditHash);
+        return { ...forAuthor(withHash(row)), auditHash, audit };
+      });
     },
     createTrackExercise(trackId: string, input: TrackExerciseInput) {
       return write({ trackId }, input);

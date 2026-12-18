@@ -16,12 +16,13 @@ export async function checkAuthorAnalytics({
   origin,
   directory,
   deterministic,
+  sessionSecret,
 }) {
   await mkdir(directory, { recursive: true });
   async function account(login) {
     await signIn(login);
     const me = await (await request.get(origin + "/api/me")).json();
-    return { own: forUser(db, me.user.id), me };
+    return { own: forUser(db, me.user.id, undefined, undefined, sessionSecret), me };
   }
   const { own: author, me } = await account("analytics-author");
   await author.updateProfile({ onboardedAt: new Date() });

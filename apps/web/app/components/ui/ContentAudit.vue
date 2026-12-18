@@ -19,6 +19,7 @@ const props = defineProps<{
     blocks: (Finding & { blockId: string })[];
     answers: { blockId: string; questionIndex: number; count: number }[];
   }[];
+  exercises?: (Finding & { exerciseId: string; title: string })[];
   subjects?: {
     track: (Subject & { trackId: string }) | null;
     trackFlow: Subject & { trackId: string };
@@ -100,6 +101,20 @@ const groups = computed(() => {
       summary: "",
       answers: [],
       rows,
+    });
+  }
+  if (props.exercises?.length) {
+    groups.push({
+      id: "track-exercises",
+      title: t("audit.trackExercises"),
+      summary: t("audit.exerciseSummary", {
+        green: props.exercises.filter((e) => e.level === "green").length,
+        total: props.exercises.length,
+      }),
+      answers: [],
+      rows: props.exercises
+        .filter((e) => e.level !== "green")
+        .map((e) => ({ ...e, key: e.exerciseId, label: e.title })),
     });
   }
   return groups;

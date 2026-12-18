@@ -8,6 +8,12 @@ import {
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import {
+  exerciseRows,
+  exerciseFindings,
+  latestExerciseAudits,
+  type ExerciseAuditHash,
+} from "./track-exercise-audits.ts";
 import { edgesFor } from "./catalog.ts";
 import { trackTopicOrder } from "./track-order.ts";
 import { clarityFlagCounts } from "./flags.ts";
@@ -21,7 +27,15 @@ import {
   recordSubjectAudits,
   subjectVerdicts,
 } from "./subject-audits.ts";
-import { subjectAudits, auditRuns, blockAudits, lessons, trackTopics, tracks } from "./schema.ts";
+import {
+  subjectAudits,
+  auditRuns,
+  blockAudits,
+  trackExerciseAudits,
+  lessons,
+  trackTopics,
+  tracks,
+} from "./schema.ts";
 
 type GuideSubject = {
   kind: SubjectAudit["kind"];
@@ -32,7 +46,11 @@ type GuideSubject = {
 
 type AuditLesson = { id: string; title: string; blocks: LessonBlocks };
 
-export function auditsForOwner(db: Connection, ownerId: string) {
+export function auditsForOwner(
+  db: Connection,
+  ownerId: string,
+  exerciseAuditHash: ExerciseAuditHash,
+) {
   const ownRun = (id: string) => and(eq(auditRuns.id, id), eq(auditRuns.ownerId, ownerId));
 
   function latestBlockAudits(lessonIds: string[]) {
@@ -78,9 +96,9 @@ export function auditsForOwner(db: Connection, ownerId: string) {
   return {
     lessonBlockAudits,
     subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
-      subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds),
+      subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds, exerciseAuditHash),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
-      recordSubjectAudits(db, ownerId, runId, input),
+      recordSubjectAudits(db, ownerId, runId, input, exerciseAuditHash),
     async getGuideAudits(track: Pick<Track, "id" | "title" | "description" | "audience">) {
       const topics = await auditTopics(db, ownerId, track.id).orderBy(trackTopicOrder);
       const topicIds = topics.map((t) => t.id);
@@ -103,7 +121,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       const limit = 100;
       const latest = latestBlockAudits(lessonIds).as("latest");
       const [verdicts, candidates] = await Promise.all([
-        subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds),
+        subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds, exerciseAuditHash),
         db
           .selectDistinct({ lessonId: latest.lessonId })
           .from(latest)
@@ -186,18 +204,32 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         if (checkTrackFlow) {
           inspect(
             { kind: "track_flow" },
-            flows.track(track, await edgesFor(db, ownerId, topicIds)),
+            await flows.track(track, await edgesFor(db, ownerId, topicIds)),
           );
         }
       }
       if (pending.length > sample.length) subject ??= "more";
 
       const checked = await lessonBlockAudits(originals.filter((row) => blockLessons.has(row.id)));
+      const latestExercises = await latestExerciseAudits(db, ownerId, track.id);
+      const candidatesById = [...latestExercises.values()].filter((e) => e.level !== "green");
+      // Only fetch original Exercise bodies that might still have an open finding.
+      const candidateBodies = candidatesById.length
+        ? await exerciseRows(
+            db,
+            ownerId,
+            track.id,
+            candidatesById.map((e) => e.id),
+          )
+        : [];
+      const exerciseIssues = candidateBodies.filter(
+        (e) => latestExercises.get(e.id)?.hash === exerciseAuditHash(e.body),
+      );
       const blockIssues = checked.reduce(
         (sum, lesson) =>
           sum +
           lesson.blocks.filter((block) => block.level === "yellow" || block.level === "red").length,
-        0,
+        exerciseIssues.length,
       );
       return { ...missing, subject, subjectIssues, blockIssues };
     },
@@ -220,6 +252,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         trackId,
         topicIds,
         rows.map((l) => l.id),
+        exerciseAuditHash,
       );
       const counts = { green: 0, yellow: 0, red: 0, unchecked: 0 };
       function count(finding: ReturnType<typeof verdicts.term>) {
@@ -230,7 +263,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       const flows = verdicts.flows(topicRows, rows);
       const subjects = {
         track: trackText && { trackId, ...count(trackText) },
-        trackFlow: { trackId, ...count(flows.track(track, edges)) },
+        trackFlow: { trackId, ...count(await flows.track(track, edges)) },
         topicFlows: topicRows.map(({ id, title }) => ({
           topicId: id,
           title,
@@ -262,6 +295,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         counts,
       };
       const summary = await lessonBlockAudits(rows);
+      const exercises = await exerciseFindings(db, ownerId, trackId, exerciseAuditHash);
       const answers = await countQuestionAnswers(
         db,
         ownerId,
@@ -271,7 +305,9 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
       return {
         subjects,
-        inviteReady: report.ok && summary.length > 0 && !inviteAuditIssues(summary).length,
+        exercises,
+        inviteReady:
+          report.ok && summary.length > 0 && !inviteAuditIssues(summary, exercises).length,
         lessons: summary.map((lesson) => ({
           ...lesson,
           learnerFlags: flags.get(lesson.id) ?? { unclear: 0, tooHard: 0 },
@@ -309,20 +345,66 @@ export function auditsForOwner(db: Connection, ownerId: string) {
     },
     recordBlockAudits(runId: string, input: BlockAudit[]) {
       return db.transaction(async (tx) => {
+        if (
+          Array.isArray(input) &&
+          input.some((a) => a && typeof a === "object" && "exerciseId" in a)
+        ) {
+          // A Track deletion takes the parent lock first and cascades to its Audit Runs.
+          // Locate the parent without locking the child, then recheck the run below.
+          const [parent] = await tx
+            .select({ id: tracks.id })
+            .from(tracks)
+            .where(
+              and(
+                eq(tracks.userId, ownerId),
+                inArray(
+                  tracks.id,
+                  tx.select({ id: auditRuns.trackId }).from(auditRuns).where(ownRun(runId)),
+                ),
+              ),
+            )
+            .for("share");
+          if (!parent) return;
+        }
         const [run] = await tx.select().from(auditRuns).where(ownRun(runId)).for("update");
         if (!run) return;
         if (run.finishedAt) throw new RangeError("Audit Run is finished");
         const audits = BlockAudit.array().nonempty().parse(input);
-        const rows = await memberLessons(
-          tx,
-          ownerId,
-          run.trackId,
-          audits.map((a) => a.lessonId),
-        )
-          .orderBy(lessons.id)
-          .for("update", { of: lessons });
+        const lessonAudits = audits.filter((a) => "lessonId" in a);
+        const exerciseAudits = audits.filter((a) => "exerciseId" in a);
+        const exerciseBodies = exerciseAudits.length
+          ? await exerciseRows(
+              tx,
+              ownerId,
+              run.trackId,
+              exerciseAudits.map((a) => a.exerciseId),
+            )
+          : [];
+        const hashes = new Map(exerciseBodies.map((row) => [row.id, exerciseAuditHash(row.body)]));
+        const rows = lessonAudits.length
+          ? await memberLessons(
+              tx,
+              ownerId,
+              run.trackId,
+              lessonAudits.map((a) => a.lessonId),
+            )
+              .orderBy(lessons.id)
+              .for("update", { of: lessons })
+          : [];
         const byLesson = new Map(rows.map((row) => [row.id, row.blocks]));
         for (const [index, audit] of audits.entries()) {
+          if ("exerciseId" in audit) {
+            const hash = hashes.get(audit.exerciseId);
+            if (!hash)
+              throw new RangeError(
+                `audits[${index}] exerciseId ${audit.exerciseId} was not found on this Track.`,
+              );
+            if (hash !== audit.hash)
+              throw new RangeError(
+                `Exercise ${audit.exerciseId} has a different Block Hash. Read its current content and audit it again.`,
+              );
+            continue;
+          }
           const blocks = byLesson.get(audit.lessonId);
           if (!blocks)
             throw new RangeError(
@@ -338,21 +420,40 @@ export function auditsForOwner(db: Connection, ownerId: string) {
               `Block ${audit.blockId} has a different Block Hash. Read its current content and audit it again.`,
             );
         }
-        const inserted = await tx
-          .insert(blockAudits)
-          .values(
-            audits.map(({ hash, ...audit }) => ({
-              ...audit,
-              ownerId,
-              runId,
-              blockHash: hash,
-            })),
-          )
-          .onConflictDoNothing()
-          .returning({ id: blockAudits.id });
-        if (inserted.length !== audits.length)
+        const inserted = lessonAudits.length
+          ? await tx
+              .insert(blockAudits)
+              .values(
+                lessonAudits.map(({ hash, ...audit }) => ({
+                  ...audit,
+                  ownerId,
+                  runId,
+                  blockHash: hash,
+                })),
+              )
+              .onConflictDoNothing()
+              .returning({ id: blockAudits.id })
+          : [];
+        if (inserted.length !== lessonAudits.length)
           throw new RangeError("A Block can be audited only once per Audit Run");
-        return { recorded: inserted.length };
+        if (exerciseAudits.length) {
+          const saved = await tx
+            .insert(trackExerciseAudits)
+            .values(
+              exerciseAudits.map(({ hash, ...audit }) => ({
+                ...audit,
+                runId,
+                ownerId,
+                trackId: run.trackId,
+                blockHash: hash,
+              })),
+            )
+            .onConflictDoNothing()
+            .returning({ id: trackExerciseAudits.id });
+          if (saved.length !== exerciseAudits.length)
+            throw new RangeError("An Exercise can be audited only once per Audit Run");
+        }
+        return { recorded: audits.length };
       });
     },
   };

@@ -1,4 +1,4 @@
-import { blockHash, type LessonBlocks } from "@startodel/core";
+import { BlockAudit, blockHash, type LessonBlocks } from "@startodel/core";
 import {
   explanation,
   pastAttempt,
@@ -907,14 +907,14 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
   for (const level of ["green", "yellow", "red"] as const) {
     const block = blocks.find((b) => b.id === level)!;
     await author.recordBlockAudits(run.id, [
-      {
+      BlockAudit.parse({
         lessonId: lesson.id,
         blockId: block.id,
         hash: blockHash(block),
         level,
         category: "facts",
         comment: "Check this",
-      },
+      }),
     ]);
   }
   await db.$client.query(

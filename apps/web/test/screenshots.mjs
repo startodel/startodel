@@ -99,6 +99,7 @@ const port = await freePort();
 const origin = "http://127.0.0.1:" + port;
 const publicOrigin = deterministic ? "https://startodel.example" : origin;
 const mail = new Map();
+const sessionSecret = randomBytes(32).toString("hex");
 let google, github, browser, server, runner;
 function startServer(capture) {
   return startScreenshotServer({
@@ -118,7 +119,7 @@ function startServer(capture) {
       NUXT_RUNNER_PER_MINUTE: "20",
       NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
       DATABASE_URL: dbUrl,
-      NUXT_APP_SECRET: randomBytes(32).toString("hex"),
+      NUXT_APP_SECRET: sessionSecret,
       ...google.env,
       NUXT_OAUTH_GOOGLE_REDIRECT_URL: publicOrigin + "/auth/google",
       ...githubEnv(github, publicOrigin),
@@ -394,6 +395,7 @@ async function exercise() {
       origin,
       directory: resolve(directory, "author-analytics"),
       deterministic,
+      sessionSecret,
     });
   if (flow === "--author-analytics") {
     await captureAnalytics();

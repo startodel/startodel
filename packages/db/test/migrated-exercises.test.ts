@@ -1,7 +1,8 @@
+import { forAuditTestUser } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { TrackExerciseInput } from "@startodel/core";
-import { createDatabase, forUser } from "@startodel/db";
+import { createDatabase } from "@startodel/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { pastAttempt, referenceBody, sourceExercise } from "./exercise-lesson.ts";
 
@@ -49,7 +50,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("stored migrated Exercises (ADR 
   const alice = randomUUID();
   const bob = randomUUID();
   let db: ReturnType<typeof createDatabase>;
-  let owner: ReturnType<typeof forUser>;
+  let owner: ReturnType<typeof forAuditTestUser>;
   let url: string;
   beforeAll(async () => {
     const testUrl = new URL(process.env.DATABASE_URL_TEST!);
@@ -62,7 +63,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("stored migrated Exercises (ADR 
       const sql = await readFile(new URL(file, migrations), "utf8");
       await db.$client.query(sql.replaceAll('"public".', '"' + schema + '".'));
     }
-    owner = forUser(db, alice);
+    owner = forAuditTestUser(db, alice);
   });
   beforeEach(async () => {
     await db.$client.query("delete from users");
@@ -201,7 +202,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("stored migrated Exercises (ADR 
         outcome: "not-started",
       });
       expect(initial!.body).not.toHaveProperty("explanation");
-      expect(await forUser(db, bob).readTrackExercise(id)).toBeUndefined();
+      expect(await forAuditTestUser(db, bob).readTrackExercise(id)).toBeUndefined();
       for (const input of [{ files: { "main.js": "send()" } }, { prediction: "5" }])
         await expect(owner.checkTrackExercise(id, input, run)).rejects.toThrow(
           "This Step has no executable Checks.",

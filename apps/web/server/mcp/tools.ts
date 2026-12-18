@@ -201,7 +201,7 @@ export function createToolServer(
   );
   register(
     "set_track_visibility",
-    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to invite also needs a Lesson and green audits on every current Block. Moving to invite or public runs the static checks and does not verify Expected Output. It is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
+    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to invite also needs a Lesson and green audits on every current Lesson Block and Track Exercise. Moving to invite or public runs the static checks and does not verify Expected Output. It is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
     z.strictObject({ trackId: id, visibility: TrackVisibility }),
     async ({ trackId, visibility }) => {
       try {
@@ -252,7 +252,7 @@ export function createToolServer(
   );
   register(
     "record_block_audits",
-    "Record one result per Block per Audit Run. Use the hash from get_track_content. For yellow or red, give the most important category and a comment. Use clarity for a correct Block whose explanation, pacing or prerequisites are unclear for the Track audience. A stale hash rejects the entire batch.",
+    "Record one result per Lesson Block or Track Exercise per Audit Run. For a Lesson Block, pass lessonId, blockId and hash from get_track_content. For a Track Exercise, pass exerciseId and its auditHash from list_track_exercises or get_track_exercise as hash. You can mix targets in one batch. For yellow or red, give the most important category and a comment. Use clarity for a correct Block whose explanation, pacing or prerequisites are unclear for the Track audience. A stale hash rejects the entire batch.",
     z.strictObject({ runId: id, audits: z.array(BlockAudit).min(1) }),
     ({ runId, audits }) => data.recordBlockAudits(runId, audits),
   );
@@ -272,7 +272,7 @@ export function createToolServer(
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. The exercises array lists Track Exercises by position, with Exercise ID, title, opaque server-keyed digest of the stored body and latest findings. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },

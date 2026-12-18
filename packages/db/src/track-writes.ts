@@ -31,6 +31,7 @@ import {
   type Transaction,
 } from "./owned.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
+import { exerciseFindings, type ExerciseAuditHash } from "./track-exercise-audits.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { trackChecks } from "./track-check.ts";
 import {
@@ -84,7 +85,7 @@ async function claimPublicSlug(tx: Transaction, slug: string) {
   if (holder) throw new PublicSlugConflict(slug, holder.login);
 }
 
-export function trackWrites(db: Connection, userId: string) {
+export function trackWrites(db: Connection, userId: string, exerciseAuditHash: ExerciseAuditHash) {
   // New Tracks use the Owner's preference when available. Migration 0008 uses only the title.
   async function defaultLanguage(title: string): Promise<TrackLanguage> {
     const [profile] = await db
@@ -318,9 +319,15 @@ export function trackWrites(db: Connection, userId: string) {
                 .for("share")
             : [];
           if (visibility === "invite") {
-            const summary = await auditsForOwner(tx, userId).lessonBlockAudits(locked);
-            const blocked = inviteAuditIssues(summary);
-            if (!summary.length || blocked.length) throw new InviteAuditError(blocked);
+            const summary = await auditsForOwner(tx, userId, exerciseAuditHash).lessonBlockAudits(
+              locked,
+            );
+            if (!summary.length) throw new InviteAuditError([]);
+            const blocked = inviteAuditIssues(
+              summary,
+              await exerciseFindings(tx, userId, id, exerciseAuditHash),
+            );
+            if (blocked.length) throw new InviteAuditError(blocked);
           }
           const report = await trackChecks(tx, userId).checkTrack(id);
           if (!report) throw new Error("Locked Track disappeared");

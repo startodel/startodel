@@ -10,7 +10,9 @@ export const publicData = () => publicReader(database());
 async function trackReader(event: RequestEvent) {
   if (!hasSessionCookie(event)) return publicData();
   const { user } = await getUserSession(event);
-  return user ? forUser(database(), user.id).sharedTracks : publicData();
+  return user
+    ? forUser(database(), user.id, undefined, undefined, useRuntimeConfig().appSecret).sharedTracks
+    : publicData();
 }
 
 export const publicTrackHandler = defineHandler(async (event) => {
