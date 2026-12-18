@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
+import { firstTrackConnectTo } from "../../utils/connect-agents";
 
 defineProps<{
   connected: boolean;
@@ -23,7 +24,7 @@ defineProps<{
         <div class="s-home-start__path">
           <h2 class="s-card-title">{{ $t("homeStart.connectTitle") }}</h2>
           <p>{{ $t("homeStart.connectText") }}</p>
-          <UiButton variant="primary" icon="plug" :to="connectTo ?? '/settings/connect'">{{
+          <UiButton variant="primary" icon="plug" :to="connectTo ?? firstTrackConnectTo">{{
             $t("dashboard.connect")
           }}</UiButton>
         </div>

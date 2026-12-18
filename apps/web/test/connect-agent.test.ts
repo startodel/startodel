@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
-import { pollsForAnotherAgent } from "../app/utils/connect-agents";
+import { isFirstTrackConnect, pollsForAnotherAgent } from "../app/utils/connect-agents";
 
 const component = readFileSync(
   new URL("../app/components/ui/ConnectAgent.vue", import.meta.url),
@@ -84,4 +84,38 @@ test("a connected page keeps every live agent and offers another", () => {
   expect(pollsForAnotherAgent({ connected: false, adding: false, busy: false, hidden: true })).toBe(
     false,
   );
+});
+
+test("a first-time connection shows the shared starter prompt and a way back to Tracks", () => {
+  expect(en.dashboard.returnTracks).toBe("Return to my Tracks");
+  expect(ru.dashboard.returnTracks).toBe("К моим трекам");
+  for (const text of [
+    en.dashboard.returnTracks,
+    ru.dashboard.returnTracks,
+    ru.dashboard.sendPrompt,
+  ]) {
+    expect(text, text).not.toMatch(/[—–]/);
+    expect(text, text).not.toMatch(/(^|\s)(мы|наш\w*)\b/iu);
+  }
+  expect(component).toContain('t("dashboard.sendPrompt")');
+  expect(component).toContain('t("dashboard.returnTracks")');
+  expect(component).toContain('t("agent.ask")');
+  expect(component).toContain('t("settings.back")');
+  expect(component).toContain('tracksTo: "/dashboard"');
+  expect(component).toContain('v-if="firstTrack && !adding"');
+  expect(component).toContain('v-else-if="!settings"');
+  expect(isFirstTrackConnect("1")).toBe(true);
+  expect(isFirstTrackConnect(["1"])).toBe(true);
+  expect(isFirstTrackConnect(undefined)).toBe(false);
+  expect(isFirstTrackConnect("0")).toBe(false);
+
+  const page = readFileSync(new URL("../app/pages/settings/connect.vue", import.meta.url), "utf8");
+  const dashboard = readFileSync(new URL("../app/pages/dashboard.vue", import.meta.url), "utf8");
+  expect(page).toContain("useFirstTrackPrompt()");
+  expect(page).toContain("isFirstTrackConnect(route.query.learn)");
+  expect(page).toContain(':first-track="learning"');
+  expect(page).toContain(':prompt="learning ? firstPrompt : undefined"');
+  expect(page).toContain('next="/settings"');
+  expect(dashboard).toContain("connectTo: firstTrackConnectTo");
+  expect(dashboard).toContain("'/settings/connect'");
 });

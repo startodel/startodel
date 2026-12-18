@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
 import { dashboardNext } from "../ui-types/dashboard-next";
+import { firstTrackConnectTo } from "../utils/connect-agents";
 definePageMeta({ layout: "app" });
 const { t, n, locale } = useI18n();
 const me = useMe();
@@ -101,7 +102,12 @@ function practiceTo(id: string) {
     :load-failed="!!error"
     :first-track="
       data && step?.kind === 'first-track'
-        ? { connected: data.hasConnectedAgent, prompt: firstPrompt, browseTo }
+        ? {
+            connected: data.hasConnectedAgent,
+            prompt: firstPrompt,
+            connectTo: firstTrackConnectTo,
+            browseTo,
+          }
         : undefined
     "
     :reading="reading"

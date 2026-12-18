@@ -170,6 +170,7 @@
     "connect": "Connect agent",
     "waiting": "Agent connected",
     "sendPrompt": "Send this prompt to your agent. The Track will appear here when it’s ready.",
+    "returnTracks": "Return to my Tracks",
     "completion": "{title} completion",
     "percent": "{percent} complete",
     "atLevel": "{done} of {total} Topics complete",

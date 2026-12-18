@@ -676,7 +676,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(body).toContain(messages.homeStart.title);
       expect(body).toContain(messages.homeStart.connectTitle);
       expect(body).toContain(messages.homeStart.browse);
-      expect(body).toContain('href="' + (prefix || "") + '/settings/connect"');
+      expect(body).toContain('href="' + (prefix || "") + '/settings/connect?learn=1"');
       expect(body).toContain(messages.nav.language);
     }
     const russianRoot = await request("/?from=link", a + "; startodel_language=ru");
@@ -908,7 +908,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ] as const;
     for (const [prefix, messages] of locales) {
       const html = await page(prefix);
-      expect(html).toContain(`href="${prefix}/settings/connect"`);
+      expect(html).toContain(`href="${prefix}/settings/connect?learn=1"`);
       expect(html).toContain(messages.dashboard.connect);
       expect(html).toContain(messages.homeStart.connectText);
       expect(html).toContain(messages.homeStart.browse);
@@ -931,6 +931,95 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
     await owner.mcpTokens.revoke(token.id);
     expect(await connected()).toBe(false);
+  });
+
+  test("the first connection from an empty dashboard shows the starter prompt and a way back to Tracks", async () => {
+    const cookie = await signIn("first-prompt");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const owner = forUser(db, user.id);
+    await owner.updateProfile({ onboardedAt: new Date(), goals: ["queues"] });
+
+    function mainOf(html: string) {
+      const start = html.indexOf("<main");
+      const end = html.indexOf("</main>");
+      expect(start, html.slice(0, 200)).toBeGreaterThan(-1);
+      expect(end).toBeGreaterThan(start);
+      return html.slice(start, end);
+    }
+    async function main(path: string) {
+      const response = await request(path, cookie);
+      expect(response.status, path).toBe(200);
+      return mainOf(await response.text());
+    }
+    function anchors(html: string) {
+      return [...html.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((match) => match[0]);
+    }
+
+    const locales = [
+      ["", en],
+      ["/ru", ru],
+    ] as const;
+    for (const [prefix, messages] of locales) {
+      const dashboard = await main(prefix + "/dashboard");
+      expect(dashboard).toContain(`href="${prefix}/settings/connect?learn=1"`);
+      const settingsPage = await main(prefix + "/settings");
+      expect(settingsPage).toContain(`href="${prefix}/settings/connect"`);
+      expect(settingsPage).not.toContain("learn=1");
+      const waiting = await main(prefix + "/settings/connect?learn=1");
+      expect(waiting).toContain(messages.agent.choose);
+      expect(waiting).not.toContain("s-prompt__text");
+      expect(waiting).not.toContain(messages.dashboard.returnTracks);
+      expect(anchors(waiting).some((anchor) => anchor.includes(`href="${prefix}/dashboard"`))).toBe(
+        false,
+      );
+      expect(
+        anchors(waiting).some(
+          (anchor) =>
+            anchor.includes(`href="${prefix}/settings"`) && anchor.includes(messages.settings.back),
+        ),
+      ).toBe(true);
+    }
+
+    const token = await owner.mcpTokens.create("First prompt");
+    expect((await rpc("ping", {}, { authorization: "Bearer " + token.token })).status).toBe(200);
+
+    for (const [prefix, messages] of locales) {
+      const prompt = messages.next.buildPrompt.replace("{goals}", "queues");
+      const learning = await main(prefix + "/settings/connect?learn=1");
+      expect(learning).toContain(messages.agent.connected);
+      expect(learning).toContain(messages.dashboard.sendPrompt);
+      expect(learning).toContain(prompt);
+      expect(learning).toContain("s-prompt__copy");
+      expect(learning).toContain(messages.agent.copy);
+      const returned = anchors(learning).filter(
+        (anchor) =>
+          anchor.includes(`href="${prefix}/dashboard"`) &&
+          anchor.includes(messages.dashboard.returnTracks),
+      );
+      expect(returned).toHaveLength(1);
+      expect(
+        anchors(learning).some(
+          (anchor) =>
+            anchor.includes(`href="${prefix}/settings"`) && anchor.includes(messages.settings.back),
+        ),
+      ).toBe(true);
+
+      const fromSettings = await main(prefix + "/settings/connect");
+      expect(fromSettings).toContain(messages.agent.choose);
+      expect(fromSettings).not.toContain("s-prompt__text");
+      expect(fromSettings).not.toContain(messages.dashboard.sendPrompt);
+      expect(fromSettings).not.toContain(prompt);
+      expect(fromSettings).not.toContain(messages.dashboard.returnTracks);
+      expect(
+        anchors(fromSettings).some((anchor) => anchor.includes(`href="${prefix}/dashboard"`)),
+      ).toBe(false);
+      expect(
+        anchors(fromSettings).some(
+          (anchor) =>
+            anchor.includes(`href="${prefix}/settings"`) && anchor.includes(messages.settings.back),
+        ),
+      ).toBe(true);
+    }
   });
 
   test("proxied OAuth and MCP requests use the configured public origin", async () => {

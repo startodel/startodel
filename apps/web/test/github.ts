@@ -25,6 +25,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "slug-owner",
       "slug-reader",
       "dashboard",
+      "first-prompt",
       "hero",
       "hero-schedule",
       "email-link",
