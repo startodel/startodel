@@ -5,7 +5,11 @@ import {
   type UntaughtQuizTerm,
 } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import { distinctiveHiddenTestLines, lessonTeachingIssues } from "./lesson-quality.ts";
+import {
+  distinctiveHiddenTestLines,
+  hiddenTestLineCopied,
+  lessonTeachingIssues,
+} from "./lesson-quality.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import {
@@ -1074,7 +1078,7 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         for (const line of distinctiveHiddenTestLines(file.content)) hidden.add(line);
   function inspect(path: string, value: string) {
     for (const line of hidden)
-      if (value.includes(line)) {
+      if (hiddenTestLineCopied(value, line)) {
         warn(
           "exercise_hidden_test_leaks",
           path,

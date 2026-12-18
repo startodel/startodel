@@ -628,7 +628,7 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
   const hiddenFile = secret.files[2]!;
   const leaks = warnings({
     ...input,
-    introduction: "Avoid " + line,
+    introduction: "Avoid this copied line.\n" + line,
     steps: [
       {
         ...secret,
@@ -732,7 +732,7 @@ test("shared test boilerplate is not a Hidden Test leak, and real hidden lines s
   const secret = "assert.equal(sum(40000, 42017), 82017)";
   const leaked = warnings({
     ...covered,
-    introduction: "Avoid " + secret,
+    introduction: "Avoid this copied line.\n" + secret,
     files: covered.files.map((file) => {
       if (file.role === "hiddenTest")
         return { ...file, content: file.content + "\n" + sharedLines + "\n" + secret };
@@ -746,6 +746,61 @@ test("shared test boilerplate is not a Hidden Test leak, and real hidden lines s
       .filter((issue) => issue.code === "exercise_hidden_test_leaks")
       .map((issue) => issue.patchPath),
   ).toEqual(["introduction", "files[1].content"]);
+});
+
+test("Python import lines are boilerplate, and a Hidden Test line leaks only as a trimmed whole line", () => {
+  const secret = "self.assertEqual(result, 'hidden-edge-82017')";
+  const boilerplate = [
+    "from unittest import TestCase",
+    "from collections.abc import Callable",
+    "import unittest",
+    "from unittest import TestCase, main",
+  ];
+  for (const line of boilerplate) expect(distinctiveHiddenTestLines(line), line).toEqual([]);
+  const mixed = "from unittest import TestCase; self.assertEqual(value, 82017)";
+  expect(distinctiveHiddenTestLines(mixed)).toEqual([mixed]);
+  expect(distinctiveHiddenTestLines("  " + secret + "\t")).toEqual([secret]);
+
+  const hiddenContent = [...boilerplate, secret, mixed].join("\n");
+  const withHidden = (content: string) =>
+    covered.files.map((file) =>
+      file.role === "hiddenTest" ? { ...file, content: file.content + "\n" + content } : file,
+    );
+  const embedded = warnings({
+    ...covered,
+    introduction: "See " + secret + " before you start.",
+    files: withHidden(hiddenContent),
+  });
+  expect(embedded.filter((issue) => issue.code === "exercise_hidden_test_leaks")).toEqual([]);
+
+  const leaked = warnings({
+    ...covered,
+    introduction: "Notes.\n" + secret,
+    files: covered.files.map((file) => {
+      if (file.role === "hiddenTest")
+        return { ...file, content: file.content + "\n" + hiddenContent };
+      if (file.role === "test") return { ...file, content: file.content + "\n  " + secret + "  " };
+      return file;
+    }),
+  });
+  expect(JSON.stringify(leaked)).not.toContain("82017");
+  expect(
+    leaked
+      .filter((issue) => issue.code === "exercise_hidden_test_leaks")
+      .map((issue) => issue.patchPath),
+  ).toEqual(["introduction", "files[1].content"]);
+
+  const trailing = warnings({
+    ...covered,
+    introduction: mixed,
+    files: withHidden(hiddenContent),
+  });
+  expect(JSON.stringify(trailing)).not.toContain("82017");
+  expect(
+    trailing
+      .filter((issue) => issue.code === "exercise_hidden_test_leaks")
+      .map((issue) => issue.patchPath),
+  ).toEqual(["introduction"]);
 });
 
 test("Python Checks name unittest methods in the matching visible or hidden test file", () => {
