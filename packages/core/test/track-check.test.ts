@@ -111,6 +111,65 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
   }
 });
 
+test("code_line_too_long locates the worst line of each Lesson file or Quiz snippet", () => {
+  const within = "🌿".repeat(80);
+  const wrapped = [within, "a".repeat(81), "b".repeat(84)].join("\r\n");
+  const code = (source: string) => ({ language: "js", source });
+  const q = { ...question(0), code: code(wrapped), variants: [{ code: code(wrapped) }] };
+  const blocks = [
+    { type: "code", id: "single", code: wrapped },
+    {
+      type: "code",
+      id: "group",
+      files: [
+        { path: "a.js", code: within },
+        { path: "b.js", code: wrapped },
+      ],
+    },
+    quiz([q, { ...question(0), code: code(within), variants: [{ code: code(within) }] }]),
+    theory("long-prose", "word ".repeat(30)),
+    { type: "code", id: "exact", code: within },
+  ];
+  const report = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [{ ...topic, lessons: [lesson(blocks)] }],
+  });
+  const findings = report.issues.filter(({ code }) => code === "code_line_too_long");
+  expect(report.ok).toBe(true);
+  expect(findings.map(({ blockId, patchPath }) => [blockId, patchPath])).toEqual(
+    expect.arrayContaining([
+      ["single", "code"],
+      ["group", "files[1].code"],
+      ["check", "questions[0].code.source"],
+      ["check", "questions[0].variants[0].code.source"],
+    ]),
+  );
+  expect(findings).toHaveLength(4);
+  for (const finding of findings) {
+    expect(finding).toMatchObject({ lessonId, severity: "warning" });
+    expect(finding.message).toMatch(/Line 3 .*84 characters/);
+  }
+});
+
+test("legacy Quiz prompt fences are checked without counting surrounding prose", () => {
+  const fence = `The question is ${"long ".repeat(30)}\n\n~~~js\n${"a".repeat(81)}\n~~~`;
+  const block = quiz([{ ...question(0), prompt: fence, variants: [{ prompt: fence }] }]);
+  const report = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [{ ...topic, lessons: [lesson([block])] }],
+  });
+  const findings = report.issues.filter(({ code }) => code === "code_line_too_long");
+  expect(findings).toHaveLength(2);
+  expect(new Set(findings.map(({ patchPath }) => patchPath))).toEqual(
+    new Set(["questions[0].prompt", "questions[0].variants[0].prompt"]),
+  );
+  for (const finding of findings) expect(finding.message).toMatch(/Line 4 .*81 characters/);
+  // A multiline prompt already violates the independent inline-only Quiz contract.
+  expect(report.issues.some(({ code }) => code === "quiz_invalid_text")).toBe(true);
+});
+
 function lessonCountMessage(slug: string, count: number) {
   const noun = count === 1 ? "Lesson" : "Lessons";
   return `Topic ${slug} has ${count} ${noun}. The recommended range is 2–6.`;

@@ -39,6 +39,8 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 | A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                      | Distinguish a timing threshold from a guarantee.                |
 | Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                       | Give the reader an observation and a decision.                  |
 
+Read learner-facing code at a narrow width. Use one statement per line; break nested callbacks and chains across lines. Aim for 72 characters, at most 80, in Lesson Code files, Quiz snippets and variants, Exercise Markdown fences and starter or readonly files.
+
 Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. When the Runner supports the example, use a runnable Code Block. Include any other modules and inputs as files in the same group. Omit local setup and run commands.
 
 For this Node.js 26 program, set `prediction` to “Which return value and queue length will each write print?” Use the one-sentence lead `explanation` to direct attention to the result. “Watch the queue grow while the first write is still pending.”
@@ -125,7 +127,7 @@ Read each Quiz question without the surrounding Lesson and with its options shuf
 }
 ```
 
-Give an optional Exercise one observable goal. For a programming task, “Handle backpressure” leaves the stopping point unclear. “Pause the export after a write returns false until the stream drains” gives the learner a result to test. Show an input and expected output. Let the learner inspect a visible test, including what happens if the stream closes early. Start the hints with the return value, explain backpressure, then suggest where to wait for `drain`. Save the complete implementation and reasoning for the solution.
+Give an optional Exercise one observable goal. For a programming task, “Handle backpressure” leaves the stopping point unclear. “Pause the export after a write returns false until the stream drains” gives the learner a result to test. Show an input and expected output. Let the learner inspect a visible test, including what happens if the stream closes early. First remind the learner what backpressure means without applying it. Then point to the return value of `write()` in the example. For a starting edit, suggest branching on that value. Save the complete implementation and reasoning for the solution.
 
 ## Proofread in context
 

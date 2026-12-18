@@ -2254,6 +2254,46 @@ export function learningMcpTests(
       ]);
     }, 15000);
 
+    test("check_track returns advisory line lengths for stored Lesson and Track Exercise sources", async () => {
+      const { call, id, ref, fake } = await runnerFixture();
+      const long = "//" + "x".repeat(79);
+      await call("update_lesson", {
+        id,
+        blocks: [{ type: "code", id: "source", language: "js", code: "const n = 1;\n" + long }],
+      });
+      const { id: _id, ...original } = exerciseV2;
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: {
+          ...original,
+          introduction: ["Trace the code below.", "", "```js", long, "```"].join("\n"),
+        },
+      });
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "code_line_too_long",
+            severity: "warning",
+            lessonId: id,
+            blockId: "source",
+            patchPath: "code",
+            message: expect.stringMatching(/Line 2 .*81 characters/),
+          }),
+          expect.objectContaining({
+            code: "code_line_too_long",
+            severity: "warning",
+            exerciseId: saved.id,
+            patchPath: "introduction",
+            message: expect.stringMatching(/Line 4 .*81 characters/),
+          }),
+        ]),
+      );
+      expect(fake.requests).toHaveLength(0);
+    }, 15000);
+
     test("check_track reports Track Exercise warnings by Step and only validate_exercise runs the saved files", async () => {
       const { author, call, id, ref, fake } = await runnerFixture();
       await call("update_lesson", { id, blocks: [{ type: "theory", markdown: "Add one." }] });
