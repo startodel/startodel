@@ -20,7 +20,7 @@ On 2026-12-16 production held 68 legacy Blocks in `lessons` and 0 in `lesson_tra
 
 ### Operator run
 
-Add an operator command that reads the database. It is not an MCP Tool, not a platform-agent Tool and not a startup migration. It takes no `userId` argument. `migrate_lesson_exercises` stays as it is and still skips legacy Blocks.
+Add an operator command that reads the database. It is not an MCP Tool, not a platform-agent Tool and not a startup migration. It takes no `userId` argument. `migrate_lesson_exercises` stays as it is and still skips legacy Blocks. **Historical ([#423](https://github.com/startodel/startodel/issues/423) has landed).** `migrate_lesson_exercises` and the in-Lesson card are retired. Create new practice with `create_track_exercise`.
 
 The command has two modes.
 
@@ -137,9 +137,9 @@ A failure before commit leaves the database unchanged. Take a logical backup imm
 
 ## Consequences
 
-The platform migrates the remaining legacy in-Lesson Exercises once, with a reviewed dry-run and one transaction. Owners keep `draft_exercise_migration` and `migrate_lesson_exercises` for any legacy or Exercise v2 Block still present when the job runs. New practice is still a Track Exercise with executable Checks on `write` and `fix`.
+The platform migrates the remaining legacy in-Lesson Exercises once, with a reviewed dry-run and one transaction. Owners keep `draft_exercise_migration` and `migrate_lesson_exercises` for any legacy or Exercise v2 Block still present when the job runs. New practice is still a Track Exercise with executable Checks on `write` and `fix`. **Historical ([#423](https://github.com/startodel/startodel/issues/423) has landed).** `draft_exercise_migration` and `migrate_lesson_exercises` are retired. Create new practice with `create_track_exercise`.
 
-Learners open the migrated task on the Track Exercise page. The in-Lesson Block is gone. The card and the Block type remain until #423. Past agent assessments do not become Solved. The next answer is assessed against the stored reference. The first reveal closes the Exercise as Solved with help.
+Learners open the migrated task on the Track Exercise page. The in-Lesson Block is gone. The card and the Block type remain until #423. Past agent assessments do not become Solved. The next answer is assessed against the stored reference. The first reveal closes the Exercise as Solved with help. **Historical ([#423](https://github.com/startodel/startodel/issues/423) has landed, [ADR 0056](0056-track-exercises.md)).** `migrate_lesson_exercises`, `draft_exercise_migration` and the in-Lesson card are retired. Track Exercises are the only Exercise format. Create one with `create_track_exercise` and read attempts with `list_exercise_attempts`.
 
 `check_track` tells the author that the Exercise was auto-migrated. For a `write`, the author adds Checks and replaces the body, which clears the mark. For `predict` and `explain`, Checks stay empty. Replacing the body with one that passes `TrackExerciseInput` clears the mark.
 

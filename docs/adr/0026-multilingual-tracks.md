@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md). [ADR 0054](0054-runnable-and-annotated-code-blocks.md) defines Translation alignment for Prediction prompts and Code Notes and [ADR 0055](0055-optional-exercise-practice.md) limits Exercise v2 Translations to learner-facing prose.
+Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md). [ADR 0054](0054-runnable-and-annotated-code-blocks.md) defines Translation alignment for Prediction prompts and Code Notes and [ADR 0055](0055-optional-exercise-practice.md) limits Exercise v2 Translations to learner-facing prose. [ADR 0044](0044-enrollment-replaces-fork.md) replaces Forks with Enrollment. The amendment under Forks records unpublished languages and Track Exercise rows on `get_translation_status`.
 
 ## Context
 
@@ -104,13 +104,17 @@ The warnings leave `ok` true and do not block publishing, as in ADR 0025. Removi
 - Structure belongs to the original. `insert_lesson_block`, `delete_lesson_block`, `move_lesson_block`, `move_lesson` and `insert`, `delete` and `move` ops in `edit_lesson_blocks` reject a `language` other than the original's. `move_lesson` can place a Lesson in another Topic of the same Owner when that Topic's original language matches the Lesson's. The move does not increment the revision, because the text and Blocks are unchanged, so Translations do not become stale. `delete_lesson` removes that Lesson's Translations with the Lesson.
 - `create_lesson` and `upsert_topics` take `language` as the original language of the new entity.
 - `update_track` keeps `language` as the Primary Language. It adds `availableLanguages` and a `translation` object (`language`, `title`, `description`, `audience`) for the Track's own text. Changing the Primary Language to a language that already has a Track Translation is rejected until that Translation is removed.
-- A new read-only Tool, `get_translation_status`, takes a Track and an optional language. It returns the Visible Languages and, for the Track text, each Topic and each Lesson, the status per Available Language and the Block ids that have no translated text.
+- A new read-only Tool, `get_translation_status`, takes a Track and an optional language. It returns the Visible Languages and, for the Track text, each Topic and each Lesson, the status per Available Language and the Block ids that have no translated text. Owners may also pass a supported unpublished language, and the report includes Track Exercise rows. See the amendment under Forks.
 
 The agent guide says: suggest other languages when building a Track, translate with these Tools, and after editing an original, refresh its Translations and call `check_track`.
 
 ### Forks
 
 A Fork copies the Track's Available Languages and Track Translation, and the Topic and Lesson Translations of every Topic and Lesson it copies, with their recorded revisions and the originals' revisions. Each new Topic takes its title and summary from the source Topic in its Original Language, including when the public page shows a Translation into the Track's Primary Language. A Topic reused by slug in the recipient's catalog keeps the recipient's text and Translations, as in ADR 0015.
+
+**Historical ([ADR 0044](0044-enrollment-replaces-fork.md)).** Enrollment replaced Forks. A learner studies the author's Track and reads its languages and Translations in place.
+
+**Amendment.** `get_translation_status` also lets an Owner pass a supported unpublished language and inspect a draft Translation. Owners receive Track Exercise rows in position order with the same four statuses: `original`, `up_to_date`, `stale` or `missing`. An enrolled learner may request only an Available Language and does not receive those rows.
 
 ### Data model sketch
 

@@ -5730,6 +5730,7 @@ export function learningMcpTests(
       expect(description).not.toMatch(/theory_too_short|code_explanation_too_short/);
       for (const code of [
         "code_without_trace",
+        "code_line_too_long",
         "code_retold_in_following_theory",
         "code_not_runnable_when_runtime_available",
         "run_instruction_in_prose",
