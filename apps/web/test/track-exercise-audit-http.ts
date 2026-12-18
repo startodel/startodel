@@ -71,6 +71,9 @@ export function exerciseAuditHttpTests(
       const exercise = (await data.createTrackExercise(track.id, {
         body,
         unlockedBy: [lesson.id],
+        ...(kind === "answer" && {
+          translation: { language: "ru", exercise: { title: "Задача про остановки" } },
+        }),
       }))!;
       const exerciseRef = { exerciseId: exercise.id };
       const entry = await call("get_track_exercise", exerciseRef);
@@ -104,9 +107,10 @@ export function exerciseAuditHttpTests(
       expect((await save(first, [block, { ...audit, hash: entry.hash }])).error).toContain(
         exercise.id,
       );
-      expect(
-        (await save(first, [block, { ...audit, exerciseId: crypto.randomUUID() }])).error,
-      ).toBe("Not found");
+      const missingExercise = crypto.randomUUID();
+      expect((await save(first, [block, { ...audit, exerciseId: missingExercise }])).error).toBe(
+        `audits[1] exerciseId ${missingExercise} was not found on this Track.`,
+      );
       expect((await save(first, [block, audit, audit])).error).toMatch(/only once/);
       expect((await report()).lessons[0].blocks[0].level).toBe("unchecked");
       const pending = { visibility: "invite", acceptTerms: true };
@@ -234,6 +238,12 @@ export function exerciseAuditHttpTests(
         expect(JSON.stringify(projected)).not.toContain(entry.auditHash);
         expect(JSON.stringify(projected)).not.toMatch(/"auditHash"|"audit":|"blockIssues":/);
       }
+      const localizedRead = () =>
+        reader.call("read_track_exercise", { ...exerciseRef, language: "ru" });
+      if (kind === "answer") {
+        expect(entry.translations).toMatchObject([{ language: "ru", status: "current" }]);
+        expect(await localizedRead()).toMatchObject({ body: { title: "Задача про остановки" } });
+      }
       const keyOnly =
         kind === "answer"
           ? { ...body, value: 18 }
@@ -247,6 +257,11 @@ export function exerciseAuditHttpTests(
       const updated = await call("get_track_exercise", exerciseRef);
       expect(updated.body).toEqual(entry.body);
       expect(updated.auditHash).not.toBe(entry.auditHash);
+      if (kind === "answer") {
+        expect(updated.translations).toEqual([{ ...entry.translations[0], status: "stale" }]);
+        expect(updated.translations[0].exercise).not.toHaveProperty("value");
+        expect(await localizedRead()).toMatchObject({ body: { title: "Arrange the stops" } });
+      }
       expect((await report()).inviteReady).toBe(false);
       expect((await subjectContent()).flowHash).not.toBe(content.flowHash);
       // Reset to private so we exercise a new opening, not an already-open Track.

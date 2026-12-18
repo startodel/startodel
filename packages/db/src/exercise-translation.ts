@@ -8,6 +8,7 @@ import {
   type TranslationLanguage,
 } from "@startodel/core";
 import { sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
 import { trackExercises } from "./schema.ts";
 
 type Body = TrackExerciseInput["body"];
@@ -113,10 +114,17 @@ type Overlay = Omit<ExerciseTranslation, "title" | "introduction" | "statement" 
 function overlayTask(
   task: Extract<Body, { kind: string }> | Extract<Body, { steps: unknown }>["steps"][number],
   fields: Overlay,
-  previous?: Overlay,
+  priorTask?: { kind: string; mode?: string; acceptedAnswers?: string[] },
+  priorFields?: Overlay,
 ) {
   if (task.kind === "answer" && task.mode === "text") {
-    fields.acceptedAnswers ??= previous?.acceptedAnswers;
+    if (
+      fields.acceptedAnswers === undefined &&
+      priorTask?.kind === "answer" &&
+      priorTask.mode === "text" &&
+      isDeepStrictEqual(priorTask.acceptedAnswers, task.acceptedAnswers)
+    )
+      fields.acceptedAnswers = priorFields?.acceptedAnswers;
     if (!fields.acceptedAnswers?.length)
       throw new RangeError("Translate acceptedAnswers for every text answer Step.");
   } else if (fields.acceptedAnswers !== undefined)
@@ -159,7 +167,7 @@ function overlayTask(
 export function localizedExercise(
   body: Body,
   fields: ExerciseTranslation,
-  previous?: ExerciseTranslation,
+  previous?: { body: StoredExercise; exercise: ExerciseTranslation },
 ) {
   const next = structuredClone(body);
   const { title, introduction, statement, steps, ...single } = fields;
@@ -179,12 +187,20 @@ export function localizedExercise(
       overlayTask(
         task,
         match,
-        previous?.steps?.find((s) => s.id === task.id),
+        previous && "steps" in previous.body
+          ? previous.body.steps.find((step) => step.id === task.id)
+          : undefined,
+        previous?.exercise.steps?.find((step) => step.id === task.id),
       );
     }
   } else {
     if (steps) throw new RangeError("A single task has no Step ids.");
-    overlayTask(next, single, previous);
+    overlayTask(
+      next,
+      single,
+      previous && !("steps" in previous.body) ? previous.body : undefined,
+      previous?.exercise,
+    );
     if (single.acceptedAnswers) fields.acceptedAnswers = single.acceptedAnswers;
   }
   return next;

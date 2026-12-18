@@ -61,17 +61,18 @@ function read(connection: Connection, userId: string) {
 }
 
 function withHash(row: Awaited<ReturnType<typeof read>>[number]) {
-  const { localized, ...fields } = row;
-  return { ...fields, ...exerciseVersionData(row.body, localized) };
+  return { ...row, ...exerciseVersionData(row.body, row.localized) };
 }
 
-function forAuthor(row: ReturnType<typeof withHash>) {
+function forAuthor({ localized, ...row }: ReturnType<typeof withHash>) {
+  const current = new Set(row.translations.map(({ language }) => language));
   return {
     ...row,
     hash: visibleVersion(row),
     body: ownerBody(row.body),
-    translations: row.translations.map(({ language, exercise }) => ({
+    translations: localized.map(({ language, exercise }) => ({
       language,
+      status: current.has(language) ? ("current" as const) : ("stale" as const),
       exercise: ownerBody(exercise),
     })),
   };
@@ -299,8 +300,12 @@ export function trackExercisesForOwner(
         if (!track.availableLanguages.includes(language))
           throw new RangeError("Choose an Available Language.");
         const previous = current?.translations.find((t) => t.language === language);
-        // Fills only omitted text keys on matching Steps; a failure rolls back the entire edit.
-        localizedExercise(TrackExerciseInput.shape.body.parse(body), exercise, previous?.exercise);
+        // current.translations only contains rows current for the pre-edit source.
+        localizedExercise(
+          TrackExerciseInput.shape.body.parse(body),
+          exercise,
+          current && previous ? { body: current.body, exercise: previous.exercise } : undefined,
+        );
         const values = { exercise, sourceHash: blockHash(body), updatedAt: new Date() };
         await tx
           .insert(trackExerciseTranslations)

@@ -1186,12 +1186,34 @@ export function learningMcpTests(
       const target = { exerciseId: saved.id };
       const get = () => call("get_track_exercise", target);
       const redacted = await get();
+      expect(redacted.translations).toEqual([
+        { language: "ru", status: "current", exercise: { title: "Столица" } },
+      ]);
+      expect(
+        (await call("list_track_exercises", ref)).find((e: { id: string }) => e.id === saved.id),
+      ).not.toHaveProperty("translations");
       expect(JSON.stringify(redacted)).not.toMatch(/acceptedAnswers|Афины|Athens/);
+      const { language, exercise } = redacted.translations[0];
+      expect(
+        (
+          await call(
+            "update_track_exercise",
+            {
+              ...target,
+              expectedRevision: redacted.revision,
+              body: { ...body, acceptedAnswers: ["Rome"] },
+              translation: { language, exercise },
+            },
+            true,
+          )
+        ).error,
+      ).toMatch(/acceptedAnswers/);
+      expect(await get()).toEqual(redacted);
       const edit = await call("update_track_exercise", {
         ...target,
         expectedRevision: redacted.revision,
         body: { ...redacted.body, title: "City" },
-        translation: redacted.translations[0],
+        translation: { language, exercise },
       });
       expect(await call("read_track_exercise", { ...target, language: "ru" })).toMatchObject({
         body: { title: "Столица" },
@@ -1225,6 +1247,11 @@ export function learningMcpTests(
         expectedRevision: third.revision,
         body: { ...body, acceptedAnswers: ["Sparta"] },
       });
+      const stale = await call("get_track_exercise", { exerciseId: third.id });
+      expect(stale.translations).toEqual([
+        { language: "ru", status: "stale", exercise: { title: "Столица" } },
+      ]);
+      expect(JSON.stringify(stale)).not.toMatch(/acceptedAnswers|Афины|Sparta/);
       expect(
         await call("read_track_exercise", { exerciseId: third.id, language: "ru" }),
       ).toMatchObject({ body: { title: "Capital" } });
@@ -1329,7 +1356,10 @@ export function learningMcpTests(
       const kept = await call("update_track_exercise", {
         ...update,
         body: edited,
-        translation: original.translations[0],
+        translation: {
+          language: original.translations[0].language,
+          exercise: original.translations[0].exercise,
+        },
       });
       const track = await owner.setTrackVisibility(ref.trackId, "public", true);
       const learner = await connect(undefined, app.origin);
@@ -1410,6 +1440,10 @@ export function learningMcpTests(
       });
       expect(replaced.hash).not.toBe(kept.hash);
       expect((await history())[0].versionStatus).toBe("outdated");
+      const stale = await get();
+      expect(stale.translations[0].status).toBe("stale");
+      expect(ids(stale.translations[0].exercise.items)).toEqual(neutral);
+      expect(JSON.stringify(stale)).not.toContain("correctOrder");
       await owner.markLessonRead(id);
       expect((await call("submit_exercise_attempt", { ...target, order: key })).assessment).toBe(
         "not-yet",
@@ -8651,7 +8685,7 @@ export function learningMcpTests(
       expect(reordered.topics[0].flowAudit).toBe("green");
     });
 
-    test("Subject Audits reject all foreign and nonmember targets like missing content", async () => {
+    test("Subject Audits name a nonmember target and hide another Owner's Audit Run", async () => {
       const owner = await connect();
       const foreign = await connect();
       const track = await owner.call("create_track", { title: "Run target" });
@@ -8679,18 +8713,27 @@ export function learningMcpTests(
           { kind: "lesson_flow", lessonId },
           { kind: "lesson_term", lessonId, termId: "x" },
         ]) {
+          const label =
+            "lessonId" in target
+              ? `lessonId ${target.lessonId}`
+              : "topicId" in target
+                ? `topicId ${target.topicId}`
+                : `trackId ${target.trackId}`;
           expect(
             await owner.call(
               "record_subject_audits",
               { runId, audits: [{ ...target, ...green }] },
               true,
             ),
-          ).toEqual({ error: "Not found" });
+          ).toEqual({
+            error: `audits[0] (${target.kind}) ${label} was not found on this Track.`,
+          });
         }
       }
-      const audits = [{ kind: "track_text", trackId: randomUUID(), ...green }];
+      const trackId = randomUUID();
+      const audits = [{ kind: "track_text", trackId, ...green }];
       expect(await owner.call("record_subject_audits", { runId, audits }, true)).toEqual({
-        error: "Not found",
+        error: `audits[0] (track_text) trackId ${trackId} was not found on this Track.`,
       });
       expect(await foreign.call("record_subject_audits", { runId, audits }, true)).toEqual({
         error: "Not found",

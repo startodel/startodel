@@ -372,22 +372,15 @@ export function auditsForOwner(
         const audits = BlockAudit.array().nonempty().parse(input);
         const lessonAudits = audits.filter((a) => "lessonId" in a);
         const exerciseAudits = audits.filter((a) => "exerciseId" in a);
-        if (exerciseAudits.length) {
-          const rows = await exerciseRows(
-            tx,
-            ownerId,
-            run.trackId,
-            exerciseAudits.map((a) => a.exerciseId),
-          );
-          const hashes = new Map(rows.map((row) => [row.id, exerciseAuditHash(row.body)]));
-          for (const audit of exerciseAudits) {
-            if (!hashes.has(audit.exerciseId)) return;
-            if (hashes.get(audit.exerciseId) !== audit.hash)
-              throw new RangeError(
-                `Exercise ${audit.exerciseId} has a different Block Hash. Read its current content and audit it again.`,
-              );
-          }
-        }
+        const exerciseBodies = exerciseAudits.length
+          ? await exerciseRows(
+              tx,
+              ownerId,
+              run.trackId,
+              exerciseAudits.map((a) => a.exerciseId),
+            )
+          : [];
+        const hashes = new Map(exerciseBodies.map((row) => [row.id, exerciseAuditHash(row.body)]));
         const rows = lessonAudits.length
           ? await memberLessons(
               tx,
@@ -399,9 +392,29 @@ export function auditsForOwner(
               .for("update", { of: lessons })
           : [];
         const byLesson = new Map(rows.map((row) => [row.id, row.blocks]));
-        for (const audit of lessonAudits) {
-          const block = byLesson.get(audit.lessonId)?.find((b) => b.id === audit.blockId);
-          if (!block) return;
+        for (const [index, audit] of audits.entries()) {
+          if ("exerciseId" in audit) {
+            const hash = hashes.get(audit.exerciseId);
+            if (!hash)
+              throw new RangeError(
+                `audits[${index}] exerciseId ${audit.exerciseId} was not found on this Track.`,
+              );
+            if (hash !== audit.hash)
+              throw new RangeError(
+                `Exercise ${audit.exerciseId} has a different Block Hash. Read its current content and audit it again.`,
+              );
+            continue;
+          }
+          const blocks = byLesson.get(audit.lessonId);
+          if (!blocks)
+            throw new RangeError(
+              `audits[${index}] lessonId ${audit.lessonId} was not found on this Track.`,
+            );
+          const block = blocks.find((b) => b.id === audit.blockId);
+          if (!block)
+            throw new RangeError(
+              `audits[${index}] blockId ${audit.blockId} was not found in lessonId ${audit.lessonId}.`,
+            );
           if (blockHash(block) !== audit.hash)
             throw new RangeError(
               `Block ${audit.blockId} has a different Block Hash. Read its current content and audit it again.`,

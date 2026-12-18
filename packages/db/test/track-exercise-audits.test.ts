@@ -307,12 +307,12 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
       }),
     ]);
     for (const row of created) {
-      expect(
-        await owner.recordBlockAudits(run.id, [
+      await expect(
+        owner.recordBlockAudits(run.id, [
           block,
           { exerciseId: row!.id, level: "green", hash: fixtureAuditHash(explanation) },
         ]),
-      ).toBeUndefined();
+      ).rejects.toThrow(`audits[1] exerciseId ${row!.id} was not found on this Track.`);
       expect((await owner.getTrackAudit(own.track.id))!.lessons[0]!.blocks[0]!.level).toBe(
         "unchecked",
       );
