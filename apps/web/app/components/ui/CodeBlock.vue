@@ -10,6 +10,7 @@ import {
   MAX_PREDICTION_LENGTH,
 } from "@startodel/core";
 import type { LessonOutput, LessonRunner } from "../../composables/useLessonRunner";
+import { trackReturnTo } from "../../../shared/return-to";
 
 const props = withDefaults(
   defineProps<{
@@ -31,6 +32,11 @@ const props = withDefaults(
   { language: "text", lineNumbers: true },
 );
 const { t } = useI18n();
+const route = useRoute();
+const signInTo = computed(() => {
+  const returnTo = trackReturnTo(route.path);
+  return returnTo ? { path: "/signin", query: { returnTo } } : "/signin";
+});
 const open = ref(false);
 const trigger = useTemplateRef("trigger");
 watch(
@@ -307,7 +313,7 @@ async function run(skip = false) {
         >
           <NuxtLinkLocale
             v-if="runner === 'guest' || failure === 'guest'"
-            to="/signin"
+            :to="signInTo"
             class="s-link"
             >{{ $t("run.signIn") }}</NuxtLinkLocale
           >
