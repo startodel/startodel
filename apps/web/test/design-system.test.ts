@@ -978,7 +978,7 @@ test("the legal pages and their specimen render the same framed document", () =>
   expect(frame).toContain('<UiLanguageSwitcher variant="inline" />');
 });
 
-test("the stream overlay and its specimen render one dark plate with no site chrome", () => {
+test("the stream overlay and its specimen render one vertical dark widget with no site chrome", () => {
   for (const file of [
     "pages/overlay.vue",
     "components/showcase/screens/Overlay.vue",
@@ -989,11 +989,13 @@ test("the stream overlay and its specimen render one dark plate with no site chr
     expect(sourceOf(file), file).not.toMatch(/<style|class="/);
   const plate = sourceOf("components/ui/StreamOverlay.vue");
   expect(plate).toContain('data-theme="dark"');
-  for (const key of ["pitch", "summary", "goalLabel", "goal", "title", "done", "now", "next"])
-    expect(plate).toMatch(new RegExp(`\\$?t\\(["']overlay\\.${key}["']\\)`));
+  expect(plate).toContain("<TransitionGroup");
+  expect(plate).toContain("height: 100dvh");
+  expect(plate).toContain("max-width: 24rem");
   const layout = sourceOf("layouts/overlay.vue");
+  expect(layout).toContain("s-overlay-canvas");
   expect(layout).toContain("<UiRoot");
-  expect(layout).not.toMatch(/UiSiteLayout|UiAppShell|UiFocusLayout|<style|<header|<footer|<nav/);
+  expect(layout).not.toMatch(/UiSiteLayout|UiAppShell|UiFocusLayout|<header|<footer|<nav/);
 });
 
 test("pages, mock screens and layouts leave their styles to shared components", () => {

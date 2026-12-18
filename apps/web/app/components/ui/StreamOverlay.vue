@@ -1,189 +1,367 @@
 <script setup lang="ts">
+import type { OverlayEvent, OverlayEventKind, PublicOverlay } from "@startodel/core";
 import type { IconName } from "../../ui-types/icons";
-/**
- * A 1920×1080 capture plate: the pitch, the current goal and the roadmap.
- * It forces the dark theme so a stream stays readable whatever the browser prefers.
- * Each column has its own mark and its own word.
- */
+const props = defineProps<{ snapshot?: PublicOverlay | null; demo?: boolean }>();
 const { t } = useI18n();
-const columns = computed(() => [
-  {
-    id: "done",
-    variant: "raised" as const,
-    icon: "check" as IconName,
-    label: t("overlay.done"),
-    items: [t("overlay.doneMcp"), t("overlay.doneBlocks"), t("overlay.doneEmail")],
-  },
-  {
-    id: "now",
-    variant: "live" as const,
-    icon: "pad-on" as IconName,
-    label: t("overlay.now"),
-    items: [t("overlay.nowEditor"), t("overlay.nowFeedback"), t("overlay.nowSpec")],
-  },
-  {
-    id: "next",
-    variant: "outline" as const,
-    icon: "arrow-right" as IconName,
-    label: t("overlay.next"),
-    items: [t("overlay.nextGated"), t("overlay.nextAnalytics")],
-  },
-]);
+const symbols = {
+  lesson_read: "lesson",
+  exercise_solved: "exercise",
+  quiz_passed: "quiz",
+  track_joined: "track",
+  new_learner: "user",
+} satisfies Record<OverlayEventKind, IconName>;
+const metricKeys = ["onlineNow", "newcomers24h", "completions24h"] as const;
+const metricLabels = computed(() => ({
+  onlineNow: t("overlay.onlineNow"),
+  newcomers24h: t("overlay.newcomers24h"),
+  completions24h: t("overlay.completions24h"),
+}));
+const verbs = computed(
+  () =>
+    ({
+      lesson_read: t("overlay.lesson_read"),
+      exercise_solved: t("overlay.exercise_solved"),
+      quiz_passed: t("overlay.quiz_passed"),
+      track_joined: t("overlay.track_joined"),
+      new_learner: t("overlay.new_learner"),
+    }) satisfies Record<OverlayEventKind, string>,
+);
+const previewKinds: OverlayEventKind[] = [
+  "exercise_solved",
+  "track_joined",
+  "lesson_read",
+  "quiz_passed",
+  "new_learner",
+  "lesson_read",
+];
+// A deterministic first demo frame for SSR and hydration; introduce one new
+// event every poll interval, without pretending that preview learners are live.
+const demoStart = useState("overlay-demo-clock", () => Date.now());
+const clock = ref<number>();
+let timer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  clock.value = Date.now();
+  timer = setInterval(() => {
+    clock.value = Date.now();
+  }, 5000);
+});
+onBeforeUnmount(() => clearInterval(timer));
+const now = computed(
+  () =>
+    clock.value ?? (props.demo ? demoStart.value : Date.parse(props.snapshot?.generatedAt ?? "")),
+);
+const preview = computed<PublicOverlay>(() => {
+  const turn = Math.max(0, Math.floor((now.value - demoStart.value) / 10000));
+  const feed = Array.from({ length: 6 }, (_, index): OverlayEvent => {
+    const n = turn - index;
+    const slot = ((-n % 6) + 6) % 6;
+    const kind = previewKinds[slot]!;
+    return {
+      id: "demo-" + n,
+      kind,
+      handle: [null, "mira", "lex", null, "nika", null][slot] ?? null,
+      trackTitle:
+        kind === "new_learner"
+          ? null
+          : slot === 1 || slot === 3
+            ? t("overlay.demoPhoto")
+            : t("overlay.demoNode"),
+      itemTitle:
+        kind === "exercise_solved"
+          ? t("overlay.demoExercise")
+          : kind === "quiz_passed"
+            ? t("overlay.demoQuiz")
+            : kind === "lesson_read"
+              ? t("overlay.demoLesson")
+              : null,
+      detail: kind === "quiz_passed" ? "4/4" : null,
+      at: new Date(demoStart.value + (n < 0 ? n * 93000 : n * 10000)).toISOString(),
+    };
+  });
+  return {
+    generatedAt: feed[0]!.at,
+    metrics: { onlineNow: 12, newcomers24h: 4, completions24h: 38 + turn },
+    feed,
+  };
+});
+const data = computed(() => (props.demo ? preview.value : props.snapshot));
+function ago(at: string) {
+  const minutes = Math.max(0, Math.floor((now.value - Date.parse(at)) / 60000));
+  if (!minutes) return t("overlay.justNow");
+  if (minutes < 60) return t("overlay.minutesAgo", { n: minutes });
+  if (minutes < 1440) return t("overlay.hoursAgo", { n: Math.floor(minutes / 60) });
+  return t("overlay.daysAgo", { n: Math.floor(minutes / 1440) });
+}
 </script>
 <template>
-  <section class="s-overlay s-grid" data-theme="dark" :aria-label="$t('overlay.title')">
-    <header class="s-overlay__bar">
-      <UiLogo :size="40" />
-    </header>
-    <div class="s-overlay__lead">
-      <h1 class="s-display s-overlay__pitch">{{ $t("overlay.pitch") }}</h1>
-      <p class="s-overlay__summary">{{ $t("overlay.summary") }}</p>
-    </div>
-    <div class="s-overlay__goal">
-      <p class="s-overlay__kicker">
-        <span class="s-overlay__mark s-overlay__mark--goal" aria-hidden="true"
-          ><UiIcon name="goal" :size="26" /></span
-        >{{ $t("overlay.goalLabel") }}
-      </p>
-      <p class="s-overlay__goal-text">{{ $t("overlay.goal") }}</p>
-    </div>
-    <div class="s-overlay__columns">
-      <UiCard
-        v-for="column in columns"
-        :key="column.id"
-        class="s-overlay__column"
-        :variant="column.variant"
-        padding="lg"
-      >
-        <h2 class="s-overlay__heading">
-          <span class="s-overlay__mark" :class="'s-overlay__mark--' + column.id" aria-hidden="true"
-            ><UiIcon :name="column.icon" :size="22" /></span
-          >{{ column.label }}
-        </h2>
-        <ul class="s-overlay__items">
-          <li v-for="item in column.items" :key="item">{{ item }}</li>
-        </ul>
-      </UiCard>
+  <section class="s-overlay" data-theme="dark" :aria-label="$t('overlay.title')">
+    <div class="s-overlay__column">
+      <header class="s-overlay__header">
+        <UiLogo variant="tile" :size="32" />
+        <h1 class="s-overlay__brand">{{ $t("overlay.brand") }}</h1>
+        <span class="s-overlay__signal"
+          ><i aria-hidden="true" />{{ demo ? $t("overlay.demo") : $t("overlay.live") }}</span
+        >
+      </header>
+      <dl class="s-overlay__metrics">
+        <div v-for="key in metricKeys" :key="key">
+          <dt>{{ metricLabels[key] }}</dt>
+          <dd>{{ data?.metrics[key] ?? "…" }}</dd>
+        </div>
+      </dl>
+      <div class="s-overlay__feed">
+        <h2 class="s-overlay__caption">{{ $t("overlay.activity") }}</h2>
+        <TransitionGroup
+          v-if="data?.feed.length"
+          tag="ol"
+          name="s-overlay-event"
+          class="s-overlay__events"
+        >
+          <li
+            v-for="item in data.feed.slice(0, 6)"
+            :key="item.id"
+            class="s-overlay__event"
+            :data-kind="item.kind"
+          >
+            <span class="s-overlay__icon" aria-hidden="true"
+              ><UiIcon :name="symbols[item.kind]" :size="16"
+            /></span>
+            <div class="s-overlay__copy">
+              <div class="s-overlay__byline">
+                <span>{{ item.handle ? "@" + item.handle : $t("overlay.learner") }}</span
+                ><time :datetime="item.at">{{ ago(item.at) }}</time>
+              </div>
+              <p class="s-overlay__action">
+                {{ verbs[item.kind] }}<template v-if="item.detail"> · {{ item.detail }}</template>
+              </p>
+              <p v-if="item.itemTitle || item.trackTitle" class="s-overlay__subject">
+                {{ item.itemTitle || item.trackTitle }}
+              </p>
+            </div>
+          </li>
+        </TransitionGroup>
+        <p v-else class="s-overlay__empty">{{ $t("overlay.empty") }}</p>
+      </div>
     </div>
   </section>
 </template>
 <style scoped>
 .s-overlay {
-  container: s-overlay / inline-size;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
-  gap: clamp(1.25rem, 2.2cqi, 2.25rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
   height: 100dvh;
-  min-height: 100dvh;
-  overflow: auto;
-  padding: clamp(1.75rem, 2.6cqi, 3.25rem) clamp(1.5rem, 3.2cqi, 4rem);
-  background: var(--s-bg);
+  overflow: hidden;
+  padding: var(--s-2);
+  background: transparent;
   color: var(--s-ink);
   color-scheme: dark;
 }
-.s-overlay__bar {
+.s-overlay__column {
+  width: 100%;
+  max-width: 24rem;
+  display: grid;
+  gap: var(--s-1);
+}
+.s-overlay__header,
+.s-overlay__metrics,
+.s-overlay__feed {
+  border: 1px solid var(--s-line);
+  background: var(--s-surface);
+  border-radius: var(--s-radius-md);
+}
+.s-overlay__header {
   display: flex;
   align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--s-raised);
 }
-.s-overlay__lead {
-  display: grid;
-  gap: clamp(0.75rem, 1.2cqi, 1.25rem);
-}
-.s-overlay__pitch {
-  max-width: 22em;
-  font-size: clamp(2.35rem, 3.3cqi, 4rem);
-}
-.s-overlay__summary {
-  max-width: 52rem;
-  color: var(--s-muted);
-  font-size: clamp(1.15rem, 1.25cqi, 1.5rem);
-  line-height: 1.35;
-  text-wrap: pretty;
-}
-.s-overlay__goal {
-  display: grid;
-  gap: var(--s-3);
-  max-width: 52em;
-  padding-top: clamp(0.5rem, 1cqi, 1rem);
-  border-top: 2px solid var(--s-deep);
-}
-.s-overlay__kicker,
-.s-overlay__heading {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
+.s-overlay__brand {
   margin: 0;
-  color: var(--s-ink);
-  font-family: var(--s-font-mono);
-  font-weight: 600;
-  font-size: clamp(1.15rem, 1.35cqi, 1.5rem);
+  font-size: var(--s-text-xl);
   line-height: 1;
+  letter-spacing: -0.03em;
 }
-.s-overlay__goal-text {
-  font-size: clamp(1.55rem, 2.15cqi, 2.35rem);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
+.s-overlay__signal,
+.s-overlay__metrics,
+.s-overlay__caption,
+.s-overlay__byline,
+.s-overlay__action {
+  font-family: var(--s-font-mono);
 }
-.s-overlay__columns {
+.s-overlay__signal {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--s-sage);
+  font-size: var(--s-text-xs);
+}
+.s-overlay__signal i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: s-overlay-pulse 2.4s ease-in-out infinite;
+}
+@keyframes s-overlay-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.s-overlay__metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(1rem, 1.6cqi, 1.75rem);
-  align-items: stretch;
+  padding: var(--s-3) 0;
+  margin: 0;
 }
-.s-overlay .s-overlay__column {
-  --_pad: clamp(1.25rem, 1.6cqi, 2rem);
+.s-overlay__metrics > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--s-1);
+  padding-inline: var(--s-3);
 }
-.s-overlay__heading {
-  margin-bottom: clamp(1rem, 1.4cqi, 1.5rem);
+.s-overlay__metrics > div + div {
+  border-inline-start: 1px solid var(--s-line);
 }
-.s-overlay__items {
-  display: grid;
-  gap: clamp(0.85rem, 1.1cqi, 1.35rem);
-}
-.s-overlay__items li {
-  font-size: clamp(1.35rem, 1.7cqi, 1.9rem);
-  font-weight: 600;
-  line-height: 1.25;
-  text-wrap: pretty;
-}
-.s-overlay__mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 2px solid var(--s-line-strong);
-  border-radius: var(--s-radius-sm);
+.s-overlay__metrics dt {
   color: var(--s-muted);
+  font-size: var(--s-text-xs);
+  line-height: 1.35;
 }
-.s-overlay__mark--done {
-  border-radius: 50%;
-  border-color: var(--s-sage);
-  color: var(--s-sage);
+.s-overlay__metrics dd {
+  margin: 0;
+  font-size: var(--s-text-2xl);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.s-overlay__mark--now {
-  border-radius: var(--s-radius-xs);
-  border-color: var(--s-deep);
-  background: var(--s-solid);
-  color: var(--s-on-solid);
+.s-overlay__metrics > div:first-child dd {
+  color: var(--s-copper);
 }
-.s-overlay__mark--next {
-  border-style: dashed;
-  border-radius: 50%;
-  color: var(--s-ink);
+.s-overlay__feed {
+  overflow: hidden;
 }
-.s-overlay__mark--goal {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+.s-overlay__caption {
+  margin: 0;
+  padding: var(--s-3);
+  font-size: var(--s-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--s-stone);
 }
-@container s-overlay (max-width: 52rem) {
-  .s-overlay__columns {
-    grid-template-columns: 1fr;
+.s-overlay__events {
+  padding: 0;
+  margin: 0;
+  position: relative;
+}
+.s-overlay__event {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  border-top: 1px solid var(--s-line);
+  padding: var(--s-2) var(--s-3);
+  background: var(--s-surface);
+}
+.s-overlay__icon {
+  margin-top: 0.125rem;
+  color: var(--s-stone);
+}
+[data-kind="exercise_solved"] .s-overlay__icon,
+[data-kind="quiz_passed"] .s-overlay__icon {
+  color: var(--s-sage);
+}
+[data-kind="new_learner"] .s-overlay__icon {
+  color: var(--s-copper);
+}
+.s-overlay__copy {
+  min-width: 0;
+  flex: 1;
+}
+.s-overlay__byline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  justify-content: space-between;
+  color: var(--s-muted);
+  font-size: var(--s-text-xs);
+  line-height: 1.4;
+}
+.s-overlay__byline span,
+.s-overlay__subject,
+.s-overlay__action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-overlay__byline time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.s-overlay__subject,
+.s-overlay__action {
+  margin: 0;
+}
+.s-overlay__subject {
+  font-size: var(--s-text-md);
+  line-height: 1.45;
+}
+.s-overlay__action {
+  font-size: var(--s-text-xs);
+  color: var(--s-stone);
+  line-height: 1.5;
+}
+.s-overlay__empty {
+  margin: 0;
+  padding: var(--s-2) var(--s-3) var(--s-4);
+  color: var(--s-muted);
+}
+.s-overlay-event-enter-active,
+.s-overlay-event-move {
+  transition:
+    transform var(--s-dur-3) var(--s-ease),
+    opacity var(--s-dur-3) var(--s-ease);
+}
+.s-overlay-event-enter-from {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+@media (max-height: 39rem) {
+  .s-overlay__event:nth-child(n + 6) {
+    display: none;
   }
+}
+@media (max-height: 35rem) {
+  .s-overlay__header,
+  .s-overlay__caption {
+    padding-block: var(--s-2);
+  }
+  .s-overlay__metrics {
+    padding-block: var(--s-2);
+  }
+  .s-overlay__event {
+    padding-block: var(--s-1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-overlay__signal i {
+    animation: none;
+  }
+  .s-overlay-event-enter-active,
+  .s-overlay-event-move {
+    transition: none;
+  }
+}
+</style>
+<style>
+/* Used only by the OBS layout; the same component is also embedded in the design showcase. */
+html.s-overlay-canvas:root:has(.s-root),
+html.s-overlay-canvas body,
+html.s-overlay-canvas .s-root {
+  background: transparent;
+}
+html.s-overlay-canvas:root:has(.s-root) {
+  color-scheme: only light;
 }
 </style>

@@ -3,7 +3,7 @@ import { publicTrackPath } from "../../../../shared/public-language";
 definePageMeta({ layout: "site" });
 const { locale, t } = useI18n();
 const login = encodeURIComponent(String(useRoute().params.login));
-const { data, error } = await useFetch(`/api/public/${login}`, {
+const { data, error } = await useFetch(`/api/public/catalog/profiles/${login}`, {
   query: { locale: locale.value },
 });
 const profile = data.value;

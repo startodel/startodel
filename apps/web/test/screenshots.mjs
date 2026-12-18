@@ -488,38 +488,132 @@ async function exercise() {
   async function captureOverlay() {
     const previous = page.viewportSize();
     const kept = await context.cookies();
-    await page.setViewportSize({ width: 1920, height: 1080 });
     await context.addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
     for (const [locale, path] of [
       ["ru", "/ru/overlay"],
       ["en", "/overlay"],
     ]) {
-      await visit(path);
+      await visit(path + "?demo=1");
       await page.evaluate(() => document.fonts.ready);
       const overlay = page.locator(".s-overlay");
       await overlay.waitFor();
       assert.equal(await page.locator(".s-site, .s-footer, .s-shell, .s-focus").count(), 0);
       assert.equal(await overlay.evaluate((el) => getComputedStyle(el).colorScheme), "dark");
-      assert.equal(
-        await overlay.evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgb(20, 20, 19)",
-      );
-      const fit = await page.evaluate(() => ({
-        scroll: document.documentElement.scrollHeight,
-        height: window.innerHeight,
-      }));
-      assert.equal(
-        fit.scroll <= fit.height,
-        true,
-        `overlay ${locale} is ${fit.scroll}px tall in a ${fit.height}px frame`,
-      );
-      if (!cascade) {
-        await page.screenshot({
-          path: directory + "/overlay-" + locale + "-1920.png",
-          animations: "disabled",
+      for (const [width, height] of [
+        [320, 500],
+        [380, 720],
+        [440, 800],
+        [1280, 900],
+      ]) {
+        await page.setViewportSize({ width, height });
+        const bounds = await page.evaluate(() => {
+          const column = document.querySelector(".s-overlay__column").getBoundingClientRect();
+          return {
+            top: column.top,
+            right: column.right,
+            bottom: column.bottom,
+            width: column.width,
+            backgrounds: [
+              document.documentElement,
+              document.body,
+              document.querySelector(".s-root"),
+              document.querySelector(".s-overlay"),
+            ].map((el) => getComputedStyle(el).backgroundColor),
+            overflow:
+              document.documentElement.scrollWidth > innerWidth ||
+              document.documentElement.scrollHeight > innerHeight,
+          };
         });
-        console.log("overlay-" + locale + "-1920");
+        assert(
+          bounds.top >= 0 &&
+            bounds.width <= 384 &&
+            Math.abs(width - bounds.right) <= 9 &&
+            Math.abs(height - bounds.bottom) <= 9,
+          locale + ":" + width + " " + JSON.stringify(bounds),
+        );
+        assert(!bounds.overflow);
+        assert(bounds.backgrounds.every((x) => x === "rgba(0, 0, 0, 0)"));
+        if (width === 380 && !cascade) {
+          const buffer = await page.screenshot({
+            path: directory + "/overlay-" + locale + "-380.png",
+            animations: "disabled",
+            omitBackground: true,
+          });
+          const cornerAlpha = await page.evaluate(
+            async (src) => {
+              const img = new Image();
+              img.src = src;
+              await img.decode();
+              const canvas = document.createElement("canvas");
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0);
+              return ctx.getImageData(0, 0, 1, 1).data[3];
+            },
+            "data:image/png;base64," + buffer.toString("base64"),
+          );
+          assert.equal(cornerAlpha, 0);
+        }
       }
+    }
+    const probe = await context.newPage();
+    try {
+      // Advance the actual browser timers, without a 30s sleep in screenshots CI.
+      await probe.clock.install();
+      let polls = 0;
+      const frame = {
+        generatedAt: new Date().toISOString(),
+        metrics: { onlineNow: 42, newcomers24h: 2, completions24h: 15 },
+        feed: [
+          {
+            id: "local-event",
+            kind: "lesson_read",
+            handle: null,
+            trackTitle: "Public track",
+            itemTitle: "Local poll fixture",
+            detail: null,
+            at: new Date().toISOString(),
+          },
+        ],
+      };
+      await probe.route("**/api/public/overlay", (route) => {
+        polls++;
+        return route.fulfill(
+          polls === 2 ? { status: 503 } : { json: polls === 1 ? frame : { ...frame, feed: [] } },
+        );
+      });
+      const ready = () => probe.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+      await probe.goto(origin + "/overlay?demo=1");
+      await ready();
+      const demoMetric = probe.locator(".s-overlay__metrics dd").last();
+      const before = Number(await demoMetric.textContent());
+      await probe.clock.fastForward(11000);
+      await probe.waitForFunction(
+        (initial) =>
+          Number(document.querySelector(".s-overlay__metrics > :last-child dd").textContent) >
+          initial,
+        before,
+      );
+      assert.equal(polls, 0, "demo must never poll the live endpoint");
+      await probe.goto(origin + "/overlay");
+      await ready();
+      assert.equal(polls, 0, "live page hydrates with its SSR snapshot");
+      const next = async () => {
+        const response = probe.waitForResponse(
+          (response) => response.url() === origin + "/api/public/overlay",
+        );
+        await probe.clock.fastForward(10000);
+        return (await response).status();
+      };
+      assert.equal(await next(), 200);
+      await probe.getByText("Local poll fixture").waitFor();
+      assert.equal((await probe.locator(".s-overlay__metrics dd").allTextContents())[0], "42");
+      assert.equal(await next(), 503);
+      assert.equal(await probe.getByText("Local poll fixture").count(), 1);
+      assert.equal(await next(), 200);
+      await probe.locator(".s-overlay__empty").waitFor();
+      assert.equal(polls, 3);
+    } finally {
+      await probe.close();
     }
     if (previous) await page.setViewportSize(previous);
     await context.clearCookies();

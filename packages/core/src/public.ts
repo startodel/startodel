@@ -400,3 +400,25 @@ export interface PublicLesson extends PublicLessonSummary {
   blocks: PublicBlock[];
   terms: LessonTerms;
 }
+
+/** Public projection used by the OBS widget. No account or content resource IDs. */
+export type OverlayEventKind =
+  | "lesson_read"
+  | "quiz_passed"
+  | "exercise_solved"
+  | "track_joined"
+  | "new_learner";
+export type OverlayEvent = {
+  id: string;
+  kind: OverlayEventKind;
+  handle: string | null;
+  trackTitle: string | null;
+  itemTitle: string | null;
+  detail: string | null;
+  at: string;
+};
+export type PublicOverlay = {
+  generatedAt: string;
+  metrics: { onlineNow: number; newcomers24h: number; completions24h: number };
+  feed: OverlayEvent[];
+};

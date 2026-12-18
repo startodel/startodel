@@ -18,7 +18,11 @@ The words change rarely and are the same for every visitor. Fetching them from G
 
 The pitch, the goal and the roadmap items live in the `overlay` messages of both catalogs. The page is public, with the same cache and locale rules as the Landing and the legal pages.
 
-## Consequences
+## Update: Live study widget (#550)
+
+The public routes now compose a transparent, bottom-right column above the webcam rather than the original roadmap. Use a 380×720 OBS Browser Source; add `?demo=1` for a localized preview without learner data. The live widget polls `/api/public/overlay` every ten seconds. The public projection coalesces concurrent readers for five seconds and publishes only activities attributable to Public Tracks. A Lesson shared with a non-public Track has no unambiguous activity provenance and is excluded from the feed. Revealing a solution is study activity but not a verified exercise solve: only a `solved` outcome counts as a completion or feed item. Profile opt-ins govern handles, not aggregate counts. No private events or per-user data are used by the demo.
+
+## Original consequences
 
 A fourth layout exists for this capture surface. Pages a person navigates still use `app`, `site` or `focus`.
 

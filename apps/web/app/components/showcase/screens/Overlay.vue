@@ -1,3 +1,3 @@
 <template>
-  <UiStreamOverlay />
+  <UiStreamOverlay demo />
 </template>
