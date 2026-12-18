@@ -78,9 +78,13 @@ export async function authoringHint(data: UserData, trackId: string) {
   const authoring = await data.getTrackAuthoring(trackId);
   if (!authoring) return;
   const { emptyTopics, totalTopics, next } = authoring;
-  const message = emptyTopics
-    ? `${emptyTopics} of ${totalTopics} ${totalTopics === 1 ? "Topic" : "Topics"} ${emptyTopics === 1 ? "has" : "have"} no Lessons. Next: call create_lesson for ${next[0]!.slug}. Do not finish until emptyTopics is 0, or tell the user which Topics remain and give a continue prompt.`
-    : "Every Topic has Lessons. Run check_track.";
+  // A new Track, and Topics saved before attach_topics_to_track, both report zero Topics.
+  const message =
+    totalTopics === 0
+      ? "No Topics are attached. Next: call upsert_topics to create Topics or list_topics to reuse them, then attach_topics_to_track."
+      : emptyTopics
+        ? `${emptyTopics} of ${totalTopics} ${totalTopics === 1 ? "Topic" : "Topics"} ${emptyTopics === 1 ? "has" : "have"} no Lessons. Next: call create_lesson for ${next[0]!.slug}. Do not finish until emptyTopics is 0, or tell the user which Topics remain and give a continue prompt.`
+        : "Every Topic has Lessons. Run check_track.";
   return { ...authoring, message };
 }
 
