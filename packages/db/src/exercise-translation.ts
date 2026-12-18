@@ -13,13 +13,14 @@ import { trackExercises } from "./schema.ts";
 
 type Body = TrackExerciseInput["body"];
 type Translation = { language: TranslationLanguage; exercise: ExerciseTranslation };
-type Row = Translation & { sourceHash: string };
+type Row = Translation & { sourceHash: string; published: boolean };
 
 // Read in the same statement as the source, also for the five recent Attempts.
 // Do not join into Lesson links: that would duplicate them for each language.
 export const exerciseTranslations = sql<Row[]>`coalesce((
-  select jsonb_agg(jsonb_build_object('language',t.language,'exercise',t.exercise,'sourceHash',t.source_hash) order by t.language)
+  select jsonb_agg(jsonb_build_object('language',t.language,'exercise',t.exercise,'sourceHash',t.source_hash,'published',t.language = any(parent.available_languages)) order by t.language)
   from track_exercise_translations t
+  join tracks parent on parent.id=${trackExercises.trackId}
   where t.user_id=${trackExercises.userId} and t.exercise_id=${trackExercises.id}
 ), '[]'::jsonb)`;
 
@@ -28,12 +29,15 @@ export function exerciseVersionData(body: StoredExercise, rows: Row[]) {
   const translations = rows.filter((row) => row.sourceHash === sourceHash);
   // A Step cannot keep credit against a replaced translated answer. Use one
   // version across reading languages so a learner can switch between Steps.
-  const keys = translations.flatMap(({ language, exercise }) => {
-    const tasks = exercise.steps ?? [{ id: null, acceptedAnswers: exercise.acceptedAnswers }];
-    return tasks.flatMap(({ id, acceptedAnswers }) =>
-      acceptedAnswers ? [{ language, id, acceptedAnswers }] : [],
-    );
-  });
+  // Unpublished keys cannot be used for grading or invalidate existing Attempts.
+  const keys = translations
+    .filter((row) => row.published)
+    .flatMap(({ language, exercise }) => {
+      const tasks = exercise.steps ?? [{ id: null, acceptedAnswers: exercise.acceptedAnswers }];
+      return tasks.flatMap(({ id, acceptedAnswers }) =>
+        acceptedAnswers ? [{ language, id, acceptedAnswers }] : [],
+      );
+    });
   const hash = keys.length ? canonicalHash({ sourceHash, keys }) : sourceHash;
   return { translations, hash };
 }

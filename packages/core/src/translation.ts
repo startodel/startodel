@@ -977,17 +977,26 @@ export interface TranslationReportInput {
   primaryLanguage: string;
   availableLanguages: readonly string[];
   requestedLanguage?: string;
+  allowDraftLanguage?: boolean;
   revision: number;
   trackTranslations: readonly TrackTextTranslation[];
   topics: readonly TranslationReportTopic[];
 }
 
-function listedLanguages(languages: readonly string[], requested: string | undefined) {
+function listedLanguages(
+  languages: readonly string[],
+  requested: string | undefined,
+  allowDraft: boolean,
+) {
   const available: string[] = [];
   for (const language of languages) {
     if (!available.includes(language)) available.push(language);
   }
-  if (requested !== undefined && !available.includes(requested)) {
+  if (
+    requested !== undefined &&
+    !available.includes(requested) &&
+    !(allowDraft && TranslationLanguage.safeParse(requested).success)
+  ) {
     throw new RangeError("Language is not an Available Language of this Track");
   }
   return { available, reported: requested !== undefined ? [requested] : available };
@@ -1011,6 +1020,7 @@ export function translationReport(input: TranslationReportInput): TranslationRep
   const { available, reported } = listedLanguages(
     input.availableLanguages,
     input.requestedLanguage,
+    input.allowDraftLanguage === true,
   );
   const trackStatuses = reported.map((language) => ({
     language,
