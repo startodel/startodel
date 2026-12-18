@@ -8988,6 +8988,227 @@ export function learningMcpTests(
       expect(await other.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
     });
 
+    test("the Owner prepares hidden Exercise drafts on a public Track without publishing them", async () => {
+      const { call, user, client } = await connect();
+      const { db, origin } = environment();
+      const owner = forUser(db, user.id);
+      const track = await call("create_track", {
+        title: "Карта",
+        slug: fixtureIdentity("map"),
+        language: "ru",
+      });
+      const ref = { trackId: track.id };
+      const { atlas } = await call("upsert_topics", {
+        topics: [{ slug: "atlas", title: "Атлас", language: "ru" }],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["atlas"] });
+      const lesson = await call("create_lesson", {
+        topic: atlas,
+        title: "Столицы",
+        language: "ru",
+        blocks: [{ type: "theory", markdown: "Афины в Греции." }],
+      });
+      const input = { ...ref, unlockedBy: [lesson.id] };
+      const answer = {
+        kind: "answer",
+        mode: "text",
+        acceptedAnswers: ["Афины"],
+        hints: [],
+        explanation: "См. карту.",
+      };
+      const base = {
+        type: "exercise",
+        title: "Город",
+        difficulty: "easy",
+        capstone: false,
+        introduction: "Откройте карту.",
+        statement: {
+          goal: "Назовите город.",
+          requirements: [],
+          constraints: [],
+          estimatedMinutes: 2,
+          examples: [],
+        },
+      };
+      const step = (id: string) => ({ ...answer, id, instructions: id });
+      const mixed = await call("create_track_exercise", {
+        ...input,
+        body: { ...base, steps: [step("one"), step("two")] },
+      });
+      await owner.setTrackVisibility(track.id, "public", true);
+      const other = await connect();
+      expect(await other.call("get_translation_status", { ...ref, language: "en" }, true)).toEqual({
+        error: "Not found",
+      });
+      const reader = forUser(db, other.user.id);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track.slug);
+      await reader.markLessonRead(lesson.id);
+      const hidden = { ...ref, language: "en" };
+      const coverage = () => call("get_translation_status", hidden);
+      const snapshot = (status: string) => ({ languages: [{ language: "en", status }] });
+      const missing = snapshot("missing");
+      expect(await coverage()).toMatchObject({
+        availableLanguages: ["ru"],
+        visibleLanguages: ["ru"],
+        track: missing,
+        topics: [missing],
+        lessons: [missing],
+        exercises: [missing],
+      });
+      const translation = {
+        language: "en",
+        exercise: { title: "Draft capital", acceptedAnswers: ["English private single"] },
+      };
+      const single = await call("create_track_exercise", {
+        ...input,
+        body: { ...base, ...answer },
+        translation,
+      });
+      await call("update_track", {
+        id: track.id,
+        translation: { language: "en", title: "Draft atlas", description: "Draft map notes." },
+      });
+      await call("update_topic", { id: atlas, language: "en", title: "Draft map topic" });
+      await call("update_lesson", { id: lesson.id, language: "en", title: "Draft map lesson" });
+      const target = { exerciseId: mixed.id };
+      const read = () => other.call("read_track_exercise", { ...target, language: "en" });
+      await other.call("submit_exercise_attempt", { ...target, stepId: "two", answer: "Рим" });
+      const before = await read();
+      const translated = {
+        language: "en",
+        exercise: {
+          title: "Draft pair",
+          steps: [
+            { id: "one", instructions: "Draft first", acceptedAnswers: ["English private first"] },
+            {
+              id: "two",
+              instructions: "Draft second",
+              acceptedAnswers: ["English private second"],
+            },
+          ],
+        },
+      };
+      const invalid = await call(
+        "update_track_exercise",
+        {
+          ...target,
+          expectedRevision: mixed.revision,
+          translation: {
+            ...translated,
+            exercise: { ...translated.exercise, steps: [...translated.exercise.steps].reverse() },
+          },
+        },
+        true,
+      );
+      expect(invalid.error).toMatch(/Step.*order/);
+      const saved = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: mixed.revision,
+        translation: translated,
+      });
+      const authorView = await call("get_track_exercise", target);
+      expect(JSON.stringify(authorView.translations)).not.toContain("English private");
+      expect(authorView.translations[0].exercise.steps).toEqual(
+        expect.arrayContaining([
+          { id: "one", instructions: "Draft first" },
+          { id: "two", instructions: "Draft second" },
+        ]),
+      );
+      const failed = await call(
+        "update_track_exercise",
+        {
+          ...target,
+          expectedRevision: mixed.revision,
+          translation: { ...translated, exercise: { ...translated.exercise, title: "Stale edit" } },
+        },
+        true,
+      );
+      expect(failed.error).toMatch(/revision/i);
+      const restored = await call("get_track_exercise", target);
+      expect(restored).toMatchObject({
+        revision: saved.revision,
+        translations: authorView.translations,
+      });
+      for (const language of ["ru", "de"]) {
+        const result = await client.callTool({
+          name: "create_track_exercise",
+          arguments: {
+            ...input,
+            body: { ...base, ...answer },
+            translation: { ...translation, language },
+          },
+        });
+        expect(result.isError).toBe(true);
+      }
+      const up = snapshot("up_to_date");
+      expect(await coverage()).toMatchObject({
+        availableLanguages: ["ru"],
+        visibleLanguages: ["ru"],
+        track: up,
+        topics: [up],
+        lessons: [up],
+        exercises: [up, up],
+      });
+      expect((await call("get_translation_status", ref)).track.languages).toEqual([
+        { language: "ru", status: "original" },
+      ]);
+      const learnerStatus = await other.call("get_translation_status", ref);
+      expect(learnerStatus).not.toHaveProperty("exercises");
+      expect(learnerStatus.availableLanguages).toEqual(["ru"]);
+      expect((await other.call("get_translation_status", hidden, true)).error).toMatch(
+        /Available Language/,
+      );
+      expect((await other.call("get_track_exercise", target, true)).error).toBe("Not found");
+      const during = await read();
+      expect(during.hash).toBe(before.hash);
+      expect(during.steps[1].latest.versionStatus).toBe("current");
+      expect((await other.call("get_progress")).recentExerciseAttempts[0].versionStatus).toBe(
+        "current",
+      );
+      expect(JSON.stringify([during, learnerStatus])).not.toMatch(/Draft|English private/);
+      const grade = (answer: string) =>
+        other.call("submit_exercise_attempt", { ...target, stepId: "one", language: "en", answer });
+      expect((await grade("English private first")).assessment).toBe("not-yet");
+      expect((await grade("Афины")).assessment).toBe("got-it");
+      const catalog = "/api/public/catalog/tracks/" + track.slug;
+      for (const [path, original] of [
+        [catalog, "Карта"],
+        [catalog + "/lessons/" + lesson.id, "Столицы"],
+      ] as const) {
+        const response = await fetch(origin + path + "?locale=en");
+        expect(response.status).toBe(200);
+        const text = await response.text();
+        expect(text).toContain(original);
+        expect(text).not.toMatch(/Draft atlas|Draft map|Draft pair|English private|Draft capital/);
+      }
+      await call("update_track_exercise", {
+        exerciseId: single.id,
+        expectedRevision: single.revision,
+        body: { ...base, ...answer, title: "Другая столица" },
+      });
+      await call("update_track", { id: track.id, title: "Новая карта" });
+      await call("update_topic", { id: atlas, title: "Новый атлас" });
+      await call("update_lesson", { id: lesson.id, title: "Новые столицы" });
+      const stale = snapshot("stale");
+      expect(await coverage()).toMatchObject({
+        availableLanguages: ["ru"],
+        visibleLanguages: ["ru"],
+        track: stale,
+        topics: [stale],
+        lessons: [stale],
+        exercises: [up, stale],
+      });
+      expect((await call("check_track", ref)).issues).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ language: "en" })]),
+      );
+      await call("update_track", { id: track.id, availableLanguages: ["ru", "en"] });
+      expect((await read()).body.steps).toMatchObject([
+        { id: "one", instructions: "Draft first" },
+        { id: "two", instructions: "Draft second" },
+      ]);
+      expect((await grade("English private first")).assessment).toBe("got-it");
+    }, 30000);
+
     test("the Owner sees Track Exercise Translation status, including stale rows hidden from learners", async () => {
       const { call, user } = await connect();
       const { db } = environment();

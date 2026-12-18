@@ -237,7 +237,10 @@ export function trackChecks(db: Connection, userId: string) {
       const loaded = await load(ref);
       if (!loaded) return;
       const { id, slug, enrolled } = loaded.graph.track;
-      const report = translationReport(reportInput(loaded, language));
+      const report = translationReport({
+        ...reportInput(loaded, language),
+        allowDraftLanguage: !enrolled,
+      });
       return {
         id,
         slug,
