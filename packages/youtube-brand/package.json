@@ -1,0 +1,12 @@
+{
+  "name": "@startodel/youtube-brand",
+  "private": true,
+  "bin": {
+    "youtube-brand": "./src/cli.ts"
+  },
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

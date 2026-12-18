@@ -1,0 +1,10 @@
+export { captionEvents } from "./words.ts";
+export type { CaptionEvent, CaptionStyle, CaptionWord } from "./words.ts";
+export { END_CARD_PRESETS, ForbiddenCopyError } from "./copy.ts";
+export type { EndCardCopy } from "./copy.ts";
+export { drawCaptionFrame } from "./draw-captions.ts";
+export { drawEndCardFrame, measureEndCard } from "./draw-endcard.ts";
+export type { Pen, PenFactory, PenImage } from "./surface.ts";
+export { brandFile, emojiFilePath, fontFile, overlayFile } from "./paths.ts";
+export { renderCaptionStill, renderEndCardStill } from "./node/still.ts";
+export { appendEndCard, overlayCaptions, renderEndCardMp4 } from "./node/ffmpeg.ts";

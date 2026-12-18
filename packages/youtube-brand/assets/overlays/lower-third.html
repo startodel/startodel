@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Startodel lower third</title>
+    <style>
+      @font-face {
+        font-family: "Onest ExtraBold";
+        src: url("../fonts/Onest-ExtraBold.ttf") format("truetype");
+      }
+      @font-face {
+        font-family: "Martian Mono Condensed Medium";
+        src: url("../fonts/MartianMono-CondensedMedium.ttf") format("truetype");
+      }
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        color: #141413;
+      }
+      .bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 150px;
+        box-sizing: border-box;
+        background: #f3f0e8;
+        border-top: 3px solid #b34312;
+        display: flex;
+        align-items: center;
+        padding: 0 32px;
+        gap: 28px;
+      }
+      .logo {
+        width: 96px;
+        height: 96px;
+      }
+      .word {
+        font-family: "Martian Mono Condensed Medium", ui-monospace, monospace;
+        font-size: 28px;
+        color: #a5460e;
+      }
+      .copy {
+        flex: 1;
+      }
+      .kicker {
+        font-family: "Martian Mono Condensed Medium", ui-monospace, monospace;
+        font-size: 18px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #a5460e;
+      }
+      .title {
+        margin-top: 6px;
+        font-family: "Onest ExtraBold", system-ui, sans-serif;
+        font-size: 32px;
+      }
+      .lesson {
+        margin-top: 4px;
+        font-family: "Martian Mono Condensed Medium", ui-monospace, monospace;
+        font-size: 20px;
+        color: #414b47;
+      }
+      .cta {
+        font-family: "Martian Mono Condensed Medium", ui-monospace, monospace;
+        font-size: 20px;
+        line-height: 1.45;
+        text-align: right;
+      }
+      .cta b {
+        color: #b34312;
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <img class="logo" alt="" src="../brand/startodel-icon-rounded-1024.png" />
+      <div class="word">startodel</div>
+      <div class="copy">
+        <div class="kicker">Сейчас на стриме</div>
+        <div class="title">Node.js: event loop, стримы и асинхронность</div>
+        <div class="lesson">Урок: <span id="lesson">Фазы event loop</span></div>
+      </div>
+      <div class="cta">
+        Пройди трек сам<br />
+        <b>startodel.com</b><br />
+        github.com/startodel/startodel
+      </div>
+    </div>
+    <script>
+      const lesson = new URLSearchParams(location.search).get("lesson");
+      if (lesson) document.getElementById("lesson").textContent = lesson;
+    </script>
+  </body>
+</html>
