@@ -82,13 +82,6 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Shared components — `UiLanding`, with `UiLandingStep`, `UiChapter`, `UiTopicPart`, `UiTrackTrace` and `UiMasteryRing`
 - Migration — page markup
 
-### `/story` and `/ru/story`
-
-- `site` layout · `story` screen · `UiStory`
-- Seven numbered chapters cover the launch, the user’s task, Nick’s role, the learning workflow, early users, the proposed team pilot and contact. The development and usage figures are dated snapshots. The usage figures exclude the Platform Owner. Their definitions are available in a disclosure in chapter 05.
-- Chapter 02 opens with the developer and team cards. Chapter 03 follows with Nick’s role, the audit field rename from PR #289 and the development snapshot. The field diff opens on request. Exhibits 02.1 and 02.2 then resume chapter 02 with the public MCP endpoint, a copyable prompt and six sample stacks. Chapter 04 shows a sample Topic at Mastery level 1 in Review Box 0 and the Block Audit finding that keeps invite access closed.
-- `pnpm shots --story --deterministic` captures the public routes under `.screenshots/story/` and checks both languages and themes at 320, 375, 390, 430, 768 and 1440px. The same run exports the expanded chapter text to `.screenshots/story-copy.txt` and the five Russian light-theme exhibit crops to `.screenshots/story-exhibits/`.
-
 ### `/settings`
 
 - Step 3 · `app` layout · `settings` screen

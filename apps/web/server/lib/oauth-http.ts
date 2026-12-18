@@ -40,7 +40,6 @@ const signInPages = new Set([
   "terms",
   "privacy",
   "rules",
-  "story",
   "overlay",
   "design",
   "login",
