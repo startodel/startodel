@@ -143,7 +143,9 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("stored migrated Exercises (ADR 
     ).toBe(false);
     expect(TrackExerciseInput.shape.body.safeParse(first!.body).success).toBe(false);
     await expect(
-      owner.updateTrackExercise(first!.id, { body: { ...authored, rubric: [] } }),
+      owner.updateTrackExercise(first!.id, {
+        body: { ...authored, rubric: [] } as TrackExerciseInput["body"],
+      }),
     ).rejects.toThrow();
     expect(await owner.updateTrackExercise(first!.id, { position: 1 })).toMatchObject({
       migration: "legacy",

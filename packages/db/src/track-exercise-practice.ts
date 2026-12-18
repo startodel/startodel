@@ -343,7 +343,8 @@ export function trackExercisesForLearner(
     async trackExerciseRubric(id: string, stepId?: string, uiLocale?: string) {
       const exercise = await unlocked(db, id, uiLocale);
       if (!exercise) return;
-      const rubric = exerciseTaskForStep(exercise.body, stepId)?.rubric;
+      const task = exerciseTaskForStep(exercise.body, stepId);
+      const rubric = task && "rubric" in task ? task.rubric : undefined;
       return rubric && { rubric };
     },
 

@@ -430,7 +430,8 @@ const verifiedTask = {
   // Keep the shared file and Check projections uniform without accepting Runner work.
   files: z.array(exerciseFile).max(0).default([]),
   checks: z.array(exerciseCheck).max(0).default([]),
-  rubric: z.never().optional(),
+  // Rubric is omitted. strictObject rejects one on answer and order tasks.
+  // z.never() would advertise {"not":{}}, which ChatGPT Apps rejects.
 };
 const answerTask = {
   ...verifiedTask,
@@ -608,6 +609,15 @@ function validateExercise(
     );
 }
 
+// Accept a missing or undefined id and reject any real value. z.never() would
+// advertise {"not":{}}. x-mcp-omit keeps the field out of tools/list.
+const unstoredId = z
+  .any()
+  .superRefine((value, ctx) => {
+    if (value !== undefined) ctx.addIssue({ code: "custom", message: 'Unrecognized key: "id"' });
+  })
+  .meta({ "x-mcp-omit": true })
+  .optional();
 function exerciseBodies<T extends z.ZodType>(idSchema: T, editing = false) {
   const validate = (body: Parameters<typeof validateExercise>[0], ctx: z.RefinementCtx) =>
     validateExercise(body, ctx, editing);
@@ -647,7 +657,14 @@ function answerIssue(issue: z.core.$ZodRawIssue) {
   for (const branch of issue.errors) {
     if (branch.some((e) => e.path[0] === "kind")) continue;
     for (const nested of branch) {
-      if (nested.path.includes("items") || nested.path.includes("correctOrder"))
+      if (
+        nested.path.includes("items") ||
+        nested.path.includes("correctOrder") ||
+        nested.path.includes("checks") ||
+        nested.path.includes("files") ||
+        nested.path.includes("id") ||
+        nested.path.includes("rubric")
+      )
         return nested.path.join(".") + ": " + nested.message;
     }
   }
@@ -692,22 +709,20 @@ export const TrackExerciseTranslation = z.strictObject({
 });
 
 // Only update can defer complete key validation until the stored row is locked.
-export const TrackExerciseEdit = z.union(exerciseBodies(z.never().optional(), true), {
+export const TrackExerciseEdit = z.union(exerciseBodies(unstoredId, true), {
   error: answerIssue,
 });
 export const TrackExerciseInput = z.strictObject({
-  body: z
-    .union(exerciseBodies(z.never().optional()), { error: answerIssue })
-    .superRefine((body, ctx) => {
-      for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
-        if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
-          ctx.addIssue({
-            code: "custom",
-            path: "steps" in body ? ["steps", i, "checks"] : ["checks"],
-            message: "Track Exercises require executable Checks for write and fix",
-          });
-      }
-    }),
+  body: z.union(exerciseBodies(unstoredId), { error: answerIssue }).superRefine((body, ctx) => {
+    for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
+      if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
+        ctx.addIssue({
+          code: "custom",
+          path: "steps" in body ? ["steps", i, "checks"] : ["checks"],
+          message: "Track Exercises require executable Checks for write and fix",
+        });
+    }
+  }),
   translation: TrackExerciseTranslation.optional(),
   unlockedBy: lessonIds.min(1),
   relatedLessons: lessonIds.optional(),
@@ -731,7 +746,8 @@ export const MigratedExercise = z
     capstone: z.literal(false),
     hints: exerciseHints(NonemptyText.max(50_000)),
     files: z.array(referenceFile).min(1).max(2).superRefine(validatePaths),
-    checks: z.array(z.never()).max(0),
+    // Empty only. A non-empty list fails the tuple length. z.never() would advertise {"not":{}}.
+    checks: z.tuple([]),
     explanation: exerciseTask.explanation,
   })
   .refine(({ kind, files }) => {
@@ -971,6 +987,11 @@ export function blockUnionError(
       const detail = blockUnionError(nested);
       if (detail) return detail;
     }
+  }
+  // A patch set shares the op union with replace. Surface the key or value
+  // error instead of the outer "Invalid input".
+  for (const nested of issue.errors.flat()) {
+    if (nested.path[0] === "set") return nested.path.join(".") + ": " + nested.message;
   }
 }
 
