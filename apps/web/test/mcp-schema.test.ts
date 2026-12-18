@@ -8,6 +8,31 @@ import type { UserData } from "../server/mcp/register";
 
 const banned = ["not", "propertyNames", "$ref", "$defs", "if", "then", "else", "x-mcp-omit"];
 const unicodeProperty = /\\[pP]\{/;
+const lookbehind = /\(\?<[=!]/;
+// Keywords the live learner and Platform Owner tools/list schemas emit.
+const ALLOWED_KEYWORDS = new Set([
+  "$schema",
+  "additionalProperties",
+  "anyOf",
+  "const",
+  "default",
+  "description",
+  "enum",
+  "exclusiveMinimum",
+  "format",
+  "items",
+  "maxItems",
+  "maxLength",
+  "maximum",
+  "minItems",
+  "minLength",
+  "minimum",
+  "oneOf",
+  "pattern",
+  "properties",
+  "required",
+  "type",
+]);
 const schemaValue = new Set([
   "additionalItems",
   "additionalProperties",
@@ -57,7 +82,8 @@ function advertisedIssues(value: unknown, path = ""): string[] {
   if (!isRecord(value)) return [];
   const issues: string[] = [];
   if (typeof value.pattern === "string") {
-    if (unicodeProperty.test(value.pattern)) issues.push(path + ".pattern " + value.pattern);
+    if (unicodeProperty.test(value.pattern) || lookbehind.test(value.pattern))
+      issues.push(path + ".pattern " + value.pattern);
     try {
       new RegExp(value.pattern);
     } catch (error) {
@@ -80,6 +106,39 @@ function advertisedIssues(value: unknown, path = ""): string[] {
       }
     }
     if (typeof child !== "boolean") issues.push(...advertisedIssues(child, here));
+  }
+  return issues;
+}
+
+// Map keys under properties, patternProperties and dependentSchemas are names.
+// required, enum, const, default and examples hold instance data, not schemas.
+function keywordIssues(value: unknown, path = ""): string[] {
+  if (Array.isArray(value) || !isRecord(value)) return [];
+  const issues: string[] = [];
+  for (const [key, child] of Object.entries(value)) {
+    const here = path + "." + key;
+    if (!ALLOWED_KEYWORDS.has(key)) issues.push(here);
+    if (schemaMap.has(key) && isRecord(child)) {
+      for (const [name, item] of Object.entries(child)) {
+        issues.push(...keywordIssues(item, here + "." + name));
+      }
+      continue;
+    }
+    if (schemaList.has(key) && Array.isArray(child)) {
+      for (const [index, item] of child.entries()) {
+        issues.push(...keywordIssues(item, here + "[" + index + "]"));
+      }
+      continue;
+    }
+    if (schemaValue.has(key)) {
+      if (Array.isArray(child)) {
+        for (const [index, item] of child.entries()) {
+          issues.push(...keywordIssues(item, here + "[" + index + "]"));
+        }
+      } else {
+        issues.push(...keywordIssues(child, here));
+      }
+    }
   }
   return issues;
 }
@@ -181,6 +240,56 @@ test("advertised schemas omit unicode property patterns and boolean true subsche
   });
 });
 
+test("keyword allowlist rejects an unexpected JSON Schema keyword", () => {
+  expect(
+    keywordIssues({ type: "object", patternProperties: { "^a": { type: "string" } } }, "schema"),
+  ).toEqual(["schema.patternProperties"]);
+  expect(keywordIssues({ type: "object", unevaluatedProperties: false }, "schema")).toEqual([
+    "schema.unevaluatedProperties",
+  ]);
+  expect(
+    keywordIssues(
+      { type: "object", examples: [{ patternProperties: "name", unevaluatedProperties: true }] },
+      "schema",
+    ),
+  ).toEqual(["schema.examples"]);
+  expect(
+    keywordIssues(
+      {
+        type: "object",
+        properties: { title: { type: "string", unevaluatedProperties: false } },
+      },
+      "schema",
+    ),
+  ).toEqual(["schema.properties.title.unevaluatedProperties"]);
+});
+
+test("keyword allowlist ignores property names and instance values", () => {
+  expect(
+    keywordIssues(
+      {
+        type: "object",
+        properties: { patternProperties: { type: "string" } },
+        required: ["patternProperties", "unevaluatedProperties"],
+        enum: [{ unevaluatedProperties: true }],
+        const: { patternProperties: 1 },
+        default: { unevaluatedProperties: false },
+      },
+      "schema",
+    ),
+  ).toEqual([]);
+});
+
+test("advertised patterns reject lookbehind", () => {
+  expect(advertisedIssues({ type: "string", pattern: "(?<=a)b" }, "schema")).toEqual([
+    "schema.pattern (?<=a)b",
+  ]);
+  expect(advertisedIssues({ type: "string", pattern: "(?<!a)b" }, "schema")).toEqual([
+    "schema.pattern (?<!a)b",
+  ]);
+  expect(advertisedIssues({ type: "string", pattern: "(?:a)b" }, "schema")).toEqual([]);
+});
+
 test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON Schema keywords", async () => {
   const learner = await connect();
   const owner = await connect({} as PlatformStats);
@@ -225,6 +334,8 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
           ...offenders(tool.outputSchema, tool.name + ".outputSchema"),
           ...advertisedIssues(tool.inputSchema, tool.name + ".inputSchema"),
           ...advertisedIssues(tool.outputSchema, tool.name + ".outputSchema"),
+          ...keywordIssues(tool.inputSchema, tool.name + ".inputSchema"),
+          ...keywordIssues(tool.outputSchema, tool.name + ".outputSchema"),
         ];
         expect(found, label + " " + tool.name).toEqual([]);
       }
