@@ -611,13 +611,17 @@ export async function checkTrackWorkspace({
   for (const width of [1440, 390]) {
     await setup(width, "light");
     await visit(base);
-    await action.getByRole("heading", { name: ru.dashboard.completed }).waitFor();
+    await action.getByRole("heading", { name: ru.track.allRead }).waitFor();
+    await action.getByText("Осталась 1 задача").waitFor();
     await action.getByText("Прочитано тем: 8 из 8").waitFor();
     await action.getByText(/^100\s*%$/).waitFor();
     const progress = action.getByRole("progressbar");
     assert.equal(await progress.getAttribute("aria-valuenow"), String(lessons.length));
     assert.equal(await progress.getAttribute("aria-valuemax"), String(lessons.length));
-    assert.equal(await action.locator(".s-button--primary").count(), 0);
+    const practice = action.getByRole("link", { name: ru.track.openPractice });
+    assert.equal(await practice.count(), 1);
+    assert.match(await practice.getAttribute("href"), /#exercises$/);
+    assert.equal(await action.locator(".s-button--primary").count(), 1);
     assert.equal(await main.locator(".s-course__state.is-complete").count(), topics.length);
     await capture("finished-" + width);
     const last = main.locator(".s-course__row").last();

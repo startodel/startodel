@@ -1469,4 +1469,223 @@ export function readingHttpTests(
     expect(followed).toContain(en.reading.label);
     expect(followed).not.toContain("Циклы");
   });
+
+  test("the dashboard separates a finished Track, a blocked Track and a Review due today", async () => {
+    const cookie = await signIn("finished-dashboard");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    await data.updateProfile({ onboardedAt: new Date() });
+    const track = await data.createTrack("Queues");
+    const topic = await data.upsertTopic({ slug: "events", title: "Events" });
+    await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [quiz],
+    }))!;
+    await data.markLessonRead(lesson.id);
+    const exercise = (await data.createTrackExercise(track.id, {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise",
+        introduction: "Name the order.",
+        statement: {
+          goal: "Explain the order.",
+          requirements: [],
+          examples: [],
+          constraints: [],
+          estimatedMinutes: 5,
+        },
+        difficulty: "easy",
+        capstone: false,
+        kind: "explain",
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names the order."],
+        explanation: "Send, then receive.",
+      },
+    }))!;
+
+    async function page(path: string) {
+      const response = await request(path, cookie);
+      expect(response.status, path).toBe(200);
+      return (await response.text()).split('<script type="application/json"')[0]!;
+    }
+
+    const due = await page("/ru/dashboard");
+    expect(due).toContain(ru.next.reviewKind);
+    expect(due).toContain(">" + topic.title + "</h2>");
+    expect(due).not.toContain(ru.next.plan);
+    expect(due).not.toContain(ru.track.allRead);
+
+    await data.recordReviewResult(topic.id, "strong");
+    const queue = await (await request("/api/reviews", cookie)).json();
+    const upcoming = queue.upcoming[0];
+    expect(upcoming?.topicId).toBe(topic.id);
+    const date = new Intl.DateTimeFormat("ru", {
+      day: "numeric",
+      month: "long",
+      timeZone: queue.timeZone,
+    }).format(new Date(upcoming.dueAt));
+    for (const [prefix, messages, formatted] of [
+      ["/ru", ru, date],
+      [
+        "",
+        en,
+        new Intl.DateTimeFormat("en", {
+          day: "numeric",
+          month: "long",
+          timeZone: queue.timeZone,
+        }).format(new Date(upcoming.dueAt)),
+      ],
+    ] as const) {
+      const html = await page(prefix + "/dashboard");
+      const card = html.match(/<section class="s-next"[\s\S]*?<\/section>/)?.[0] ?? "";
+      expect(card).toContain(messages.track.allRead);
+      expect(card).toContain(messages.track.openPractice);
+      expect(card).toContain(prefix ? "Осталась 1 задача" : "1 exercise still open");
+      expect(card).toContain(prefix + "/tracks/" + track.slug + "#exercises");
+      expect(card).toContain(messages.next.completeReview.replace("{date}", formatted));
+      expect(card).not.toContain(messages.next.plan);
+      expect(card).not.toContain(messages.next.planPrompt);
+      expect(card).not.toContain(messages.dashboard.completed);
+    }
+
+    await env().db.$client.query(
+      "insert into track_exercise_outcomes(user_id, exercise_owner_id, exercise_id, outcome) values ($1,$1,$2,'solved')",
+      [user.id, exercise.id],
+    );
+    for (const [prefix, messages] of [
+      ["/ru", ru],
+      ["", en],
+    ] as const) {
+      const html = await page(prefix + "/dashboard");
+      const card = html.match(/<section class="s-next"[\s\S]*?<\/section>/)?.[0] ?? "";
+      expect(card).toContain(messages.dashboard.completed);
+      expect(card).toContain(messages.homeStart.browse);
+      expect(card).not.toContain(messages.track.allRead);
+      expect(card).not.toContain(messages.track.openPractice);
+    }
+
+    await env().db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [user.id, topic.id],
+    );
+    const again = await page("/dashboard");
+    expect(again).toContain(en.next.reviewKind);
+    expect(again).not.toContain(en.track.allRead);
+
+    const gate = await data.upsertTopic({ slug: "gate", title: "Gate" });
+    const held = await data.upsertTopic({ slug: "held", title: "Held" });
+    const blocked = await data.createTrack("Locks");
+    await data.createLesson({ topicId: gate.id, title: "Closed" });
+    await data.attachTopics(blocked.id, [held.slug]);
+    await data.createLesson({ topicId: held.id, title: "Waiting" });
+    await data.addEdge(gate.id, held.id);
+    await data.recordReviewResult(topic.id, "strong");
+    const plan = await page("/ru/dashboard");
+    expect(plan).toContain(ru.next.plan);
+    expect(plan).toContain(ru.next.planPrompt);
+    expect(plan).not.toContain(ru.track.allRead);
+  });
+
+  test("TrackOverview separates read Lessons, solved Exercises and a Track with none", async () => {
+    const cookie = await signIn("finished-overview");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    const track = await data.createTrack("Queues");
+    const topic = await data.upsertTopic({ slug: "events", title: "Events" });
+    await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const first = (await data.createTrackExercise(track.id, {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise",
+        introduction: "Name the order.",
+        statement: {
+          goal: "Explain the first step.",
+          requirements: [],
+          examples: [],
+          constraints: [],
+          estimatedMinutes: 5,
+        },
+        difficulty: "easy",
+        capstone: false,
+        kind: "explain",
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names the step."],
+        explanation: "Send.",
+      },
+    }))!;
+    const second = (await data.createTrackExercise(track.id, {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise",
+        introduction: "Name the rest.",
+        statement: {
+          goal: "Explain the second step.",
+          requirements: [],
+          examples: [],
+          constraints: [],
+          estimatedMinutes: 5,
+        },
+        difficulty: "easy",
+        capstone: false,
+        kind: "explain",
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names the step."],
+        explanation: "Receive.",
+      },
+    }))!;
+    await data.markLessonRead(lesson.id);
+
+    async function page(path: string) {
+      const response = await request(path, cookie);
+      expect(response.status, path).toBe(200);
+      return (await response.text()).split('<script type="application/json"')[0]!;
+    }
+
+    for (const [prefix, messages] of [
+      ["/ru", ru],
+      ["", en],
+    ] as const) {
+      const open = await page(prefix + "/tracks/" + track.slug);
+      expect(open).toContain(messages.track.allRead);
+      expect(open).toContain(messages.track.openPractice);
+      expect(open).not.toContain(messages.dashboard.completed);
+    }
+
+    await env().db.$client.query(
+      "insert into track_exercise_outcomes(user_id, exercise_owner_id, exercise_id, outcome) values ($1,$1,$2,'solved'),($1,$1,$3,'solved-with-help')",
+      [user.id, first.id, second.id],
+    );
+    for (const [prefix, messages] of [
+      ["/ru", ru],
+      ["", en],
+    ] as const) {
+      const solved = await page(prefix + "/tracks/" + track.slug);
+      expect(solved).toContain(messages.dashboard.completed);
+      expect(solved).not.toContain(messages.track.allRead);
+    }
+
+    const bare = await data.createTrack("Notes");
+    const note = await data.upsertTopic({ slug: "notes", title: "Notes" });
+    await data.attachTopics(bare.id, [note.slug]);
+    const written = (await data.createLesson({ topicId: note.id, title: "Write" }))!;
+    await data.markLessonRead(written.id);
+    for (const [prefix, messages] of [
+      ["/ru", ru],
+      ["", en],
+    ] as const) {
+      const empty = await page(prefix + "/tracks/" + bare.slug);
+      expect(empty).toContain(messages.dashboard.completed);
+      expect(empty).not.toContain(messages.track.allRead);
+      expect(empty).not.toContain(messages.track.openPractice);
+    }
+  });
 }

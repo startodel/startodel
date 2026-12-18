@@ -68,3 +68,4 @@
 - [ADR 0060. Add answer and order Steps to Track Exercises](adr/0060-non-code-exercise-steps.md)
 - [ADR 0061. Host study radio audio outside the image](adr/0061-host-study-radio-audio.md) — Dropped. Historical record of the hosted study radio player.
 - [ADR 0062. Return header sign-in to the shared Track or Lesson](adr/0062-shared-sign-in-return.md) — header Sign in on a shared Track or Lesson returns there; Start Track still enrolls.
+- [ADR 0063. Acknowledge a reading-complete Track](adr/0063-reading-complete-next-step.md)

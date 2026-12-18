@@ -89,6 +89,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "exercise-stranger",
       "exercise-browser",
       "exercise-migrated",
+      "finished-dashboard",
+      "finished-overview",
       "delete-track-owner",
       "delete-track-learner",
       "ex-audit-author-order",

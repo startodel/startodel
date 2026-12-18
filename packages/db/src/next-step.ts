@@ -1,5 +1,5 @@
 import { readableTrack } from "./enrollment.ts";
-import { isTopicComplete, trackNextActionWithTopic } from "@startodel/core";
+import { classifyReading, isTopicComplete, trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { nextStudyTopic, nextUnwrittenTopic, trackStudyTopics } from "./catalog.ts";
 import { nextDueReview } from "./practice.ts";
@@ -11,6 +11,8 @@ import {
   lessonProgress,
   profiles,
   tracks,
+  trackExercises,
+  trackExerciseOutcomes,
   trackTopics,
 } from "./schema.ts";
 
@@ -108,6 +110,66 @@ async function activeTrack(tx: Transaction, userId: string, trackId?: string) {
   return null;
 }
 
+async function readingClass(tx: Transaction, userId: string, trackId?: string) {
+  const available = await tx
+    .select({ id: tracks.id })
+    .from(tracks)
+    .where(and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined));
+  if (!available.length) return "empty" as const;
+  const members = await trackStudyTopics(
+    tx,
+    userId,
+    available.map((track) => track.id),
+  );
+  return classifyReading(members);
+}
+
+/** A readable Track that still has an open optional Exercise. Prefer the one read most recently. */
+async function openPractice(tx: Transaction, userId: string, trackId?: string) {
+  const unsolved =
+    sql<number>`count(distinct ${trackExercises.id}) filter (where ${trackExerciseOutcomes.outcome} is null)`.mapWith(
+      Number,
+    );
+  const [row] = await tx
+    .select({ slug: tracks.slug, title: tracks.title, unsolved })
+    .from(tracks)
+    .innerJoin(
+      trackExercises,
+      and(eq(trackExercises.userId, tracks.userId), eq(trackExercises.trackId, tracks.id)),
+    )
+    .leftJoin(
+      trackExerciseOutcomes,
+      and(
+        eq(trackExerciseOutcomes.userId, userId),
+        eq(trackExerciseOutcomes.exerciseId, trackExercises.id),
+      ),
+    )
+    .leftJoin(
+      trackTopics,
+      and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)),
+    )
+    .leftJoin(
+      lessons,
+      and(eq(lessons.userId, tracks.userId), eq(lessons.topicId, trackTopics.topicId)),
+    )
+    .leftJoin(
+      lessonProgress,
+      and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
+    )
+    .where(and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined))
+    .groupBy(tracks.id, tracks.slug, tracks.title, tracks.createdAt)
+    .having(
+      sql`count(distinct ${trackExercises.id}) filter (where ${trackExerciseOutcomes.outcome} is null) > 0`,
+    )
+    .orderBy(
+      sql`max(${lessonProgress.readAt}) desc nulls last`,
+      desc(tracks.createdAt),
+      desc(tracks.id),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 export async function learningNextStep(
   tx: Transaction,
   userId: string,
@@ -158,6 +220,8 @@ export async function learningNextStep(
     if (topic) return { kind: "study", topic } as const;
     const unwritten = await nextUnwrittenTopic(tx, userId, trackId);
     if (unwritten) return { kind: "awaiting_author", topic: unwritten } as const;
+    if ((await readingClass(tx, userId, trackId)) === "complete")
+      return { kind: "complete" as const, practice: await openPractice(tx, userId, trackId) };
     return { kind: "plan" } as const;
   }
   const nextStep = await primary();

@@ -1356,6 +1356,70 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("the dashboard separates a finished Track, a blocked Track and a Review due today", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const finished = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(finished.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [
+        {
+          type: "quiz",
+          id: "when",
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
+        },
+      ],
+    }))!;
+    await alice.markLessonRead(lesson.id);
+    expect((await alice.getDashboard()).nextStep).toMatchObject({
+      kind: "review",
+      topicId: topic.id,
+    });
+
+    await alice.recordReviewResult(topic.id, "strong");
+    const exercise = (await alice.createTrackExercise(finished.id, {
+      unlockedBy: [lesson.id],
+      body: explanation,
+    }))!;
+    expect(await alice.getDashboard()).toMatchObject({
+      nextStep: {
+        kind: "complete",
+        practice: { slug: finished.slug, title: finished.title, unsolved: 1 },
+      },
+    });
+    await db.$client.query(
+      "insert into track_exercise_outcomes(user_id, exercise_owner_id, exercise_id, outcome) values ($1,$1,$2,'solved')",
+      [owners[0], exercise.id],
+    );
+    expect(await alice.getDashboard()).toMatchObject({
+      nextStep: { kind: "complete", practice: null },
+    });
+    expect((await bob.getDashboard()).nextStep.kind).toBe("first-track");
+
+    await db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [owners[0], topic.id],
+    );
+    expect((await alice.getDashboard()).nextStep).toMatchObject({
+      kind: "review",
+      topicId: topic.id,
+    });
+
+    const blocked = await alice.createTrack("Locks");
+    const gate = await alice.upsertTopic({ slug: "gate", title: "Gate" });
+    const held = await alice.upsertTopic({ slug: "held", title: "Held" });
+    await alice.createLesson({ topicId: gate.id, title: "Closed" });
+    await alice.attachTopics(blocked.id, [held.slug]);
+    await alice.createLesson({ topicId: held.id, title: "Waiting" });
+    await alice.addEdge(gate.id, held.id);
+    await alice.recordReviewResult(topic.id, "strong");
+    expect((await alice.getDashboard()).nextStep).toEqual({ kind: "plan" });
+  });
+
   test("reading the last Lesson enrolls a level-1 Topic with a Practice Quiz immediately", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const first = (await alice.createLesson({

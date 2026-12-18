@@ -12,6 +12,8 @@ defineProps<{
   why?: string;
   /** A prompt for the learner's agent. */
   prompt?: string;
+  /** Names the prompt when it is not the action to take now. */
+  promptLabel?: string;
   /** Names the Tool the agent is expected to call. */
   tool?: string;
 }>();
@@ -31,7 +33,7 @@ defineProps<{
       <div v-if="$slots.actions" class="s-next__actions"><slot name="actions" /></div>
     </div>
     <div v-if="prompt" class="s-next__prompt">
-      <UiAgentPrompt :text="prompt" :tool="tool" />
+      <UiAgentPrompt :text="prompt" :label="promptLabel" :tool="tool" />
     </div>
   </section>
 </template>

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The requirement to finish onboarding before any other Next Step is superseded by [ADR 0057](0057-optional-home-start.md).
+Accepted. The requirement to finish onboarding before any other Next Step is superseded by [ADR 0057](0057-optional-home-start.md). When no Lesson or Review is ready, [ADR 0063](0063-reading-complete-next-step.md) separates a reading-complete catalog from a blocked one.
 
 ## Context
 
@@ -16,7 +16,7 @@ The Owner starts a first Track, or continues an open GrillSession only while it 
 
 1. With an active Track, choose its oldest due Review. A Review belongs to the Track when its Topic is a member, even if another Track shares that Topic.
 2. When the active Track has no due Review, open the next unread Lesson from its Track Graph. For `awaiting_author`, open the Track and offer to have the agent write a Lesson for the unlocked Topic. If prerequisites block every unfinished Topic, open the Track to inspect them.
-3. With no active Track, choose the oldest due Review across the Owner's Topics. If none is due, suggest an eligible Lesson, request a Lesson for a ready Topic that needs one, or offer to plan.
+3. With no active Track, choose the oldest due Review across the Owner's Topics. If none is due, suggest an eligible Lesson or request a Lesson for a ready Topic that needs one. If unread Lessons exist and none are unlocked, ask the learner to check prerequisites. If every Lesson is already read, follow [ADR 0063](0063-reading-complete-next-step.md) instead of treating that as a blocked Track.
 
 A Review is due through the end of the learner's current calendar day, including later today. Equal due times are ordered by Topic ID. [ADR 0039](0039-review-due-calendar-day.md)
 
