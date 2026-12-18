@@ -103,6 +103,12 @@ export async function checkTrackWorkspace({
       [5, 7],
     ].map(([a, b]) => ({ from: topics[a].slug, to: topics[b].slug })),
   );
+  const summary = "Node.js не ждёт завершения ввода и вывода, чтобы принять следующий запрос.";
+  const objectives = [
+    "Отличить ожидание от вычисления.",
+    "Найти операцию, которая блокирует поток.",
+  ];
+  await author.updateTopic(topics[0].id, { summary, objectives });
   const codes = await author.issueInviteCodes(track.id, { count: 3, label: "Бэкенд · декабрь" });
   const { own: reader } = await account("invite-reader");
   const enrollment = await reader.enrollTrack(me.handle, track.slug, codes[0].code);
@@ -194,6 +200,59 @@ export async function checkTrackWorkspace({
     await page.keyboard.press("Enter");
     await editor(copy).waitFor({ timeout: 4000 });
     await focused(page.getByRole("button", { name: copy.trackLanguage.back }));
+  }
+  // The Programme keeps Lessons prominent; a standalone Topic retains its full signal path.
+  for (const lang of ["ru", "en"]) {
+    const prefix = lang === "ru" ? "/ru" : "";
+    const copy = lang === "ru" ? ru : en;
+    for (const width of [1440, 390]) {
+      await setup(width, width === 1440 ? "dark" : "light");
+      await visit(prefix + path + "?topic=" + topics[0].id);
+      const panel = main.locator(".s-topic-inline");
+      await panel.getByText(summary, { exact: true }).waitFor();
+      const lessonsList = panel.getByRole("list", { name: copy.topic.lessons });
+      const disclosure = panel.locator("summary");
+      const list = panel.getByRole("list", { name: copy.topic.objectives, exact: true });
+      assert.match(
+        await disclosure.innerText(),
+        new RegExp(copy.topic.objectives + ".*" + objectives.length, "s"),
+      );
+      assert.equal(await list.isVisible(), false);
+      assert.equal(await panel.locator("aside").count(), 0);
+      const bounds = await panel.boundingBox();
+      const lessonsBounds = await lessonsList.boundingBox();
+      assert.ok(Math.abs(lessonsBounds.x - bounds.x) < 1);
+      assert.ok(Math.abs(lessonsBounds.width - bounds.width) < 1);
+      await panel.screenshot({ path: join(directory, `Topic-inline-first-${lang}-${width}.png`) });
+      await disclosure.press("Enter");
+      assert.deepEqual(await list.getByRole("listitem").allTextContents(), objectives);
+      await disclosure.press("Space");
+      assert.equal(await list.isVisible(), false);
+
+      await main.locator(".s-course__row").nth(1).click();
+      const aside = panel.locator("aside");
+      await aside.getByRole("heading", { name: copy.topic.prerequisites, exact: true }).waitFor();
+      assert.equal(await aside.getByRole("heading").count(), 1);
+      assert.equal(await aside.getByRole("link").count(), 1);
+      if (width === 1440) {
+        const links = await aside.boundingBox();
+        const lessons = await lessonsList.boundingBox();
+        assert.ok(lessons.x + lessons.width < links.x);
+        assert.ok(Math.abs(bounds.x + bounds.width - (links.x + links.width)) < 1);
+      }
+      assert.ok(await aside.getByRole("link", { name: new RegExp(topics[0].title) }).isVisible());
+      await panel.screenshot({
+        path: join(directory, `Topic-inline-prerequisite-${lang}-${width}.png`),
+      });
+      await visit(prefix + "/topics/" + topics[0].id);
+      assert.ok(await main.getByRole("list", { name: copy.topic.objectives }).isVisible());
+      const pathAside = main.locator("aside").filter({ hasText: copy.topic.path });
+      assert.ok(await pathAside.getByText(copy.topic.prerequisites, { exact: true }).isVisible());
+      assert.ok(await pathAside.getByText(copy.topic.dependents, { exact: true }).isVisible());
+      assert.ok(
+        await pathAside.getByRole("link", { name: new RegExp(topics[1].title) }).isVisible(),
+      );
+    }
   }
   if (deterministic) {
     for (const [i, code] of codes.entries()) {

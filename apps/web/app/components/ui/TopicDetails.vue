@@ -22,6 +22,9 @@ const props = defineProps<{
   topicTo?: (topicId: string) => LinkTarget;
 }>();
 const parts = computed(() => new Map(props.board?.map((t) => [t.id, t])));
+const pathGroups = computed(() =>
+  props.inline ? (["prerequisites"] as const) : (["prerequisites", "dependents"] as const),
+);
 const lessons = computed(() =>
   props.details.lessons.map((l) => ({
     id: l.id,
@@ -61,7 +64,11 @@ function topicLink(id: string): LinkTarget {
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
         <template v-if="details.topic.objectives?.length" #default>
-          <UiTopicObjectives :objectives="details.topic.objectives" :lang="details.topic.lang" />
+          <UiTopicObjectives
+            :objectives="details.topic.objectives"
+            :lang="details.topic.lang"
+            :collapsible="inline"
+          />
         </template>
       </UiTopicCard>
       <section v-if="lessons.length" class="s-stack" style="--s-gap: var(--s-3)">
@@ -70,15 +77,23 @@ function topicLink(id: string): LinkTarget {
       </section>
       <UiEmptyState v-else :title="$t('topic.empty')" icon="lesson" compact />
     </section>
-    <aside class="s-stack" style="--s-gap: var(--s-6)">
-      <section class="s-stack" style="--s-gap: var(--s-3)">
-        <UiSectionHeading :title="$t('topic.path')" />
-        <dl class="path">
-          <div v-for="group in ['prerequisites', 'dependents'] as const" :key="group">
-            <dt>
+    <aside
+      v-if="!inline || details.prerequisites.length || $slots.sources"
+      class="s-stack"
+      style="--s-gap: var(--s-6)"
+    >
+      <section
+        v-if="!inline || details.prerequisites.length"
+        class="s-stack"
+        style="--s-gap: var(--s-3)"
+      >
+        <UiSectionHeading :title="inline ? $t('topic.prerequisites') : $t('topic.path')" />
+        <component :is="inline ? 'div' : 'dl'" class="path">
+          <div v-for="group in pathGroups" :key="group">
+            <dt v-if="!inline">
               {{ group === "prerequisites" ? $t("topic.prerequisites") : $t("topic.dependents") }}
             </dt>
-            <dd>
+            <component :is="inline ? 'div' : 'dd'" class="path__items">
               <NuxtLinkLocale
                 v-for="topic in details[group]"
                 :key="topic.id"
@@ -99,9 +114,9 @@ function topicLink(id: string): LinkTarget {
               <span v-if="!details[group].length" class="s-muted">{{
                 group === "prerequisites" ? $t("topic.entry") : $t("topic.end")
               }}</span>
-            </dd>
+            </component>
           </div>
-        </dl>
+        </component>
       </section>
       <slot name="sources" />
     </aside>
@@ -112,7 +127,10 @@ function topicLink(id: string): LinkTarget {
   gap: var(--s-5) var(--s-6);
 }
 @container s-main (min-width: 60rem) {
-  .s-topic-inline > section.s-stack {
+  .s-topic-inline > section:only-child {
+    grid-column: 1 / -1;
+  }
+  .s-topic-inline > section.s-stack:not(:only-child) {
     display: contents;
   }
   .s-topic-inline > section > :is(.s-topic, .s-notice) {
@@ -128,7 +146,7 @@ function topicLink(id: string): LinkTarget {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   color: var(--s-muted);
 }
-.path dd {
+.path__items {
   display: grid;
   gap: var(--s-1);
   font-size: var(--s-text-sm);
