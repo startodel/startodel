@@ -32,16 +32,21 @@ const props = withDefaults(
 );
 const { t } = useI18n();
 const open = ref(false);
-const panelId = useId();
-const panel = useTemplateRef("panel");
-async function toggle(event: MouseEvent) {
-  open.value = !open.value;
-  if (!open.value) {
-    (event.currentTarget as HTMLButtonElement).focus();
-    return;
+const trigger = useTemplateRef("trigger");
+watch(
+  open,
+  (visible) => {
+    if (!visible) trigger.value?.$el.focus({ preventScroll: true });
+  },
+  { flush: "post" },
+);
+function onEditorEscape(event: KeyboardEvent) {
+  // CodeMirror consumes Escape even while completions are pending. Only an open list needs it.
+  if (event.isComposing || !(event.target instanceof HTMLElement)) return;
+  if (event.target.matches(".cm-content:not([aria-controls])")) {
+    event.preventDefault();
+    open.value = false;
   }
-  await nextTick();
-  panel.value?.focus({ preventScroll: true });
 }
 const canRun = computed(() => props.runnable && typeof props.runner === "function");
 const effectiveMode = computed(() => effectiveCodeMode(props));
@@ -120,7 +125,7 @@ watch(
 async function run(skip = false) {
   if (typeof props.runner !== "function" || pending.value || tooLong.value) return;
   if (!skip && needsAnswer.value) return;
-  const trigger = document.activeElement;
+  const runButton = document.activeElement;
   const submitted = version.value;
   pending.value = true;
   result.value = undefined;
@@ -136,12 +141,14 @@ async function run(skip = false) {
     revealed.value = true;
     if (typeof response === "string") failure.value = response;
     else result.value = response;
-    if (document.activeElement !== trigger) return;
+    if (document.activeElement !== runButton) return;
     await nextTick();
-    if (!panel.value || !status.value) return;
-    // Reveal output without scrolling the surrounding Lesson.
-    panel.value.scrollTop = status.value.offsetTop;
-    if (prompt.value) status.value.focus({ preventScroll: true });
+    const output = status.value;
+    const body = output?.closest<HTMLElement>(".s-modal__body");
+    if (!output || !body) return;
+    // Only the drawer should scroll, even when the output is nested below other controls.
+    body.scrollTop += output.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    if (prompt.value) output.focus({ preventScroll: true });
   } finally {
     pending.value = false;
   }
@@ -154,16 +161,15 @@ async function run(skip = false) {
       <p v-if="prompt" class="s-read">{{ prompt }}</p>
       <UiProse v-else-if="lead" :markdown="lead" :term-prose="termProse" size="sm" />
       <UiButton
+        ref="trigger"
         size="sm"
-        :icon-right="open ? 'chevron-up' : 'chevron-down'"
-        :aria-expanded="open"
-        :aria-controls="panelId"
-        @click="toggle"
-        >{{ open ? $t("ui.close") : $t("run.open") }}</UiButton
+        icon-right="arrow-right"
+        aria-haspopup="dialog"
+        @click="open = true"
+        >{{ canRun ? $t("run.tryIt") : $t("run.inspect") }}</UiButton
       >
     </div>
     <UiCodeViewer
-      v-if="!open"
       class="s-program__preview"
       :code="preview.code!"
       :language="language"
@@ -172,23 +178,14 @@ async function run(skip = false) {
       :notes="preview.notes"
       hide-notes
     />
-    <div
-      :id="panelId"
-      ref="panel"
-      role="group"
-      :aria-label="title ?? $t('block.code')"
-      tabindex="-1"
-      class="s-program__panel"
-      :class="{ 'is-runnable': canRun, 'has-notes': hasCodeNotes(props) }"
-      :hidden="!open"
+    <UiModal
+      v-model:open="open"
+      size="side"
+      :title="title || entry || $t('block.code')"
+      :description="prompt || undefined"
     >
-      <template v-if="open">
-        <UiProse
-          v-if="prompt && lead && !predicting"
-          :markdown="lead"
-          :term-prose="termProse"
-          size="sm"
-        />
+      <div class="s-program__workspace" @keydown.esc.capture="onEditorEscape">
+        <UiProse v-if="lead && !predicting" :markdown="lead" size="sm" />
         <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
           <template v-for="(file, i) in files" :key="i" #[String(i)]>
             <UiExerciseEditor
@@ -343,54 +340,20 @@ async function run(skip = false) {
           </template>
           <p v-else class="s-label s-program__empty">{{ $t("run.output") }}</p>
         </div>
-      </template>
-    </div>
+      </div>
+    </UiModal>
   </div>
 </template>
 <style scoped>
-.s-program {
+.s-program,
+.s-program__workspace {
   container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
 }
-/* Let Run, edits and Code Notes reflow inside the disclosure only. */
-.s-program__panel:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-  position: relative;
-  max-height: 80svh;
-  overflow: auto;
-  overflow-anchor: none;
-  padding: var(--s-2);
-  margin: calc(-1 * var(--s-2));
-}
-.s-program__panel > * {
-  flex-shrink: 0;
-}
-.s-program__panel:has(.s-tabs),
-.s-program__panel.has-notes {
-  height: 22rem;
-}
-.s-program__panel.is-runnable {
-  height: 32rem;
-}
-.s-program__panel.is-runnable.has-notes {
-  height: 40rem;
-}
-@container (max-width: 38rem) {
-  /* Notes and the Prediction stack below the code on narrow screens. */
-  .s-program__panel.is-runnable.has-notes {
-    height: 54rem;
-  }
-}
 .s-program__inputs {
   --s-gap: var(--s-3);
-}
-.s-program__status:has(.s-program__empty) {
-  display: grid;
-  flex-grow: 1;
 }
 .s-program__status .s-program__empty {
   justify-content: center;
@@ -409,6 +372,11 @@ async function run(skip = false) {
   flex: none;
   margin-left: auto;
 }
+@container (max-width: 20rem) {
+  .s-program__intro {
+    flex-direction: column;
+  }
+}
 .s-program__preview :deep(.s-code__pre) {
   max-height: calc(6 * var(--_pitch) + var(--s-6));
 }
@@ -416,12 +384,12 @@ async function run(skip = false) {
   overflow-wrap: anywhere;
   font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
 }
-.s-program :deep(.s-tabs__list .s-tabs__tab) {
+.s-program__workspace :deep(.s-tabs__list .s-tabs__tab) {
   font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.s-program .s-program__answer {
+.s-program__workspace .s-program__answer {
   --_height: auto;
   font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
 }
@@ -436,8 +404,8 @@ async function run(skip = false) {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   }
-  .s-program__actions:has(.s-program__skip) > :first-child {
-    grid-column: 1 / -1;
+  .s-program__actions:has(.s-program__skip) {
+    grid-template-columns: minmax(0, 1fr);
   }
   .s-program__edit {
     margin-inline-start: 0;

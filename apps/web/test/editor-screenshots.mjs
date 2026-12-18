@@ -9,8 +9,8 @@ export async function checkEditor({ page, visit, directory }) {
       await page.emulateMedia({ colorScheme: theme });
       await visit("/design/components");
       const block = page.locator("#specimen-editor-intelligence");
-      await block.getByRole("button", { name: "Open", exact: true }).click();
-      const editor = block.locator(".cm-content:visible");
+      await block.getByRole("button", { name: "Try it", exact: true }).click();
+      const editor = page.getByRole("dialog", { name: "main.ts" }).locator(".cm-content:visible");
       await editor.waitFor();
       await page.evaluate(() => document.fonts.ready);
       await editor.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));

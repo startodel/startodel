@@ -79,7 +79,7 @@ Editor feedback stays in the browser. Use **Run** to observe the program’s beh
 
 Put one statement on each line and break nested callbacks and method chains across lines. Aim for 72 characters, at most 80, in single-file and grouped Code Blocks and in Quiz `code.source`, including variants. Give a Quiz its own snippet field rather than placing a fence in an inline prompt. The advisory `code_line_too_long` from `check_track` identifies an overlong line without blocking publication.
 
-Every Code Block starts with a copyable preview of the authored code or the entry file of a group. The Prediction prompt introduces the preview in `predict-output` mode. Otherwise the Code Block lead appears there. Keep the introduction short. **Open** shows the highlighted code, file tabs and Code Notes in place. With a Prediction, **Run** reveals the lead and Code Notes inside the panel.
+Every Code Block starts with a copyable preview of the authored code or the entry file of a group. The Prediction prompt introduces the preview in `predict-output` mode. Otherwise the Code Block lead appears there. Keep the introduction short. **Try it** opens a runnable example in a drawer on the right. **Inspect** opens a read-only example in the same drawer. With a Prediction, **Run** reveals the lead and Code Notes alongside the output.
 
 Select a runtime by ID only. The server chooses the version and image. The Runner has no project dependencies or external network access.
 

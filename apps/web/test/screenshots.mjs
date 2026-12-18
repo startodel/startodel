@@ -829,6 +829,16 @@ async function exercise() {
         { type: "theory", id: "next", markdown: "Each thread runs its own JavaScript." },
       ],
     });
+    const drawer = page.locator(".s-modal--side[role=dialog]");
+    async function openCode(selector, name = en.run.tryIt) {
+      await page.locator(selector).getByRole("button", { name, exact: true }).click();
+      await drawer.waitFor();
+      return drawer;
+    }
+    async function closeCode() {
+      await drawer.getByRole("button", { name: en.ui.close, exact: true }).click();
+      await drawer.waitFor({ state: "hidden" });
+    }
     for (const theme of ["light", "dark"])
       for (const width of [1440, 390]) {
         await page.emulateMedia({ colorScheme: theme });
@@ -841,8 +851,7 @@ async function exercise() {
           ["group", "/lessons/" + lesson.id, "#lesson-block-workers"],
         ]) {
           await visit(path);
-          const block = page.locator(selector);
-          await block.getByRole("button", { name: "Open", exact: true }).click();
+          const block = await openCode(selector);
           await block.locator(".cm-content:visible").waitFor();
           await block.getByRole("button", { name: "Run", exact: true }).click();
           await block.getByText(output, { exact: true }).waitFor();
@@ -852,12 +861,13 @@ async function exercise() {
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
           if (name === "python") {
             await block.locator(".cm-content span").filter({ hasText: /^for$/ }).waitFor();
-          } else if (name !== "showcase") {
+          }
+          await closeCode();
+          if (name === "single" || name === "group") {
             const group = name === "group";
-            const example = page.locator(
+            const example = await openCode(
               group ? "#lesson-block-predict" : "#specimen-code-prediction",
             );
-            await example.getByRole("button", { name: "Open", exact: true }).click();
             const input = example.getByRole("textbox", { name: "Your prediction", exact: true });
             const run = example.getByRole("button", { name: "Run", exact: true });
             const skip = example.getByRole("button", { name: "Skip and just run" });
@@ -924,14 +934,17 @@ async function exercise() {
               width === 390 ? left.y + left.height <= right.y : left.x + left.width <= right.x,
             );
             await capture("after");
+            await closeCode();
           }
           for (const id of name === "single"
             ? ["specimen-code-notes", "specimen-code-file-notes"]
             : name === "group"
               ? ["lesson-block-annotated"]
               : []) {
-            const specimen = page.locator("#" + id);
-            await specimen.getByRole("button", { name: "Open", exact: true }).click();
+            const specimen = await openCode(
+              "#" + id,
+              id === "specimen-code-notes" ? en.run.inspect : en.run.tryIt,
+            );
             await specimen.locator("pre code span[style]").first().waitFor();
             await specimen.locator("li button").last().focus();
             await page.evaluate(() => document.fonts.ready);
@@ -945,10 +958,12 @@ async function exercise() {
             await shot(`lesson-${id.replace("lesson-block-", "")}-${theme}-${width}`, {
               locator: specimen,
             });
+            await closeCode();
           }
         }
       }
-    const editor = page.locator("#lesson-block-workers .cm-content:visible");
+    await openCode("#lesson-block-workers");
+    const editor = drawer.locator(".cm-content:visible");
     const refresh = () => page.evaluate(() => window.useNuxtApp().callHook("app:data:refresh"));
     await editor.click();
     await page.keyboard.insertText("localEdit");
