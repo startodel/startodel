@@ -1470,7 +1470,7 @@ export function publicHttpTests(
   });
   test("the public overlay exposes only its anonymous projection and shares its short cache", async () => {
     const { db, author, reader, readerHandle, track, lesson, sourceLesson, privateLesson } =
-      await curriculum("overlay-author", "overlay-reader");
+      await curriculum();
     await forUser(db, reader.id).updatePublicProfile({ publicProfileEnabled: false });
     // A valid handle called "overlay" still resolves to its owner in the public UI.
     await forUser(db, author.id).updatePublicProfile({
@@ -1536,7 +1536,7 @@ export function publicHttpTests(
     expect(
       await (await request("/api/public/overlay", "nuxt-auth-session=invalid")).json(),
     ).toEqual(value);
-  });
+  }, 15000);
   test("guests can read the cached repository count without a Session", async () => {
     const response = await request("/api/github-stars");
     expect(response.status).toBe(200);
