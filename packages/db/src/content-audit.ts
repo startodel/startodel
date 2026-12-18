@@ -8,7 +8,12 @@ import {
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { exerciseRows, exerciseFindings, latestExerciseAudits } from "./track-exercise-audits.ts";
+import {
+  exerciseRows,
+  exerciseFindings,
+  latestExerciseAudits,
+  type ExerciseAuditHash,
+} from "./track-exercise-audits.ts";
 import { edgesFor } from "./catalog.ts";
 import { trackTopicOrder } from "./track-order.ts";
 import { clarityFlagCounts } from "./flags.ts";
@@ -41,7 +46,11 @@ type GuideSubject = {
 
 type AuditLesson = { id: string; title: string; blocks: LessonBlocks };
 
-export function auditsForOwner(db: Connection, ownerId: string) {
+export function auditsForOwner(
+  db: Connection,
+  ownerId: string,
+  exerciseAuditHash: ExerciseAuditHash,
+) {
   const ownRun = (id: string) => and(eq(auditRuns.id, id), eq(auditRuns.ownerId, ownerId));
 
   function latestBlockAudits(lessonIds: string[]) {
@@ -87,9 +96,9 @@ export function auditsForOwner(db: Connection, ownerId: string) {
   return {
     lessonBlockAudits,
     subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
-      subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds),
+      subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds, exerciseAuditHash),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
-      recordSubjectAudits(db, ownerId, runId, input),
+      recordSubjectAudits(db, ownerId, runId, input, exerciseAuditHash),
     async getGuideAudits(track: Pick<Track, "id" | "title" | "description" | "audience">) {
       const topics = await auditTopics(db, ownerId, track.id).orderBy(trackTopicOrder);
       const topicIds = topics.map((t) => t.id);
@@ -112,7 +121,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       const limit = 100;
       const latest = latestBlockAudits(lessonIds).as("latest");
       const [verdicts, candidates] = await Promise.all([
-        subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds),
+        subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds, exerciseAuditHash),
         db
           .selectDistinct({ lessonId: latest.lessonId })
           .from(latest)
@@ -214,7 +223,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
           )
         : [];
       const exerciseIssues = candidateBodies.filter(
-        (e) => latestExercises.get(e.id)?.hash === blockHash(e.body),
+        (e) => latestExercises.get(e.id)?.hash === exerciseAuditHash(e.body),
       );
       const blockIssues = checked.reduce(
         (sum, lesson) =>
@@ -243,6 +252,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         trackId,
         topicIds,
         rows.map((l) => l.id),
+        exerciseAuditHash,
       );
       const counts = { green: 0, yellow: 0, red: 0, unchecked: 0 };
       function count(finding: ReturnType<typeof verdicts.term>) {
@@ -285,7 +295,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         counts,
       };
       const summary = await lessonBlockAudits(rows);
-      const exercises = await exerciseFindings(db, ownerId, trackId);
+      const exercises = await exerciseFindings(db, ownerId, trackId, exerciseAuditHash);
       const answers = await countQuestionAnswers(
         db,
         ownerId,
@@ -369,7 +379,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
             run.trackId,
             exerciseAudits.map((a) => a.exerciseId),
           );
-          const hashes = new Map(rows.map((row) => [row.id, blockHash(row.body)]));
+          const hashes = new Map(rows.map((row) => [row.id, exerciseAuditHash(row.body)]));
           for (const audit of exerciseAudits) {
             if (!hashes.has(audit.exerciseId)) return;
             if (hashes.get(audit.exerciseId) !== audit.hash)

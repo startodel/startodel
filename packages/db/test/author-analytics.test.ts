@@ -1,17 +1,17 @@
 import { explanation, pastAttempt, sourceExercise } from "./exercise-lesson.ts";
-import { auditTrackGreen } from "./audit-fixture.ts";
+import { auditTrackGreen, forAuditTestUser } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { ExerciseAssessment } from "@startodel/core";
-import { createDatabase, forUser } from "@startodel/db";
+import { createDatabase } from "@startodel/db";
 import { inviteCodes, lessons, profiles, tracks, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   let db: ReturnType<typeof createDatabase>;
   let members: (typeof users.$inferSelect)[];
-  let author: ReturnType<typeof forUser>, learner: typeof author, other: typeof author;
+  let author: ReturnType<typeof forAuditTestUser>, learner: typeof author, other: typeof author;
   let source: typeof tracks.$inferSelect;
   beforeEach(async () => {
     db = createDatabase(url!);
@@ -20,7 +20,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       .values(["author", "learner", "other"].map((login) => ({ login, handle: randomUUID() })))
       .returning();
     await db.insert(profiles).values(members.map((m) => ({ userId: m.id })));
-    [author, learner, other] = members.map((m) => forUser(db, m.id)) as [
+    [author, learner, other] = members.map((m) => forAuditTestUser(db, m.id)) as [
       typeof author,
       typeof author,
       typeof author,
@@ -121,7 +121,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const waiter = Promise.withResolvers<number>();
     let transition!: Promise<void>;
     await db.transaction(async (edit) => {
-      await forUser(edit, ownerId).updateLessonBlock(lesson.id, "index", {
+      await forAuditTestUser(edit, ownerId).updateLessonBlock(lesson.id, "index", {
         type: "theory",
         markdown: "Changed",
       });
@@ -131,7 +131,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
             sql`select pg_backend_pid() as pid`,
           );
           waiter.resolve(rows[0]!.pid);
-          return forUser(opening, ownerId).setTrackVisibility(source.id, "invite", true);
+          return forAuditTestUser(opening, ownerId).setTrackVisibility(source.id, "invite", true);
         }),
       ).rejects.toThrow("unchecked");
       const pid = await waiter.promise;
@@ -909,8 +909,8 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       .values(["third", "outside"].map((login) => ({ login, handle: randomUUID() })))
       .returning();
     members.push(...readers);
-    const third = forUser(db, readers[0]!.id);
-    const outside = forUser(db, readers[1]!.id);
+    const third = forAuditTestUser(db, readers[0]!.id);
+    const outside = forAuditTestUser(db, readers[1]!.id);
     const login = members[0]!.handle;
     for (const reader of [learner, other, third]) await reader.enrollTrack(login, source.slug);
     const shared = await author.createTrack({
@@ -1420,7 +1420,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       ],
     });
     await author.attachTopics(source.id, [topic.slug]);
-    const copies = [learner, other, forUser(db, third!.id)];
+    const copies = [learner, other, forAuditTestUser(db, third!.id)];
     for (const [i, own] of copies.entries()) {
       await own.enrollTrack(members[0]!.handle, source.slug);
       const [l] = await own.listLessonSummaries(topic.id);

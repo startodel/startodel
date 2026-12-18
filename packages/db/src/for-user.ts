@@ -3,6 +3,7 @@ import { trackExercisesForLearner } from "./track-exercise-practice.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
 import { resetsForUser } from "./track-reset.ts";
 import { sharedTrackReader } from "./public.ts";
+import { exerciseAuditHasher } from "./track-exercise-audits.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { inviteCodesForOwner } from "./invite-codes.ts";
 import { analyticsForAuthor } from "./author-analytics.ts";
@@ -42,8 +43,10 @@ export function forUser(
   userId: string,
   timeZone = DEFAULT_TIME_ZONE,
   orderSeed?: (exerciseId: string) => string,
+  exerciseAuditSecret?: string,
 ) {
   const zone = resolveTimeZone(timeZone);
+  const auditHash = exerciseAuditHasher(exerciseAuditSecret);
   const ownProfile = eq(profiles.userId, userId);
   const ownTracks = eq(tracks.userId, userId);
   const ownTrack = (id: string) => and(ownTracks, eq(tracks.id, id));
@@ -78,7 +81,7 @@ export function forUser(
   return {
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),
-    ...auditsForOwner(db, userId),
+    ...auditsForOwner(db, userId, auditHash),
     ...inviteCodesForOwner(db, userId),
     ...enrollmentForUser(db, userId),
     ...resetsForUser(db, userId),
@@ -136,7 +139,7 @@ export function forUser(
     ...readingForUser(db, userId),
     ...checks,
     ...publicProfileSettings(db, userId),
-    ...trackWrites(db, userId),
+    ...trackWrites(db, userId, auditHash),
     async getTopicDetails(key: CatalogKey) {
       const topic = await catalog.getTopic(key);
       if (!topic) return undefined;
@@ -152,7 +155,7 @@ export function forUser(
         ...related,
       };
     },
-    ...trackExercisesForOwner(db, userId),
+    ...trackExercisesForOwner(db, userId, auditHash),
     ...trackExercisesForLearner(db, userId, orderSeed),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),

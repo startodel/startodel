@@ -1,3 +1,4 @@
+import { exerciseAuditHasher } from "../../../packages/db/src/track-exercise-audits.ts";
 import {
   referenceBody,
   explanation,
@@ -27,7 +28,7 @@ import {
 } from "@startodel/core";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
-import { forUser, signInWithGitHub } from "@startodel/db";
+import { forUser as baseForUser, signInWithGitHub } from "@startodel/db";
 import { recordTermsAcceptance } from "../../../packages/db/src/terms-acceptance.ts";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { fakeRunner } from "./fake-runner";
@@ -36,8 +37,10 @@ import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 import { createFlagSource, startFlagTrack } from "../../../packages/db/test/flag-fixtures";
 
 export function learningMcpTests(
-  environment: () => { origin: string; publicOrigin: string; db: Database },
+  environment: () => { origin: string; publicOrigin: string; db: Database; sessionSecret: string },
 ) {
+  const forUser = (db: Database, userId: string) =>
+    baseForUser(db, userId, undefined, undefined, environment().sessionSecret);
   describe("learning through Streamable HTTP", () => {
     const clients: Client[] = [];
     const owners: string[] = [];
@@ -2076,7 +2079,7 @@ export function learningMcpTests(
     }, 15000);
 
     test("Track Exercise writes reject invalid bodies and Lesson links without changing the saved Exercise", async () => {
-      const { author, call, ref, id } = await runnerFixture();
+      const { author, call, ref, id, appSecret } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;
       const input = { ...ref, body, unlockedBy: [id] };
       const saved = await call("create_track_exercise", input);
@@ -2119,7 +2122,7 @@ export function learningMcpTests(
       expect(await call("list_track_exercises", ref)).toEqual([
         {
           ...saved,
-          auditHash: blockHash(TrackExerciseInput.shape.body.parse(body)),
+          auditHash: exerciseAuditHasher(appSecret)(TrackExerciseInput.shape.body.parse(body)),
           audit: "unchecked",
         },
       ]);

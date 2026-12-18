@@ -90,8 +90,10 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "exercise-migrated",
       "delete-track-owner",
       "delete-track-learner",
-      "ex-audit-author",
-      "ex-audit-reader",
+      "ex-audit-author-order",
+      "ex-audit-reader-order",
+      "ex-audit-author-answer",
+      "ex-audit-reader-answer",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

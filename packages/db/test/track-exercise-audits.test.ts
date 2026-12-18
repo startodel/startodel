@@ -2,9 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDatabase, forUser } from "@startodel/db";
 import { trackExerciseAudits, trackExercises, users } from "@startodel/db/schema";
-import { blockHash } from "@startodel/core";
+import { blockHash, subjectHash, TrackExerciseInput } from "@startodel/core";
+import { createHmac } from "node:crypto";
 import { explanation, referenceBody } from "./exercise-lesson.ts";
-import { auditTrackGreen } from "./audit-fixture.ts";
+import {
+  auditTrackGreen,
+  auditTestSecret,
+  fixtureAuditHash,
+  forAuditTestUser,
+} from "./audit-fixture.ts";
 
 describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
   let db: ReturnType<typeof createDatabase>;
@@ -23,7 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
         )
         .returning()
     ).map((u) => u.id);
-    owner = forUser(db, owners[0]!);
+    owner = forAuditTestUser(db, owners[0]!);
   });
   afterEach(async () => {
     try {
@@ -53,6 +59,126 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
     );
     return { track, lesson: lessons[0]!, other: lessons[1]! };
   }
+
+  test.each(["answer", "order"] as const)(
+    "%s key edits and server secret rotation invalidate current Exercise and Track flow audits",
+    async (kind) => {
+      const { track, lesson } = await fixture();
+      const other = await fixture();
+      const emptyFlow = (await owner.getTrackAudit(other.track.id))!.subjects.trackFlow.currentHash;
+      const emptyRun = (await owner.startAuditRun(other.track.id))!;
+      await owner.recordSubjectAudits(emptyRun.id, [
+        { trackId: other.track.id, kind: "track_flow", hash: emptyFlow, level: "green" },
+      ]);
+      const parse = (input: unknown) => TrackExerciseInput.shape.body.parse(input);
+      const items = ["lake", "bridge", "square"].map((id) => ({ id, text: id }));
+      const base = {
+        type: "exercise",
+        title: "Check the route",
+        difficulty: "easy",
+        introduction: "Follow the route.",
+        capstone: false,
+        statement: explanation.statement,
+        explanation: "Check each stop.",
+        hints: [],
+      };
+      const body = parse(
+        kind === "answer"
+          ? { ...base, kind, mode: "number", value: 16, tolerance: 0 }
+          : { ...base, kind, items },
+      );
+      const changed =
+        "items" in body
+          ? { ...body, correctOrder: items.toReversed().map(({ id }) => id) }
+          : parse({ ...body, value: 18 });
+      const { id } = (await owner.createTrackExercise(track.id, {
+        body,
+        unlockedBy: [lesson.id],
+      }))!;
+      const unkeyed = blockHash(body);
+      const expected = (secret: string) => {
+        const key = createHmac("sha256", secret).update("startodel:exercise-audit:v1").digest();
+        return createHmac("sha256", key).update(unkeyed).digest("hex");
+      };
+      await auditTrackGreen(owner, track.id);
+      const initial = (await owner.getTrackAudit(track.id))!;
+      const entry = (await owner.getTrackExercise(id))!;
+      const topicFlow = initial.subjects.topicFlows[0]!;
+      const flow = (hash: string) =>
+        subjectHash.trackFlow(
+          track,
+          [{ id: lesson.topicId, slug: "stores", flowHash: topicFlow.currentHash! }],
+          [],
+          [{ hash, unlockedBy: entry.unlockedBy, relatedLessons: entry.relatedLessons }],
+        );
+      expect(entry.auditHash).toBe(expected(auditTestSecret));
+      expect(entry.auditHash).not.toBe(unkeyed);
+      expect((await owner.listTrackExercises(track.id))![0]!.auditHash).toBe(entry.auditHash);
+      expect(initial.exercises[0]).toMatchObject({ hash: entry.auditHash, level: "green" });
+      expect(initial.subjects.trackFlow.currentHash).toBe(flow(entry.auditHash));
+      expect(initial.subjects.trackFlow.currentHash).not.toBe(flow(unkeyed));
+      expect(initial.inviteReady).toBe(true);
+      const run = (await owner.startAuditRun(track.id))!;
+      await owner.recordSubjectAudits(run.id, [
+        { trackId: track.id, kind: "track_flow", hash: flow(entry.auditHash), level: "green" },
+      ]);
+      expect((await owner.getTrackAudit(track.id))!.subjects.trackFlow.level).toBe("green");
+
+      const rotatedSecret = "exercise-audit-fixture-rotated";
+      const rotated = forUser(db, owners[0]!, undefined, undefined, rotatedSecret);
+      const rotatedEntry = (await rotated.getTrackExercise(id))!;
+      const rotatedReport = (await rotated.getTrackAudit(track.id))!;
+      expect(rotatedEntry.hash).toBe(entry.hash);
+      expect(rotatedEntry.auditHash).toBe(expected(rotatedSecret));
+      expect(rotatedEntry.auditHash).not.toBe(entry.auditHash);
+      expect((await rotated.listTrackExercises(track.id))![0]!.auditHash).toBe(
+        rotatedEntry.auditHash,
+      );
+      expect(rotatedReport.exercises[0]).toMatchObject({
+        hash: rotatedEntry.auditHash,
+        level: "unchecked",
+      });
+      expect(rotatedReport.subjects.trackFlow).toMatchObject({
+        currentHash: flow(rotatedEntry.auditHash),
+        checked: false,
+      });
+      expect(rotatedReport.inviteReady).toBe(false);
+      expect((await rotated.getTrackAudit(other.track.id))!.subjects.trackFlow).toMatchObject({
+        currentHash: emptyFlow,
+        checked: true,
+        level: "green",
+      });
+      await expect(rotated.setTrackVisibility(track.id, "invite", true)).rejects.toThrow(
+        "unchecked",
+      );
+
+      const noSecret = forUser(db, owners[0]!);
+      await expect(noSecret.getTrackExercise(id)).rejects.toThrow("NUXT_APP_SECRET is required");
+      await owner.updateTrackExercise(id, { body: changed }, entry.revision);
+      const updated = (await owner.getTrackExercise(id))!;
+      // This edit only changes the hidden answer key/permutation.
+      expect(updated.body).toEqual(entry.body);
+      expect(updated.auditHash).not.toBe(entry.auditHash);
+      const stale = (await owner.getTrackAudit(track.id))!;
+      expect(stale.exercises[0]).toMatchObject({ hash: updated.auditHash, level: "unchecked" });
+      expect(stale.subjects.trackFlow).toMatchObject({
+        currentHash: flow(updated.auditHash),
+        checked: false,
+      });
+      expect(stale.inviteReady).toBe(false);
+      await expect(owner.setTrackVisibility(track.id, "invite", true)).rejects.toThrow("unchecked");
+      const next = (await owner.startAuditRun(track.id))!;
+      for (const hash of [unkeyed, entry.auditHash]) {
+        await expect(
+          owner.recordBlockAudits(next.id, [{ exerciseId: id, hash, level: "green" }]),
+        ).rejects.toThrow("different Block Hash");
+      }
+      await owner.recordBlockAudits(next.id, [
+        { exerciseId: id, hash: updated.auditHash, level: "green" },
+      ]);
+      expect((await owner.getTrackAudit(track.id))!.inviteReady).toBe(true);
+    },
+  );
 
   test("source verdicts survive moves, relinks, translations and revisions; Track flow follows the ordered sequence", async () => {
     const { track, lesson, other } = await fixture();
@@ -87,11 +213,16 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
     expect(await findings()).toMatchObject([
       {
         exerciseId: a.id,
-        hash: blockHash(explanation),
+        hash: fixtureAuditHash(explanation),
         title: explanation.statement.goal,
         level: "green",
       },
-      { exerciseId: b!.id, hash: blockHash(legacy), title: legacy.statement.goal, level: "green" },
+      {
+        exerciseId: b!.id,
+        hash: fixtureAuditHash(legacy),
+        title: legacy.statement.goal,
+        level: "green",
+      },
     ]);
     const sequenceRun = (await owner.startAuditRun(track.id))!;
     await owner.recordSubjectAudits(sequenceRun.id, [
@@ -124,12 +255,15 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
     expect(linked).not.toBe(unlocked);
     await change({ translation: { language: "ru", exercise: { title: "Склад" } } });
     expect(await flow()).toBe(linked);
-    expect(await exercise()).toMatchObject({ audit: "green", auditHash: blockHash(explanation) });
+    expect(await exercise()).toMatchObject({
+      audit: "green",
+      auditHash: fixtureAuditHash(explanation),
+    });
     const run = (await owner.startAuditRun(track.id))!;
     await owner.recordBlockAudits(run.id, [
       {
         exerciseId: a.id,
-        hash: blockHash(explanation),
+        hash: fixtureAuditHash(explanation),
         level: "red",
         category: "facts",
         comment: "Check the event names.",
@@ -154,7 +288,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
 
   test("another Track or Owner cannot be recorded in the run or associated through the Exercise foreign key", async () => {
     const own = await fixture(),
-      other = forUser(db, owners[1]!),
+      other = forAuditTestUser(db, owners[1]!),
       theirs = await fixture(other);
     const run = (await owner.startAuditRun(own.track.id))!;
     const block = {
@@ -176,7 +310,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
       expect(
         await owner.recordBlockAudits(run.id, [
           block,
-          { exerciseId: row!.id, level: "green", hash: blockHash(explanation) },
+          { exerciseId: row!.id, level: "green", hash: fixtureAuditHash(explanation) },
         ]),
       ).toBeUndefined();
       expect((await owner.getTrackAudit(own.track.id))!.lessons[0]!.blocks[0]!.level).toBe(
@@ -188,7 +322,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
           ownerId: owners[0]!,
           trackId: own.track.id,
           exerciseId: row!.id,
-          blockHash: blockHash(explanation),
+          blockHash: fixtureAuditHash(explanation),
           level: "green",
         }),
       ).rejects.toMatchObject({ cause: { code: "23503" } });
@@ -213,8 +347,8 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
           sql`select pg_backend_pid() as pid`,
         );
         waiter.resolve(rows[0]!.pid);
-        return forUser(recording, owners[0]!).recordBlockAudits(run.id, [
-          { exerciseId: exercise.id, hash: blockHash(explanation), level: "green" },
+        return forAuditTestUser(recording, owners[0]!).recordBlockAudits(run.id, [
+          { exerciseId: exercise.id, hash: fixtureAuditHash(explanation), level: "green" },
         ]);
       });
       // Observe both outcomes: deadlock detection may abort either transaction.
@@ -230,7 +364,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
             ).rows[0]!.blocked,
         )
         .toBe(true);
-      await forUser(removing, owners[0]!).deleteTrack(track.id);
+      await forAuditTestUser(removing, owners[0]!).deleteTrack(track.id);
     });
     expect(await audit).toBeUndefined();
   });
@@ -243,10 +377,10 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
     }))!;
     await auditTrackGreen(owner, track.id);
     const run = (await owner.startAuditRun(track.id))!;
-    const original = blockHash(explanation);
+    const original = fixtureAuditHash(explanation);
     let transitions!: Promise<unknown>[];
     await db.transaction(async (edit) => {
-      await forUser(edit, owners[0]!).updateTrackExercise(a.id, {
+      await forAuditTestUser(edit, owners[0]!).updateTrackExercise(a.id, {
         body: { ...explanation, title: "Changed" },
       });
       const waiters = [Promise.withResolvers<number>(), Promise.withResolvers<number>()];
@@ -257,7 +391,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Track Exercise audits", () => {
               sql`select pg_backend_pid() as pid`,
             );
             wait.resolve(rows[0]!.pid);
-            const author = forUser(opening, owners[0]!);
+            const author = forAuditTestUser(opening, owners[0]!);
             return i === 0
               ? author.setTrackVisibility(track.id, "invite", true)
               : author.recordBlockAudits(run.id, [

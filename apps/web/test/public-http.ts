@@ -138,7 +138,7 @@ export function publicHttpTests(
   );
 
   async function curriculum(authorLogin = "publisher", readerLogin = "reader-member") {
-    const { db, origin } = env();
+    const { db, origin, sessionSecret } = env();
     const a = await signIn(authorLogin),
       b = await signIn(readerLogin);
     const identity = async (cookie: string) =>
@@ -150,7 +150,7 @@ export function publicHttpTests(
         [author.id, reader.id],
       ]);
     });
-    const owner = forUser(db, author.id),
+    const owner = forUser(db, author.id, undefined, undefined, sessionSecret),
       recipient = forUser(db, reader.id);
     const authorHandle = fixtureIdentity("publisher");
     const readerHandle = fixtureIdentity("reader-member");
