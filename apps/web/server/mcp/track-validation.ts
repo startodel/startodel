@@ -67,14 +67,17 @@ export function validationPage(
     // matches, and the scan visits everything from `current` onward.
     if (start < 0 || (keys[start - 1] ?? null) !== before) {
       // The anchor was removed, or it no longer follows the signed predecessor.
-      // Resume after that predecessor so a new candidate at the boundary is
-      // checked. When the predecessor is gone too, reject the cursor. Resuming
-      // at a later anchor would skip the insert and count it in checkedBefore.
-      // An empty candidate list has nothing left to check. A null predecessor
-      // means this cursor began at the first candidate.
+      // Resume after that predecessor so a new candidate between them is
+      // checked. A null predecessor means this cursor began at the first
+      // candidate. An empty candidate list has nothing left to check.
       if (before === null) start = 0;
       else {
         const previous = keys.indexOf(before);
+        // A deleted anchor still resumes after its predecessor. A live anchor
+        // does so only while that predecessor stays before it. An inverted
+        // order would set the resume point past `current` and skip it.
+        if (start >= 0 && (previous < 0 || previous >= start))
+          throw new RangeError(`Stale ${field}. Restart without a cursor.`);
         if (previous >= 0) start = previous + 1;
         else if (!keys.length) start = 0;
         else throw new RangeError(`Stale ${field}. Restart without a cursor.`);

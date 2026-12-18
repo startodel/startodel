@@ -123,6 +123,21 @@ test.each(["outputCursor", "exerciseCursor"] as const)(
 );
 
 test.each(["outputCursor", "exerciseCursor"] as const)(
+  "%s rejects a live anchor when its previous anchor moves to or past it",
+  (field) => {
+    // Cursor [A, B, C]. Resuming after A would jump past the still-live B.
+    for (const keys of [
+      ["B", "A", "C"],
+      ["B", "C", "A"],
+      ["X", "B", "A", "C"],
+    ])
+      expect(() => resume(field, keys, ["A", "B", "C"])).toThrow(
+        new RangeError(`Stale ${field}. Restart without a cursor.`),
+      );
+  },
+);
+
+test.each(["outputCursor", "exerciseCursor"] as const)(
   "%s keeps a live anchor when candidates change only after it",
   (field) => {
     // [A, B, C] became [A, B, X, C]. The predecessor still matches, so B, X and C are visited.
