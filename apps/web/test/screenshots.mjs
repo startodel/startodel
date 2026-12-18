@@ -532,6 +532,23 @@ async function exercise() {
           locale + ":" + width + " " + JSON.stringify(bounds),
         );
         assert(!bounds.overflow);
+        for (const label of await page.locator(".s-overlay__metrics dt").all()) {
+          assert(
+            await label.evaluate((dt) => {
+              const parts = [...dt.querySelectorAll("span")];
+              return (
+                parts.length === 2 &&
+                parts.every((span) => {
+                  const text = document.createRange();
+                  text.selectNodeContents(span);
+                  const rects = [...text.getClientRects()];
+                  return rects.length === 1 && rects[0].width <= dt.clientWidth + 1;
+                })
+              );
+            }),
+            locale + ":" + width + " orphan/overflowing metric label",
+          );
+        }
         assert(bounds.backgrounds.every((x) => x === "rgba(0, 0, 0, 0)"));
         if (width === 380 && !cascade) {
           const buffer = await page.screenshot({
@@ -575,17 +592,86 @@ async function exercise() {
           },
         ],
       };
-      await probe.route("**/api/public/overlay", (route) => {
-        polls++;
-        return route.fulfill(
-          polls === 2 ? { status: 503 } : { json: polls === 1 ? frame : { ...frame, feed: [] } },
+      frame.feed = [
+        ...frame.feed,
+        ...Array.from({ length: 5 }, (_, i) => ({
+          ...frame.feed[0],
+          id: "local-" + i,
+          handle: "fixture" + i,
+          kind: i === 4 ? "new_learner" : "quiz_passed",
+          itemTitle: null,
+          trackTitle: null,
+        })),
+      ];
+      const changed = { ...frame, metrics: { ...frame.metrics, onlineNow: 43 } };
+      const nextEvent = {
+        ...frame.feed[0],
+        id: "added",
+        handle: "fresh",
+        itemTitle: null,
+        trackTitle: null,
+      };
+      const responses = [
+        { json: frame },
+        {
+          json: {
+            ...frame,
+            generatedAt: new Date(Date.parse(frame.generatedAt) + 10000).toISOString(),
+          },
+        },
+        { json: changed },
+        { status: 503 },
+        { json: { ...changed, feed: [nextEvent, ...frame.feed.slice(0, 5)] } },
+        { json: { ...changed, feed: [] } },
+      ];
+      await probe.route("**/api/public/overlay", (route) => route.fulfill(responses[polls++]));
+      await probe.setViewportSize({ width: 380, height: 720 });
+      // Watch both node identity and layout at mutations: a transient seventh
+      // row can shift the header for a frame without replacing a single node.
+      const watch = () =>
+        probe.evaluateHandle(() => {
+          const header = document.querySelector(".s-overlay__header");
+          const metrics = document.querySelector(".s-overlay__metrics");
+          const card = document.querySelector(".s-overlay__feed");
+          const list = card.querySelector("ol");
+          const nums = [...metrics.querySelectorAll("dd")];
+          const rows = [...list.children];
+          const initial = header.getBoundingClientRect().top;
+          const state = { header, metrics, card, list, nums, rows, initial, maxJump: 0 };
+          const observer = new MutationObserver(() => {
+            state.maxJump = Math.max(
+              state.maxJump,
+              Math.abs(header.getBoundingClientRect().top - initial),
+            );
+          });
+          observer.observe(card, { subtree: true, childList: true });
+          return { ...state, read: () => state.maxJump, stop: () => observer.disconnect() };
+        });
+      const stable = (handle, n, offset = 0) =>
+        handle.evaluate(
+          (s, [n, offset]) => ({
+            shell:
+              s.header === document.querySelector(".s-overlay__header") &&
+              s.card === document.querySelector(".s-overlay__feed") &&
+              s.metrics === document.querySelector(".s-overlay__metrics") &&
+              s.list === s.card.querySelector("ol") &&
+              s.nums.every((v, i) => v === s.metrics.querySelectorAll("dd")[i]),
+            rows: s.rows.slice(0, n).every((v, i) => v === s.list.children[i + offset]),
+            maxJump: s.read(),
+          }),
+          [n, offset],
         );
-      });
+      const assertStable = async (handle, n, offset = 0) => {
+        await probe.clock.runFor(250);
+        const result = await stable(handle, n, offset);
+        assert(result.shell && result.rows && result.maxJump < 1, JSON.stringify(result));
+      };
       const ready = () => probe.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
       await probe.goto(origin + "/overlay?demo=1");
       await ready();
       const demoMetric = probe.locator(".s-overlay__metrics dd").last();
       const before = Number(await demoMetric.textContent());
+      const demoWatch = await watch();
       await probe.clock.fastForward(11000);
       await probe.waitForFunction(
         (initial) =>
@@ -593,6 +679,8 @@ async function exercise() {
           initial,
         before,
       );
+      await assertStable(demoWatch, 5, 1);
+      await demoWatch.evaluate((s) => s.stop());
       assert.equal(polls, 0, "demo must never poll the live endpoint");
       await probe.goto(origin + "/overlay");
       await ready();
@@ -607,11 +695,30 @@ async function exercise() {
       assert.equal(await next(), 200);
       await probe.getByText("Local poll fixture").waitFor();
       assert.equal((await probe.locator(".s-overlay__metrics dd").allTextContents())[0], "42");
-      assert.equal(await next(), 503);
+      await probe.clock.runFor(250);
+      assert.equal(
+        await probe.locator(".s-overlay__subject").getByText("Personal track").count(),
+        4,
+      );
+      assert.equal(await probe.locator('[data-kind="new_learner"] .s-overlay__subject').count(), 0);
+      const liveWatch = await watch();
+      assert.equal(await next(), 200); // same feed, newer generatedAt
+      await assertStable(liveWatch, 6);
+      assert.equal(await next(), 200); // metrics only
+      await probe.waitForFunction(
+        () => document.querySelector(".s-overlay__metrics dd").textContent === "43",
+      );
+      await assertStable(liveWatch, 6);
+      assert.equal(await next(), 503); // retain last good data
+      await assertStable(liveWatch, 6);
       assert.equal(await probe.getByText("Local poll fixture").count(), 1);
       assert.equal(await next(), 200);
+      await probe.getByText("@fresh").waitFor();
+      await assertStable(liveWatch, 5, 1);
+      await liveWatch.evaluate((s) => s.stop());
+      assert.equal(await next(), 200);
       await probe.locator(".s-overlay__empty").waitFor();
-      assert.equal(polls, 3);
+      assert.equal(polls, 6);
     } finally {
       await probe.close();
     }

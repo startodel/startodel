@@ -6,6 +6,7 @@ import { socketLesson } from "./publish-screenshots.mjs";
 import { chromePath, chromium, pointAtWord } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
 import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
@@ -1467,8 +1468,8 @@ export function publicHttpTests(
     expect(profilePage.status).toBe(200);
     expect(await profilePage.text()).toContain("Overlay profile sentinel");
     await db.$client.query("update tracks set visibility='public' where id=$1", [track.id]);
-    // The first lesson belongs to both a public and a private Track. Neither it
-    // nor the exclusively private lesson may be exposed by a public request.
+    // The first lesson belongs to both a public and a private Track. Neither title may be
+    // exposed by a public request, even though both events may appear.
     await db.$client.query(
       "insert into lesson_progress(user_id, lesson_owner_id, lesson_id, read_at) select $1, $2, id, now() from unnest($3::uuid[]) as id",
       [reader.id, author.id, [lesson.id, sourceLesson.id, privateLesson.id]],
@@ -1523,6 +1524,100 @@ export function publicHttpTests(
       await (await request("/api/public/overlay", "nuxt-auth-session=invalid")).json(),
     ).toEqual(value);
   }, 15000);
+  test.each(["private", "invite"] as const)(
+    "%s overlay events keep all titles private, even for an opted-in handle",
+    async (visibility) => {
+      const { db, author, reader, readerHandle, hidden, privateLesson, recipient } =
+        await curriculum();
+      await recipient.updatePublicProfile({
+        publicProfileEnabled: true,
+        includePrivateActivity: false,
+        showLearningProgress: visibility === "private",
+        showActivityHeatmap: visibility === "invite",
+      });
+      // These opaque ids let us assert the presence of each exact receipt
+      // without selecting by title, handle or a coincidentally similar event.
+      const ids = new Map<string, string>();
+      async function record(kind: string, query: string, args: string[]) {
+        const { rows } = await db.$client.query<{ id: string }>(query, args);
+        ids.set(
+          kind,
+          createHash("sha256")
+            .update(kind + ":" + rows[0]!.id)
+            .digest("hex"),
+        );
+      }
+      await db.$client.query("update tracks set visibility=$1 where id=$2", [
+        visibility,
+        hidden.id,
+      ]);
+      await record(
+        "lesson_read",
+        "insert into lesson_progress(user_id,lesson_owner_id,lesson_id,read_at) values ($1,$2,$3,now()) returning id",
+        [reader.id, author.id, privateLesson.id],
+      );
+      await record(
+        "quiz_passed",
+        "insert into quiz_attempts(user_id,lesson_owner_id,lesson_id,block_id,answers,correct,total,source) values ($1,$2,$3,'q','[]',4,5,'ui') returning id",
+        [reader.id, author.id, privateLesson.id],
+      );
+      await record(
+        "exercise_solved",
+        `with x as (insert into track_exercises(user_id,track_id,position,body) values ($2,$3,0,'{"statement":{"goal":"Private goal sentinel"}}') returning id)
+        insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome) select $1,$2,id,'solved' from x returning id`,
+        [reader.id, author.id, hidden.id],
+      );
+      await record(
+        "track_joined",
+        "insert into enrollments(user_id,track_id) values ($1,$2) returning id",
+        [reader.id, hidden.id],
+      );
+      async function expectFrame(handle: string | null) {
+        await expect
+          .poll(
+            async () => {
+              const resp = await request("/api/public/overlay");
+              expect(resp.status).toBe(200);
+              expect(resp.headers.get("cache-control")).toBe("public, max-age=5");
+              const frame = (await resp.json()) as {
+                feed: {
+                  id: string;
+                  kind: string;
+                  handle: string | null;
+                  trackTitle: string | null;
+                  itemTitle: string | null;
+                  detail: string | null;
+                }[];
+              };
+              for (const secret of [
+                privateLesson.title,
+                hidden.title,
+                "Hidden-topic-sentinel",
+                "Private goal sentinel",
+              ])
+                expect(JSON.stringify(frame)).not.toContain(secret);
+              return [...ids].every(([kind, id]) => {
+                const row = frame.feed.find((e) => e.id === id);
+                return (
+                  row &&
+                  row.kind === kind &&
+                  row.handle === handle &&
+                  row.trackTitle === null &&
+                  row.itemTitle === null &&
+                  row.detail === (kind === "quiz_passed" ? "4/5" : null)
+                );
+              });
+            },
+            { timeout: 10000 },
+          )
+          .toBe(true);
+      }
+      await expectFrame(null);
+      await recipient.updatePublicProfile({ includePrivateActivity: true });
+      await expectFrame(readerHandle);
+    },
+    30000,
+  );
   test("guests can read the cached repository count without a Session", async () => {
     const response = await request("/api/github-stars");
     expect(response.status).toBe(200);
