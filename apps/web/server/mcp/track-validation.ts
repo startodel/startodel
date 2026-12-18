@@ -61,15 +61,23 @@ export function validationPage(
     )
       throw invalid();
     start = keys.indexOf(current);
-    if (start < 0) {
-      // Deleted or no longer a candidate. Prefer the previous boundary so newly
-      // inserted candidates at that boundary are not silently skipped. When that
-      // boundary is gone too, reject the cursor: resuming at the following anchor
-      // would skip an insert before it and still count that insert in checkedBefore.
-      // An empty candidate list has nothing left to check.
+    // A live anchor is not enough. An insert immediately before it leaves
+    // `current` findable, so resuming there skips the new candidate and counts
+    // it in checkedBefore. Edits after `current` do not: its predecessor still
+    // matches, and the scan visits everything from `current` onward.
+    if (start < 0 || (keys[start - 1] ?? null) !== before) {
+      // The anchor was removed, or it no longer follows the signed predecessor.
+      // Resume after that predecessor so a new candidate between them is
+      // checked. A null predecessor means this cursor began at the first
+      // candidate. An empty candidate list has nothing left to check.
       if (before === null) start = 0;
       else {
         const previous = keys.indexOf(before);
+        // A deleted anchor still resumes after its predecessor. A live anchor
+        // does so only while that predecessor stays before it. An inverted
+        // order would set the resume point past `current` and skip it.
+        if (start >= 0 && (previous < 0 || previous >= start))
+          throw new RangeError(`Stale ${field}. Restart without a cursor.`);
         if (previous >= 0) start = previous + 1;
         else if (!keys.length) start = 0;
         else throw new RangeError(`Stale ${field}. Restart without a cursor.`);
