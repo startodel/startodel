@@ -11,6 +11,8 @@
     "approve": "Delete progress",
     "done": "Progress deleted. You can start again.",
     "unavailable": "Reset unavailable",
+    "busyTitle": "Reset is temporarily busy",
+    "busy": "Try again. This link is still valid.",
     "failed": "Check your progress before trying again. If you still want to start over, ask for a new link.",
     "expired": "Sign in with the account that requested the reset. If the link expired or your progress changed, ask for a new link.",
     "counts": {
