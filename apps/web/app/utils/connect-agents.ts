@@ -44,6 +44,19 @@ export function activeConnections(
 }
 
 /**
+ * The empty dashboard opens Connect with this query. Settings opens the same page without it,
+ * so adding another client keeps the Settings ending.
+ */
+export const firstTrackConnectTo = {
+  path: "/settings/connect",
+  query: { learn: "1" },
+} as const;
+
+export function isFirstTrackConnect(learn: unknown) {
+  return learn === "1" || (Array.isArray(learn) && learn.includes("1"));
+}
+
+/**
  * Keep asking while no agent is connected, and while the learner is adding another.
  * A hidden tab and an in-flight token write wait.
  */
