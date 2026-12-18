@@ -125,7 +125,9 @@ export async function checkEasyStart({
         await page.getByText(messages.dashboard.agentOffer, { exact: true }).waitFor();
         await capture("dashboard");
         await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).click();
-        await page.getByRole("heading", { name: messages.agent.connect, exact: true }).waitFor();
+        await page
+          .getByRole("heading", { name: messages.dashboard.connect, exact: true })
+          .waitFor();
         await measure();
         await visit("/settings");
         await page.getByRole("button", { name: messages.nav.language }).first().waitFor();

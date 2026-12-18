@@ -13,8 +13,6 @@ export default defineHandler(async (event) => {
   const urlLocale = searchParams.get("lang") === "ru" ? "ru" : "en";
   const copy = urlLocale === "ru" ? ru : en;
   if (pathname === "/og/site.png") return ogImage(copy.home.title, copy.brand);
-  if (pathname === "/og/story.png")
-    return ogImage(copy.story.overview.title, copy.story.overview.kicker);
 
   const match = /^\/og\/u\/([^/]+?)(?:\/([^/]+?)(?:\/lessons\/([^/]+))?)?\.png$/.exec(pathname);
   const short = /^\/og\/t\/([^/]+?)(?:\/lessons\/([^/]+))?\.png$/.exec(pathname);

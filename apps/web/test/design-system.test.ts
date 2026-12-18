@@ -318,7 +318,6 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiDashboardOverview: "dashboard",
     UiFeedbackInbox: "flags",
     UiLanding: "landing",
-    UiStory: "story",
     UiLegalDocument: "legal",
     UiLessonReader: "lesson",
     UiPractice: "reviews",
@@ -341,12 +340,6 @@ test("every UI component has its own specimen, a mock screen or a host that show
       vueFiles("components/ui/landing/").map((file) => [
         "Ui" + file.split("/").at(-1)!.split(".")[0],
         "UiLanding",
-      ]),
-    ),
-    ...Object.fromEntries(
-      vueFiles("components/ui/story/").map((file) => [
-        "Ui" + file.split("/").at(-1)!.split(".")[0],
-        "UiStory",
       ]),
     ),
     // The rail of a wide shell and the tabs of a narrow one.
@@ -498,7 +491,6 @@ test.each([
   ["u/[login]/[slug]/lessons/[lessonId]", "site"],
   ["settings/connect", "app"],
   ["index", "site"],
-  ["story", "site"],
   ["dashboard", "app"],
   ["flags", "app"],
   ["progress", "app"],
@@ -733,34 +725,6 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   expect(actions).toMatch(/<UiButton\b[^>]*variant="primary"[^>]*:to="signInTo"/);
   expect(actions).toContain('href="#lesson"');
   expect(actions).toContain('href="https://github.com/startodel/startodel"');
-});
-
-test("the product case and its specimen share seven ordered chapters and the closing action", () => {
-  for (const file of ["pages/story.vue", "components/showcase/screens/Story.vue"])
-    expect(sourceOf(file), file).toContain("<UiStory");
-
-  const story = sourceOf("components/ui/Story.vue");
-  const parts = [
-    "UiStoryOverview",
-    "UiStoryProblem",
-    "UiStoryOwnership",
-    "UiStoryProduct",
-    "UiStoryResults",
-    "UiStoryNext",
-    "UiStoryContact",
-  ];
-  const positions = parts.map((name) => story.indexOf("<" + name));
-  expect(positions).not.toContain(-1);
-  expect(positions).toEqual([...positions].sort((a, b) => a - b));
-  expect(story).not.toMatch(/UiLandingHero|<section|<h[1-6]|<style/);
-  for (const file of vueFiles("components/ui/story/")) {
-    expect(sourceOf(file), file).toMatch(/<template>\s*<Ui(Chapter|Exhibit)\b/);
-    expect(sourceOf(file), file).not.toMatch(/<section|<h[12]\b/);
-    expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingStep|["'`]home\./);
-  }
-  const closing = sourceOf("components/ui/story/StoryContact.vue");
-  expect(closing).toContain('ground="action"');
-  expect(closing.match(/variant="primary"/g)).toHaveLength(1);
 });
 
 test("the Landing shows the read Topic in Review Box 0 before its Lesson Quiz is answered", () => {

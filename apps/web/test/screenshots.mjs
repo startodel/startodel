@@ -6,7 +6,6 @@ import { capturePublishQuizWording } from "./publish-screenshots.mjs";
 import { checkTrackWorkspace } from "./track-workspace-screenshots.mjs";
 import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
 import { checkEasyStart } from "./easy-start-screenshots.mjs";
-import { checkStory } from "./story-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks, checkReadingSurfaces } from "./lesson-block-screenshots.mjs";
@@ -43,7 +42,6 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const flags = new Set(process.argv.slice(2));
 const flows = [
   "--home-refresh",
-  "--story",
   "--google-signin",
   "--signin",
   "--onboarding",
@@ -341,10 +339,6 @@ async function exercise() {
     await captureDashboard();
     assert.deepEqual(errors, []);
     return;
-  }
-  if (flow === "--story" || (!flow && !cascade && !flags.has("--pr11") && !flags.has("--pr12"))) {
-    await checkStory({ browser, origin, directory: resolve(directory, "story") });
-    if (flow === "--story") return;
   }
   if (flow === "--home-refresh") {
     await checkHomepage({ browser, origin, directory });
@@ -2652,7 +2646,7 @@ try {
     google?.close();
     github?.close();
     runner?.close();
-    if (startedFlow && flow !== "--story") {
+    if (startedFlow) {
       await db.$client.query(
         "delete from users where id in (select user_id from provider_identities where (provider='github' and subject=any($1)) or (provider='google' and subject=any($2)))",
         [github.users.map((user) => String(user.id)), google.subjects],

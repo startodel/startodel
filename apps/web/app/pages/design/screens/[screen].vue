@@ -18,7 +18,6 @@ import {
   ShowcaseScreensPublicTrack,
   ShowcaseScreensReviews,
   ShowcaseScreensSettings,
-  ShowcaseScreensStory,
   ShowcaseScreensTrack,
 } from "#components";
 const screens = useShowcaseScreens();
@@ -29,7 +28,6 @@ const views = {
   consent: ShowcaseScreensConsent,
   "track-reset": ShowcaseScreensTrackReset,
   landing: ShowcaseScreensLanding,
-  story: ShowcaseScreensStory,
   "public-track": ShowcaseScreensPublicTrack,
   "public-profile": ShowcaseScreensPublicProfile,
   legal: ShowcaseScreensLegal,

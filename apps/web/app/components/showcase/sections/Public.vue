@@ -8,11 +8,6 @@ const publicScreens = [
     note: "The landing page of a signed-out visitor.",
   },
   {
-    screen: "story",
-    component: "UiStory",
-    note: "Seven chapters cover the launch, the product, the first learners and a proposed team pilot. The exhibits include a working connection URL and the API change in PR #289.",
-  },
-  {
     screen: "public-profile",
     component: "UiPublicProfile",
     note: "A Public Profile with its activity and Public Tracks.",
