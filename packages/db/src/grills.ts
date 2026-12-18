@@ -24,6 +24,39 @@ import {
 
 type GrillInput = { trackId?: string | null; title: string; targetSize?: number };
 
+// The earlier non-strong verdict stamps lastReviewedAt with the same instant as
+// judgedAt. A later review or Grill judgment moves lastReviewedAt after that
+// instant, and that newer evidence stays. updatedAt is the stamp only when the
+// item has never been reviewed: the row this verdict inserted can have updatedAt
+// a moment after judgedAt, so it is not treated as a later write. A verdict
+// stored before lastReviewedAt shared judgedAt can sit a few milliseconds later
+// and is left unchanged.
+async function correctStrongGrillReview(
+  tx: Transaction,
+  userId: string,
+  topicId: string,
+  earlierJudgedAt: Date,
+  feedback?: string,
+) {
+  const [topic] = await tx
+    .select({ id: topics.id })
+    .from(topics)
+    .where(ownedId(topics, userId, topicId))
+    .for("no key update");
+  if (!topic) return;
+  const [item] = await tx
+    .select({
+      lastReviewedAt: reviewItems.lastReviewedAt,
+      updatedAt: reviewItems.updatedAt,
+    })
+    .from(reviewItems)
+    .where(and(eq(reviewItems.userId, userId), eq(reviewItems.topicId, topicId)));
+  if (!item) return;
+  const evidenceAt = item.lastReviewedAt ?? item.updatedAt;
+  if (evidenceAt > earlierJudgedAt) return;
+  await recordReview(tx, userId, topicId, "strong", feedback, "grill");
+}
+
 export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") {
   const ownSessions = eq(grillSessions.userId, userId);
   const ownQuestions = eq(grillQuestions.userId, userId);
@@ -310,7 +343,14 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
           .where(answered)
           .returning();
         if (question?.topicId && verdict !== "strong")
-          await recordReview(tx, userId, question.topicId, verdict, feedback, "grill");
+          await recordReview(tx, userId, question.topicId, verdict, feedback, "grill", now);
+        else if (
+          question?.topicId &&
+          previous.verdict &&
+          previous.verdict !== "strong" &&
+          previous.judgedAt
+        )
+          await correctStrongGrillReview(tx, userId, question.topicId, previous.judgedAt, feedback);
         return question;
       });
     },

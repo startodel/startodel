@@ -82,6 +82,7 @@ export async function recordReview(
   verdict: Verdict,
   note?: string | { correct: number; total: number; mastery: MasteryLevel },
   origin: "review" | "grill" = "review",
+  at?: Date,
 ) {
   // Serialize even the first two reviews, when there is no ReviewItem to lock yet.
   const [topic] = await tx
@@ -94,7 +95,7 @@ export async function recordReview(
     .select({ box: reviewItems.box, dueAt: reviewItems.dueAt })
     .from(reviewItems)
     .where(and(eq(reviewItems.userId, userId), eq(reviewItems.topicId, topicId)));
-  const now = new Date();
+  const now = at ?? new Date();
   const result = Verdict.parse(verdict);
   const values = {
     ...scheduleReview(
