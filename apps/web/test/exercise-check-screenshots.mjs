@@ -513,11 +513,19 @@ export async function checkTrackExercisePage({
   assert.equal(runner.requests.length, calls);
 
   // A runtime belongs to the whole Exercise, even on the two Steps without an editor.
+  const stepHeading = russian ? "Поправка" : "Correction";
   const mixed = await owner.createTrackExercise(track.id, {
     unlockedBy: [start.id],
     body: {
       ...body,
       title: russian ? "На градус теплее" : "One degree warmer",
+      statement: {
+        ...body.statement,
+        examples: [
+          { input: "2", output: "3" },
+          { input: "-1", output: "0" },
+        ],
+      },
       steps: [
         {
           kind: "answer",
@@ -529,7 +537,10 @@ export async function checkTrackExercisePage({
           tolerance: 0,
           instructions: russian ? "Какое число следует за нулём?" : "Which integer follows zero?",
         },
-        body.steps[0],
+        {
+          ...body.steps[0],
+          instructions: "### " + stepHeading + "\n\n" + body.steps[0].instructions,
+        },
         {
           id: "sort",
           kind: "order",
@@ -551,6 +562,14 @@ export async function checkTrackExercisePage({
   await field.fill("4");
   assert.ok((await statement.boundingBox()).y < (await field.boundingBox()).y);
   assert.equal(await panes.count(), 0);
+  const examples = statement.getByRole("table", { name: copy.exercisePractice.examples });
+  assert.equal(await examples.getByRole("columnheader").count(), 2);
+  assert.equal(await examples.locator("tbody tr").count(), 2);
+  await steps.first().waitFor();
+  assert.equal(await steps.first().getAttribute("aria-current"), "step");
+  assert.ok((await steps.first().textContent()).includes(copy.exercisePractice.numericAnswer));
+  assert.ok((await steps.nth(1).textContent()).includes(stepHeading));
+  assert.ok((await steps.nth(2).textContent()).includes(copy.trackExercise.order));
   await steps.nth(1).press("Enter");
   await editor.waitFor();
   assert.ok((await statement.boundingBox()).x < (await editor.boundingBox()).x);
@@ -618,6 +637,8 @@ export async function checkTrackExercisePage({
   await editor.waitFor();
   assert.equal(await editor.textContent(), "const draft = 42;");
   assert.equal(await steps.nth(1).getAttribute("aria-pressed"), "true");
+  assert.ok((await steps.first().textContent()).includes(copy.exercisePractice.solved));
+  assert.ok((await steps.nth(1).textContent()).includes(copy.trackExercise.currentStep));
   await page.locator(".s-track-exercise__head").getByRole("link", { name: track.title }).click();
   await page.waitForURL(new URL(path + "#exercises", page.url()).href);
   await page.setViewportSize({ width: 1440, height: 900 });
