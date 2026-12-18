@@ -198,7 +198,7 @@ export function recordSubjectAudits(
     const [track] = await auditTrackText(tx, ownerId, run.trackId).for(
       trackFlow ? "update" : "share",
     );
-    if (!track) return;
+    if (!track) throw new RangeError("Audit Run Track was not found.");
     const topicIds = audits.flatMap((a) => ("topicId" in a ? [a.topicId] : []));
     // Shared Topics can appear in opposite orders. Lock by ID before reading in Track order.
     const locked = auditTopics(tx, ownerId, run.trackId, trackFlow ? undefined : topicIds)
@@ -223,24 +223,31 @@ export function recordSubjectAudits(
     const byTopic = new Map(topicRows.map((t) => [t.id, t]));
     const byLesson = new Map(lessonRows.map((l) => [l.id, l]));
     for (const [index, audit] of audits.entries()) {
-      let hash;
+      // undefined: the target is not on this Track. null: it is present and has nothing to hash.
+      let hash: string | null | undefined;
+      let target: string;
       switch (audit.kind) {
         case "track_text":
+          target = `trackId ${audit.trackId}`;
           if (track.id === audit.trackId) hash = subjectHash.track(track);
           break;
         case "track_flow":
+          target = `trackId ${audit.trackId}`;
           if (track.id === audit.trackId) hash = subjectHash.trackFlow(track, flows, edges);
           break;
         case "topic_flow":
+          target = `topicId ${audit.topicId}`;
           hash = flows.find((t) => t.id === audit.topicId)?.flowHash;
           break;
         case "topic_summary": {
+          target = `topicId ${audit.topicId}`;
           const topic = byTopic.get(audit.topicId);
           if (topic) hash = subjectHash.topic(topic);
           break;
         }
         case "lesson_flow":
         case "lesson_summary": {
+          target = `lessonId ${audit.lessonId}`;
           const lesson = byLesson.get(audit.lessonId);
           if (lesson)
             hash =
@@ -248,12 +255,21 @@ export function recordSubjectAudits(
           break;
         }
         case "lesson_term": {
-          const term = byLesson.get(audit.lessonId)?.terms.find((t) => t.id === audit.termId);
+          const lesson = byLesson.get(audit.lessonId);
+          const term = lesson?.terms.find((t) => t.id === audit.termId);
+          target = lesson
+            ? `termId ${audit.termId} on lessonId ${audit.lessonId}`
+            : `lessonId ${audit.lessonId}`;
           if (term) hash = subjectHash.term(term);
           break;
         }
       }
-      if (!hash) return;
+      if (hash === undefined)
+        throw new RangeError(
+          `audits[${index}] (${audit.kind}) ${target} was not found on this Track.`,
+        );
+      if (hash === null)
+        throw new RangeError(`audits[${index}] (${audit.kind}) ${target} has nothing to hash.`);
       if (hash !== audit.hash)
         throw new RangeError(
           `Subject Hash changed for audits[${index}] (${audit.kind}). Read the current content and audit it again.`,
