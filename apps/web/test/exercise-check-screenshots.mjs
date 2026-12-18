@@ -561,10 +561,14 @@ export async function checkTrackExercisePage({
   await page.getByText(hint).waitFor();
   await capture("mixed-code");
 
+  // CodeMirror restores the selection asynchronously on focus. Let it finish
+  // processing each focus change before the next keyboard action.
+  const focusedEditor = page.locator(".cm-focused .cm-content:visible");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    // Place the caret before the semicolon. It should stay there through both switches.
-    await editor.press("Control+Home");
+    await editor.focus();
+    await focusedEditor.waitFor();
+    await page.keyboard.press("Control+Home");
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowLeft");
     await panes.first().press("Space");
@@ -592,10 +596,13 @@ export async function checkTrackExercisePage({
     await page.getByText(hint).waitFor();
     assert.equal(await editor.textContent(), "const draft = 42;");
     await editor.focus();
+    await focusedEditor.waitFor();
     await page.keyboard.press("Escape");
     await page.keyboard.press("Tab");
     await visibleFocus(run);
+    await focusedEditor.waitFor({ state: "hidden" });
     await page.keyboard.press("Shift+Tab");
+    await focusedEditor.waitFor();
     await page.keyboard.insertText("0");
     assert.equal(await editor.textContent(), "const draft = 420;");
     await page.keyboard.press("Backspace");
