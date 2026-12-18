@@ -77,6 +77,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "reset-other-owner",
       "reset-other-enrolled",
       "reset-web",
+      "reset-busy",
+      "reset-busy-web",
       "steps",
       "other-steps",
       "step-calendar",

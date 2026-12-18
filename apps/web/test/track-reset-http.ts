@@ -27,6 +27,35 @@ export function trackResetHttpTests(
       (await tool("request_track_reset", { trackId })).structuredContent;
     return { cookie, handle, data, authorization, tool, preview, id: user.id };
   }
+  async function whileLocked(userId: string, body: () => Promise<void>) {
+    const gate = await environment().db.$client.connect();
+    let open = false;
+    try {
+      await gate.query("begin");
+      open = true;
+      // Fail fast if another session already holds the row. The timeout does not
+      // cancel the lock once it is acquired.
+      await gate.query("set local lock_timeout = '2s'");
+      await gate.query("set local statement_timeout = '3s'");
+      await gate.query("select id from users where id=$1 for update", [userId]);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Reset lock was held too long")), 10000);
+        body().then(
+          () => {
+            clearTimeout(timer);
+            resolve();
+          },
+          (error: unknown) => {
+            clearTimeout(timer);
+            reject(error);
+          },
+        );
+      });
+    } finally {
+      if (open) await gate.query("rollback").catch(() => undefined);
+      gate.release();
+    }
+  }
   test.each(["owner", "enrolled"])(
     "Track reset via MCP and Session for the %s",
     async (kind) => {
@@ -93,7 +122,9 @@ export function trackResetHttpTests(
       }
       expect((await learner.data.getDashboard()).nextStep.kind).toBe("grill");
       expect((await post({ cookie })).status).toBe(200);
-      expect((await post({ cookie })).status).toBe(409);
+      const replay = await post({ cookie });
+      expect(replay.status).toBe(409);
+      expect((await replay.json()).message).toBe("Request no longer current");
       expect(
         (await tool("judge_grill_answer", { questionId: question.id, verdict: "weak" })).isError,
       ).toBe(true);
@@ -115,7 +146,9 @@ export function trackResetHttpTests(
       const dashboard = await (await request("/ru/dashboard", cookie)).text();
       expect(dashboard).toContain('href="/ru/lessons/' + lesson.id + "?track=" + track.slug + '"');
       await learner.data.markLessonRead(lesson.id);
-      expect((await post({ cookie })).status).toBe(409);
+      const changed = await post({ cookie });
+      expect(changed.status).toBe(409);
+      expect((await changed.json()).message).toBe("Request no longer current");
       expect((await preview(trackId)).counts.reads).toBe(1);
       const session = (await learner.data.startGrill({ title: "General recall" }))!;
       await learner.data.addGrillQuestion(session.id, {
@@ -128,6 +161,97 @@ export function trackResetHttpTests(
         conflicts: [{ reason: "grill_context", slug: fixture.topic.slug }],
       });
       expect(blocked).not.toHaveProperty("confirmationUrl");
+    },
+    30000,
+  );
+
+  test("a busy reset lock is retryable and a stale approval is not", async () => {
+    const { db, origin, publicOrigin } = environment();
+    const learner = await account("reset-busy");
+    const fixture = await nodeTrack(db, learner.id);
+    await studyNode(learner.data, fixture);
+    const plan = await learner.preview(fixture.track.id);
+    const url = new URL(plan.confirmationUrl);
+    const api = "/api/track-reset/" + url.searchParams.get("request");
+    const web = await (await request(api, learner.cookie)).json();
+    const post = () =>
+      fetch(origin + api, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: publicOrigin,
+          cookie: learner.cookie,
+        },
+        body: JSON.stringify({ approval: web.proof }),
+      });
+    await whileLocked(learner.id, async () => {
+      const busy = await post();
+      expect(busy.status).toBe(503);
+      expect(busy.headers.get("retry-after")).toBe("2");
+      expect((await busy.json()).message).toBe("Reset is temporarily busy. Try again.");
+    });
+    expect((await learner.preview(fixture.track.id)).counts.reads).toBe(1);
+    await learner.data.markLessonRead(fixture.lesson.id);
+    const stale = await post();
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).message).toBe("Request no longer current");
+    expect((await learner.preview(fixture.track.id)).status).toBe("ready");
+  });
+
+  test.runIf(!!chromePath())(
+    "a busy reset lock lets the learner try the same link again",
+    async () => {
+      const { db, origin, publicOrigin } = environment();
+      const learner = await account("reset-busy-web", "ru");
+      const fixture = await nodeTrack(db, learner.id);
+      await studyNode(learner.data, fixture);
+      const { confirmationUrl } = await learner.preview(fixture.track.id);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+        });
+        page.setDefaultTimeout(10000);
+        await page.route("**/*", async (route) => {
+          const url = new URL(route.request().url());
+          if (url.origin !== publicOrigin) return route.abort();
+          await route.fulfill({
+            response: await route.fetch({
+              url: origin + url.pathname + url.search,
+              maxRedirects: 0,
+            }),
+          });
+        });
+        const [name, value] = learner.cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: publicOrigin }]);
+        await page.goto(confirmationUrl);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const approve = page.getByRole("button", { name: ru.resetTrack.approve });
+        await approve.waitFor();
+        expect(await approve.isDisabled()).toBe(true);
+        await page.getByRole("checkbox").tap();
+        expect(await approve.isEnabled()).toBe(true);
+        await approve.scrollIntoViewIfNeeded();
+        const posted = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" && response.url().includes("/api/track-reset/"),
+          { timeout: 10000 },
+        );
+        await whileLocked(learner.id, async () => {
+          await approve.tap();
+          expect((await posted).status()).toBe(503);
+          await page.getByText(ru.resetTrack.busyTitle).waitFor();
+        });
+        expect(await page.getByText(ru.resetTrack.busy).count()).toBe(1);
+        expect(await page.getByText(ru.resetTrack.failed).count()).toBe(0);
+        expect(await approve.isEnabled()).toBe(true);
+        await approve.tap();
+        await page.getByText(ru.resetTrack.done).waitFor();
+        expect((await learner.preview(fixture.track.id)).status).toBe("empty");
+      } finally {
+        await browser.close();
+      }
     },
     30000,
   );

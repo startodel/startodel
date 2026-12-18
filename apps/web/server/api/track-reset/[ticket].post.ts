@@ -1,6 +1,6 @@
 import { createError, defineHandler, getRouterParam } from "nuxt/server";
 import { z } from "zod";
-import { userData } from "../../lib/database";
+import { isTrackResetBusy, userData } from "../../lib/database";
 import { publicOrigin } from "../../lib/oauth-http";
 import { resetRequest } from "../../lib/track-reset";
 import { readTrackInput } from "../../utils/input";
@@ -22,6 +22,10 @@ export default defineHandler(async (event) => {
     approval,
   );
   const track = await data.resetTrackProgress(trackId, snapshot, expiresAt);
+  if (isTrackResetBusy(track)) {
+    event.res.headers.set("Retry-After", "2");
+    throw createError({ status: 503, message: "Reset is temporarily busy. Try again." });
+  }
   if (!track) throw createError({ status: 409, message: "Request no longer current" });
   return { track };
 });

@@ -28,6 +28,7 @@ const affected = computed(() => Object.entries(props.counts).filter(([, count]) 
       </dl>
     </div>
     <UiNotice tone="warning">{{ $t("resetTrack.warning") }}</UiNotice>
+    <slot />
     <UiCheckbox v-model="accepted" :disabled="pending">{{
       $t("resetTrack.understand")
     }}</UiCheckbox>

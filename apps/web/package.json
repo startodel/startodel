@@ -6,6 +6,7 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "typecheck": "nuxt typecheck",
+    "test": "pnpm --dir ../.. exec vp test run apps/web",
     "shots": "node test/screenshots.mjs"
   },
   "dependencies": {

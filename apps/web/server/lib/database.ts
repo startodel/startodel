@@ -19,6 +19,8 @@ import { verifyAccess } from "./oauth-jwt";
 import { requireUser } from "../utils/require-user";
 import { learnerTimeZone } from "./time-zone";
 
+export { isTrackResetBusy } from "@startodel/db";
+
 export function signIn(
   identity: GitHubIdentity | GoogleIdentity,
   linkOwner?: string,
