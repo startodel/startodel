@@ -403,11 +403,13 @@ const exerciseTask = {
     .max(CODE_GROUP_FILES.max)
     .superRefine((files, ctx) => {
       if (files.length <= CODE_GROUP_FILES.max) validatePaths(files, ctx);
-    }),
+    })
+    .default([]),
   checks: z
     .array(exerciseCheck)
     .max(20)
-    .refine(uniqueIds, "Check ids must be unique within a task or Step"),
+    .refine(uniqueIds, "Check ids must be unique within a task or Step")
+    .default([]),
   hints: exerciseHints(exerciseText),
   explanation: NonemptyText.max(50_000),
   rubric: criteria.optional(),

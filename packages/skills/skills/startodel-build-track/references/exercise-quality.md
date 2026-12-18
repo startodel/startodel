@@ -231,7 +231,7 @@ State the unit in the prompt. Set `mode` to `number` with `value` and an absolut
 
 ## Worked Track Exercise body: written explanation
 
-`explain` still takes empty `files` and `checks` arrays. Omit `runtime` and `command`. Put the criteria in `rubric` and the model answer in `explanation`. Leave `examples` empty.
+Omit `runtime`, `command`, `files` and `checks`. Put the criteria in `rubric` and the model answer in `explanation`. Leave `examples` empty.
 
 ```json
 {
@@ -251,8 +251,6 @@ State the unit in the prompt. Set `mode` to `number` with `value` and an absolut
   },
   "difficulty": "easy",
   "capstone": false,
-  "files": [],
-  "checks": [],
   "hints": [
     {
       "tier": "nudge",
