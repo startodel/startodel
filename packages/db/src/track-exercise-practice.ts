@@ -299,7 +299,10 @@ export function trackExercisesForLearner(
               stepId,
               solved: previous?.passed ?? false,
               hintTiers: task.hints.map((h) => h.tier),
-              latest: latest && "hiddenChecks" in latest ? { ...latest, hiddenChecks: [] } : latest,
+              // Keep the sanitized hidden-check rows. Titles and onFail clues
+              // are already stored without hidden stdout or assertions, and
+              // history shows the same report through present().
+              latest,
             };
           });
           return {

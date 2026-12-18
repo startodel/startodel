@@ -739,6 +739,99 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
   });
 
+  test.each(["write", "fix"] as const)(
+    "reloading a %s Step keeps sanitized hidden-check failure feedback",
+    async (kind) => {
+      const hiddenTitle = "Boundary";
+      const hiddenClue = "Check zero.";
+      const { exercise, receive } = await enrolledExercise({
+        type: "exercise",
+        introduction: "Repair the increment.",
+        statement: {
+          goal: "Increment a number.",
+          requirements: ["Return the next integer."],
+          examples: [{ input: "2", output: "3" }],
+          constraints: [],
+          estimatedMinutes: 5,
+        },
+        difficulty: "easy",
+        capstone: false,
+        runtime: "node-26",
+        command: "test",
+        steps: [
+          {
+            id: "repair",
+            kind,
+            instructions: "Correct the function.",
+            files: [
+              { path: "inc.js", role: "starter", content: "export const inc = (n) => n" },
+              { path: "answer.js", role: "solution", content: "export const inc = (n) => n + 1" },
+              { path: "inc.test.js", role: "test", content: "test('positive', () => {})" },
+              { path: "hidden.js", role: "hiddenTest", content: "test('zero', () => {})" },
+            ],
+            checks: [
+              {
+                id: "positive",
+                title: "Increments two",
+                visibility: "visible",
+                onFail: "Check two.",
+              },
+              { id: "zero", title: hiddenTitle, visibility: "hidden", onFail: hiddenClue },
+            ],
+            hints: [{ tier: "nudge", text: "Add one." }],
+            explanation: "Add one.",
+          },
+        ],
+      });
+      await bob.markLessonRead(receive.id);
+      const event = (file: string, type: string, data: object) =>
+        JSON.stringify({ file, type: "test:" + type, data });
+      const submitted = await bob.checkTrackExercise(
+        exercise.id,
+        { stepId: "repair", files: { "inc.js": "export const inc = (n) => n" } },
+        async () => ({
+          status: "ok",
+          stdout: [
+            event("inc.test.js", "pass", { name: "positive" }),
+            event("inc.test.js", "summary", { tests: 1, passed: 1, failed: 0, success: true }),
+            event("hidden.js", "stdout", { message: "SECRET log" }),
+            event("hidden.js", "fail", {
+              name: "zero",
+              assertion: true,
+              message: "SECRET assertion",
+            }),
+            event("hidden.js", "summary", { tests: 1, passed: 0, failed: 1, success: false }),
+          ].join("\n"),
+          stderr: "SECRET stack",
+          exitCode: 1,
+          signal: null,
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          time: { cpu: 1, wall: 1 },
+          memory: 1,
+        }),
+      );
+      const hiddenChecks = [{ title: hiddenTitle, onFail: hiddenClue }];
+      expect(submitted).toMatchObject({
+        runResults: { status: "fail", tests: [{ name: "Increments two", status: "pass" }] },
+        hiddenChecks,
+      });
+      expect(JSON.stringify(submitted)).not.toContain("SECRET");
+      const reloaded = await bob.readTrackExercise(exercise.id);
+      expect(reloaded?.steps).toMatchObject([
+        {
+          stepId: "repair",
+          solved: false,
+          latest: { hiddenChecks, runResults: { status: "fail" } },
+        },
+      ]);
+      expect(JSON.stringify(reloaded?.steps[0]?.latest)).not.toContain("SECRET");
+      expect(await bob.trackExerciseHistory(exercise.id, "repair")).toMatchObject([
+        { hiddenChecks },
+      ]);
+    },
+  );
+
   test("Track Exercise links survive moves within the Track and prevent broken memberships", async () => {
     const { id: trackId } = await alice.createTrack("Queues");
     const start = await alice.upsertTopic({ slug: "start", title: "Start" });
