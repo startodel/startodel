@@ -501,8 +501,16 @@ export function learningMcpTests(
         exitCode: 2,
       });
       fake.result.status = "timeout";
-      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+      expect((await preview()).results[0].outputCheck).toEqual({
+        status: "not_verified",
+        reason: "timeout",
+      });
       fake.result.status = "ok";
+      fake.status = 502;
+      expect((await preview()).results[0].outputCheck).toEqual({
+        status: "not_verified",
+        reason: "runner_unavailable",
+      });
       fake.status = 503;
       expect((await preview()).results[0].outputCheck).toEqual({
         status: "not_verified",
@@ -656,6 +664,75 @@ export function learningMcpTests(
       }));
     }
 
+    test("check_track reports unverified blocks, stops when the runner is down, and warns on a nonzero exit", async () => {
+      const { fake, call, ref, id, topicId, author } = await runnerFixture();
+      await author.seedBlocks(id, outputPrograms(4));
+      fake.replies.push(
+        { status: "timeout", stdout: "", exitCode: null },
+        { stdout: "", exitCode: 2 },
+      );
+      fake.statusAt.set(3, 502);
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.outputChecks).toEqual({
+        total: 4,
+        verified: 1,
+        matched: 1,
+        mismatched: 0,
+        notVerified: 1,
+        pending: 2,
+        nextCursor: expect.any(String),
+        reason: "runner_unavailable",
+      });
+      expect(fake.requests).toHaveLength(3);
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_not_verified",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "p0",
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/timeout/),
+        }),
+      );
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_nonzero_exit",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "p1",
+          message: expect.stringMatching(/expectedOutput[\s\S]*code 2/),
+        }),
+      );
+      expect(
+        report.issues.filter((issue: { code: string }) =>
+          issue.code.startsWith("expected_output_"),
+        ),
+      ).toHaveLength(2);
+      fake.result.stdout = "";
+      const rest = await call("check_track", {
+        ...ref,
+        outputCursor: report.outputChecks.nextCursor,
+      });
+      expect(rest.outputChecks).toEqual({
+        total: 4,
+        verified: 2,
+        matched: 2,
+        mismatched: 0,
+        notVerified: 0,
+        pending: 0,
+        checkedBefore: 2,
+      });
+      expect(fake.requests).toHaveLength(5);
+      expect(
+        rest.issues.filter((issue: { code: string }) => issue.code.startsWith("expected_output_")),
+      ).toEqual([]);
+    }, 15000);
+
     test("check_track resumes after the author budget resets, with no gaps or duplicate runs", async () => {
       const { app, fake, ref, id, call, author } = await runnerFixture("100", "5");
       const blocks = outputPrograms(8);
@@ -687,11 +764,26 @@ export function learningMcpTests(
         checkedBefore: 5,
       });
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(blocks.map((b) => b.code));
-      expect(rest.issues.slice(0, -3)).toEqual(first.issues.slice(0, -4));
-      expect(rest.issues.slice(-3)).toMatchObject([
-        { blockId: "p5" },
-        { blockId: "p6" },
-        { blockId: "p7" },
+      const outputIssue = (issue: { code: string }) => issue.code.startsWith("expected_output_");
+      expect(rest.issues.filter((issue: { code: string }) => !outputIssue(issue))).toEqual(
+        first.issues.filter((issue: { code: string }) => !outputIssue(issue)),
+      );
+      expect(
+        first.issues.filter(
+          (issue: { code: string }) => issue.code === "expected_output_not_verified",
+        ),
+      ).toMatchObject([
+        {
+          blockId: "p0",
+          lessonId: id,
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/stdout_truncated/),
+        },
+      ]);
+      expect(rest.issues.filter(outputIssue)).toMatchObject([
+        { code: "expected_output_mismatch", blockId: "p5" },
+        { code: "expected_output_mismatch", blockId: "p6" },
+        { code: "expected_output_mismatch", blockId: "p7" },
       ]);
     }, 15000);
 
@@ -2757,6 +2849,80 @@ export function learningMcpTests(
       20000,
     );
 
+    test.each([
+      ["check_track", "outputCursor"],
+      ["validate_exercise", "exerciseCursor"],
+    ] as const)(
+      "%s validates a candidate inserted before a live cursor anchor",
+      async (tool, field) => {
+        const { fake, call, appSecret, ref, id, author } = await runnerFixture();
+        const sign = (boundary: [string | null, string, string | null]) => {
+          const payload = Buffer.from(JSON.stringify(boundary)).toString("base64url");
+          return (
+            payload +
+            "." +
+            createHmac("sha256", appSecret)
+              .update(`mcp:${field}:${ref.trackId}:${payload}`)
+              .digest("base64url")
+          );
+        };
+        const block = (blockId: string) => ({
+          ...example,
+          id: blockId,
+          code: `console.log(${JSON.stringify(blockId)})`,
+          expectedOutput: "",
+        });
+        const source = (label: string) => `console.log(${JSON.stringify(label)})`;
+        let before: string;
+        let current: string;
+        let after: string;
+        if (field === "outputCursor") {
+          await author.seedBlocks(id, ["A", "X", "B", "C"].map(block));
+          const key = (blockId: string) => id + ":" + blockId;
+          before = key("A");
+          current = key("B");
+          after = key("C");
+        } else {
+          const save = (output: string) =>
+            call("create_track_exercise", {
+              ...ref,
+              unlockedBy: [id],
+              body: predictionBody(output),
+            });
+          before = (await save("A")).id;
+          await save("X");
+          current = (await save("B")).id;
+          after = (await save("C")).id;
+        }
+
+        // [A, B, C] became [A, X, B, C]. B is still the anchor, so X must be run.
+        const resumed = await call(tool, { ...ref, [field]: sign([before, current, after]) });
+        const counts = field === "outputCursor" ? resumed.outputChecks : resumed.summary;
+        expect(counts).toMatchObject({ total: 4, pending: 0, checkedBefore: 1 });
+        expect(fake.requests.map((request) => request.files[0]?.content)).toEqual(
+          ["X", "B", "C"].map(source),
+        );
+
+        // A was removed and X now sits immediately before the live anchor B.
+        if (field === "outputCursor") await author.seedBlocks(id, ["X", "B", "C"].map(block));
+        else await call("delete_track_exercise", { exerciseId: before });
+        const ran = fake.requests.length;
+        expect(
+          (await call(tool, { ...ref, [field]: sign([before, current, after]) }, true)).error,
+        ).toBe(`Stale ${field}. Restart without a cursor.`);
+        expect(fake.requests).toHaveLength(ran);
+
+        // The same list with no signed predecessor restarts at X instead of skipping it.
+        const leading = await call(tool, { ...ref, [field]: sign([null, current, after]) });
+        const leadingCounts = field === "outputCursor" ? leading.outputChecks : leading.summary;
+        expect(leadingCounts).toMatchObject({ total: 3, pending: 0, checkedBefore: 0 });
+        expect(fake.requests.slice(ran).map((request) => request.files[0]?.content)).toEqual(
+          ["X", "B", "C"].map(source),
+        );
+      },
+      20000,
+    );
+
     test("validate_exercise batches preserve single findings and put failures before inconclusive Exercises", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
       const save = (output: string) =>
@@ -3179,7 +3345,15 @@ export function learningMcpTests(
       const ref = { trackId: track.id };
       expect((await author.call("get_lesson", { id })).blocks).toEqual([block]);
       expect(await author.call("check_track", ref)).toMatchObject({
-        outputChecks: { verified: 0, notVerified: 1 },
+        outputChecks: {
+          verified: 0,
+          matched: 0,
+          mismatched: 0,
+          notVerified: 0,
+          pending: 1,
+          reason: "runner_unavailable",
+          nextCursor: expect.any(String),
+        },
       });
       expect(
         (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
@@ -3191,7 +3365,9 @@ export function learningMcpTests(
         set: { title: "Translated", prediction: "Что выведет программа?" },
       };
       const original = await author.call("edit_lesson_blocks", { id, ops: [patch], dryRun: true });
-      expect(original.results).toMatchObject([{ outputCheck: { status: "not_verified" } }]);
+      expect(original.results).toMatchObject([
+        { outputCheck: { status: "not_verified", reason: "runner_unavailable" } },
+      ]);
       const preview = await author.call("update_lesson_block", {
         ...translated,
         blockId: block.id,
@@ -3894,6 +4070,7 @@ export function learningMcpTests(
         "incomplete_report",
         "runner_rate_limited",
         "runner_busy",
+        "runner_unavailable",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",
