@@ -731,9 +731,9 @@ export async function checkTrackWorkspace({
     await fit();
   }
   const empty = await author.createTrack("Draft without invitations");
-  for (const [prefix, copy] of [
-    ["/ru", ru],
-    ["", en],
+  for (const { prefix, copy } of [
+    { prefix: "/ru", copy: ru },
+    { prefix: "", copy: en },
   ]) {
     const programme = prefix + "/tracks/" + empty.slug;
     await visit(programme + "/exercises");

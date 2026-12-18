@@ -1711,6 +1711,9 @@ export function readingHttpTests(
       const direct = await page(prefix + "/tracks/" + bare.slug + "/exercises");
       expect(direct).toContain(messages.trackPractice.empty);
       expect(direct).toContain(messages.track.backToProgramme);
+      expect(direct.split('class="s-empty__actions"')[1]).toContain(
+        'href="' + prefix + "/tracks/" + bare.slug + '"',
+      );
       expect(direct).not.toMatch(/href="[^"]*\/exercises"|s-track-exercises/);
     }
   });
