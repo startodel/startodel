@@ -2,12 +2,23 @@
 import "./mail-capture.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { mock } from "node:test";
 import { buildNuxt, loadNuxt } from "nuxt/kit";
 
+function flagValue(name) {
+  const index = process.argv.indexOf(name);
+  if (index === -1) return;
+  const value = process.argv[index + 1];
+  if (!value || value.startsWith("-")) throw new Error(name + " requires a path");
+  return value;
+}
+
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
-const buildDir = join(rootDir, ".nuxt-integration");
+const requestedBuildDir = flagValue("--build-dir");
+let buildDir = join(rootDir, ".nuxt-integration");
+if (requestedBuildDir)
+  buildDir = isAbsolute(requestedBuildDir) ? requestedBuildDir : join(rootDir, requestedBuildDir);
 const outputDir = join(buildDir, "output");
 if (!process.argv.includes("--built")) {
   const nuxt = await loadNuxt({
@@ -25,6 +36,7 @@ if (!process.argv.includes("--built")) {
     await nuxt.close();
   }
 }
+if (process.argv.includes("--build-only")) process.exit(0);
 // Keep homepage renders in the HTTP suite independent of GitHub.
 const request = globalThis.fetch;
 globalThis.fetch = (input, init) =>

@@ -10,3 +10,4 @@ node_modules/
 .screenshots/
 .nuxt-shots/
 .nuxt-integration/
+.nuxt-provider-start/

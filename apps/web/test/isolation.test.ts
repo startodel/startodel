@@ -277,39 +277,6 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     },
   );
 
-  test("provider sign-in stores the public-origin language when the proxy request is http", async () => {
-    expect(new URL(origin).protocol).toBe("http:");
-    expect(new URL(publicOrigin).protocol).toBe("https:");
-    const start = await fetch(origin + "/auth/github", {
-      redirect: "manual",
-      headers: { referer: publicOrigin + "/ru/signin", accept: "text/html" },
-    });
-    expect(start.status).toBe(302);
-    expect(cookieValue(start, "startodel_language")).toBe("ru");
-    const foreign = await fetch(origin + "/auth/github", {
-      redirect: "manual",
-      headers: { referer: "https://evil.example/ru/signin", accept: "text/html" },
-    });
-    expect(foreign.status).toBe(302);
-    expect(cookieValue(foreign, "startodel_language")).toBeUndefined();
-  });
-
-  test("provider sign-in does not store a language from a Referer that is not this site's page", async () => {
-    for (const referer of [
-      "https://evil.example/ru/signin",
-      publicOrigin + "/no-such-page",
-      publicOrigin + "/ru/no-such-page",
-      "not a url",
-    ]) {
-      const start = await fetch(origin + "/auth/github", {
-        redirect: "manual",
-        headers: { referer, accept: "text/html" },
-      });
-      expect(start.status, referer).toBe(302);
-      expect(cookieValue(start, "startodel_language"), referer).toBeUndefined();
-    }
-  });
-
   test("Google sign-in resumes only the Track start intent saved with its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [
