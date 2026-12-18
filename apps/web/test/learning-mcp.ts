@@ -2116,7 +2116,13 @@ export function learningMcpTests(
             await author.client.callTool({ name, arguments: { ...args, ...invalid } }),
           ).toMatchObject({ isError: true });
       }
-      expect(await call("list_track_exercises", ref)).toEqual([saved]);
+      expect(await call("list_track_exercises", ref)).toEqual([
+        {
+          ...saved,
+          auditHash: blockHash(TrackExerciseInput.shape.body.parse(body)),
+          audit: "unchecked",
+        },
+      ]);
     }, 15000);
 
     test("check_track reports Track Exercise warnings by Step and only validate_exercise runs the saved files", async () => {
