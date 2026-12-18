@@ -974,22 +974,73 @@ export function blockUnionError(
   }
 }
 
-export const BlockUpdatePayload = z.union(
-  [
-    BlockPayload,
-    z
-      .strictObject({
-        ...CodeTranslationFields.shape,
-        type: z.literal("code"),
-        id: id.optional(),
-        title: shortTitle,
-        prediction,
-        explanation: markdown.optional(),
-      })
-      .check(noteErrors)
-      .describe("Code Block Translation only. Inherit the program from the original."),
-  ],
-  { error: blockUnionError },
+// A link missing `url` fails the Block branch on that field and the Code Translation
+// branch on `type`. MCP prints only this union issue, so `blocks.9` becomes
+// "Invalid input" unless the matching branch's field issues replace it.
+type UnionIssue = {
+  code?: string;
+  path?: PropertyKey[];
+  note?: string;
+  message?: string;
+  errors?: UnionIssue[][];
+};
+function typeMismatch(issue: UnionIssue) {
+  return issue.path?.[0] === "type" || issue.note === "No matching discriminator";
+}
+function matchedUnionBranch(issue: UnionIssue) {
+  if (issue.code !== "invalid_union" || !issue.errors?.length) return;
+  const matched = issue.errors.filter(
+    (branch) => branch.length > 0 && branch.every((item) => !typeMismatch(item)),
+  );
+  const [only] = matched;
+  if (!only || matched.length !== 1) return;
+  return only.map((item) => ({ ...item, path: [...(item.path ?? [])] }));
+}
+function surfaceMatchedUnionBranch<T extends z.ZodType>(schema: T): T {
+  type Parse = (
+    payload: { value: unknown; issues: UnionIssue[] },
+    ctx: unknown,
+  ) => { issues: UnionIssue[] } | Promise<{ issues: UnionIssue[] }>;
+  const internals = schema._zod as unknown as { parse: Parse; run: Parse };
+  const parse = internals.parse;
+  const wrapped: Parse = (payload, ctx) => {
+    const finish = (parsed: { issues: UnionIssue[] }) => {
+      const issues: UnionIssue[] = [];
+      for (const issue of parsed.issues) {
+        const branch = matchedUnionBranch(issue);
+        if (branch) issues.push(...branch);
+        else issues.push(issue);
+      }
+      parsed.issues = issues;
+      return parsed;
+    };
+    const parsed = parse(payload, ctx);
+    return parsed instanceof Promise ? parsed.then(finish) : finish(parsed);
+  };
+  internals.parse = wrapped;
+  // A union without checks snapshots `parse` into `run` during construction.
+  if (internals.run === parse) internals.run = wrapped;
+  return schema;
+}
+
+export const BlockUpdatePayload = surfaceMatchedUnionBranch(
+  z.union(
+    [
+      BlockPayload,
+      z
+        .strictObject({
+          ...CodeTranslationFields.shape,
+          type: z.literal("code"),
+          id: id.optional(),
+          title: shortTitle,
+          prediction,
+          explanation: markdown.optional(),
+        })
+        .check(noteErrors)
+        .describe("Code Block Translation only. Inherit the program from the original."),
+    ],
+    { error: blockUnionError },
+  ),
 );
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
