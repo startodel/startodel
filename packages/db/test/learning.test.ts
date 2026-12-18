@@ -516,6 +516,97 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await submit()).toMatchObject({ assessment: "not-yet", inPlace: 1 });
   });
 
+  test.each(["single task", "named Steps"])(
+    "%s cannot reuse translated text keys after the source keys change",
+    async (shape) => {
+      const { track, send } = await enrolledExercise();
+      await alice.updateTrack(track.id, { language: "en", availableLanguages: ["en", "ru"] });
+      function body(acceptedAnswers: string[]): TrackExerciseInput["body"] {
+        const task = {
+          kind: "answer" as const,
+          mode: "text" as const,
+          acceptedAnswers,
+          files: [],
+          checks: [],
+          hints: [],
+          explanation: "Check the map.",
+        };
+        const common = {
+          type: "exercise" as const,
+          introduction: "Read the map.",
+          difficulty: "easy" as const,
+          capstone: false,
+          statement: explanation.statement,
+        };
+        return shape === "single task"
+          ? { ...common, ...task }
+          : {
+              ...common,
+              steps: [
+                { ...task, id: "city", instructions: "Name the capital." },
+                {
+                  ...task,
+                  id: "river",
+                  instructions: "Name the river.",
+                  acceptedAnswers: ["Tiber"],
+                },
+              ],
+            };
+      }
+      const translation = (city?: string[], river?: string[]) => ({
+        language: "ru" as const,
+        exercise: {
+          title: "Карта",
+          ...(shape === "single task"
+            ? { acceptedAnswers: city }
+            : {
+                steps: [
+                  { id: "city", acceptedAnswers: city },
+                  { id: "river", acceptedAnswers: river },
+                ],
+              }),
+        },
+      });
+      const oldKeys = ["Athens", "Athína"];
+      const saved = (await alice.createTrackExercise(track.id, {
+        body: body(oldKeys),
+        unlockedBy: [send.id],
+        translation: translation(["Афины"], ["Тибр"]),
+      }))!;
+      const redacted = translation();
+      for (const keys of [["Rome"], oldKeys.toReversed()]) {
+        await expect(
+          alice.updateTrackExercise(
+            saved.id,
+            { body: body(keys), translation: redacted },
+            saved.revision,
+          ),
+        ).rejects.toThrow(new RangeError("Translate acceptedAnswers for every text answer Step."));
+        expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+      }
+      // An explicit replacement for this Step can coexist with a retained key
+      // on a different, unchanged Step.
+      const current = (await alice.updateTrackExercise(
+        saved.id,
+        {
+          body: body(["Rome"]),
+          translation: translation(["Рим"]),
+        },
+        saved.revision,
+      ))!;
+      expect(current.translations).toMatchObject([{ language: "ru", status: "current" }]);
+      const stale = (await alice.updateTrackExercise(
+        saved.id,
+        { body: body(["Paris"]) },
+        current.revision,
+      ))!;
+      await expect(
+        alice.updateTrackExercise(saved.id, { translation: redacted }, stale.revision),
+      ).rejects.toThrow(new RangeError("Translate acceptedAnswers for every text answer Step."));
+      expect(await alice.getTrackExercise(saved.id)).toEqual(stale);
+    },
+  );
+
   test("a translated answer Step cannot commit an old key after a concurrent translation-only edit", async () => {
     const { track, send, receive } = await enrolledExercise();
     await alice.updateTrack(track.id, { language: "en", availableLanguages: ["en", "ru"] });

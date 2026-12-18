@@ -55,7 +55,7 @@ export function registerTrackExercises(register: Register, data: UserData) {
   );
   register(
     "get_track_exercise",
-    "Read your original Track Exercise by exerciseId, including the v2 body and current translations without keys, Lesson links, position, revision and version hash. Order items are sorted by id, not by their solution. Keep solutions, hints, rubrics and Hidden Tests private.",
+    "Read your original Track Exercise by exerciseId, including the v2 body, Lesson links, position, revision and version hash. Each saved translation includes a read-only status (current or stale) and no answer keys. When updating a translation, send only language and exercise. Order items are sorted by id, not by their solution. Keep solutions, hints, rubrics and Hidden Tests private.",
     z.strictObject({ exerciseId: id }),
     ({ exerciseId }) => data.getTrackExercise(exerciseId),
     { readOnlyHint: true },
