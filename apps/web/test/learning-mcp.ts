@@ -2165,7 +2165,14 @@ export function learningMcpTests(
       });
       expect(failed.runResults.status).toBe("fail");
       expect(JSON.stringify(failed)).not.toMatch(/SECRET|private-case|private-id|private-solution/);
-      expect(JSON.stringify(await read())).not.toMatch(/private-|SECRET|onFail/);
+      const reloaded = await read();
+      expect(JSON.stringify(reloaded.body)).not.toMatch(/private-|SECRET|onFail/);
+      expect(reloaded.steps[0].latest.hiddenChecks).toEqual([
+        { title: "private-title", onFail: "private-failure" },
+      ]);
+      expect(JSON.stringify(reloaded)).not.toMatch(
+        /SECRET|private-case|private-id|private-solution/,
+      );
       fake.replies.push(incrementReport(true));
       const attempt = await learner.call("submit_exercise_attempt", submission);
       expect(attempt).toMatchObject({
@@ -2188,8 +2195,11 @@ export function learningMcpTests(
       ).toMatch(/closed/);
       expect(fake.requests).toHaveLength(2);
       expect(await learner.call("list_exercise_attempts", target)).toEqual([attempt, failed]);
-      expect(await read()).toMatchObject({ outcome: "solved" });
-      expect(JSON.stringify(await read())).not.toMatch(/private-|SECRET/);
+      const solved = await read();
+      expect(solved).toMatchObject({ outcome: "solved" });
+      expect(JSON.stringify(solved.body)).not.toMatch(/private-|SECRET|onFail/);
+      expect(solved.steps[0].latest.hiddenChecks).toEqual([{ title: "private-title" }]);
+      expect(JSON.stringify(solved)).not.toMatch(/SECRET|private-case|private-id|private-solution/);
       await owner.markLessonRead(id);
       expect(await call("list_exercise_attempts", target)).toEqual([]);
       expect(
