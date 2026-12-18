@@ -24,6 +24,7 @@ import {
   ne,
   sql,
 } from "drizzle-orm";
+import { latestExerciseAudits, exerciseVerdict } from "./track-exercise-audits.ts";
 import { checkRevision } from "./content-write.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -319,7 +320,12 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
     deleteTrackExercise,
     async getTrackExercise(id: string) {
       const row = await getTrackExercise(id, db);
-      return row && forAuthor(row);
+      if (!row) return;
+      const { hash: auditHash, level: audit } = exerciseVerdict(
+        row,
+        await latestExerciseAudits(db, userId, row.trackId, [id]),
+      );
+      return { ...forAuthor(row), auditHash, audit };
     },
     async listTrackExercises(trackId: string) {
       const [track] = await db
@@ -327,7 +333,14 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
         .from(tracks)
         .where(ownedId(tracks, userId, trackId));
       if (!track) return;
-      return (await read(db).where(inTrack(trackId))).map((row) => forAuthor(withHash(row)));
+      const [rows, latest] = await Promise.all([
+        read(db).where(inTrack(trackId)),
+        latestExerciseAudits(db, userId, trackId),
+      ]);
+      return rows.map((row) => {
+        const { hash: auditHash, level: audit } = exerciseVerdict(row, latest);
+        return { ...forAuthor(withHash(row)), auditHash, audit };
+      });
     },
     createTrackExercise(trackId: string, input: TrackExerciseInput) {
       return write({ trackId }, input);

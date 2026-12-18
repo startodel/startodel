@@ -40,12 +40,14 @@ export const subjectHash = {
     track: Pick<Track, "title" | "description" | "audience">,
     topics: readonly (Pick<Topic, "id" | "slug"> & { flowHash: string })[],
     edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+    exercises: readonly { hash: string; unlockedBy: string[]; relatedLessons: string[] }[] = [],
   ) => {
     // Keep membership order even when prerequisites force a different study order.
     const slugs = new Map(topics.map((topic) => [topic.id, topic.slug]));
     const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
     return canonicalHash({
       textHash: subjectHash.track(track),
+      ...(exercises.length && { exercises }),
       topics: topics.map(({ slug, flowHash }) => ({ slug, flowHash })),
       edges: edges
         .map(
@@ -94,7 +96,10 @@ function auditEntry<const T extends z.ZodRawShape>(target: T) {
     entry.extend({ level: z.enum(["yellow", "red"]), category, comment }),
   ]);
 }
-export const BlockAudit = auditEntry({ lessonId: z.guid(), blockId: z.string().min(1) });
+export const BlockAudit = z.union([
+  auditEntry({ lessonId: z.guid(), blockId: z.string().min(1) }),
+  auditEntry({ exerciseId: z.guid().toLowerCase() }),
+]);
 export type BlockAudit = z.infer<typeof BlockAudit>;
 
 const targetId = z.guid().toLowerCase();
@@ -110,12 +115,21 @@ export const SubjectAudit = z.discriminatedUnion("kind", [
 export type SubjectAudit = z.infer<typeof SubjectAudit>;
 
 type BlockStatus = { blockId: string; level: BlockAudit["level"] | "unchecked" };
-export function inviteAuditIssues(lessons: { id: string; blocks: BlockStatus[] }[]) {
-  return lessons.flatMap((lesson) =>
-    lesson.blocks
-      .filter((block) => block.level !== "green")
-      .map(({ blockId, level }) => ({ lessonId: lesson.id, blockId, level })),
-  );
+type ExerciseStatus = { exerciseId: string; level: BlockStatus["level"] };
+export function inviteAuditIssues(
+  lessons: { id: string; blocks: BlockStatus[] }[],
+  exercises: ExerciseStatus[] = [],
+) {
+  return [
+    ...lessons.flatMap((lesson) =>
+      lesson.blocks
+        .filter((block) => block.level !== "green")
+        .map(({ blockId, level }) => ({ lessonId: lesson.id, blockId, level })),
+    ),
+    ...exercises
+      .filter((e) => e.level !== "green")
+      .map(({ exerciseId, level }) => ({ exerciseId, level })),
+  ];
 }
 
 export class InviteAuditError extends RangeError {
@@ -124,7 +138,13 @@ export class InviteAuditError extends RangeError {
   constructor(blocks: ReturnType<typeof inviteAuditIssues>) {
     super(
       blocks.length
-        ? blocks.map((b) => `Lesson ${b.lessonId}, Block ${b.blockId}: ${b.level}`).join("\n")
+        ? blocks
+            .map((b) =>
+              "exerciseId" in b
+                ? `Exercise ${b.exerciseId}: ${b.level}`
+                : `Lesson ${b.lessonId}, Block ${b.blockId}: ${b.level}`,
+            )
+            .join("\n")
         : "An Invite Track needs at least one Lesson.",
     );
     this.blocks = blocks;

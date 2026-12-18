@@ -8,6 +8,7 @@ import {
   type Track,
 } from "@startodel/core";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
+import { exerciseSequence } from "./track-exercise-audits.ts";
 import { edgesFor } from "./catalog.ts";
 import type { Connection } from "./index.ts";
 import { ownedId } from "./owned.ts";
@@ -146,10 +147,20 @@ export async function subjectVerdicts(
         topics: new Map(
           hashes.map(({ id, flowHash }) => [id, verdict("topic_flow", id, flowHash)]),
         ),
-        track: (
+        track: async (
           track: Pick<Track, "title" | "description" | "audience">,
           edges: Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
-        ) => verdict("track_flow", trackId, subjectHash.trackFlow(track, hashes, edges)),
+        ) =>
+          verdict(
+            "track_flow",
+            trackId,
+            subjectHash.trackFlow(
+              track,
+              hashes,
+              edges,
+              await exerciseSequence(db, ownerId, trackId),
+            ),
+          ),
       };
     },
     track: (track: Pick<Track, "id" | "title" | "description" | "audience">) => {
@@ -220,6 +231,7 @@ export function recordSubjectAudits(
         : [];
     const flows = topicFlowHashes(flowTopics, lessonRows);
     const edges = trackFlow ? await edgesFor(tx, ownerId, flowIds).for("share") : [];
+    const exercises = trackFlow ? await exerciseSequence(tx, ownerId, run.trackId, true) : [];
     const byTopic = new Map(topicRows.map((t) => [t.id, t]));
     const byLesson = new Map(lessonRows.map((l) => [l.id, l]));
     for (const [index, audit] of audits.entries()) {
@@ -229,7 +241,8 @@ export function recordSubjectAudits(
           if (track.id === audit.trackId) hash = subjectHash.track(track);
           break;
         case "track_flow":
-          if (track.id === audit.trackId) hash = subjectHash.trackFlow(track, flows, edges);
+          if (track.id === audit.trackId)
+            hash = subjectHash.trackFlow(track, flows, edges, exercises);
           break;
         case "topic_flow":
           hash = flows.find((t) => t.id === audit.topicId)?.flowHash;

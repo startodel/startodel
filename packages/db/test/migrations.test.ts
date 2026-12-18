@@ -45,6 +45,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "topic_opens",
       "topic_translations",
       "topics",
+      "track_exercise_audits",
       "track_exercise_lessons",
       "track_exercise_outcomes",
       "track_exercise_sources",

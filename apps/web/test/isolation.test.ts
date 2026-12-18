@@ -25,6 +25,7 @@ import { publicHttpTests } from "./public-http";
 import { lessonLockHttpTests } from "./lesson-lock-http";
 import { readingHttpTests } from "./reading-http";
 import { analyticsHttpTests } from "./analytics-http";
+import { exerciseAuditHttpTests } from "./track-exercise-audit-http";
 import { enrollmentHttpTests } from "./enrollment-http";
 import { flagHttpTests } from "./flag-http";
 import { practiceHttpTests } from "./practice-http";
@@ -73,6 +74,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   }
   trackResetHttpTests(() => ({ db, origin, publicOrigin }), request, signIn, setServerTime, rpc);
   analyticsHttpTests(() => db, request, signIn, rpc);
+  exerciseAuditHttpTests(() => db, request, signIn, rpc);
   enrollmentHttpTests(
     () => db,
     request,

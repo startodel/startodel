@@ -25,10 +25,17 @@ export default defineHandler(async (event) => {
         message: error.message,
         data: {
           issues: error.blocks.length
-            ? error.blocks.map(({ lessonId, blockId, level }) => ({
-                code: "audit_" + level,
-                params: { lesson: lessonId, block: blockId },
-              }))
+            ? error.blocks.map((issue) =>
+                "exerciseId" in issue
+                  ? {
+                      code: "exercise_audit_" + issue.level,
+                      params: { exercise: issue.exerciseId },
+                    }
+                  : {
+                      code: "audit_" + issue.level,
+                      params: { lesson: issue.lessonId, block: issue.blockId },
+                    },
+              )
             : [{ code: "invite_needs_lesson", params: {} }],
         },
       });

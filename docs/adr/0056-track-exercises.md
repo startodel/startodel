@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [#423](https://github.com/startodel/startodel/issues/423) completes step 5b after the operator confirmed both zero gates. Track Exercises are the only Exercise format. Installations with old Lesson or Translation content must follow the [upgrade runbook](../ops/migrate-legacy-exercises.md) before migration 0051. Steps 4 and 5a describe the previous release. The Track Exercise Block Audits, Invite Gate and Track Flow Audit are not implemented yet and are tracked in [#505](https://github.com/startodel/startodel/issues/505).
+Accepted. [#423](https://github.com/startodel/startodel/issues/423) completes step 5b after the operator confirmed both zero gates. Track Exercises are the only Exercise format. Installations with old Lesson or Translation content must follow the [upgrade runbook](../ops/migrate-legacy-exercises.md) before migration 0051. Steps 4 and 5a describe the previous release. Track Exercise Block Audits, the Invite Gate and the Track Flow Audit include Track Exercises as described below.
 
 ## Context
 
@@ -65,7 +65,7 @@ Keep verification specific to each kind. [ADR 0060](0060-non-code-exercise-steps
 ### Implementation PRs
 
 1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language.
-2. Learners can open `/exercises/{id}` from the Track. Session and MCP share the same access checks, Exercise Attempts and final outcomes. A delivery lock protects retries. After a run, the save rechecks access and the Block Hash under the same learner and Exercise lock as solution reveals and explanation assessments. A unique outcome row survives content edits. Track Exercise content uses the original language. Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits remain follow-up work.
+2. Learners can open `/exercises/{id}` from the Track. Session and MCP share the same access checks, Exercise Attempts and final outcomes. A delivery lock protects retries. After a run, the save rechecks access and the Block Hash under the same learner and Exercise lock as solution reveals and explanation assessments. A unique outcome row survives content edits. Track Exercise content uses the original language. Translation writes and fallback were separate follow-ups. Track Exercise Block Audits, the Invite Gate and Track Flow Audits are now implemented.
 3. Migration 0048 removes all Exercise schedules, including those for unmigrated Blocks, and discards pending solution markers. The `solution_viewed` flag remains private in Exercise Attempt history. It has no effect on credit. Topic ReviewItems, review notes and Track Exercise outcomes remain intact.
 4. Migration 0049 adds `track_exercise_sources`. The original Owner can preview and migrate one Lesson with `migrate_lesson_exercises`.
 5. Retire in-Lesson Exercises in two stages.

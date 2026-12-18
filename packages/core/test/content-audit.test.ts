@@ -114,6 +114,27 @@ test("a clarity finding targets a Block or a whole Lesson's ordered flow", () =>
   ).toBe(true);
 });
 
+test("Block Audit targets are strict and use the same feedback rules", () => {
+  const id = "9839e899-1759-443b-a4c9-e2cde798d395";
+  const finding = {
+    exerciseId: id,
+    level: "red",
+    hash: "a".repeat(64),
+    category: "facts",
+    comment: "Correct the claimed date.",
+  };
+  expect(BlockAudit.safeParse(finding).success).toBe(true);
+  for (const patch of [
+    { exerciseId: undefined },
+    { lessonId: id },
+    { blockId: "other" },
+    { lessonId: id, blockId: "other" },
+    { comment: " " },
+    { category: undefined },
+  ])
+    expect(BlockAudit.safeParse({ ...finding, ...patch }).success).toBe(false);
+});
+
 test("Topic flow binds objectives and ordered Lesson content, independent of presentation", () => {
   const topic = { title: "Plans", summary: "Read a plan", objectives: ["Compare costs"] };
   const block = { type: "theory" as const, id: "cost", markdown: "Find the cost." };
@@ -164,6 +185,16 @@ test("Track flow binds membership order, directed prerequisites, outcomes and To
     { fromTopicId: scans.id, toTopicId: joins.id },
   ];
   const hash = subjectHash.trackFlow(track, topics, edges);
+  expect(subjectHash.trackFlow(track, topics, edges, [])).toBe(
+    canonicalHash({
+      textHash: subjectHash.track(track),
+      topics: topics.map(({ slug, flowHash }) => ({ slug, flowHash })),
+      edges: [
+        ["cost", "scans"],
+        ["scans", "joins"],
+      ],
+    }),
+  );
   const translated = { ...track, translation: "Планы" };
   expect(subjectHash.trackFlow(translated, topics, edges.toReversed())).toBe(hash);
   expect(subjectHash.trackFlow(track, [scans, cost, joins], edges)).not.toBe(hash);

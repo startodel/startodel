@@ -3,11 +3,11 @@ import { z } from "zod";
 import { expectedRevision, id, type Register, type UserData } from "./register";
 
 export function registerTrackExercises(register: Register, data: UserData) {
-  function summary({
+  function summary<T extends NonNullable<Awaited<ReturnType<UserData["createTrackExercise"]>>>>({
     body,
     translations: _private,
     ...row
-  }: NonNullable<Awaited<ReturnType<UserData["getTrackExercise"]>>>) {
+  }: T) {
     return { ...row, title: body.title, goal: body.statement.goal };
   }
 
@@ -48,14 +48,14 @@ export function registerTrackExercises(register: Register, data: UserData) {
   );
   register(
     "list_track_exercises",
-    "List Exercise summaries in position order for your original Track, including Lesson links, revisions and version hashes.",
+    "List Exercise summaries in position order for your original Track, including Lesson links, revisions, learner version hashes, auditHash (original body) and audit levels.",
     z.strictObject({ trackId: id }),
     async ({ trackId }) => (await data.listTrackExercises(trackId))?.map(summary),
     { readOnlyHint: true },
   );
   register(
     "get_track_exercise",
-    "Read your original Track Exercise by exerciseId, including the v2 body and current translations without keys, Lesson links, position, revision and version hash. Order items are sorted by id, not by their solution. Keep solutions, hints, rubrics and Hidden Tests private.",
+    "Read your original Track Exercise by exerciseId, including the v2 body and current translations without keys, Lesson links, position, revision, learner version hash, auditHash (original body) and audit level. Use auditHash, not hash, for record_block_audits. Order items are sorted by id, not by their solution. Keep solutions, hints, rubrics and Hidden Tests private.",
     z.strictObject({ exerciseId: id }),
     ({ exerciseId }) => data.getTrackExercise(exerciseId),
     { readOnlyHint: true },

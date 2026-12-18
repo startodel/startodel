@@ -705,7 +705,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         [owners[0], trackId, end.id],
       ),
     ).rejects.toMatchObject({ code: "23503", constraint: "track_exercise_lessons_membership_fk" });
-    expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+    expect(await alice.getTrackExercise(saved.id)).toEqual({
+      ...saved,
+      auditHash: blockHash(explanation),
+      audit: "unchecked",
+    });
   });
 
   test("moving a Lesson retries when its former Topic disappears while waiting for a Track", async () => {
