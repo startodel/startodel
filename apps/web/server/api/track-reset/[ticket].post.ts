@@ -1,7 +1,6 @@
-import { isTrackResetBusy } from "@startodel/db";
 import { createError, defineHandler, getRouterParam } from "nuxt/server";
 import { z } from "zod";
-import { userData } from "../../lib/database";
+import { isTrackResetBusy, userData } from "../../lib/database";
 import { publicOrigin } from "../../lib/oauth-http";
 import { resetRequest } from "../../lib/track-reset";
 import { readTrackInput } from "../../utils/input";
