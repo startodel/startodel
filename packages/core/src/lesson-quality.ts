@@ -8,13 +8,37 @@ import type { TrackCheckIssue } from "./track-check.ts";
 const markdown = lessonMarkdownParser();
 
 // Match one separator after the keyword. [^=]+ consumes any additional whitespace.
-const testImport = /^(?:import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()/;
+// Python `from <module> import ...` is the same shared import boilerplate.
+const testImport = /^(?:import\b|from\s+\S+\s+import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()/;
+
+// Zero-argument constructor or collection setup, such as
+// `const controller = new AbortController();` or `controller = AbortController()`.
+// `new` marks a constructor. Without it, only a Capitalized call is setup, so
+// `hiddenFixture()` and any call that passes arguments stay distinctive.
+const zeroArgSetup =
+  /^(?:(?:const|let|var)\s+)?[$\p{L}_][$\p{L}\p{N}_]*\s*=\s*(?:new\s+[$\p{L}_][$\p{L}\p{N}_]*|\p{Lu}[$\p{L}\p{N}_]*)\s*\(\s*\)\s*;?$/u;
+
+// Generic unittest scaffolding. The whole trimmed line must match, so a header
+// or hook with an assertion on the same line stays distinctive.
+const unittestClass = /^class\s+[$\p{L}_][$\p{L}\p{N}_]*\s*\(\s*unittest\.TestCase\s*\)\s*:$/u;
+const lifecycleHook = /^def\s+(?:setUp|tearDown)\(\s*self\s*\)\s*:$/u;
+
+function isSharedTestBoilerplate(line: string) {
+  return (
+    testImport.test(line) ||
+    zeroArgSetup.test(line) ||
+    unittestClass.test(line) ||
+    lifecycleHook.test(line)
+  );
+}
 
 export function distinctiveHiddenTestLines(source: string) {
   return source
     .split(/[\r\n]/)
     .map((line) => line.trim())
-    .filter((line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !testImport.test(line));
+    .filter(
+      (line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !isSharedTestBoilerplate(line),
+    );
 }
 
 // Match an author's promise to teach, including short references without a verb.

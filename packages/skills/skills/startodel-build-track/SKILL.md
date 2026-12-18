@@ -304,7 +304,7 @@ For `order`, translate every item’s `text` once under its original `id`. Suppl
 - `exercise_multiple_goals` flags a single non-Capstone task with several sentences, a semicolon joining actions or more than six requirements.
 - `exercise_no_visible_check` flags an executable Step with only hidden Checks. `exercise_without_examples` flags an empty `statement.examples` array only for an Exercise with a `write` or `fix` Step.
 - For each `write` Step, `exercise_too_few_checks` flags fewer than three Checks, counting visible and hidden Check IDs together. `exercise_no_hints` flags an empty Hint list and `exercise_single_hint_tier` flags exactly one tier. A single task counts as one Step.
-- `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports and punctuation. Inspect the field before publishing. The warning never quotes the line.
+- `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports (including Python `from ... import` and `require(...)`), zero-argument constructor setup, `unittest.TestCase` class headers, bare `setUp` and `tearDown` hooks, and punctuation. Inspect the field before publishing. The warning never quotes the line.
 
 ### Validate a Track Exercise
 

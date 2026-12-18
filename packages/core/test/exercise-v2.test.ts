@@ -673,6 +673,81 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
   ]);
 });
 
+test("shared test boilerplate is not a Hidden Test leak, and real hidden lines still are", () => {
+  const boilerplate = [
+    "const controller = new AbortController();",
+    "const emitter = new EventEmitter();",
+    "let ac = new AbortController()",
+    "controller = AbortController()",
+    "from unittest import TestCase",
+    "from collections.abc import Callable",
+    "class Foo(unittest.TestCase):",
+    "def setUp(self):",
+    "def tearDown(self):",
+    // Padding keeps a bare hook at the 24-character floor so length alone does not exempt it.
+    "def setUp(         self):",
+    "def tearDown(      self):",
+  ];
+  for (const line of boilerplate) expect(distinctiveHiddenTestLines(line), line).toEqual([]);
+  expect(boilerplate.filter((line) => line.length >= 24)).toEqual([
+    "const controller = new AbortController();",
+    "const emitter = new EventEmitter();",
+    "let ac = new AbortController()",
+    "controller = AbortController()",
+    "from unittest import TestCase",
+    "from collections.abc import Callable",
+    "class Foo(unittest.TestCase):",
+    "def setUp(         self):",
+    "def tearDown(      self):",
+  ]);
+  const leaks = [
+    "assert.equal(sum(40000, 42017), 82017)",
+    "self.assertEqual(result, 'hidden-edge')",
+    "const expected = sum(40000, 42017);",
+    "controller = AbortController(82017)",
+    "const controller = new AbortController(signal);",
+    "const result = hiddenFixture();",
+    "def setUp(self): self.assertEqual(value, 82017)",
+    "class Foo(unittest.TestCase): self.assertEqual(value, 82017)",
+    "class HiddenEdge(CustomHarness):",
+    "class Foo(unittest.TestCase): # expect 82017",
+    "def tearDown(self): # hidden 82017",
+    "test('private-id', () => assert.equal(inc(-23), -22)) // private-test",
+  ];
+  expect(distinctiveHiddenTestLines(leaks.join("\n"))).toEqual(leaks);
+
+  const sharedLines = boilerplate.join("\n");
+  expect(
+    warnings({
+      ...covered,
+      introduction: covered.introduction + "\n" + sharedLines,
+      files: covered.files.map((file) =>
+        file.role === "test" || file.role === "hiddenTest"
+          ? { ...file, content: file.content + "\n" + sharedLines }
+          : file,
+      ),
+    }),
+  ).toEqual([]);
+
+  const secret = "assert.equal(sum(40000, 42017), 82017)";
+  const leaked = warnings({
+    ...covered,
+    introduction: "Avoid " + secret,
+    files: covered.files.map((file) => {
+      if (file.role === "hiddenTest")
+        return { ...file, content: file.content + "\n" + sharedLines + "\n" + secret };
+      if (file.role === "test") return { ...file, content: file.content + "\n" + secret };
+      return file;
+    }),
+  });
+  expect(JSON.stringify(leaked)).not.toContain("82017");
+  expect(
+    leaked
+      .filter((issue) => issue.code === "exercise_hidden_test_leaks")
+      .map((issue) => issue.patchPath),
+  ).toEqual(["introduction", "files[1].content"]);
+});
+
 test("Python Checks name unittest methods in the matching visible or hidden test file", () => {
   const files = [
     { ...starter, path: "main.py", content: "" },
