@@ -1,15 +1,34 @@
 import { expect, test } from "vite-plus/test";
 import { trackReturnTo } from "../shared/return-to";
 
-test("accepts only a localized Public Track start intent", () => {
-  for (const path of ["/t/node-js?start=1", "/ru/t/sql-2?start=1"])
-    expect(trackReturnTo(path)).toBe(path);
+const lessonId = "01234567-89ab-4def-8123-456789abcdef";
+
+test("resumes a Public Track, a Public Lesson, or the Track start intent", () => {
+  const slug = "a".repeat(120);
+  for (const path of [
+    "/t/node-js?start=1",
+    "/ru/t/sql-2?start=1",
+    "/t/node-js",
+    "/ru/t/sql-2",
+    `/t/${slug}`,
+    `/ru/t/${slug}?start=1`,
+    `/t/node-js/lessons/${lessonId}`,
+    `/ru/t/sql-2/lessons/${lessonId.toUpperCase()}`,
+    `/ru/t/${slug}/lessons/${lessonId}`,
+  ])
+    expect(trackReturnTo(path), path).toBe(path);
+});
+
+test("rejects anything other than those internal paths", () => {
+  const slug = "a".repeat(120);
   for (const path of [
     undefined,
+    "",
     ["/t/node?start=1"],
     "//example.test",
     "/\\example.test",
     "https://example.test",
+    "https://example.test/t/node?start=1",
     "javascript:void(0)",
     "%2F%2Fexample.test",
     "/%5Cexample.test",
@@ -21,6 +40,25 @@ test("accepts only a localized Public Track start intent", () => {
     "/t/a?start=1%0d",
     "/t/a?start=1&next=//example.test",
     "/t/" + "a".repeat(121) + "?start=1",
+    `/t/${"a".repeat(121)}`,
+    `/ru/t/${slug}x/lessons/${lessonId}`,
+    "/t/node-js/",
+    "/t/node-js/lessons",
+    "/t/node-js/lessons/",
+    `/t/node-js/lessons/${lessonId}/`,
+    `/t/node-js/lessons/${lessonId}?start=1`,
+    `/t/node-js/lessons/${lessonId}?next=1`,
+    "/t/node-js/lessons/not-a-uuid",
+    "/t/node-js?start=2",
+    "/t/node-js?start=1#next",
+    "/t/Node-js",
+    "/t/-node",
+    "/t/node-",
+    "/RU/t/node",
+    "/t/node/extra",
+    "/dashboard",
+    "/signin",
+    `/t/node-js/lessons/${lessonId}&next=//example.test`,
   ])
-    expect(trackReturnTo(path)).toBeUndefined();
+    expect(trackReturnTo(path), String(path)).toBeUndefined();
 });

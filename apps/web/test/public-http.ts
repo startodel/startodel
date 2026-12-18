@@ -13,6 +13,7 @@ import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
+import { cookie as readCookie, cookieHeader } from "./cookies";
 
 const publicHtmlCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
 const publicAssetCache = "public, max-age=300, stale-while-revalidate=3600";
@@ -2296,6 +2297,210 @@ export function publicHttpTests(
       }
     }
   });
+  function headerSignIn(html: string, label: string) {
+    const header = html.match(/<header\b[^>]*\bs-site\b[^>]*>[\s\S]*?<\/header>/)?.[0];
+    expect(header, label).toBeTruthy();
+    const href = [...header!.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].find(
+      ([, , inner]) => inner?.includes(label),
+    )?.[1];
+    expect(href, label).toBeTruthy();
+    return new URL(href!.replaceAll("&amp;", "&"), "https://startodel.example");
+  }
+
+  async function githubSignIn(returnTo: string | undefined, code: string) {
+    const start = await request(
+      "/auth/github" + (returnTo ? "?" + new URLSearchParams({ returnTo }) : ""),
+    );
+    expect(start.status).toBe(302);
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+    expect(state).toBeTruthy();
+    const callback = await request(
+      "/auth/github?" +
+        new URLSearchParams({ code, state: state!, returnTo: "https://evil.example" }),
+      cookieHeader(start),
+    );
+    expect(callback.status).toBe(302);
+    return {
+      location: callback.headers.get("location"),
+      session: readCookie(callback, "nuxt-auth-session"),
+    };
+  }
+
+  test("header Sign in on a shared Track or Lesson returns there without enrolling", async () => {
+    const { owner, db, track, sourceLesson, page } = await curriculum();
+    await owner.setTrackVisibility(track.id, "public", true);
+    const lessonPath = page + "/lessons/" + sourceLesson.id;
+    onTestFinished(async () => {
+      await db.$client.query("delete from users where login = any($1::text[])", [
+        ["practice-reader", "other-steps"],
+      ]);
+    });
+
+    const trackHtml = await (await requestPage(page)).text();
+    const lessonHtml = await (await requestPage(lessonPath)).text();
+    expect(headerSignIn(trackHtml, en.nav.signIn).searchParams.get("returnTo")).toBe(page);
+    expect(headerSignIn(lessonHtml, en.nav.signIn).searchParams.get("returnTo")).toBe(lessonPath);
+    for (const href of [...trackHtml.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)]
+      .filter(([, , inner]) => inner?.includes(en.public.startTrack))
+      .map(([, href]) => href!.replaceAll("&amp;", "&"))) {
+      const url = new URL(href, "https://startodel.example");
+      expect(url.pathname).toBe("/signin");
+      expect(url.searchParams.get("returnTo")).toBe(page + "?start=1");
+    }
+    expect(lessonHtml).toContain('href="' + page + '?start=1"');
+    for (const tagged of [lessonPath + "?utm=share", lessonPath + "?start=1"]) {
+      const html = await (await requestPage(tagged)).text();
+      expect(headerSignIn(html, en.nav.signIn).searchParams.get("returnTo")).toBe(lessonPath);
+    }
+    const taggedTrack = await (await requestPage(page + "?utm=share")).text();
+    expect(headerSignIn(taggedTrack, en.nav.signIn).searchParams.get("returnTo")).toBe(page);
+
+    const ruSlug = fixtureIdentity("return-ru");
+    const ruTrack = await owner.createTrack({
+      slug: ruSlug,
+      title: "Возврат",
+      language: "ru",
+      description: "Куда вернуться после входа.",
+    });
+    const ruTopic = await owner.upsertTopic({
+      slug: "return-topic",
+      title: "Тема",
+      language: "ru",
+    });
+    await owner.attachTopics(ruTrack.id, [ruTopic.slug]);
+    await owner.createLesson({
+      topicId: ruTopic.id,
+      title: "Первый урок",
+      blocks: [{ type: "theory", id: "first", markdown: "Сначала это." }],
+    });
+    const later = (await owner.createLesson({
+      topicId: ruTopic.id,
+      title: "Поздний урок",
+      blocks: [{ type: "theory", id: "later", markdown: "Потом это." }],
+    }))!;
+    await owner.setTrackVisibility(ruTrack.id, "public", true);
+    const ruLesson = "/ru/t/" + ruSlug + "/lessons/" + later.id;
+    const ruHtml = await (await requestPage(ruLesson)).text();
+    const ruSignIn = headerSignIn(ruHtml, ru.nav.signIn);
+    expect(ruSignIn.pathname).toBe("/ru/signin");
+    expect(ruSignIn.searchParams.get("returnTo")).toBe(ruLesson);
+    expect(ruHtml).toContain('href="/ru/t/' + ruSlug + '?start=1"');
+
+    for (const [path, label, signInPath] of [
+      ["/", en.nav.signIn, "/signin"],
+      ["/ru", ru.nav.signIn, "/ru/signin"],
+      ["/terms", en.nav.signIn, "/signin"],
+    ] as const) {
+      const link = headerSignIn(await (await requestPage(path)).text(), label);
+      expect(link.pathname, path).toBe(signInPath);
+      expect(link.searchParams.has("returnTo"), path).toBe(false);
+    }
+
+    for (const bad of [
+      "https://example.test/t/node?start=1",
+      "//example.test",
+      "/\\example.test",
+      "/t/../dashboard",
+      lessonPath + "?next=//example.test",
+      "/t/" + track.slug + "/lessons/not-a-uuid",
+    ])
+      expect((await githubSignIn(bad, "other-steps")).location, bad).toBe("/dashboard");
+    expect((await githubSignIn(undefined, "other-steps")).location).toBe("/dashboard");
+
+    const signed = await githubSignIn(lessonPath, "practice-reader");
+    expect(signed.location).toBe(lessonPath);
+    const me = await (await request("/api/me", signed.session)).json();
+    const returned = await requestPage(lessonPath, signed.session);
+    expect(returned.status).toBe(200);
+    expect(returned.headers.get("location")).toBeNull();
+    const returnedHtml = await returned.text();
+    expect(returnedHtml).toContain(sourceLesson.title);
+    expect(returnedHtml).toContain(en.public.startTrack);
+    expect(await (await request("/api/tracks", signed.session)).json()).toEqual([]);
+    expect(
+      (
+        await db.$client.query("select read_at from lesson_progress where user_id = $1", [
+          me.user.id,
+        ])
+      ).rows,
+    ).toEqual([]);
+  });
+
+  test.runIf(!!chromePath())(
+    "header Sign in opens that Lesson, and Start Track still opens the first Lesson",
+    async () => {
+      const { owner, db, track, lesson, sourceLesson, page, origin } = await curriculum();
+      await owner.setTrackVisibility(track.id, "public", true);
+      const lessonPath = page + "/lessons/" + sourceLesson.id;
+      onTestFinished(async () => {
+        await db.$client.query("delete from users where login = any($1::text[])", [
+          ["steps", "step-calendar"],
+        ]);
+      });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const context = await browser.newContext();
+        const view = await context.newPage();
+        const visit = async (target: string) => {
+          await view.goto(origin + target);
+          await view.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        };
+        const finishGitHub = async (code: string) => {
+          const github = await view
+            .getByRole("link", { name: en.login.signIn })
+            .getAttribute("href");
+          const start = await view.request.get(origin + github!, { maxRedirects: 0 });
+          const state = new URL(start.headers().location!).searchParams.get("state")!;
+          const callback = await view.request.get(
+            origin +
+              "/auth/github?" +
+              new URLSearchParams({ code, state, returnTo: "https://evil.example" }),
+            { maxRedirects: 0 },
+          );
+          return callback.headers().location!;
+        };
+
+        await visit(lessonPath);
+        await view
+          .locator("header.s-site")
+          .getByRole("link", { name: en.nav.signIn, exact: true })
+          .click();
+        await view.waitForURL((url) => url.pathname === "/signin");
+        expect(new URL(view.url()).searchParams.get("returnTo")).toBe(lessonPath);
+        const returned = await finishGitHub("steps");
+        expect(returned).toBe(lessonPath);
+        await visit(returned);
+        expect(new URL(view.url()).pathname).toBe(lessonPath);
+        await view.getByRole("heading", { name: sourceLesson.title, exact: true }).waitFor();
+        expect(await (await view.request.get(origin + "/api/tracks")).json()).toEqual([]);
+        const me = await (await view.request.get(origin + "/api/me")).json();
+        expect(
+          (
+            await db.$client.query("select read_at from lesson_progress where user_id = $1", [
+              me.user.id,
+            ])
+          ).rows,
+        ).toEqual([]);
+
+        await context.clearCookies();
+        await visit(page);
+        await view.getByRole("link", { name: en.public.startTrack }).first().click();
+        await view.waitForURL((url) => url.pathname === "/signin");
+        expect(new URL(view.url()).searchParams.get("returnTo")).toBe(page + "?start=1");
+        const started = await finishGitHub("step-calendar");
+        expect(started).toBe(page + "?start=1");
+        await visit(started);
+        await view.waitForURL((url) => url.pathname === "/lessons/" + lesson.id);
+        const enrolled = await (await view.request.get(origin + "/api/tracks")).json();
+        expect(enrolled).toHaveLength(1);
+        expect(new URL(view.url()).searchParams.get("track")).toBe(enrolled[0].slug);
+      } finally {
+        await browser.close();
+      }
+    },
+    45_000,
+  );
+
   test.runIf(!!chromePath())(
     "Start track resumes after sign-in and onboarding and opens the learner's Lesson",
     async () => {
