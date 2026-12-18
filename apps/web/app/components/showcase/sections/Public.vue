@@ -79,11 +79,11 @@ const heatmap = specimenProfile.heatmap;
     <ShowcaseSpecimen
       id="specimen-stream-overlay"
       label="Stream overlay"
-      note="The same plate as /overlay, dark and without site chrome. Built for a 1920×1080 capture."
+      note="Preview of the live study widget for a vertical OBS browser source."
       layout="block"
       flush
     >
-      <UiStreamOverlay />
+      <UiStreamOverlay demo />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-card"

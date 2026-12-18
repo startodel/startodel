@@ -18,8 +18,8 @@ import { cookie as readCookie, cookieHeader } from "./cookies";
 const publicHtmlCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
 const publicAssetCache = "public, max-age=300, stale-while-revalidate=3600";
 
-function expectPublicHtml(response: Response) {
-  expect(response.headers.get("cache-control")).toBe(publicHtmlCache);
+function expectPublicHtml(response: Response, policy = publicHtmlCache) {
+  expect(response.headers.get("cache-control")).toBe(policy);
   const vary = response.headers.get("vary")?.toLowerCase().split(/,\s*/);
   expect(vary).toEqual(expect.arrayContaining(["cookie", "accept-encoding"]));
   expect(response.headers.getSetCookie()).toEqual([]);
@@ -1443,27 +1443,23 @@ export function publicHttpTests(
     for (const lang of ["ru", "en"] as const) {
       const res = await request(lang === "ru" ? "/ru/overlay" : "/overlay");
       expect(res.status).toBe(200);
-      expectPublicHtml(res);
+      expectPublicHtml(res, "public, max-age=5");
       const html = await res.text();
       const messages = lang === "ru" ? ru : en;
       expect(html).toContain(`<title>${messages.overlay.title} · ${messages.brand}</title>`);
-      expect(html).toContain(messages.overlay.pitch);
-      expect(html).toContain(messages.overlay.summary);
-      expect(html).toContain(messages.overlay.goal);
       for (const key of [
-        "done",
-        "now",
-        "next",
-        "doneMcp",
-        "doneBlocks",
-        "doneEmail",
-        "nowEditor",
-        "nowFeedback",
-        "nowSpec",
-        "nextGated",
-        "nextAnalytics",
+        "activity",
+        "onlineNow",
+        "newcomers24h",
+        "completions24h",
+        "live",
       ] as const)
         expect(html).toContain(messages.overlay[key]);
+      const preview = await (
+        await request((lang === "ru" ? "/ru" : "") + "/overlay?demo=1")
+      ).text();
+      expect(preview).toContain(messages.overlay.demoExercise);
+      expect(preview).toContain(messages.overlay.demo);
       expect(html).toContain('class="s-overlay');
       expect(html).toContain('data-theme="dark"');
       expect(html).not.toContain('class="s-site"');
@@ -1471,6 +1467,67 @@ export function publicHttpTests(
       expect(html).not.toContain('class="s-shell"');
       expectSocialHead(html, "/overlay", lang);
     }
+  });
+  test("the public overlay exposes only its anonymous projection and shares its short cache", async () => {
+    const { db, author, reader, readerHandle, track, lesson, sourceLesson, privateLesson } =
+      await curriculum("overlay-author", "overlay-reader");
+    await forUser(db, reader.id).updatePublicProfile({ publicProfileEnabled: false });
+    // A valid handle called "overlay" still resolves to its owner in the public UI.
+    await forUser(db, author.id).updatePublicProfile({
+      handle: "overlay",
+      headline: "Overlay profile sentinel",
+    });
+    const profilePage = await request("/u/overlay");
+    expect(profilePage.status).toBe(200);
+    expect(await profilePage.text()).toContain("Overlay profile sentinel");
+    await db.$client.query("update tracks set visibility='public' where id=$1", [track.id]);
+    // The first lesson belongs to both a public and a private Track. Neither it
+    // nor the exclusively private lesson may be exposed by a public request.
+    await db.$client.query(
+      "insert into lesson_progress(user_id, lesson_owner_id, lesson_id, read_at) select $1, $2, id, now() from unnest($3::uuid[]) as id",
+      [reader.id, author.id, [lesson.id, sourceLesson.id, privateLesson.id]],
+    );
+    await expect
+      .poll(
+        async () => {
+          const current = await (await request("/api/public/overlay")).json();
+          return current.feed.some(
+            (e: { itemTitle: string | null }) => e.itemTitle === sourceLesson.title,
+          );
+        },
+        { timeout: 10000 },
+      )
+      .toBe(true);
+    const response = await request("/api/public/overlay");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("public, max-age=5");
+    expect(response.headers.getSetCookie()).toEqual([]);
+    const value = await response.json();
+    expect(Object.keys(value).sort()).toEqual(["feed", "generatedAt", "metrics"]);
+    expect(Object.keys(value.metrics).sort()).toEqual([
+      "completions24h",
+      "newcomers24h",
+      "onlineNow",
+    ]);
+    expect(value.feed.length).toBeLessThanOrEqual(8);
+    expect(value.feed).toContainEqual(
+      expect.objectContaining({ kind: "lesson_read", itemTitle: sourceLesson.title, handle: null }),
+    );
+    for (const secret of [lesson.title, privateLesson.title, readerHandle, reader.id, author.id])
+      expect(JSON.stringify(value)).not.toContain(secret);
+    for (const entry of value.feed)
+      expect(Object.keys(entry).sort()).toEqual([
+        "at",
+        "detail",
+        "handle",
+        "id",
+        "itemTitle",
+        "kind",
+        "trackTitle",
+      ]);
+    expect(
+      await (await request("/api/public/overlay", "nuxt-auth-session=invalid")).json(),
+    ).toEqual(value);
   });
   test("guests can read the cached repository count without a Session", async () => {
     const response = await request("/api/github-stars");
@@ -1765,7 +1822,7 @@ export function publicHttpTests(
         for (const cookie of ["", "startodel_language=ru"]) {
           const res = await request(prefix + path || "/", cookie);
           expect(res.status).toBe(!prefix && !path && cookie ? 302 : 200);
-          expectPublicHtml(res);
+          expectPublicHtml(res, path === "/overlay" ? "public, max-age=5" : publicHtmlCache);
         }
         for (const cookie of [session, "nuxt-auth-session=invalid", "nuxt-auth-session="]) {
           const res = await request(prefix + path, cookie);

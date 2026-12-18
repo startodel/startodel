@@ -26,7 +26,9 @@ export default defineHandler((event) => {
       "cache-control",
       hasSessionCookie(event)
         ? "private, no-store"
-        : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+        : /^\/overlay\/?$/.test(path)
+          ? "public, max-age=5"
+          : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
     );
   } else if (
     path !== pathname ||

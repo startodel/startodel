@@ -1,25 +1,34 @@
-import { readFileSync } from "node:fs";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
+import { createOverlayReader } from "../server/lib/overlay";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
-const plate = [
-  new URL("../app/components/ui/StreamOverlay.vue", import.meta.url),
-  new URL("../app/pages/overlay.vue", import.meta.url),
-]
-  .map((file) => readFileSync(file, "utf8"))
-  .join("\n");
-
-test("the stream overlay takes every line from the catalogs", () => {
-  const keys = Object.keys(en.overlay);
-  expect(Object.keys(ru.overlay).sort()).toEqual([...keys].sort());
-  expect(keys.length).toBeGreaterThan(0);
-  for (const key of keys) {
-    const english = en.overlay[key as keyof typeof en.overlay];
-    const russian = ru.overlay[key as keyof typeof ru.overlay];
-    expect(english.trim().length, key).toBeGreaterThan(0);
-    expect(russian.trim().length, key).toBeGreaterThan(0);
-    expect(plate, key).toContain("overlay." + key);
-    expect(plate, key).not.toContain(english);
+test("the widget's live, anonymous, empty and demo states have localized copy", () => {
+  expect(Object.keys(ru.overlay).sort()).toEqual(Object.keys(en.overlay).sort());
+  for (const [key, value] of Object.entries(ru.overlay)) {
+    expect(value.trim(), key).not.toBe("");
+    expect(value, key).not.toMatch(/[—–]|(?<!\p{L})(?:мы|наш[а-я]*)(?!\p{L})/iu);
   }
+  expect(ru.overlay.learner).toBe("Участник");
+  expect(en.overlay.learner).toBe("Learner");
+});
+
+test("cold OBS clients share one refresh and errors do not poison the five-second cache", async () => {
+  const snapshot = {
+    generatedAt: "2026-12-01T10:00:00Z",
+    metrics: { onlineNow: 0, newcomers24h: 0, completions24h: 0 },
+    feed: [],
+  };
+  let now = 0;
+  const load = vi.fn().mockResolvedValue(snapshot);
+  const read = createOverlayReader(load, () => now);
+  expect(await Promise.all([read(), read()])).toEqual([snapshot, snapshot]);
+  now = 4999;
+  expect(await read()).toBe(snapshot);
+  expect(load).toHaveBeenCalledTimes(1);
+  now = 5000;
+  load.mockRejectedValueOnce(new Error("offline"));
+  await expect(read()).rejects.toThrow("offline");
+  expect(await read()).toBe(snapshot);
+  expect(load).toHaveBeenCalledTimes(3);
 });

@@ -104,7 +104,7 @@ const screens: ScreenInfo[] = [
     title: "Stream overlay",
     group: "Public",
     route: "/overlay",
-    note: "A 1920×1080 plate for a stream: the pitch, the current goal and Done, Now, Next.",
+    note: "Live study activity in a transparent column above the webcam.",
   },
   {
     id: "connect",

@@ -3,9 +3,15 @@ import { defineHandler, getRouterParam, type RequestEvent } from "nuxt/server";
 import { found, rowId } from "../utils/input";
 import { hasSessionCookie } from "../utils/require-user";
 import { publicUrlLocale } from "../utils/public-locale";
-import { forUser, publicReader } from "@startodel/db";
+import { createOverlayReader } from "./overlay";
+import { forUser, publicOverlayActivity, publicReader } from "@startodel/db";
 import { database } from "./pool";
 export const publicData = () => publicReader(database());
+
+export const readPublicOverlay = createOverlayReader(() => publicOverlayActivity(database()));
+export const publicProfileHandler = defineHandler(async (event) =>
+  found(await publicData().profile(getRouterParam(event, "login")!, publicUrlLocale(event))),
+);
 
 async function trackReader(event: RequestEvent) {
   if (!hasSessionCookie(event)) return publicData();

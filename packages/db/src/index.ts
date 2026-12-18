@@ -47,3 +47,4 @@ export {
   revokeOAuthRefresh,
   resolveOAuthAccess,
 } from "./oauth.ts";
+export { publicOverlayActivity } from "./public-overlay.ts";
