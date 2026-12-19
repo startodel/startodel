@@ -24,6 +24,7 @@ import { DEFAULT_TIME_ZONE, ProfilePatch, resolveTimeZone } from "@startodel/cor
 import { catalogForUser } from "./catalog.ts";
 import { readingForUser } from "./reading.ts";
 import { translationsForUser } from "./translations.ts";
+import { trackScorecards } from "./track-scorecard.ts";
 import { trackChecks } from "./track-check.ts";
 import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
@@ -80,6 +81,7 @@ export function forUser(
   const lessons = lessonsForUser(db, userId);
   const mastery = masteryForUser(db, userId, zone);
   return {
+    ...trackScorecards(db, userId, auditHash),
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),
     verifications: runnerVerificationsForOwner(db, userId),

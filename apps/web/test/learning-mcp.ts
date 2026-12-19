@@ -3053,6 +3053,66 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(3);
     }, 20000);
 
+    test("Track scorecard is owner-only and reads current proofs without contacting the Runner", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const score = () => call("get_track_scorecard", ref);
+      const execution = async () =>
+        (await score()).dimensions.find((d: { key: string }) => d.key === "execution");
+      const outsider = await connect(undefined, app.origin);
+      expect(await outsider.call("get_track_scorecard", ref, true)).toEqual({ error: "Not found" });
+      expect(await call("get_track_scorecard", { trackId: randomUUID() }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await call("get_track_scorecard", { ...ref, targetLanguages: ["de"] }, true)).toEqual({
+        error: "Language is not an Available Language of this Track",
+      });
+      const canonical = await score();
+      expect(canonical.targetLanguages).toEqual(["en"]);
+      expect(
+        (await call("get_track_scorecard", { ...ref, targetLanguages: ["en", "en"] }))
+          .targetLanguages,
+      ).toEqual(["en"]);
+      expect(await execution()).toMatchObject({
+        score: 0,
+        metrics: { codeOutputsVerifiedPct: 0, exercisesVerifiedPct: null },
+      });
+      expect(fake.requests).toHaveLength(0);
+      expect((await call("check_track", ref)).outputChecks.matched).toBe(1);
+      expect(await execution()).toMatchObject({
+        score: 100,
+        metrics: { codeOutputsVerifiedPct: 100 },
+      });
+      expect(fake.requests).toHaveLength(1);
+      await author.seedBlocks(id, [{ ...example, code: "console.log(9)" }]);
+      expect(await execution()).toMatchObject({ score: 0, metrics: { codeOutputsVerifiedPct: 0 } });
+      expect(fake.requests).toHaveLength(1);
+      const stored = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: explanation,
+      });
+      expect(stored.id).toBeTruthy();
+      expect((await execution()).metrics.exercisesVerifiedPct).toBeNull();
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("Worker ready"),
+      });
+      expect((await execution()).metrics.exercisesVerifiedPct).toBe(0);
+      expect(fake.requests).toHaveLength(1);
+      await call("validate_exercise", { exerciseId: saved.id });
+      expect((await execution()).metrics.exercisesVerifiedPct).toBe(100);
+      expect(fake.requests).toHaveLength(2);
+      const owner = forUser(environment().db, author.user.id);
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      await forUser(environment().db, outsider.user.id).enrollTrack(
+        (await owner.getPublicHandle())!,
+        track!.slug,
+      );
+      expect(await outsider.call("get_track_scorecard", ref, true)).toEqual({ error: "Not found" });
+      expect(fake.requests).toHaveLength(2);
+    }, 20000);
+
     test("grouped output verification hashes only Runner inputs and never serves another Owner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const { code: _single, ...base } = example;
@@ -4458,6 +4518,7 @@ export function learningMcpTests(
         "get_track_content",
         "get_track_exercise",
         "get_track_graph",
+        "get_track_scorecard",
         "get_translation_status",
         "list_audit_runs",
         "list_due_reviews",

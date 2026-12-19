@@ -1,0 +1,222 @@
+import { collectFacts } from "./scorecard-facts.ts";
+import {
+  compareText,
+  SCORECARD_WEIGHTS as weights,
+  SCORECARD_CAPS as caps,
+  SCORECARD_RULES as rules,
+  targetKinds,
+  type Cap,
+  type DimensionKey,
+  type Facts,
+  type Repair,
+  type TrackScorecard,
+  type TrackScorecardInput,
+} from "./scorecard-model.ts";
+export {
+  SCORECARD_RULES,
+  SCORECARD_WEIGHTS,
+  SCORECARD_CAPS,
+  SCORECARD_TOOLS,
+  type TrackScorecardInput,
+  type TrackScorecard,
+  type NextAction,
+  type VerificationItem,
+  type AuditItem,
+} from "./scorecard-model.ts";
+
+/**
+ * Count percentages as 100 * numerator / denominator, with null for an empty denominator.
+ * Every scoring metric inside a dimension has equal weight (1); raw counts are diagnostics,
+ * not additional votes. Round once after averaging applicable metrics. Structure is the
+ * explicit error/warning deduction. Execution averages the two proof rates. Practice averages
+ * topic coverage, min(covered kinds/4, 1), easy entry (0/100), Check coverage and hint coverage.
+ * A covered Topic owns an unlock or related Lesson; an easy entry needs only early unlocks.
+ * For mixed tasks every write/fix Step needs visible+hidden Checks/files and every Step needs
+ * the three hint tiers. Quizzes and pedagogy average their named percentages and one warning
+ * score (100 minus penalty * count, floor zero). Study time is the same lessonEffort estimate
+ * as check_track. Audits average the three current-green rates. Multilingual uses one
+ * entity/language rate; original texts count as current and incomplete Lesson translations
+ * as missing. Only non-original target languages enter that rate.
+ */
+const order = Object.keys(weights) as DimensionKey[];
+const messages: Record<Cap, string> = {
+  check_errors: "Fix check_track errors.",
+  execution_failed: "Fix failed verification results.",
+  audit_red: "Resolve red audits on current content.",
+  not_invite_ready: "The Track is not ready for invitations.",
+  execution_incomplete: "Verify all current executable content.",
+  flagship_needs_second_language: "Flagship needs two fully synced target languages.",
+};
+function evaluate(s: Facts, delta: Repair = {}) {
+  const n = (key: string) => s.n(key) + (delta[key] ?? 0);
+  const pct = (k: string) => (n(k + "Total") ? (100 * n(k)) / n(k + "Total") : null);
+  const penalty = (count: number, k: number) => Math.max(0, 100 - count * k);
+  function dimension(
+    key: DimensionKey,
+    metrics: Record<string, number | null>,
+    parts: (number | null)[],
+    ceiling = 100,
+  ) {
+    const applicable = parts.filter((p) => p !== null);
+    const score = applicable.length
+      ? Math.min(ceiling, Math.round(applicable.reduce((a, b) => a + b, 0) / applicable.length))
+      : 100;
+    return {
+      key,
+      score,
+      weight: weights[key],
+      passed: score >= rules.pass,
+      applicable: !!applicable.length,
+      metrics,
+    };
+  }
+  const rates = (...keys: string[]) => Object.fromEntries(keys.map((k) => [k, pct(k)]));
+  const execution = rates("codeOutputsVerifiedPct", "exercisesVerifiedPct");
+  const practice = rates(
+    "topicsWithExercisePct",
+    "exercisesWithVisibleAndHiddenPct",
+    "exercisesWithThreeHintsPct",
+  );
+  const quizzes = rates(
+    "lessonsWithQuizPct",
+    "distractorsWithFeedbackPct",
+    "questionsWithVariantPct",
+    "glossaryTermsTestedPct",
+  );
+  const pedagogy = rates(
+    "lessonsInReadingBandPct",
+    "topicsWithDiagramPct",
+    "runnableBlocksWithPredictionPct",
+  );
+  const audited = rates("blocksGreenPct", "exercisesGreenPct", "subjectsGreenPct");
+  const failed = n("codeOutputsFailed") + n("exercisesFailed");
+  const errors = n("errors"),
+    warnings = n("warnings"),
+    easy = pct("easyEntry");
+  const warnPart = (metrics: Record<string, number | null>, count: number, k: number) =>
+    Object.values(metrics).some((v) => v !== null) || count ? penalty(count, k) : null;
+  const parts = [
+    dimension(
+      "structure",
+      {
+        errors,
+        warnings,
+        descriptionPresent: n("descriptionPresent"),
+        audiencePresent: n("audiencePresent"),
+        topicsWithObjectivesPct: pct("topicsWithObjectivesPct"),
+      },
+      [Math.max(0, 100 - rules.errorPenalty * errors - rules.warningPenalty * warnings)],
+    ),
+    dimension(
+      "execution",
+      {
+        ...execution,
+        codeOutputsFailed: n("codeOutputsFailed"),
+        exercisesFailed: n("exercisesFailed"),
+      },
+      Object.values(execution),
+      failed ? rules.failedExecutionCeiling : 100,
+    ),
+    dimension(
+      "practice",
+      {
+        ...practice,
+        kindsCovered: n("kindsCovered"),
+        hasEasyEntry: easy === null ? null : easy / 100,
+      },
+      [
+        ...Object.values(practice),
+        easy,
+        practice.topicsWithExercisePct !== null || n("kindsCovered")
+          ? Math.min(100, (100 * n("kindsCovered")) / rules.kinds)
+          : null,
+      ],
+    ),
+    dimension("quizzes", { ...quizzes, quizWarnings: n("quizWarnings") }, [
+      ...Object.values(quizzes),
+      warnPart(quizzes, n("quizWarnings"), rules.quizWarningPenalty),
+    ]),
+    dimension("pedagogy", { ...pedagogy, pedagogyWarnings: n("pedagogyWarnings") }, [
+      ...Object.values(pedagogy),
+      warnPart(pedagogy, n("pedagogyWarnings"), rules.pedagogyWarningPenalty),
+    ]),
+    dimension(
+      "audits",
+      { ...audited, red: n("red"), yellow: n("yellow"), unchecked: n("unchecked") },
+      Object.values(audited),
+    ),
+    dimension(
+      "multilingual",
+      {
+        targetLanguageCount: n("targetLanguageCount"),
+        entitiesUpToDatePct: pct("entitiesUpToDatePct"),
+        missing: n("missing"),
+        stale: n("stale"),
+      },
+      [pct("entitiesUpToDatePct")],
+    ),
+  ];
+  const uncappedScore = Math.round(parts.reduce((v, d) => v + d.weight * d.score, 0) / 100);
+  const invite = !!n("inviteReady") || (!n("otherInviteBlock") && n("inviteGaps") === 0);
+  const reasons: Record<Cap, boolean> = {
+    check_errors: errors > 0,
+    execution_failed: !!failed,
+    audit_red: n("red") > 0,
+    not_invite_ready: !invite,
+    execution_incomplete: n("unproven") > 0,
+    flagship_needs_second_language: n("synced") < rules.languages || !!n("singleTarget"),
+  };
+  const blockers = (Object.keys(caps) as Cap[])
+    .filter((key) => reasons[key])
+    .map((code) => ({ code, message: messages[code], cap: caps[code] }));
+  const overallScore = Math.min(uncappedScore, ...blockers.map((b) => b.cap));
+  const ready = invite && !errors && !failed;
+  const flagship =
+    ready &&
+    overallScore >= rules.flagship &&
+    parts.every((d) => !d.applicable || d.passed) &&
+    !warnings &&
+    !n("unproven") &&
+    !n("red") &&
+    !n("yellow") &&
+    !n("unchecked") &&
+    n("synced") >= rules.languages &&
+    !n("stale") &&
+    !n("missing");
+  const tier: TrackScorecard["tier"] = flagship ? "flagship" : ready ? "invite_ready" : "draft";
+  return { dimensions: parts, tier, overallScore, uncappedScore, blockers };
+}
+export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
+  const { s, languages } = collectFacts(input),
+    result = evaluate(s);
+  const ceiling = Math.min(...result.blockers.map((b) => b.cap));
+  const active = result.blockers.filter((b) => b.cap === ceiling);
+  const ranked = s.gaps.map(({ action, delta, caps: fixes }) => ({
+    action: {
+      ...action,
+      estimatedGain: Math.max(0, evaluate(s, delta).overallScore - result.overallScore),
+    },
+    first: active.some((b) => fixes.includes(b.code)),
+  }));
+  ranked.sort(
+    (a, b) =>
+      Number(b.first) - Number(a.first) ||
+      b.action.estimatedGain - a.action.estimatedGain ||
+      order.indexOf(a.action.dimension) - order.indexOf(b.action.dimension) ||
+      targetKinds.indexOf(a.action.targetKind) - targetKinds.indexOf(b.action.targetKind) ||
+      compareText(a.action.targetId ?? "", b.action.targetId ?? "") ||
+      compareText(a.action.code, b.action.code) ||
+      compareText(a.action.language ?? "", b.action.language ?? "") ||
+      compareText(a.action.message, b.action.message),
+  );
+  return {
+    trackId: input.track.id,
+    scorecardVersion: 1,
+    ...result,
+    targetLanguages: languages,
+    totalActionCount: ranked.length,
+    nextActions: ranked
+      .slice(0, rules.actionLimit)
+      .map(({ action }, i) => ({ priority: i + 1, ...action })),
+  };
+}
