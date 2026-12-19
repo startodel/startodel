@@ -8407,6 +8407,32 @@ export function learningMcpTests(
       expect(report.ok).toBe(true);
       expect(report.issues).toEqual([
         expect.objectContaining({
+          code: "quiz_option_missing_feedback",
+          severity: "warning",
+          lessonId: lesson.id,
+          blockId: "q",
+          questionIndex: 0,
+          optionIndex: 0,
+          patchPath: "questions[0].options[0].feedback",
+        }),
+        expect.objectContaining({
+          code: "quiz_option_missing_feedback",
+          severity: "warning",
+          lessonId: lesson.id,
+          blockId: "q",
+          questionIndex: 1,
+          optionIndex: 1,
+          patchPath: "questions[1].options[1].feedback",
+        }),
+        expect.objectContaining({
+          code: "quiz_missing_variant",
+          severity: "warning",
+          lessonId: lesson.id,
+          blockId: "q",
+          questionIndex: 0,
+          patchPath: "questions[0].variants",
+        }),
+        expect.objectContaining({
           code: "topic_lesson_count",
           severity: "warning",
           slugs: ["timers"],
@@ -8440,7 +8466,10 @@ export function learningMcpTests(
           severity: "warning",
         }),
       ]);
-      expect(report.issues[0].message).toMatch(/2–6/);
+      expect(
+        report.issues.find((issue: { code: string }) => issue.code === "topic_lesson_count")
+          ?.message,
+      ).toMatch(/2–6/);
       expect(
         await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
       ).toMatchObject({ visibility: "public" });

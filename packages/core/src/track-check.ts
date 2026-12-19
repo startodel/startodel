@@ -12,7 +12,8 @@ import {
   hiddenTestLineCopied,
   lessonTeachingIssues,
 } from "./lesson-quality.ts";
-import { lessonMarkdownParser } from "./lesson-terms.ts";
+import { lessonMarkdownParser, lessonMarkdownText, lessonTermOccursIn } from "./lesson-terms.ts";
+import { earlyTopicIds, isEasyEntryExercise, scorecardExerciseKinds } from "./scorecard-facts.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
@@ -67,11 +68,16 @@ export type TrackCheckIssueCode =
   | "quiz_too_few_options"
   | "quiz_duplicate_options"
   | "quiz_option_position_reference"
+  | "quiz_option_missing_feedback"
+  | "quiz_missing_variant"
   | "quiz_invalid_text"
   | "lesson_term_unused"
+  | "lesson_term_never_tested"
   | "lesson_without_quiz"
   | "answer_skew_lesson"
   | "answer_skew_track"
+  | "track_exercise_kind_skew"
+  | "track_missing_easy_ramp"
   | "quiz_correct_longer"
   | "quiz_duplicate_question"
   | "quiz_term_not_taught"
@@ -220,6 +226,8 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_duplicate_options",
   "quiz_invalid_text",
   "quiz_option_position_reference",
+  "quiz_option_missing_feedback",
+  "quiz_missing_variant",
   "backwards_edge",
   "missing_prerequisite",
   "unreachable",
@@ -231,8 +239,11 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "topic_objective_not_plain_text",
   "lesson_without_quiz",
   "lesson_term_unused",
+  "lesson_term_never_tested",
   "answer_skew_lesson",
   "answer_skew_track",
+  "track_exercise_kind_skew",
+  "track_missing_easy_ramp",
   "quiz_correct_longer",
   "quiz_duplicate_question",
   "quiz_term_not_taught",
@@ -725,6 +736,77 @@ function translationIssues(input: {
   return issues;
 }
 
+const KIND_SKEW_MIN_TASKS = 5;
+const KIND_SKEW_SHARE_NUMERATOR = 4;
+const KIND_SKEW_SHARE_DENOMINATOR = 5;
+const EASY_RAMP_MIN_EXERCISES = 3;
+
+function optionFeedbackMissing(option: unknown) {
+  const feedback = asRecord(option)?.feedback;
+  return typeof feedback !== "string" || !feedback.trim();
+}
+
+function questionVariantsMissing(question: Record<string, unknown> | undefined) {
+  return !Array.isArray(question?.variants) || question.variants.length === 0;
+}
+
+function* quizTermScanTexts(question: Record<string, unknown>) {
+  if (typeof question.prompt === "string") yield question.prompt;
+  if (Array.isArray(question.variants))
+    for (const variant of question.variants) {
+      const row = asRecord(variant);
+      if (typeof row?.prompt === "string") yield row.prompt;
+      const code = asRecord(row?.code);
+      if (typeof code?.source === "string") yield code.source;
+    }
+  const code = asRecord(question.code);
+  if (typeof code?.source === "string") yield code.source;
+  if (Array.isArray(question.options))
+    for (const option of question.options) {
+      const row = asRecord(option);
+      if (typeof row?.text === "string") yield row.text;
+      if (typeof row?.feedback === "string") yield row.feedback;
+    }
+  if (typeof question.explanation === "string") yield question.explanation;
+}
+
+function* markdownTexts(value: unknown) {
+  if (typeof value === "string") yield* lessonMarkdownText(value);
+}
+
+function* exerciseLearnerTexts(body: StoredExercise) {
+  yield* markdownTexts(body.title);
+  yield* markdownTexts(body.introduction);
+  const { statement } = body;
+  yield* markdownTexts(statement.goal);
+  for (const key of ["requirements", "constraints"] as const)
+    for (const value of statement[key]) yield* markdownTexts(value);
+  for (const example of statement.examples) {
+    yield* markdownTexts(example.input);
+    yield* markdownTexts(example.output);
+  }
+  for (const task of "steps" in body ? body.steps : [body]) {
+    if ("instructions" in task) yield* markdownTexts(task.instructions);
+    for (const hint of task.hints) yield* markdownTexts(hint.text);
+    if (task.kind === "order") for (const item of task.items) yield* markdownTexts(item.text);
+    for (const check of task.checks) {
+      yield* markdownTexts(check.title);
+      yield* markdownTexts(check.onFail);
+    }
+    yield* markdownTexts(task.explanation);
+    if ("rubric" in task && task.rubric) for (const item of task.rubric) yield* markdownTexts(item);
+  }
+}
+
+function termOccursIn(term: LessonTerms[number], texts: Iterable<string>) {
+  for (const text of texts) if (lessonTermOccursIn(text, term)) return true;
+  return false;
+}
+
+function exerciseKinds(body: StoredExercise) {
+  return ("steps" in body ? body.steps : [body]).map((task) => task.kind);
+}
+
 function quizIssues(
   vocabulary: ReturnType<typeof collectLessonVocabulary>,
   block: Record<string, unknown>,
@@ -913,6 +995,51 @@ function quizIssues(
         );
       }
     }
+    const rawOptions = Array.isArray(row?.options) ? row.options : undefined;
+    if (rawOptions && inRange && typeof correct === "number") {
+      const missing = rawOptions.flatMap((option, optionIndex) =>
+        optionIndex !== correct && optionFeedbackMissing(option) ? [optionIndex] : [],
+      );
+      if (missing.length) {
+        const first = missing[0]!;
+        const numbers = missing.map((optionIndex) => optionIndex + 1);
+        issues.push(
+          draft(
+            {
+              ...base,
+              code: "quiz_option_missing_feedback",
+              severity: "warning",
+              optionIndex: first,
+              patchPath: `${questionPath}.options[${first}].feedback`,
+              message: `${where} is missing feedback on option${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")}. Explain the misconception in each incorrect option.`,
+            },
+            topicIndex,
+            lessonIndex,
+          ),
+        );
+      }
+    }
+  }
+  const missingVariants = questions.flatMap((question, index) =>
+    questionVariantsMissing(asRecord(question)) ? [index] : [],
+  );
+  if (missingVariants.length) {
+    const first = missingVariants[0]!;
+    const numbers = missingVariants.map((index) => index + 1);
+    issues.push(
+      draft(
+        {
+          code: "quiz_missing_variant",
+          severity: "warning",
+          ...place,
+          questionIndex: first,
+          patchPath: `questions[${first}].variants`,
+          message: `Quiz Block ${blockId} in ${lessonLabel(lesson)} has no Question Variant for question${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")}. Add a Re-ask wording so Practice does not repeat the same prompt.`,
+        },
+        topicIndex,
+        lessonIndex,
+      ),
+    );
   }
   return issues;
 }
@@ -1298,6 +1425,15 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         issues.push(draft({ ...warning, severity: "warning", slugs: [], exerciseId }));
     }
   }
+  const exerciseTextsByLesson = new Map<string, string[]>();
+  for (const exercise of input.exercises ?? []) {
+    const texts = [...exerciseLearnerTexts(exercise.body)];
+    for (const lessonId of new Set([...exercise.unlockedBy, ...exercise.relatedLessons])) {
+      const current = exerciseTextsByLesson.get(lessonId);
+      if (current) current.push(...texts);
+      else exerciseTextsByLesson.set(lessonId, [...texts]);
+    }
+  }
   const lessonVocabulary = new Map<TrackCheckLesson, ReturnType<typeof collectLessonVocabulary>>();
   const topicWords = new Map<string, Set<string>>();
   const topicTeachingWords = new Map<string, Set<string>>();
@@ -1450,8 +1586,17 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
       }
       if (lesson.terms?.length) {
+        const quizTexts: string[] = [];
+        for (const record of (blocks ?? []).map(asRecord)) {
+          if (record?.type !== "quiz" || !Array.isArray(record.questions)) continue;
+          for (const question of record.questions) {
+            const row = asRecord(question);
+            if (row) quizTexts.push(...quizTermScanTexts(row));
+          }
+        }
+        const exerciseTexts = exerciseTextsByLesson.get(lesson.id) ?? [];
         for (const [index, term] of lesson.terms.entries()) {
-          if (!vocabulary.seenTerms.has(term.id))
+          if (!vocabulary.seenTerms.has(term.id)) {
             issues.push(
               draft(
                 {
@@ -1465,6 +1610,22 @@ function contentIssues(input: TrackCheckInput): Draft[] {
                 lessonIndex,
               ),
             );
+            continue;
+          }
+          if (termOccursIn(term, quizTexts) || termOccursIn(term, exerciseTexts)) continue;
+          issues.push(
+            draft(
+              {
+                ...place,
+                code: "lesson_term_never_tested",
+                severity: "warning",
+                patchPath: `terms[${index}]`,
+                message: `Term "${term.term}" (${term.id}) is never tested in this Lesson’s Quiz or a linked Track Exercise.`,
+              },
+              topicIndex + 1,
+              lessonIndex,
+            ),
+          );
         }
       }
       const records = (blocks ?? []).map(asRecord);
@@ -1739,6 +1900,61 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         message: `The Track has ${trackSkew.count} of ${trackSkew.total} correct answers at correctIndex ${trackSkew.index}.`,
       }),
     );
+  }
+  const kindCounts = new Map<string, number>();
+  let kindTotal = 0;
+  for (const exercise of input.exercises ?? []) {
+    for (const kind of exerciseKinds(exercise.body)) {
+      kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
+      kindTotal += 1;
+    }
+  }
+  if (kindTotal >= KIND_SKEW_MIN_TASKS) {
+    let dominant: (typeof scorecardExerciseKinds)[number] = scorecardExerciseKinds[0];
+    let dominantCount = 0;
+    for (const kind of scorecardExerciseKinds) {
+      const count = kindCounts.get(kind) ?? 0;
+      if (count > dominantCount) {
+        dominant = kind;
+        dominantCount = count;
+      }
+    }
+    const distinct = scorecardExerciseKinds.filter((kind) => (kindCounts.get(kind) ?? 0) > 0);
+    const skewedKind =
+      distinct.length < 2 ||
+      dominantCount * KIND_SKEW_SHARE_DENOMINATOR >= kindTotal * KIND_SKEW_SHARE_NUMERATOR;
+    if (skewedKind) {
+      const unused = scorecardExerciseKinds.filter((kind) => !kindCounts.get(kind));
+      const share = Math.round((dominantCount / kindTotal) * 100);
+      issues.push(
+        draft({
+          code: "track_exercise_kind_skew",
+          severity: "warning",
+          slugs: [],
+          message: `Track Exercises use ${dominant} for ${dominantCount} of ${kindTotal} tasks (${share}%). Unused kinds: ${unused.length ? unused.join(", ") : "none"}. Mix write, fix, predict, order, answer and explain.`,
+        }),
+      );
+    }
+  }
+  if (topics.length && (input.exercises?.length ?? 0) >= EASY_RAMP_MIN_EXERCISES) {
+    const lessonTopic = new Map(
+      topics.flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, topic.topicId] as const)),
+    );
+    const early = earlyTopicIds(
+      topics.map((topic, index) => ({ id: topic.topicId, position: index })),
+    );
+    const hasRamp = (input.exercises ?? []).some((exercise) =>
+      isEasyEntryExercise(exercise.body, exercise.unlockedBy, lessonTopic, early),
+    );
+    if (!hasRamp)
+      issues.push(
+        draft({
+          code: "track_missing_easy_ramp",
+          severity: "warning",
+          slugs: [],
+          message: "Add an easy Track Exercise unlocked only by Lessons in the first two Topics.",
+        }),
+      );
   }
   if (input.description !== undefined) {
     const text = input.description?.trim() ?? "";

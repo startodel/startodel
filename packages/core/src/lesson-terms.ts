@@ -181,6 +181,13 @@ const fields = new Map([
   ["diagram", "caption"],
 ]);
 
+/** True when a Term name or alias occurs in text with the glossary word-boundary rules. */
+export function lessonTermOccursIn(text: string, term: LessonTerms[number]) {
+  const seen = new Set<string>();
+  markText(textToken(text), { patterns: termPatterns([term]), seen });
+  return seen.has(term.id);
+}
+
 /** One pass in Lesson order. Only fields containing a first occurrence need special rendering. */
 export function lessonTermOccurrences(
   blocks: readonly unknown[],

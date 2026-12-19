@@ -12,7 +12,15 @@ import {
 } from "./scorecard-model.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
-const kinds = ["write", "fix", "predict", "order", "answer", "explain"] as const;
+export const scorecardExerciseKinds = [
+  "write",
+  "fix",
+  "predict",
+  "order",
+  "answer",
+  "explain",
+] as const;
+const kinds = scorecardExerciseKinds;
 const tiers = ["nudge", "concept", "near-solution"] as const;
 const teachingWarnings = new Set([
   "teaching_forward_reference",
@@ -34,6 +42,33 @@ function authority(issue: TrackCheckIssue): [TargetKind, string | undefined] {
 }
 const position = (a: { position: number; id: string }, b: { position: number; id: string }) =>
   a.position - b.position || compareText(a.id, b.id);
+
+/** First two Topics by position, the window an easy-entry Exercise must unlock from. */
+export function earlyTopicIds(topics: readonly { id: string; position: number }[]) {
+  return new Set(
+    [...topics]
+      .sort(position)
+      .slice(0, 2)
+      .map((t) => t.id),
+  );
+}
+
+/**
+ * Scorecard easy entry: an easy Exercise whose unlockedBy is non-empty and lies
+ * entirely in the first two Topics by position.
+ */
+export function isEasyEntryExercise(
+  body: { difficulty?: string },
+  unlockedBy: readonly string[],
+  lessonTopic: ReadonlyMap<string, string>,
+  early: ReadonlySet<string>,
+) {
+  return (
+    body.difficulty === "easy" &&
+    unlockedBy.length > 0 &&
+    unlockedBy.every((lesson) => early.has(lessonTopic.get(lesson) ?? ""))
+  );
+}
 
 function collectExecution(s: Facts, input: TrackScorecardInput) {
   for (const item of input.verifications) {
@@ -66,12 +101,7 @@ function collectExecution(s: Facts, input: TrackScorecardInput) {
 }
 function collectPractice(s: Facts, { topics, exercises, track }: TrackScorecardInput) {
   const byLesson = new Map(topics.flatMap((t) => t.lessons.map((l) => [l.id, t.id] as const)));
-  const early = new Set(
-    [...topics]
-      .sort(position)
-      .slice(0, 2)
-      .map((t) => t.id),
-  );
+  const early = earlyTopicIds(topics);
   const coverage = new Set<string>();
   const coveredKinds = new Set<string>();
   let easy = false;
@@ -80,12 +110,7 @@ function collectPractice(s: Facts, { topics, exercises, track }: TrackScorecardI
       const parent = byLesson.get(lesson);
       if (parent) coverage.add(parent);
     }
-    if (
-      body.difficulty === "easy" &&
-      unlockedBy.length > 0 &&
-      unlockedBy.every((l) => early.has(byLesson.get(l) ?? ""))
-    )
-      easy = true;
+    if (isEasyEntryExercise(body, unlockedBy, byLesson, early)) easy = true;
     const steps = "steps" in body ? body.steps : [body];
     const missingHints = steps.flatMap((task) =>
       tiers

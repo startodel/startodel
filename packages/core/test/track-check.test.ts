@@ -37,8 +37,11 @@ function question(correctIndex: number, options = ["first", "second", "third"]) 
   questionNumber += 1;
   return {
     prompt: `Run order ${questionNumber}`,
-    options: options.map((text) => ({ text })),
+    options: options.map((text, index) =>
+      index === correctIndex ? { text } : { text, feedback: `Not ${text}.` },
+    ),
     correctIndex,
+    variants: [{ prompt: `Order check ${questionNumber}` }],
   };
 }
 
@@ -388,12 +391,41 @@ test("Quiz questions report a bad correctIndex, too few options and duplicates",
   const result = report([
     lesson([
       quiz([
-        { prompt: "Missing", options: [{ text: "a" }, { text: "b" }] },
-        { prompt: "High", options: [{ text: "a" }, { text: "b" }], correctIndex: 2 },
-        { prompt: "Fraction", options: [{ text: "a" }, { text: "b" }], correctIndex: 0.5 },
-        { prompt: "Negative", options: [{ text: "a" }, { text: "b" }], correctIndex: -1 },
-        { prompt: "One", options: [{ text: "only" }], correctIndex: 0 },
-        { prompt: "Copied", options: [{ text: "same" }, { text: " same " }], correctIndex: 0 },
+        {
+          prompt: "Missing",
+          options: [{ text: "a" }, { text: "b", feedback: "Not a." }],
+          variants: [{ prompt: "Missing again" }],
+        },
+        {
+          prompt: "High",
+          options: [{ text: "a" }, { text: "b", feedback: "Not a." }],
+          correctIndex: 2,
+          variants: [{ prompt: "High again" }],
+        },
+        {
+          prompt: "Fraction",
+          options: [{ text: "a" }, { text: "b", feedback: "Not a." }],
+          correctIndex: 0.5,
+          variants: [{ prompt: "Fraction again" }],
+        },
+        {
+          prompt: "Negative",
+          options: [{ text: "a" }, { text: "b", feedback: "Not a." }],
+          correctIndex: -1,
+          variants: [{ prompt: "Negative again" }],
+        },
+        {
+          prompt: "One",
+          options: [{ text: "only" }],
+          correctIndex: 0,
+          variants: [{ prompt: "One again" }],
+        },
+        {
+          prompt: "Copied",
+          options: [{ text: "same" }, { text: " same ", feedback: "Same text." }],
+          correctIndex: 0,
+          variants: [{ prompt: "Copied again" }],
+        },
         question(1),
       ]),
       quiz([], "empty"),
@@ -521,7 +553,12 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
         question(1),
         question(1),
         question(1),
-        { prompt: "Broken", options: [{ text: "a" }, { text: "b" }], correctIndex: 9 },
+        {
+          prompt: "Broken",
+          options: [{ text: "a" }, { text: "b", feedback: "Not a." }],
+          correctIndex: 9,
+          variants: [{ prompt: "Broken again" }],
+        },
       ]),
     ]),
   ]);
@@ -836,7 +873,14 @@ test("saved Lesson size warnings name the same thresholds and stay silent at the
 });
 
 function asked(prompt: string, correctIndex: number, options: string[]) {
-  return { prompt, options: options.map((text) => ({ text })), correctIndex };
+  return {
+    prompt,
+    options: options.map((text, index) =>
+      index === correctIndex ? { text } : { text, feedback: `${text} misses the point.` },
+    ),
+    correctIndex,
+    variants: [{ prompt: `${prompt} again` }],
+  };
 }
 
 test.each([
@@ -2678,4 +2722,380 @@ test("exercise_order_spoiler flags leading ordinals in English and Russian and i
       ],
     }),
   ).toEqual([]);
+});
+
+function completeQuestion(
+  prompt: string,
+  correctIndex: number,
+  options: { text: string; feedback?: string }[],
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    prompt,
+    options,
+    correctIndex,
+    variants: [{ prompt: `${prompt} again` }],
+    ...extra,
+  };
+}
+
+function practiceBody(
+  kind: "write" | "fix" | "predict" | "order" | "answer" | "explain",
+  difficulty: "easy" | "medium" | "hard" = "medium",
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    type: "exercise" as const,
+    title: "Practice",
+    introduction: "Apply the idea.",
+    statement: {
+      goal: "Solve the case.",
+      requirements: [],
+      examples: [],
+      constraints: [],
+      estimatedMinutes: 5,
+    },
+    difficulty,
+    capstone: false,
+    kind,
+    files: [],
+    checks: [],
+    hints: [],
+    explanation: "Done.",
+    ...extra,
+  };
+}
+
+test("quiz_option_missing_feedback warns once per question and skips the correct option", () => {
+  const missing = report([
+    lesson([
+      quiz([
+        completeQuestion("Pick one", 0, [
+          { text: "Right" },
+          { text: "Wrong" },
+          { text: "Also wrong", feedback: "   " },
+        ]),
+      ]),
+    ]),
+  ]);
+  expect(missing.issues.filter((issue) => issue.code === "quiz_option_missing_feedback")).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      questionIndex: 0,
+      optionIndex: 1,
+      patchPath: "questions[0].options[1].feedback",
+      message: expect.stringMatching(/options 2, 3/),
+    }),
+  ]);
+  const quiet = report([
+    lesson([
+      quiz([
+        completeQuestion("Pick one", 0, [
+          { text: "Right" },
+          { text: "Wrong", feedback: "That confuses the order." },
+        ]),
+      ]),
+    ]),
+  ]);
+  expect(quiet.issues.filter((issue) => issue.code === "quiz_option_missing_feedback")).toEqual([]);
+});
+
+test("quiz_missing_variant warns once per Quiz Block and lists the questions", () => {
+  const missing = report([
+    lesson([
+      quiz([
+        {
+          prompt: "First",
+          options: [{ text: "A" }, { text: "B", feedback: "Not A." }],
+          correctIndex: 0,
+        },
+        completeQuestion("Second", 1, [{ text: "A", feedback: "Not B." }, { text: "B" }]),
+        {
+          prompt: "Third",
+          options: [{ text: "A" }, { text: "B", feedback: "Not A." }],
+          correctIndex: 0,
+          variants: [],
+        },
+      ]),
+    ]),
+  ]);
+  expect(missing.issues.filter((issue) => issue.code === "quiz_missing_variant")).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      questionIndex: 0,
+      patchPath: "questions[0].variants",
+      message: expect.stringMatching(/questions 1, 3/),
+    }),
+  ]);
+  const quiet = report([
+    lesson([
+      quiz([completeQuestion("First", 0, [{ text: "A" }, { text: "B", feedback: "Not A." }])]),
+    ]),
+  ]);
+  expect(quiet.issues.filter((issue) => issue.code === "quiz_missing_variant")).toEqual([]);
+});
+
+test("lesson_term_never_tested matches RU and EN Terms, aliases and linked Exercises", () => {
+  const taught = (markdown: string, terms: TrackCheckLesson["terms"], questions: unknown[]) =>
+    report([
+      {
+        ...lesson([theory("idea", markdown), quiz(questions as Record<string, unknown>[])]),
+        terms,
+      } as TrackCheckLesson,
+    ]);
+  const unused = taught(
+    "A clock.",
+    [{ id: "timer", term: "timer", definition: "A clock." }],
+    [
+      completeQuestion("When does it run?", 0, [
+        { text: "Later" },
+        { text: "Now", feedback: "The task is still running." },
+      ]),
+    ],
+  );
+  expect(unused.issues.filter((issue) => issue.code === "lesson_term_unused")).toHaveLength(1);
+  expect(unused.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual([]);
+
+  const untested = taught(
+    "A timer waits.",
+    [{ id: "timer", term: "timer", definition: "A clock." }],
+    [
+      completeQuestion("When does it run?", 0, [
+        { text: "Later" },
+        { text: "Now", feedback: "The task is still running." },
+      ]),
+    ],
+  );
+  expect(untested.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      patchPath: "terms[0]",
+      lessonId,
+    }),
+  ]);
+
+  const alias = taught(
+    "A timer waits.",
+    [{ id: "timer", term: "timer", aliases: ["clock"], definition: "A clock." }],
+    [
+      completeQuestion("What does the clock measure?", 0, [
+        { text: "Delay" },
+        { text: "Order", feedback: "Order is the queue." },
+      ]),
+    ],
+  );
+  expect(alias.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual([]);
+
+  const russian = taught(
+    "Таймер ждёт.",
+    [{ id: "timer", term: "Таймер", definition: "Часы." }],
+    [
+      completeQuestion("Когда сработает таймер?", 0, [
+        { text: "Позже" },
+        { text: "Сейчас", feedback: "Задача ещё выполняется." },
+      ]),
+    ],
+  );
+  expect(russian.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual([]);
+
+  const noTerms = report([
+    lesson([
+      theory("idea", "A timer waits."),
+      quiz([
+        completeQuestion("When does it run?", 0, [
+          { text: "Later" },
+          { text: "Now", feedback: "The task is still running." },
+        ]),
+      ]),
+    ]),
+  ]);
+  expect(noTerms.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual([]);
+
+  const viaExercise = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent: [
+      {
+        ...topic,
+        lessons: [
+          {
+            ...lesson([
+              theory("idea", "A timer waits."),
+              quiz([
+                completeQuestion("When does it run?", 0, [
+                  { text: "Later" },
+                  { text: "Now", feedback: "The task is still running." },
+                ]),
+              ]),
+            ]),
+            terms: [{ id: "timer", term: "timer", definition: "A clock." }],
+          },
+        ],
+      },
+    ],
+    exercises: [
+      {
+        id: "ex-1",
+        unlockedBy: [lessonId],
+        relatedLessons: [],
+        body: practiceBody("explain", "easy", {
+          statement: {
+            goal: "Name the timer.",
+            requirements: [],
+            examples: [],
+            constraints: [],
+            estimatedMinutes: 5,
+          },
+        }) as never,
+      },
+    ],
+  });
+  expect(viaExercise.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toEqual(
+    [],
+  );
+
+  const codeOnly = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent: [
+      {
+        ...topic,
+        lessons: [
+          {
+            ...lesson([
+              theory("idea", "A timer waits."),
+              quiz([
+                completeQuestion("When does it run?", 0, [
+                  { text: "Later" },
+                  { text: "Now", feedback: "The task is still running." },
+                ]),
+              ]),
+            ]),
+            terms: [{ id: "timer", term: "timer", definition: "A clock." }],
+          },
+        ],
+      },
+    ],
+    exercises: [
+      {
+        id: "ex-1",
+        unlockedBy: [lessonId],
+        relatedLessons: [],
+        body: practiceBody("write", "easy", {
+          files: [{ path: "main.js", role: "starter", content: "const timer = 1;" }],
+        }) as never,
+      },
+    ],
+  });
+  expect(codeOnly.issues.filter((issue) => issue.code === "lesson_term_never_tested")).toHaveLength(
+    1,
+  );
+});
+
+test("track_exercise_kind_skew fires from five tasks and an 80 percent share", () => {
+  const lessons = inRangeLessons();
+  const run = (kinds: Array<"write" | "predict">) =>
+    report(lessons, {
+      exercises: kinds.map((kind, index) => ({
+        id: "ex-" + index,
+        unlockedBy: [lessonId],
+        relatedLessons: [],
+        body: practiceBody(kind, "easy") as never,
+      })),
+    });
+  expect(
+    run(["write", "write", "write", "write"]).issues.filter(
+      (issue) => issue.code === "track_exercise_kind_skew",
+    ),
+  ).toEqual([]);
+  expect(
+    run(["write", "write", "write", "write", "write"]).issues.filter(
+      (issue) => issue.code === "track_exercise_kind_skew",
+    ),
+  ).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      message: expect.stringMatching(/write.*5 of 5.*predict/),
+    }),
+  ]);
+  expect(
+    run(["write", "write", "write", "write", "predict"]).issues.filter(
+      (issue) => issue.code === "track_exercise_kind_skew",
+    ),
+  ).toEqual([
+    expect.objectContaining({
+      message: expect.stringMatching(/write.*4 of 5.*80%/),
+    }),
+  ]);
+  expect(
+    run(["write", "write", "write", "predict", "predict"]).issues.filter(
+      (issue) => issue.code === "track_exercise_kind_skew",
+    ),
+  ).toEqual([]);
+});
+
+test("track_missing_easy_ramp warns when no easy Exercise unlocks in the first two Topics", () => {
+  const topicAt = (slug: string, topicId: string, id: string) => ({
+    slug,
+    topicId,
+    lessons: [
+      lesson(
+        [
+          ...referenceBlocks,
+          theory(),
+          quiz([
+            completeQuestion("Ready?", 0, [
+              { text: "Yes" },
+              { text: "No", feedback: "Read the Lesson." },
+            ]),
+          ]),
+        ],
+        id,
+        slug,
+      ),
+    ],
+  });
+  const topicsContent = [
+    topicAt("one", "t1", "l1"),
+    topicAt("two", "t2", "l2"),
+    topicAt("three", "t3", "l3"),
+  ];
+  const exercise = (
+    id: string,
+    unlockedBy: string[],
+    difficulty: "easy" | "medium" | "hard" = "medium",
+  ) => ({
+    id,
+    unlockedBy,
+    relatedLessons: [] as string[],
+    body: practiceBody("write", difficulty) as never,
+  });
+  const late = checkTrack({
+    topics: ["one", "two", "three"],
+    edges: [],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent,
+    exercises: [exercise("a", ["l3"], "easy"), exercise("b", ["l2"]), exercise("c", ["l1"])],
+  });
+  expect(late.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([
+    expect.objectContaining({ severity: "warning", slugs: [] }),
+  ]);
+  const early = checkTrack({
+    topics: ["one", "two", "three"],
+    edges: [],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent,
+    exercises: [exercise("a", ["l1"], "easy"), exercise("b", ["l2"]), exercise("c", ["l3"])],
+  });
+  expect(early.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([]);
+  const few = checkTrack({
+    topics: ["one", "two", "three"],
+    edges: [],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent,
+    exercises: [exercise("a", ["l3"], "easy"), exercise("b", ["l2"])],
+  });
+  expect(few.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([]);
 });
