@@ -60,6 +60,9 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
         const topic = (await data.getTopicBySlug("cost"))!;
         expect(track.audience).toBeNull();
         expect(topic.objectives).toEqual([]);
+        // A run created before the rubric column remains readable after the additive migration.
+        expect(await data.listAuditRuns(track.id)).toMatchObject([{ rubric: null }]);
+        expect((await data.getTrackAudit(track.id))!.latestRubric).toBeNull();
         const subjects = async () => (await data.getTrackAudit(track.id))!.subjects;
         expect(await subjects()).toMatchObject({
           track: { checked: true, level: "green" },

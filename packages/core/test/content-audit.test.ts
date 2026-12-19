@@ -3,6 +3,7 @@ import {
   codeOutputVerificationHash,
   exerciseVerificationHash,
   type StoredExercise,
+  AuditRubric,
   BlockAudit,
   SubjectAudit,
   blockHash,
@@ -10,6 +11,21 @@ import {
   subjectHash,
 } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
+
+test("a whole-Track rubric accepts five integer scores and an optional bounded comment", () => {
+  const valid = { accuracy: 1, clarity: 2, practice: 3, pacing: 4, style: 5 };
+  expect(AuditRubric.parse(valid)).toEqual(valid);
+  expect(AuditRubric.optional().parse(undefined)).toBeUndefined();
+  expect(AuditRubric.parse({ ...valid, comment: "x".repeat(2000) }).comment).toHaveLength(2000);
+  for (const key of Object.keys(valid)) {
+    for (const value of [0, 6, 3.5, "4", undefined]) {
+      expect(AuditRubric.safeParse({ ...valid, [key]: value }).success).toBe(false);
+    }
+  }
+  for (const extra of [{ mood: 5 }, { comment: 2 }, { comment: "x".repeat(2001) }]) {
+    expect(AuditRubric.safeParse({ ...valid, ...extra }).success).toBe(false);
+  }
+});
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {
   const question = { prompt: "π?", options: [{ text: "α" }, { text: "β" }], correctIndex: 0 };

@@ -14,7 +14,7 @@ Use `create_track_exercise` for practice after saving the required Lessons. Exer
 
 ## Lesson contract
 
-Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
+Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. When judging the sequence across Lessons, use the [flagship rubric](references/flagship-standard.md). Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
 
 Use one running scenario and address the learner as “you”. Introduce at most one new idea and one new term per Block. Avoid forward references in teaching text. Teach what the example needs now or leave it out.
 
