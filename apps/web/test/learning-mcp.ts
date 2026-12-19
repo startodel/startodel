@@ -4518,6 +4518,7 @@ export function learningMcpTests(
         "get_track_content",
         "get_track_exercise",
         "get_track_graph",
+        "get_track_scorecard",
         "get_translation_status",
         "list_audit_runs",
         "list_due_reviews",

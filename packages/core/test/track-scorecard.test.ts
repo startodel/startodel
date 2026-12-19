@@ -517,3 +517,40 @@ test("a current green subject and stale green subject cannot both contribute to 
   expect(scoreTrack(f).tier).toBe("invite_ready");
   expect(byDim(f, "audits").metrics).toMatchObject({ subjectsGreenPct: 0, red: 0, unchecked: 1 });
 });
+
+test("selecting a second language credits only the available translation evidence", () => {
+  const f = fixture();
+  f.targetLanguages = ["en"];
+  f.singleLanguageRequested = true;
+  const gain = () =>
+    scoreTrack(f).nextActions.find((a) => a.code === "flagship_needs_second_language")!
+      .estimatedGain;
+  const rescoreGain = () =>
+    Math.max(
+      0,
+      scoreTrack({ ...f, targetLanguages: ["en", "ru"], singleLanguageRequested: false })
+        .overallScore - scoreTrack(f).overallScore,
+    );
+  expect(gain()).toBe(rescoreGain());
+  expect(gain()).toBeGreaterThan(0);
+  f.translations.track.languages[1]!.status = "missing";
+  expect(gain()).toBe(rescoreGain());
+  expect(gain()).toBe(0);
+  f.translations.availableLanguages = ["en"];
+  f.translations.track.languages[1]!.status = "up_to_date";
+  expect(gain()).toBe(0);
+});
+test("glossary coverage uses learner-facing question, option and variant prose, not code", () => {
+  const f = fixture(),
+    q = question(f);
+  q.prompt = "What happens?";
+  q.code = { language: "javascript", source: "queue()" };
+  q.variants = [{ code: { language: "javascript", source: "QUEUE()" } }];
+  const coverage = () => byDim(f, "quizzes").metrics.glossaryTermsTestedPct;
+  expect(coverage()).toBe(0);
+  q.variants[0]!.prompt = "Explain the QUEUE.";
+  expect(coverage()).toBe(100);
+  delete q.variants[0]!.prompt;
+  q.options[0]!.text = "A queue";
+  expect(coverage()).toBe(100);
+});

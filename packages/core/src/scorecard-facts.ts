@@ -270,11 +270,7 @@ function collectContent(
             );
           laterQuizText.push(
             q.prompt.toLowerCase(),
-            ...variants.flatMap((v) =>
-              [v.prompt, v.code?.source]
-                .filter((f): f is string => !!f)
-                .map((f) => f.toLowerCase()),
-            ),
+            ...variants.flatMap((v) => (v.prompt ? [v.prompt.toLowerCase()] : [])),
           );
           for (const [i, opt] of q.options.entries()) {
             laterQuizText.push(opt.text.toLowerCase());
@@ -362,8 +358,8 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
   ];
   s.add("targetLanguageCount", languages.length);
   if (input.singleLanguageRequested) s.add("singleTarget");
-  for (const language of languages) {
-    const gaps = entities.flatMap((e) => {
+  function gapsFor(language: string) {
+    return entities.flatMap((e) => {
       const status = e.languages.find((l) => l.language === language);
       const partial =
         status &&
@@ -375,10 +371,15 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
       const missing =
         !status || status.status === "missing" || (status.status === "up_to_date" && partial);
       const stale = status?.status === "stale";
-      if (language !== translations.primaryLanguage)
-        s.ratio("entitiesUpToDatePct", !missing && !stale);
       return missing || stale ? [{ e, reason: stale ? "stale" : "missing" }] : [];
     });
+  }
+  for (const language of languages) {
+    const gaps = gapsFor(language);
+    if (language !== translations.primaryLanguage) {
+      s.add("entitiesUpToDatePctTotal", entities.length);
+      s.add("entitiesUpToDatePct", entities.length - gaps.length);
+    }
     if (!gaps.length) s.add("synced");
     for (const { e, reason } of gaps) {
       s.add(reason);
@@ -401,27 +402,41 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
       );
     }
   }
-  if (languages.length < R.languages || input.singleLanguageRequested)
+  if (languages.length < R.languages || input.singleLanguageRequested) {
+    const candidate = translations.availableLanguages
+      .filter((l) => !languages.includes(l))
+      .sort(compareText)[0];
+    const delta: Repair = { singleTarget: -s.n("singleTarget") };
+    let message = "Request both target languages together.";
+    if (languages.length < R.languages) {
+      if (candidate) {
+        const gaps = gapsFor(candidate);
+        Object.assign(delta, {
+          targetLanguageCount: 1,
+          synced: Number(!gaps.length),
+          entitiesUpToDatePctTotal: entities.length,
+          entitiesUpToDatePct: entities.length - gaps.length,
+          missing: gaps.filter((g) => g.reason === "missing").length,
+          stale: gaps.filter((g) => g.reason === "stale").length,
+        });
+        message = "Include the Available Language " + candidate + " in targetLanguages.";
+      } else {
+        message = "Prepare a second Available Language before selecting it as a target.";
+      }
+    }
     s.gap(
       {
         dimension: "multilingual",
         targetKind: "track",
         targetId: track.id,
         code: "flagship_needs_second_language",
-        message: "Select a second Available Language and bring its Translations up to date.",
+        message,
         suggestedTool: T.translate,
       },
-      {
-        singleTarget: -s.n("singleTarget"),
-        ...(languages.length < R.languages && {
-          targetLanguageCount: 1,
-          synced: 1,
-          entitiesUpToDatePctTotal: entities.length,
-          entitiesUpToDatePct: entities.length,
-        }),
-      },
+      delta,
       ["flagship_needs_second_language"],
     );
+  }
   return languages;
 }
 function collectIssues(s: Facts, { track, report }: TrackScorecardInput) {
