@@ -5,7 +5,9 @@ import {
   type UntaughtQuizTerm,
 } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
+import { normalizeAnswer } from "./answer.ts";
 import {
+  distinctiveCodeLines,
   distinctiveHiddenTestLines,
   hiddenTestLineCopied,
   lessonTeachingIssues,
@@ -84,6 +86,10 @@ export type TrackCheckIssueCode =
   | "exercise_single_hint_tier"
   | "exercise_without_examples"
   | "exercise_hidden_test_leaks"
+  | "exercise_hint_leaks_solution"
+  | "exercise_answer_tolerance_suspicious"
+  | "exercise_answer_duplicate_accepted"
+  | "exercise_order_spoiler"
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_code_too_long"
@@ -240,6 +246,10 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "exercise_single_hint_tier",
   "exercise_without_examples",
   "exercise_hidden_test_leaks",
+  "exercise_hint_leaks_solution",
+  "exercise_answer_tolerance_suspicious",
+  "exercise_answer_duplicate_accepted",
+  "exercise_order_spoiler",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -1039,6 +1049,14 @@ export const MIN_WRITE_CHECKS = 3;
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">> &
   Pick<TrackCheckIssue, "stepId">;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
+const orderSpoiler =
+  /^\s*(?:\d+[.)]|step\s*\d+|шаг\s*\d+|first|second|third|then|finally|last|сначала|затем|потом|в конце|наконец)(?![\p{L}\p{N}_])/iu;
+
+function suspiciousTolerance(value: number, tolerance: number) {
+  if (!Number.isFinite(tolerance)) return true;
+  if (value === 0) return tolerance >= 1;
+  return tolerance >= Math.abs(value);
+}
 
 export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
   const issues: ExerciseWarning[] = [];
@@ -1126,6 +1144,66 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
       if ("instructions" in task && typeof task.instructions === "string")
         inspect(prefix + "instructions", task.instructions);
       task.hints.forEach((hint, j) => inspect(`${prefix}hints[${j}].text`, hint.text));
+    }
+    const starterLines = new Set(
+      task.files
+        .filter((file) => file.role === "starter")
+        .flatMap((file) => file.content.split(/[\r\n]/).map((line) => line.trim())),
+    );
+    const solutionLines = new Set<string>();
+    for (const file of task.files)
+      if (file.role === "solution")
+        for (const line of distinctiveCodeLines(file.content))
+          if (!starterLines.has(line)) solutionLines.add(line);
+    if (solutionLines.size)
+      task.hints.forEach((hint, j) => {
+        for (const line of solutionLines)
+          if (hiddenTestLineCopied(hint.text, line)) {
+            warn(
+              "exercise_hint_leaks_solution",
+              `${prefix}hints[${j}]`,
+              "Remove the copied solution line from this Hint.",
+            );
+            break;
+          }
+      });
+    if (task.kind === "answer") {
+      if (
+        task.mode === "number" &&
+        task.value !== undefined &&
+        task.tolerance !== undefined &&
+        suspiciousTolerance(task.value, task.tolerance)
+      )
+        warn(
+          "exercise_answer_tolerance_suspicious",
+          prefix + "tolerance",
+          "Keep the tolerance smaller than the accepted value so the range cannot span zero.",
+        );
+      if (task.mode === "text" && task.acceptedAnswers) {
+        const seen = new Map<string, number>();
+        task.acceptedAnswers.forEach((answer, j) => {
+          const key = normalizeAnswer(answer);
+          if (!key) return;
+          if (seen.has(key))
+            warn(
+              "exercise_answer_duplicate_accepted",
+              `${prefix}acceptedAnswers[${j}]`,
+              "Remove the duplicate accepted answer after case, spacing and trailing punctuation.",
+            );
+          else seen.set(key, j);
+        });
+      }
+    }
+    if (task.kind === "order")
+      task.items.forEach((item, k) => {
+        if (orderSpoiler.test(item.text))
+          warn(
+            "exercise_order_spoiler",
+            `${prefix}items[${k}].text`,
+            "Remove the leading ordinal from this item.",
+          );
+      });
+    if (hidden.size) {
       task.checks.forEach((check, j) => {
         inspect(`${prefix}checks[${j}].onFail`, check.onFail);
         inspect(`${prefix}checks[${j}].title`, check.title);

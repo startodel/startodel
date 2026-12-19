@@ -2749,12 +2749,12 @@ export function learningMcpTests(
       const { fake, call } = await runnerFixture();
       const { steps, ...shared } = structuredClone(exerciseV2);
       const exercise = { ...shared, ...steps[0]!, kind: "write" };
-      fake.replies.push(checkReport("private-id"), checkReport());
+      fake.replies.push(checkReport("private-id"), checkReport(), checkReport("private-id"));
       expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
         { code: "exercise_too_few_checks", patchPath: "checks" },
         { status: "not_verified", target: "example", patchPath: "statement.examples[0].output" },
       ]);
-      expect(fake.requests).toHaveLength(2);
+      expect(fake.requests).toHaveLength(3);
       exercise.files[2]!.path = "main.js";
       exercise.files[1]!.content = 'console.log(+require("node:fs").readFileSync(0, "utf8") + 1)';
       exercise.statement.examples = [
@@ -2765,6 +2765,8 @@ export function learningMcpTests(
       fake.replies.push(
         checkReport("positive"),
         checkReport(),
+        checkReport("private-id"),
+        checkReport("private-id"),
         { stdout: "3\n" },
         { stdout: "4\n", stderr: "SECRET" },
         { stdout: "SECRET", stdoutTruncated: true },
@@ -2776,7 +2778,7 @@ export function learningMcpTests(
         { status: "not_verified", target: "example", patchPath: "statement.examples[2].output" },
       ]);
       expect(JSON.stringify(result)).not.toContain("SECRET");
-      expect(fake.requests.slice(4)).toMatchObject(
+      expect(fake.requests.slice(7)).toMatchObject(
         ["2\n", "3", "4"].map((stdin) => ({
           command: "run",
           stdin,
@@ -3428,9 +3430,10 @@ export function learningMcpTests(
         unlockedBy: [id],
         body: { ...shared, steps },
       });
-      for (let i = 0; i < 11; i++) fake.replies.push(checkReport("positive"), checkReport());
+      for (let i = 0; i < 11; i++)
+        fake.replies.push(checkReport("positive"), checkReport(), checkReport("private-id"));
       const batch = await call("validate_exercise", ref);
-      expect(fake.requests).toHaveLength(12);
+      expect(fake.requests).toHaveLength(18);
       expect(batch.exercises).toMatchObject([
         {
           exerciseId: saved.id,
@@ -3439,7 +3442,7 @@ export function learningMcpTests(
         },
       ]);
       const single = await call("validate_exercise", { exerciseId: saved.id });
-      expect(fake.requests).toHaveLength(22);
+      expect(fake.requests).toHaveLength(28);
       expect(single.findings).toContainEqual(
         expect.objectContaining({ stepId: "s5", reason: "run_limit" }),
       );
@@ -3529,7 +3532,13 @@ export function learningMcpTests(
       };
       for (const step of edits) {
         const before = fake.requests.length;
-        fake.replies.push(checkReport("positive"), checkReport(), { stdout: "other" });
+        fake.replies.push(
+          checkReport("positive"),
+          checkReport(),
+          checkReport("private-id"),
+          checkReport("private-id"),
+          { stdout: "other" },
+        );
         const result = await call("validate_exercise", { exercise, stepId: step.id });
         expect(result.findings).toContainEqual(
           expect.objectContaining({
@@ -3539,6 +3548,8 @@ export function learningMcpTests(
           }),
         );
         expect(fake.requests.slice(before)).toMatchObject([
+          { command: "test" },
+          { command: "test" },
           { command: "test" },
           { command: "test" },
           {
@@ -3604,9 +3615,14 @@ export function learningMcpTests(
         steps: [predictionStep, write],
         statement: { ...exerciseV2.statement, examples: [{ input: "2", output: "OK\n" }] },
       };
-      fake.replies.push({ stdout: "OK\n" }, checkReport("positive"), checkReport(), {
-        stdout: "3\n",
-      });
+      fake.replies.push(
+        { stdout: "OK\n" },
+        checkReport("positive"),
+        checkReport(),
+        checkReport("private-id"),
+        checkReport("private-id"),
+        { stdout: "3\n" },
+      );
       expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
         { code: "exercise_too_few_checks", stepId: write.id },
         {
@@ -3617,6 +3633,8 @@ export function learningMcpTests(
       ]);
       expect(fake.requests).toMatchObject([
         { command: "run", stdin: "", files: [{ path: "show.mjs" }] },
+        { command: "test" },
+        { command: "test" },
         { command: "test" },
         { command: "test" },
         {
@@ -3637,13 +3655,36 @@ export function learningMcpTests(
       const { fake, call } = await runnerFixture();
       const steps = Array.from({ length: 6 }, (_, i) => ({ ...exerciseV2.steps[0]!, id: "s" + i }));
       const exercise = { ...exerciseV2, steps };
-      for (let i = 0; i < 5; i++) fake.replies.push(checkReport("positive"), checkReport());
+      for (let i = 0; i < 5; i++)
+        fake.replies.push(checkReport("positive"), checkReport(), checkReport("private-id"));
       const result = await call("validate_exercise", { exercise });
-      expect(result.findings).toMatchObject([
-        { stepId: "s5", status: "not_verified", target: "starter", reason: "run_limit" },
-        { stepId: "s5", status: "not_verified", target: "solution", reason: "run_limit" },
-        { status: "not_verified", target: "example", reason: "ambiguous_example" },
-      ]);
+      expect(result.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            stepId: "s3",
+            status: "not_verified",
+            target: "solution",
+            reason: "run_limit",
+          }),
+          expect.objectContaining({
+            stepId: "s5",
+            status: "not_verified",
+            target: "starter",
+            reason: "run_limit",
+          }),
+          expect.objectContaining({
+            stepId: "s5",
+            status: "not_verified",
+            target: "solution",
+            reason: "run_limit",
+          }),
+          expect.objectContaining({
+            status: "not_verified",
+            target: "example",
+            reason: "ambiguous_example",
+          }),
+        ]),
+      );
       expect(fake.requests).toHaveLength(10);
       fake.status = 429;
       const limited = await call("validate_exercise", { exercise, stepId: "s5" });
@@ -3654,6 +3695,98 @@ export function learningMcpTests(
         { target: "example", status: "not_verified" },
       ]);
       expect(fake.requests).toHaveLength(11);
+    }, 15000);
+
+    test("validate_exercise reports weak hidden Checks and caches a weak Exercise as failed", async () => {
+      const { fake, call, ref, id } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const covered = {
+        ...steps[0]!,
+        kind: "write" as const,
+        checks: [
+          ...steps[0]!.checks,
+          {
+            id: "zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+        files: [
+          ...steps[0]!.files,
+          {
+            path: "zero-case.js",
+            role: "hiddenTest" as const,
+            content: "test('zero', () => assert.equal(inc(0), 1))",
+          },
+        ],
+      };
+      const tests: [string, string][] = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+        ["zero-case.js", "zero"],
+      ];
+      const report = (...failures: string[]) => runnerReport(tests, failures);
+      const weakEmpty = {
+        ...shared,
+        ...covered,
+        statement: { ...shared.statement, examples: [] },
+      };
+      fake.replies.push(report("positive", "private-id", "zero"), report(), report());
+      expect((await call("validate_exercise", { exercise: weakEmpty })).findings).toContainEqual(
+        expect.objectContaining({
+          code: "exercise_weak_checks",
+          probe: "empty",
+          patchPath: "checks",
+        }),
+      );
+
+      const stubbed = {
+        ...weakEmpty,
+        files: covered.files.map((file) =>
+          file.role === "starter" ? { ...file, path: "main.js" } : file,
+        ),
+        statement: { ...shared.statement, examples: [{ input: "2\n", output: "3\n" }] },
+      };
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        report("positive", "private-id", "zero"),
+        report(),
+        { stdout: "3\n" },
+      );
+      expect((await call("validate_exercise", { exercise: stubbed })).findings).toContainEqual(
+        expect.objectContaining({
+          code: "exercise_weak_checks",
+          probe: "first_example",
+          patchPath: "checks",
+        }),
+      );
+
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        report("positive", "private-id", "zero"),
+      );
+      expect(
+        (await call("validate_exercise", { exercise: weakEmpty })).findings.filter(
+          (finding: { code?: string }) => finding.code === "exercise_weak_checks",
+        ),
+      ).toEqual([]);
+
+      const { id: _id, ...body } = weakEmpty;
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      fake.replies.push(report("positive", "private-id", "zero"), report(), report());
+      await call("validate_exercise", { exerciseId: saved.id });
+      const cached = await call("validate_exercise", ref);
+      expect(cached.summary).toMatchObject({ cached: 1, failed: 1 });
+      expect(cached.exercises[0]).toMatchObject({
+        exerciseId: saved.id,
+        status: "failed",
+        findings: expect.arrayContaining([
+          expect.objectContaining({ code: "exercise_weak_checks", probe: "empty" }),
+        ]),
+      });
     }, 15000);
 
     test("only the author reading original Blocks receives Expected Output", async () => {
@@ -4404,6 +4537,7 @@ export function learningMcpTests(
         "exercise_starter_passes_all_checks",
         "exercise_solution_fails_checks",
         "exercise_example_mismatch",
+        "exercise_weak_checks",
         "exercise_not_verified",
         "incomplete_report",
         "runner_rate_limited",

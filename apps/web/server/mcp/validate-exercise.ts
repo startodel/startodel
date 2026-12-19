@@ -10,6 +10,8 @@ import {
   exerciseV2Issues,
   programEntry,
   programRunRequest,
+  NODE_RUNTIME,
+  PYTHON_RUNTIME,
   type RuntimeId,
   type ExerciseTask,
   type RunFile,
@@ -27,7 +29,7 @@ import {
 } from "./track-validation";
 import { id, type Register, type UserData } from "./register";
 
-export const writeStepWarnings = `exercise_without_examples flags missing Statement examples only for write and fix. Do not give examples for predict: stdout is the answer. For each write Step, exercise_too_few_checks flags fewer than ${MIN_WRITE_CHECKS} visible and hidden Checks combined. exercise_no_hints flags no Hints and exercise_single_hint_tier flags only one tier.`;
+export const writeStepWarnings = `exercise_without_examples flags missing Statement examples only for write and fix. Do not give examples for predict: stdout is the answer. For each write Step, exercise_too_few_checks flags fewer than ${MIN_WRITE_CHECKS} visible and hidden Checks combined. exercise_no_hints flags no Hints and exercise_single_hint_tier flags only one tier. exercise_hint_leaks_solution flags a Hint that copies a distinctive solution line.`;
 
 const input = z
   .strictObject({
@@ -162,6 +164,59 @@ function compareOutput(expected: string, result: RunResult | string): Outcome {
   return { passed: status === "match" };
 }
 
+function hiddenChecksPassed(task: ExerciseTask, outcome: Outcome) {
+  if ("reason" in outcome) return false;
+  const hidden = task.checks.filter((check) => check.visibility === "hidden").map(({ id }) => id);
+  if (!hidden.length) return false;
+  const failed = new Set((outcome.failures ?? []).map(({ id }) => id));
+  return hidden.every((id) => !failed.has(id));
+}
+
+function emptyProbeFiles(starters: Files): Files {
+  return starters.map((file) => ({ ...file, content: "" }));
+}
+
+function starterEqualsEmpty(starters: Files) {
+  return starters.every((file) => file.content === "");
+}
+
+function examplePrintStub(runtime: RuntimeId, output: string) {
+  const literal = JSON.stringify(output.endsWith("\n") ? output.slice(0, -1) : output);
+  if (runtime === PYTHON_RUNTIME.id)
+    return output.endsWith("\n") ? `print(${literal})\n` : `print(${literal}, end="")\n`;
+  if (runtime === NODE_RUNTIME.id)
+    return output.endsWith("\n")
+      ? `console.log(${literal})\n`
+      : `process.stdout.write(${JSON.stringify(output)})\n`;
+}
+
+function firstExampleStub(
+  task: ExerciseTask,
+  starters: Files,
+  solutions: Files,
+  examples: Examples,
+  runtime: RuntimeId | undefined,
+) {
+  const output = examples[0]?.output;
+  if (!output) return;
+  const program = solutionProgram(task, starters, solutions, runtime);
+  if (!program) return;
+  const content = examplePrintStub(program.runtime, output);
+  if (!content) return;
+  return starters.map((file) => ({ ...file, content }));
+}
+
+function plannedProbeRuns(task: ExerciseTask, examples: Examples, runtime: RuntimeId | undefined) {
+  if (task.kind !== "write" && task.kind !== "fix") return 0;
+  if (!task.checks.some((check) => check.visibility === "hidden")) return 0;
+  const starters = task.files.filter((file) => file.role === "starter");
+  const solutions = task.files.filter((file) => file.role === "solution");
+  let runs = 0;
+  if (!(task.kind === "fix" && starterEqualsEmpty(starters))) runs++;
+  if (firstExampleStub(task, starters, solutions, examples, runtime)) runs++;
+  return runs;
+}
+
 type Examples = ExerciseV2Input["statement"]["examples"];
 
 async function validateTask(
@@ -170,6 +225,7 @@ async function validateTask(
   examples: Examples,
   runtime: RuntimeId | undefined,
   run: Run,
+  statementExamples: Examples = examples,
 ) {
   const findings = [];
   const predict = task.kind === "predict";
@@ -223,6 +279,37 @@ async function validateTask(
               .map((c) => c.id),
           }),
         });
+      else if (
+        role === "solution" &&
+        outcome.passed &&
+        (task.kind === "write" || task.kind === "fix") &&
+        task.checks.some((check) => check.visibility === "hidden")
+      ) {
+        const probes: { probe: "empty" | "first_example"; files: Files; message: string }[] = [];
+        if (!(task.kind === "fix" && starterEqualsEmpty(starters)))
+          probes.push({
+            probe: "empty",
+            files: emptyProbeFiles(starters),
+            message: "Hidden Checks pass an empty starter.",
+          });
+        const stub = firstExampleStub(task, starters, solutions, statementExamples, runtime);
+        if (stub)
+          probes.push({
+            probe: "first_example",
+            files: stub,
+            message: "Hidden Checks pass a stub that prints the first example.",
+          });
+        for (const probe of probes) {
+          const probed = await checkFiles(task, starters, probe.files, runtime, run);
+          if (hiddenChecksPassed(task, probed))
+            findings.push({
+              patchPath: prefix + "checks",
+              code: "exercise_weak_checks",
+              probe: probe.probe,
+              message: probe.message,
+            });
+        }
+      }
     }
   }
 
@@ -274,6 +361,7 @@ async function validate(
       exampleSteps.length === 1 && exampleSteps[0]!.task === task ? examples : [],
       block.runtime,
       run,
+      examples,
     );
     for (const issue of issues) findings.push({ ...place, stepId, ...issue });
   }
@@ -351,6 +439,9 @@ async function validateTrack(
       needed++;
       return "preflight";
     });
+    const tasks = "steps" in body ? body.steps : [body];
+    for (const task of tasks)
+      needed += plannedProbeRuns(task, body.statement.examples, body.runtime);
     stopped = validationLimit(data.userId, deadline, needed);
     if (stopped) break;
     const runner = validationRunner(data.userId, deadline);
@@ -383,7 +474,7 @@ async function validateTrack(
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
     "validate_exercise",
-    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. Batch validation reuses unchanged conclusive results (summary.cached); set recheck for fresh runs. Full single-Exercise validation warms the cache. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. Batch validation reuses unchanged conclusive results (summary.cached); set recheck for fresh runs. Full single-Exercise validation warms the cache. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. After a write or fix solution passes, exercise_weak_checks reports Hidden Checks that also pass an empty starter or a stub that prints the first example. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
     async ({ exerciseId, stepId, exercise, trackId, exerciseCursor, recheck }) => {
       if (trackId) return validateTrack(data, trackId, exerciseCursor, recheck);
