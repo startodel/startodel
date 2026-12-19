@@ -348,6 +348,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiNavRail: "UiAppShell",
     UiDashboardAgenda: "UiDashboardOverview",
     UiDashboardWeek: "UiDashboardOverview",
+    UiReviewEntry: "UiReviewsOverview",
     UiNavProgramme: "UiAppShell",
     UiNavAccount: "UiNavRail",
     UiTabBar: "UiAppShell",
@@ -746,14 +747,14 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
   }
   for (const view of [list, practice, specimen])
     expect(view).not.toMatch(
-      /<UiReviewCard|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/,
+      /<UiReviewCard|<UiReviewEntry|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/,
     );
   const frame = sourceOf("components/ui/Practice.vue");
   expect(frame).toContain("<UiPracticeOutcome");
   expect(frame).toContain("<slot />");
   expect(frame).not.toContain("<UiQuiz");
   const overview = sourceOf("components/ui/ReviewsOverview.vue");
-  for (const tag of ["UiReviewCard", "UiTable", "UiReviewSchedule"])
+  for (const tag of ["UiReviewEntry", "UiSegmented", "UiTable", "UiReviewSchedule"])
     expect(overview).toContain("<" + tag);
 });
 

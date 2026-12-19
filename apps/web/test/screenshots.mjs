@@ -286,8 +286,11 @@ async function checkNarrowShowcase(page, visit) {
   }
   await visit("/ru/design/screens/reviews?chrome=0");
   await page.evaluate(() => document.fonts.ready);
-  assert.ok(await page.locator(".s-review .s-prompt").isVisible());
-  for (const selector of [".s-review", ".s-prompt", ".s-table"]) {
+  await page.locator(".s-reviews__future summary").click();
+  await page.locator(".s-table").waitFor();
+  await page.locator(".s-review-entry__actions button").first().click();
+  await page.locator(".s-prompt").waitFor();
+  for (const selector of [".s-review-entry", ".s-prompt", ".s-table"]) {
     const widths = await page
       .locator(selector)
       .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth));
@@ -296,6 +299,7 @@ async function checkNarrowShowcase(page, visit) {
       selector + " overflow " + widths,
     );
   }
+  await page.keyboard.press("Escape");
   await page.setViewportSize(viewport);
 }
 
@@ -1760,9 +1764,10 @@ async function exercise() {
     [me.user.id, by.tasks.id],
   );
   await visit("/reviews");
-  await page.getByRole("link", { name: "Practice Quiz" }).waitFor();
+  const practiceLink = page.locator('main a[href="/reviews/' + by.tasks.id + '/practice"]');
+  await practiceLink.waitFor();
   await shot("pr9-reviews");
-  await page.getByRole("link", { name: "Practice Quiz" }).click();
+  await practiceLink.click();
   async function answerPracticeQuiz({ miss = false, capture = false } = {}) {
     const form = page.locator("form.s-quiz");
     const copy = new URL(page.url()).pathname.startsWith("/ru/") ? ru : en;
@@ -2163,13 +2168,18 @@ async function exercise() {
     await page.locator(".s-course__row").first().waitFor();
     await page.getByRole("button", { name: "Действия с треком" }).waitFor();
     await shot("pr12-ru-track");
+    // The previous successful Practice Quiz moved this Topic into the future.
+    await db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [me.user.id, by.tasks.id],
+    );
     await visit("/ru/reviews");
-    await page.getByRole("link", { name: by.tasks.title, exact: true }).waitFor();
-    await page.getByText("Тренировочный тест: 2 из 2 верно", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: by.tasks.title, exact: true }).waitFor();
+    await page.getByText("Прошлый тест · 2 из 2", { exact: true }).waitFor();
     await shot("pr12-ru-grill-or-reviews");
 
     // Exercise the real submission handler and check the message visible after each response.
-    await page.getByRole("link", { name: "Тренировочный тест", exact: true }).click();
+    await page.locator('main a[href="/ru/reviews/' + by.tasks.id + '/practice"]').click();
     await answerPracticeQuiz();
     await page.route("**/api/reviews/*/practice", (route) => route.continue({ postData: "{}" }), {
       times: 1,
