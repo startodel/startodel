@@ -99,6 +99,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "ex-audit-reader-answer",
       "translation-owner",
       "translation-reader",
+      "review-methods",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

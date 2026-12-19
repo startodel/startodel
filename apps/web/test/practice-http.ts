@@ -839,17 +839,24 @@ export function practiceHttpTests(
     const html = (await (await request("/reviews", cookie)).text()).split(
       '<script type="application/json"',
     )[0]!;
-    const groups = html.split('class="s-eyebrow s-section__title"');
-    expect(groups[1]).toContain("oldest");
-    expect(groups[1]).toContain("later");
-    expect(groups[1]).not.toContain(">soon<");
-    expect(groups[1]).not.toContain("Last result");
-    expect(groups[1]).not.toContain("Practice Quiz:");
-    expect(groups[2]).toContain(">soon<");
-    expect(groups[2]).toMatch(/\d/);
-    expect(groups[2]).not.toContain("Ask your agent");
-    expect(groups[2]).not.toContain("record_review_result");
-    expect(groups[2]).not.toContain("Practice Quiz");
+    const entries = html.match(/<article class="s-review-entry[^"]*"[^>]*>[\s\S]*?<\/article>/g);
+    expect(entries).toHaveLength(2);
+    expect(entries![0]).toContain("is-featured");
+    expect(entries![0]).toContain(">oldest<");
+    expect(entries![1]).toContain(">later<");
+    for (const entry of entries!) {
+      expect(entry).toContain("is-overdue");
+      expect(entry).toContain(en.dashboard.withAgent);
+      expect(entry).toContain(en.verdict.partial);
+      expect(entry).not.toContain("/practice");
+      expect(entry).not.toContain(">soon<");
+    }
+    const upcoming = html.match(/<table\b[\s\S]*?<\/table>/)?.[0];
+    expect(upcoming).toContain(">soon<");
+    expect(upcoming).toMatch(/\d/);
+    expect(upcoming).not.toContain("Ask your agent");
+    expect(upcoming).not.toContain("record_review_result");
+    expect(upcoming).not.toContain("Practice Quiz");
     expect(html).not.toContain(">outside<");
   });
   test("today's column in the Review strip counts an overdue Review on the Dashboard and the Reviews page", async () => {
@@ -900,7 +907,7 @@ export function practiceHttpTests(
       await page.clock.install({ time: new Date(evening) });
       const response = await page.goto(origin + "/reviews");
       // The first request has no zone cookie. It is already March 8 in UTC.
-      expect(await response!.text()).toMatch(/class="s-review__title"[^>]*>Timers</);
+      expect(await response!.text()).toMatch(/<h2[^>]*>Timers<\/h2>/);
       await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
       const today = page.locator(".s-week__day.is-today .s-sr");
       const due = page.getByRole("heading", { name: "Timers", exact: true });
@@ -925,7 +932,7 @@ export function practiceHttpTests(
       expect(stripDuringRefresh).toBe("Today 7: 0 due");
       expect(await due.count()).toBe(1);
       expect(await upcoming.count()).toBe(0);
-      expect(await page.locator(".s-review.is-overdue").count()).toBe(0);
+      expect(await page.locator(".s-review-entry.is-overdue").count()).toBe(0);
       const badge = page.locator('.s-rail__item[href="/reviews"] .s-rail__count');
       await expect.poll(() => badge.allTextContents()).toEqual(["1 " + en.nav.pending]);
 
@@ -935,11 +942,93 @@ export function practiceHttpTests(
       await page.clock.setSystemTime(new Date(resumed));
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       await expect.poll(() => today.textContent()).toBe("Today 9: 1 due");
-      expect(await page.locator(".s-review.is-overdue").getByRole("heading").textContent()).toBe(
-        "Timers",
-      );
+      expect(
+        await page.locator(".s-review-entry.is-overdue").getByRole("heading").textContent(),
+      ).toBe("Timers");
     } finally {
       await setServerTime(null);
+      await browser.close();
+    }
+  }, 30_000);
+
+  test("Reviews features the first due Topic once and filters the complete queue by method", async ({
+    skip,
+  }) => {
+    const executablePath = chromePath();
+    skip(!executablePath, "Chromium is required to exercise Review actions");
+    const { cookie, data, id } = await owner("review-methods");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const agent = await data.upsertTopic({ slug: "map-key", title: "Map symbols" });
+    const quiz = await data.upsertTopic({ slug: "bearing", title: "Compass bearings" });
+    await data.createLesson({
+      topicId: quiz.id,
+      title: "East",
+      blocks: [
+        {
+          type: "quiz",
+          id: "bearing",
+          questions: [
+            {
+              prompt: "Which way is east?",
+              options: [{ text: "90°" }, { text: "180°" }],
+              correctIndex: 0,
+            },
+          ],
+        },
+      ],
+    });
+    await data.recordReviewResult(agent.id, "partial");
+    await data.recordReviewResult(quiz.id, "strong");
+    await env().db.$client.query(
+      "update review_items set due_at=case when topic_id=$2 then now()-interval '2 days' else now() end where user_id=$1",
+      [id, agent.id],
+    );
+    const browser = await chromium.launch({ executablePath });
+    try {
+      const { origin } = env();
+      const page = await browser.newPage({
+        viewport: { width: 360, height: 800 },
+        timezoneId: "UTC",
+      });
+      const separator = cookie.indexOf("=");
+      await page
+        .context()
+        .addCookies([
+          { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+        ]);
+      await page.goto(origin + "/ru/reviews");
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      const main = page.getByRole("main");
+      const entries = main.locator(".s-review-entry");
+      const filters = main.locator(".s-segmented__option");
+      expect(await entries.count()).toBe(2);
+      expect(await filters.allTextContents()).toEqual(["Все 2", "Тесты 1", "С агентом 1"]);
+      expect(await main.locator(".s-section__count").allTextContents()).toEqual(["1"]);
+      expect(await entries.first().getByRole("heading").textContent()).toBe(agent.title);
+      expect(await entries.first().locator(".s-review-entry__date").textContent()).toMatch(
+        /Срок · \d/,
+      );
+      expect(await entries.first().locator('a[href*="/practice"]').count()).toBe(0);
+      await entries.first().getByRole("button").press("Enter");
+      const dialog = page.getByRole("dialog");
+      await dialog.waitFor();
+      expect(await dialog.locator(".s-prompt__text").textContent()).toContain(agent.id);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await filters.nth(2).press("Enter");
+      expect(await main.locator(".s-review-entry.is-featured").count()).toBe(0);
+      expect(await entries.count()).toBe(1);
+      expect(await entries.getByRole("heading").textContent()).toBe(agent.title);
+      await filters.nth(1).click();
+      expect(await entries.count()).toBe(1);
+      expect(await entries.getByRole("heading").textContent()).toBe(quiz.title);
+      expect(await entries.locator('a[href*="/practice"]').getAttribute("href")).toBe(
+        "/ru/reviews/" + quiz.id + "/practice",
+      );
+      await filters.first().click();
+      expect(await entries.count()).toBe(2);
+      expect(await main.locator(".s-review-entry.is-featured").count()).toBe(1);
+    } finally {
       await browser.close();
     }
   }, 30_000);
