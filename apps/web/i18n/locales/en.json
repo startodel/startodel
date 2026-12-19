@@ -912,19 +912,21 @@
     "ready": "Ready to solve {n}",
     "all": "All exercises {n}",
     "every": "All",
-    "available": "Ready to solve",
-    "needsLessons": "Lessons required",
-    "outcomes": "With results",
+    "available": "Available",
+    "needsLessons": "After lessons",
     "history": "My solutions",
-    "after": "Unlock with lessons",
     "empty": "No exercises in this Track yet",
-    "search": "Title or number",
+    "search": "Number, exercise or lesson",
     "range": "{first}–{last} of {total}",
-    "solvedBefore": "Solved previously.",
-    "helpedBefore": "Previously solved with help.",
-    "noneReady": "Read the lessons below to unlock new exercises.",
+    "noneReady": "No exercises available yet",
     "done": "You’ve solved all the exercises.",
-    "more": "{n} more exercise | {n} more exercises"
+    "next": "Up next · Exercise {n}",
+    "solve": "Solve exercise",
+    "solved": "Solved",
+    "lessons": "{n} lesson | {n} lessons",
+    "openLesson": "Open lesson",
+    "unlock": "Read this lesson to unlock exercise {number} “{title}”. | Read {n} more lessons to unlock exercise {number} “{title}”.",
+    "reset": "Clear search and filter"
   },
   "trackExercise": {
     "hintNumber": "Hint {n}",
@@ -943,9 +945,7 @@
     "codeStep": "Code · {step} of {total}",
     "warning": "Revealing the solution closes the entire Exercise as solved with help. You won’t be able to submit another answer.",
     "confirm": "Reveal and close",
-    "closed": "This Exercise is closed. You can still compare your work with the solution.",
-    "solved": "Solved {count} of {total}",
-    "withHelp": "Solved with help {count}"
+    "closed": "This Exercise is closed. You can still compare your work with the solution."
   },
   "exercisePractice": {
     "sequence": "Item order",

@@ -57,8 +57,8 @@ export interface ExerciseActions {
 }
 
 export type PracticeView = {
-  expanded: boolean;
-  catalog: boolean;
+  expanded: string[];
+  focus?: string;
   search: string;
   filter: "all" | "ready" | "locked" | "results";
   offset: number;
