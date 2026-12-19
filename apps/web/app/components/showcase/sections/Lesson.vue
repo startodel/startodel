@@ -146,7 +146,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-quiz-answering"
       label="Quiz · answering"
-      note="Choose a wrong answer to see its feedback and the question summary."
+      note="Tab to an answer to see the focus ring. Use the arrow keys to move the copper check. Submit a wrong answer to see its feedback."
       layout="block"
     >
       <UiQuizSession

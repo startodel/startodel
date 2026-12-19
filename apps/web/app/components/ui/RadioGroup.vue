@@ -53,7 +53,7 @@ const model = defineModel<T | undefined>({ required: true });
 }
 .s-root .s-radio--cards .s-radio__option {
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   transition: border-color var(--s-dur-1) var(--s-ease);
