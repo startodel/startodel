@@ -18,6 +18,7 @@ import {
 } from "./enrollment.ts";
 import {
   assertTranslationLanguage,
+  resolveReadingLanguage,
   PREREQUISITE_MASTERY_LEVEL,
   trackNextActionWithTopic,
   contentLanguageFromTitle,
@@ -920,18 +921,24 @@ export function catalogForUser(db: Connection, userId: string) {
         return (await tx.delete(trackTopics).where(membership).returning())[0];
       });
     },
-    getTrackGraph(ref: CatalogKey) {
+    getTrackGraph(ref: CatalogKey, uiLocale?: string) {
       return db.transaction(
         async (tx) => {
           const [track] = await workspaceTrack(tx, userId, ref);
           if (!track) return undefined;
+          const reading = uiLocale && resolveReadingLanguage(track, uiLocale);
           const members = await trackStudyTopics(tx, userId, [track.id]);
           const ids = members.map((m) => m.topic.id);
           const ownerId = members[0]?.topic.userId;
           const edges = ownerId ? await edgesFor(tx, ownerId, ids) : [];
           const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
           return {
-            exercises: await trackExerciseList(tx, userId, track.id),
+            exercises: await trackExerciseList(
+              tx,
+              userId,
+              track.id,
+              reading === track.language ? undefined : reading,
+            ),
             nextAction,
             nextTopicId: member?.topic.id,
             nextLesson:

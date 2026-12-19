@@ -6,7 +6,7 @@ import {
 } from "./content-write.ts";
 import { publicLinkTargets } from "./public-links.ts";
 import { lockIdentity } from "./sign-in.ts";
-import { enrolledTrack } from "./enrollment.ts";
+import { enrolledTrack, workspaceTrack } from "./enrollment.ts";
 import {
   contentLanguageFromTitle,
   LEGAL_TERMS_VERSION,
@@ -22,7 +22,7 @@ import {
   TrackSources,
   TranslationLanguage,
 } from "@startodel/core";
-import { and, eq, ne, inArray, sql } from "drizzle-orm";
+import { and, eq, ne, inArray, isNull, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   workspaceTrackColumns,
@@ -35,6 +35,7 @@ import { exerciseFindings, type ExerciseAuditHash } from "./track-exercise-audit
 import { auditsForOwner } from "./content-audit.ts";
 import { trackChecks } from "./track-check.ts";
 import {
+  enrollments,
   lessons,
   topics,
   trackTopics,
@@ -241,14 +242,26 @@ export function trackWrites(db: Connection, userId: string, exerciseAuditHash: E
         throw new RangeError("Reading Language must be an Available Language");
       }
       return db.transaction(async (tx) => {
-        const [current] = await tx
-          .select(workspaceTrackColumns(userId))
-          .from(tracks)
-          .where(ownedCatalogRow(tracks, userId, key))
-          .for("update");
+        const [current] = await workspaceTrack(tx, userId, key).for("no key update", {
+          of: tracks,
+        });
         if (!current) return undefined;
         if (!current.availableLanguages.includes(tag)) {
           throw new RangeError("Reading Language must be an Available Language");
+        }
+        if (current.enrolled) {
+          const [saved] = await tx
+            .update(enrollments)
+            .set({ readingLanguage: tag })
+            .where(
+              and(
+                eq(enrollments.userId, userId),
+                eq(enrollments.trackId, current.id),
+                isNull(enrollments.leftAt),
+              ),
+            )
+            .returning({ readingLanguage: enrollments.readingLanguage });
+          return saved && { ...current, ...saved };
         }
         const [track] = await tx
           .update(tracks)

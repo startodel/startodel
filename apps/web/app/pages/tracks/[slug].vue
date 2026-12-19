@@ -122,7 +122,7 @@ async function saveLanguage(language: TrackLanguage) {
 }
 const reading = computed(() => {
   const track = data.value?.track;
-  if (!track || track.enrolled || track.availableLanguages.length < 2) return;
+  if (!track || track.availableLanguages.length < 2) return;
   return {
     language: data.value!.readingLanguage,
     languages: track.availableLanguages,

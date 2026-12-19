@@ -597,10 +597,13 @@ export async function checkTrackWorkspace({
     },
     "en",
   );
-  const reading = main.locator(".s-track-reading");
+  async function chooseReading(copy, name) {
+    await actions(copy).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  }
   const topicPath = base + "?topic=" + topics[2].id + "#programme";
   await visit(topicPath);
-  await reading.getByText("English", { exact: true }).click();
+  await chooseReading(ru, "English");
   for (const reload of [false, true]) {
     if (reload) await visit(topicPath);
     await main.getByRole("heading", { name: translated }).waitFor({ timeout: 5000 });
@@ -622,15 +625,17 @@ export async function checkTrackWorkspace({
     .getByText("Compare the order of two timers.")
     .waitFor({ timeout: 5000 });
   await visit(topicPath);
-  await reading.getByText("Русский", { exact: true }).click();
+  await chooseReading(ru, "Русский");
   await action.getByRole("heading", { name: lessons[6].title }).waitFor({ timeout: 5000 });
   for (const width of [1440, 390, 768]) {
     const copy = width === 768 ? en : ru;
     await setup(width, copy === en ? "dark" : "light");
     await visit(copy === en ? path : base);
-    await reading.getByText(copy.reading.label).waitFor({ timeout: 4000 });
+    assert.equal(await main.locator(".s-track-reading").count(), 0);
     await capture("bilingual-" + width);
     await sourceMenu(copy, copy.trackLanguage.russian);
+    await page.getByRole("menu").getByText(copy.reading.label).waitFor();
+    assert.equal(await page.getByRole("menuitemradio").count(), 2);
     await capture("language-menu-" + width);
     await openEditor(copy);
     await capture("language-editor-" + width);
@@ -662,6 +667,7 @@ export async function checkTrackWorkspace({
     await fit();
     assert.equal(await main.locator(".s-track-nav__links a").count(), 2);
     assert.equal(await main.locator(".s-track-reading").count(), 0);
+    assert.equal(await main.locator("h1").innerText(), index ? translated : track.title);
     // The returning learner has finished one of eight Topics (12.5%).
     assert.equal(
       (await action.locator(".s-next-lesson__topics span").last().innerText()).replace(/\s/g, ""),
@@ -678,6 +684,13 @@ export async function checkTrackWorkspace({
     await capture(index ? "learner-resume-768-dark" : "learner-start-390");
     await main.getByRole("button", { name: copy.track.actions }).click();
     await page.getByRole("menuitem", { name: copy.track.leave }).waitFor();
+    assert.equal(await page.getByRole("menuitemradio").count(), 2);
+    assert.equal(
+      await page
+        .getByRole("menuitemradio", { name: index ? "English" : "Русский" })
+        .getAttribute("aria-checked"),
+      "true",
+    );
     assert.equal(await sourceItem(copy).count(), 0);
     assert.equal(await page.getByRole("menuitem", { name: copy.visibility.title }).count(), 0);
     await page.keyboard.press("Escape");

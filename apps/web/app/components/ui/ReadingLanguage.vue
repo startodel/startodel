@@ -1,16 +1,16 @@
 <script setup lang="ts">
+import {
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuItemIndicator,
+  DropdownMenuSeparator,
+} from "reka-ui";
 import type { ReadingChoice } from "../../ui-types/reading";
 const props = defineProps<ReadingChoice>();
 const { t } = useI18n();
-const selected = ref(props.language);
+const { push: notify } = useToast();
 const saving = ref(false);
-const failed = ref(false);
-watch(
-  () => props.language,
-  (language) => {
-    selected.value = language;
-  },
-);
 function endonym(tag: string) {
   if (tag === "en") return "English";
   if (tag === "ru") return "Русский";
@@ -22,31 +22,39 @@ function endonym(tag: string) {
   }
 }
 const options = computed(() => props.languages.map((id) => ({ id, label: endonym(id) })));
-async function choose(language: string) {
-  if (!language || language === props.language || saving.value) return;
-  const previous = selected.value;
-  selected.value = language;
+async function choose(language: unknown) {
+  if (typeof language !== "string" || !language || language === props.language || saving.value)
+    return;
   saving.value = true;
-  failed.value = false;
   try {
     await props.save(language);
   } catch {
-    selected.value = previous;
-    failed.value = true;
+    notify({ tone: "danger", title: t("reading.saveError"), timeout: 0 });
   } finally {
     saving.value = false;
   }
 }
 </script>
 <template>
-  <div v-if="languages.length > 1" class="s-cluster">
-    <UiSegmented
-      v-model="selected"
-      size="sm"
-      :options="options"
-      :label="t('reading.label')"
-      @update:model-value="choose"
-    />
-    <UiNotice v-if="failed" tone="danger" :title="t('reading.saveError')" />
-  </div>
+  <DropdownMenuSeparator class="s-popup__separator" />
+  <DropdownMenuLabel class="s-popup__label">{{ t("reading.label") }}</DropdownMenuLabel>
+  <DropdownMenuRadioGroup
+    :aria-label="t('reading.label')"
+    :model-value="language"
+    @update:model-value="choose"
+  >
+    <DropdownMenuRadioItem
+      v-for="option in options"
+      :key="option.id"
+      :value="option.id"
+      :lang="option.id"
+      :disabled="saving"
+      class="s-option"
+    >
+      {{ option.label }}
+      <DropdownMenuItemIndicator class="s-option__mark"
+        ><UiIcon name="check" :size="14"
+      /></DropdownMenuItemIndicator>
+    </DropdownMenuRadioItem>
+  </DropdownMenuRadioGroup>
 </template>

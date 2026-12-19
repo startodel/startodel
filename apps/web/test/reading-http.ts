@@ -1425,14 +1425,12 @@ export function readingHttpTests(
 
     const russianTrack = await page("/ru/tracks/" + track.slug);
     expect(russianTrack).toContain("Циклы");
-    expect(russianTrack).toContain(ru.reading.label);
-    expect(russianTrack).toContain("English");
-    expect(russianTrack).toContain("Русский");
+    expect(russianTrack).not.toContain(ru.reading.label);
     expect(russianTrack).toContain('lang="ru"');
 
     const russianPractice = await page("/ru/tracks/" + track.slug + "/exercises");
     expect(russianPractice).toContain("Циклы");
-    expect(russianPractice).toContain(ru.reading.label);
+    expect(russianPractice).not.toContain(ru.reading.label);
 
     const missingPage = await page("/ru/lessons/" + missing.id + "?track=" + track.slug);
     expect(missingPage).toContain(ru.reading.missingTitle);
@@ -1471,7 +1469,7 @@ export function readingHttpTests(
       /<p\b[^>]*\slang="en"[^>]*>\s*(?:<!--\[-->)?How loops stop\. Trace the exit\.(?:<!--\]-->)?\s*<\/p>/,
     );
     expect(header).not.toMatch(/Identify a condition|Explain a break|Bring a debugger/);
-    expect(followed).toContain(en.reading.label);
+    expect(followed).not.toContain(en.reading.label);
     expect(followed).not.toContain("Циклы");
   });
 

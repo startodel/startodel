@@ -97,9 +97,18 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
   const suggested = canTranslate
     ? await data.presentTopics(graph.suggestedNextTopics, readingLanguage, graph.track.id)
     : untranslated(graph.suggestedNextTopics, readingLanguage);
+  const outline = await programme(data, graph.topics, readingLanguage, graph.track.id);
+  const lessonTitles = new Map(outline.map((item) => [item.id, item.title]));
   return {
     ...graph,
-    programme: await programme(data, graph.topics, readingLanguage, graph.track.id),
+    programme: outline,
+    exercises: graph.exercises.map((exercise) => ({
+      ...exercise,
+      remaining: exercise.remaining.map((lesson) => ({
+        ...lesson,
+        title: lessonTitles.get(lesson.id) ?? lesson.title,
+      })),
+    })),
     readingLanguage,
     publicLink: await ownerPublicTrackLink(graph.track, uiLocale),
     track: track!,

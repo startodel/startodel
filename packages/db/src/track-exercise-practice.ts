@@ -6,7 +6,9 @@ import {
   hasOrder,
 } from "./exercise-translation.ts";
 import {
+  blockHash,
   resolveReadingLanguage,
+  TranslationLanguage,
   type TrackExerciseInput,
   publicExercise,
   exerciseTaskForStep,
@@ -20,10 +22,10 @@ import {
   type ExerciseTask,
   ExerciseAnswer,
 } from "@startodel/core";
-import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { checkAnswer, deliver, orderResult, type TrackCheckInput } from "./exercises.ts";
 import { lockIdentity } from "./sign-in.ts";
-import type { Transaction } from "./owned.ts";
+import { workspaceReadingLanguage, type Transaction } from "./owned.ts";
 import { readableTrack } from "./enrollment.ts";
 import type { Connection } from "./index.ts";
 import {
@@ -31,6 +33,9 @@ import {
   enrollments,
   trackExerciseOutcomes as outcomes,
   trackExercises as exercises,
+  trackExerciseTranslations as translated,
+  trackTranslations,
+  lessonTranslations,
   trackExerciseSources as sources,
   tracks,
 } from "./schema.ts";
@@ -53,21 +58,41 @@ function outcomeFor(userId: string) {
   return and(eq(outcomes.exerciseId, exercises.id), eq(outcomes.userId, userId));
 }
 
-export async function trackExerciseList(db: Connection, userId: string, trackId: string) {
+export async function trackExerciseList(
+  db: Connection,
+  userId: string,
+  trackId: string,
+  language?: string,
+) {
   const rows = await db
     .select({
       id: exercises.id,
       title: sql<string>`coalesce(${exercises.body}->>'title',${exercises.body}#>>'{statement,goal}')`,
       remaining: lessonLinks(userId, "unlockedBy"),
       outcome: outcomes.outcome,
+      // Only load a body for a translated title whose source hash needs checking.
+      overlay: language
+        ? sql<{
+            source: typeof exercises.$inferSelect.body;
+            hash: string;
+            title: string | null;
+          } | null>`(
+        select jsonb_build_object('source', ${exercises.body}, 'hash', ${translated.sourceHash}, 'title',
+          coalesce(${translated.exercise}->>'title', ${exercises.body}->>'title', ${translated.exercise}#>>'{statement,goal}'))
+        from ${translated} where ${translated.exerciseId} = ${exercises.id}
+          and ${translated.userId} = ${exercises.userId} and ${translated.language} = ${language}
+          and ${translated.language} = any(${tracks.availableLanguages})
+      )`
+        : sql<null>`null`,
     })
     .from(exercises)
     .innerJoin(tracks, eq(tracks.id, exercises.trackId))
     .leftJoin(outcomes, outcomeFor(userId))
     .where(and(eq(tracks.id, trackId), readableTrack(userId)))
     .orderBy(exercises.position);
-  return rows.map(({ outcome, ...row }) => ({
+  return rows.map(({ outcome, overlay, ...row }) => ({
     ...row,
+    title: overlay?.title && overlay.hash === blockHash(overlay.source) ? overlay.title : row.title,
     locked: row.remaining.length > 0,
     outcome: outcome ?? ("not-started" as const),
   }));
@@ -169,7 +194,7 @@ export function trackExercisesForLearner(
         source: { lessonId: sources.lessonId, blockId: sources.blockId },
         body: exercises.body,
         availableLanguages: tracks.availableLanguages,
-        readingLanguage: tracks.readingLanguage,
+        readingLanguage: workspaceReadingLanguage(userId),
         localized: exerciseTranslations,
         migration: exercises.migration,
         track: { id: tracks.id, slug: tracks.slug, title: tracks.title, language: tracks.language },
@@ -191,7 +216,7 @@ export function trackExercisesForLearner(
       {
         language: row.track.language,
         availableLanguages: row.availableLanguages,
-        readingLanguage: row.owner === userId ? row.readingLanguage : null,
+        readingLanguage: row.readingLanguage,
       },
       uiLocale ?? row.track.language,
     );
@@ -206,6 +231,7 @@ export function trackExercisesForLearner(
       ...row,
       body: { ...body, id: row.id },
       hash,
+      readingLanguage: language,
       language: translated ? language : row.track.language,
     };
   }
@@ -284,7 +310,39 @@ export function trackExercisesForLearner(
         async (tx) => {
           const exercise = await unlocked(tx, id, uiLocale);
           if (!exercise) return;
-          const { body, hash, track, relatedLessons, outcome } = exercise;
+          const { body, hash, track, relatedLessons, outcome, readingLanguage } = exercise;
+          // Use the same published language for the back link and prerequisite titles.
+          const language = TranslationLanguage.safeParse(readingLanguage);
+          if (language.success && language.data !== track.language) {
+            const [translation] = await tx
+              .select({ title: trackTranslations.title })
+              .from(trackTranslations)
+              .where(
+                and(
+                  eq(trackTranslations.userId, exercise.owner),
+                  eq(trackTranslations.trackId, track.id),
+                  eq(trackTranslations.language, language.data),
+                ),
+              );
+            track.title = translation?.title ?? track.title;
+            if (relatedLessons.length) {
+              const titles = await tx
+                .select({ id: lessonTranslations.lessonId, title: lessonTranslations.title })
+                .from(lessonTranslations)
+                .where(
+                  and(
+                    eq(lessonTranslations.userId, exercise.owner),
+                    inArray(
+                      lessonTranslations.lessonId,
+                      relatedLessons.map((item) => item.id),
+                    ),
+                    eq(lessonTranslations.language, language.data),
+                  ),
+                );
+              const byId = new Map(titles.map((item) => [item.id, item.title]));
+              for (const item of relatedLessons) item.title = byId.get(item.id) ?? item.title;
+            }
+          }
           const passed = passedStep(body, exercise.migration);
           const saved = await tx
             .selectDistinctOn([attempts.stepId], { attempt: attemptFields, passed })

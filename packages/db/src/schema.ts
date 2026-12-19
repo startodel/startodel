@@ -437,6 +437,7 @@ export const enrollments = pgTable(
     trackId: uuid("track_id")
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
+    readingLanguage: text("reading_language"),
     leftAt: time("left_at"),
     revokedAt: time("revoked_at"),
   },
