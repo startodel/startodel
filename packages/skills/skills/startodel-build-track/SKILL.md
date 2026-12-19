@@ -25,6 +25,8 @@ Before drafting the roadmap, read the [editorial standard](references/editorial-
 
 ## Read the Track checks
 
+Use the [flagship standard](references/flagship-standard.md) to decide whether the evidence supports an invitation or a reference-quality Track.
+
 Before publishing, call `check_track` again. Read `issues` by `code`, `severity` and affected `slugs`. Use `topicId`, `lessonId`, `blockId` and `patchPath` when present. Publishing is blocked while any issue is an error (`ok: false`). Warnings do not block. Fix every warning or justify it. The graph check cannot judge meaning, only structure.
 
 - **Roadmap.** Correct an unknown proposed slug (`unknown_slug`) or break a `cycle`. Check the direction of a `backwards_edge`. For `missing_prerequisite` or `unreachable`, trace the route from the roots. A Topic may genuinely need no prerequisite. For `short_track_description`, describe the outcome in at least 40 characters.
@@ -60,7 +62,7 @@ Use `create_track_exercise` for practice after saving the required Lessons. Exer
 
 ## Lesson contract
 
-Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
+Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. When judging the sequence across Lessons, use the [flagship rubric](references/flagship-standard.md). Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
 
 Use one running scenario and address the learner as “you”. Introduce at most one new idea and one new term per Block. Avoid forward references in teaching text. Teach what the example needs now or leave it out.
 

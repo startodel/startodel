@@ -191,8 +191,14 @@ export function enrollmentHttpTests(
       ],
     };
     expect(await call(0, "record_subject_audits", subjectSubmission)).toEqual({ recorded: 2 });
-    expect(await call(0, "finish_audit_run", { runId: run.id })).toMatchObject({
-      finishedAt: expect.any(String),
+    const rubric = { accuracy: 3, clarity: 4, practice: 5, pacing: 3, style: 4 };
+    const finished = await call(0, "finish_audit_run", { runId: run.id, rubric });
+    expect(finished.finishedAt).toEqual(expect.any(String));
+    const ownerAudit = await request("/api/tracks/" + track.id + "/audit", a);
+    expect(ownerAudit.status).toBe(200);
+    expect(await ownerAudit.json()).toMatchObject({
+      latestRubric: { runId: run.id, finishedAt: finished.finishedAt, ...rubric },
+      runs: [{ id: run.id, rubric }],
     });
     expect((await call(0, "record_block_audits", submission)).error).toMatch(/finished/);
     expect((await call(0, "get_track_content", ref)).topics[0].lessons[0].blocks[0].audit).toBe(

@@ -1,4 +1,5 @@
 import {
+  AuditRubric,
   BlockInput,
   LessonBlockInputs,
   LessonTermInputs,
@@ -208,6 +209,10 @@ test("every worked reference payload passes its content write schema", () => {
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
     for (const [, json] of fences) {
       const payload = JSON.parse(json);
+      if (id === "references/flagship-standard") {
+        expect(() => AuditRubric.parse(payload)).not.toThrow();
+        continue;
+      }
       if (payload.objectives) {
         TopicSlug.parse(payload.slug);
         NonemptyText.parse(payload.title);

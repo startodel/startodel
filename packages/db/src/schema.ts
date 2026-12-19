@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  AuditRubric,
   BlockAudit,
   SubjectAudit,
   QuizConfidence,
@@ -973,8 +974,13 @@ export const auditRuns = pgTable(
     connectionId: uuid("connection_id"),
     createdAt: time("created_at").defaultNow().notNull(),
     finishedAt: time("finished_at"),
+    rubric: jsonb("rubric").$type<AuditRubric>(),
   },
   (t) => [
+    check(
+      "audit_runs_rubric_object",
+      sql`${t.rubric} is null or jsonb_typeof(${t.rubric}) = 'object'`,
+    ),
     unique().on(t.ownerId, t.id),
     parentKey(t.ownerId, t.trackId, tracks),
     parentKey(t.ownerId, t.connectionId, oauthConnections),

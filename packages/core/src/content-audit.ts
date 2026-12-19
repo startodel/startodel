@@ -106,6 +106,17 @@ export const subjectHash = {
     canonicalHash({ term, aliases: aliases?.toSorted(), definition }),
 };
 
+const rubricScore = z.int().min(1).max(5);
+export const AuditRubric = z.strictObject({
+  accuracy: rubricScore,
+  clarity: rubricScore,
+  practice: rubricScore,
+  pacing: rubricScore,
+  style: rubricScore,
+  comment: z.string().max(2000).optional(),
+});
+export type AuditRubric = z.infer<typeof AuditRubric>;
+
 const category = z.enum(["facts", "code", "fluff", "gaps", "clarity"]);
 const comment = z.string().trim().min(1);
 function auditEntry<const T extends z.ZodRawShape>(target: T) {

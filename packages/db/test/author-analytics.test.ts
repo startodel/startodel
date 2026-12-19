@@ -50,6 +50,41 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     }
   });
 
+  test("only the newest finished graded run of the owned Track supplies its rubric", async () => {
+    const draft = (await author.startAuditRun(source.id))!;
+    const later = (await author.startAuditRun(source.id))!;
+    const rubric = { accuracy: 5, clarity: 4, practice: 5, pacing: 4, style: 5 };
+    const previous = { ...rubric, pacing: 2 };
+    expect(await other.finishAuditRun(draft.id, previous)).toBeUndefined();
+    await author.finishAuditRun(later.id, previous);
+    const finished = (await author.finishAuditRun(draft.id, rubric))!;
+    await expect(author.finishAuditRun(draft.id, previous)).rejects.toThrow(
+      "Audit Run is finished",
+    );
+    const plain = (await author.startAuditRun(source.id))!;
+    expect((await author.finishAuditRun(plain.id))!.rubric).toBeNull();
+    const second = await author.createTrack({ title: "Another Track" });
+    const foreign = (await author.startAuditRun(second.id))!;
+    expect((await author.getTrackAudit(second.id))!.latestRubric).toBeNull();
+    await author.finishAuditRun(foreign.id, previous);
+    expect(await author.listAuditRuns(source.id)).toMatchObject([
+      { id: plain.id, rubric: null },
+      { id: later.id, rubric: previous },
+      { id: draft.id, rubric },
+    ]);
+    expect((await author.getTrackAudit(source.id))!.latestRubric).toEqual({
+      runId: draft.id,
+      finishedAt: finished.finishedAt,
+      ...rubric,
+    });
+    expect(await other.listAuditRuns(source.id)).toBeUndefined();
+    expect(await other.getTrackAudit(source.id)).toBeUndefined();
+    // PostgreSQL protects the top-level type even for writes outside the application.
+    await expect(
+      db.execute(sql`update audit_runs set rubric = '[]'::jsonb where id = ${draft.id}`),
+    ).rejects.toMatchObject({ cause: { code: "23514", constraint: "audit_runs_rubric_object" } });
+  });
+
   test("invite requires a Lesson and the latest green audit of every current Block", async () => {
     await expect(author.setTrackVisibility(source.id, "invite", true)).rejects.toThrow("Lesson");
     const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });
