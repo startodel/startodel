@@ -231,6 +231,8 @@ export async function checkTrackExercisePage({
     await catalog.press("Enter");
     await page.getByRole("menuitem").filter({ hasText: label }).press("Enter");
     await page.getByRole("menu").waitFor({ state: "hidden" });
+    // Reka returns keyboard focus to the trigger on the next turn after unmount.
+    await list.locator(".s-practice-filter:focus-visible").waitFor();
   }
   const catalogRows = list.locator(".s-practice-rows li");
   await openTask.waitFor();
