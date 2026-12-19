@@ -6,10 +6,11 @@ import { readTrackRef } from "../../../utils/input";
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const locale = requestUiLocale(event);
+  const options = { includeExerciseGoal: true };
   const graph = await readTrackRef(
     event,
-    (id) => data.getTrackGraph(id, locale),
-    (slug) => data.getTrackGraph({ slug }, locale),
+    (id) => data.getTrackGraph(id, locale, options),
+    (slug) => data.getTrackGraph({ slug }, locale, options),
   );
   return {
     ...(await presentGraph(data, graph, locale)),

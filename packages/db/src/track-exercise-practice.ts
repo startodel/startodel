@@ -63,11 +63,13 @@ export async function trackExerciseList(
   userId: string,
   trackId: string,
   language?: string,
+  includeGoal = false,
 ) {
   const rows = await db
     .select({
       id: exercises.id,
       title: sql<string>`coalesce(${exercises.body}->>'title',${exercises.body}#>>'{statement,goal}')`,
+      goal: includeGoal ? sql<string>`${exercises.body}#>>'{statement,goal}'` : sql<null>`null`,
       remaining: lessonLinks(userId, "unlockedBy"),
       outcome: outcomes.outcome,
       // Only load a body for a translated title whose source hash needs checking.
@@ -76,9 +78,11 @@ export async function trackExerciseList(
             source: typeof exercises.$inferSelect.body;
             hash: string;
             title: string | null;
+            goal: string | null;
           } | null>`(
         select jsonb_build_object('source', ${exercises.body}, 'hash', ${translated.sourceHash}, 'title',
-          coalesce(${translated.exercise}->>'title', ${exercises.body}->>'title', ${translated.exercise}#>>'{statement,goal}'))
+          coalesce(${translated.exercise}->>'title', ${exercises.body}->>'title', ${translated.exercise}#>>'{statement,goal}'),
+          'goal', ${translated.exercise}#>>'{statement,goal}')
         from ${translated} where ${translated.exerciseId} = ${exercises.id}
           and ${translated.userId} = ${exercises.userId} and ${translated.language} = ${language}
           and ${translated.language} = any(${tracks.availableLanguages})
@@ -90,12 +94,21 @@ export async function trackExerciseList(
     .leftJoin(outcomes, outcomeFor(userId))
     .where(and(eq(tracks.id, trackId), readableTrack(userId)))
     .orderBy(exercises.position);
-  return rows.map(({ outcome, overlay, ...row }) => ({
-    ...row,
-    title: overlay?.title && overlay.hash === blockHash(overlay.source) ? overlay.title : row.title,
-    locked: row.remaining.length > 0,
-    outcome: outcome ?? ("not-started" as const),
-  }));
+  // The web catalog previews one learner-visible goal. Never forward a body or
+  // a preview for an inaccessible or already completed exercise.
+  const next = includeGoal && rows.find((row) => !row.outcome && !row.remaining.length);
+  return rows.map(({ outcome, overlay, goal, ...row }) => {
+    const current = overlay && overlay.hash === blockHash(overlay.source) ? overlay : undefined;
+    const title = current?.title ?? row.title;
+    const preview = current?.goal ?? goal;
+    return {
+      ...row,
+      title,
+      ...(next && next.id === row.id && preview && preview !== title ? { goal: preview } : {}),
+      locked: row.remaining.length > 0,
+      outcome: outcome ?? ("not-started" as const),
+    };
+  });
 }
 
 const attemptFields = {

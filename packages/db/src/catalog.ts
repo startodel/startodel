@@ -921,7 +921,7 @@ export function catalogForUser(db: Connection, userId: string) {
         return (await tx.delete(trackTopics).where(membership).returning())[0];
       });
     },
-    getTrackGraph(ref: CatalogKey, uiLocale?: string) {
+    getTrackGraph(ref: CatalogKey, uiLocale?: string, options?: { includeExerciseGoal?: boolean }) {
       return db.transaction(
         async (tx) => {
           const [track] = await workspaceTrack(tx, userId, ref);
@@ -938,6 +938,7 @@ export function catalogForUser(db: Connection, userId: string) {
               userId,
               track.id,
               reading === track.language ? undefined : reading,
+              options?.includeExerciseGoal,
             ),
             nextAction,
             nextTopicId: member?.topic.id,

@@ -225,7 +225,12 @@ export function topicSelectionHttpTests(
           await tabs.getByRole("link", { name: "Exercises · 1" }).getAttribute("aria-current"),
         ).toBe("page");
         expect(await tasks.locator(".s-practice-next a").count()).toBe(1);
+        const toggle = tasks.locator(".s-practice-search");
+        expect(await tasks.getByRole("searchbox").count()).toBe(0);
+        await toggle.press("Enter");
         await tasks.getByRole("searchbox").waitFor();
+        await page.keyboard.press("Escape");
+        expect(await toggle.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
         expect(requests.filter((path) => /^\/api\/(tracks|topics)\//.test(path))).toEqual([]);
         release();
         await page.goBack();

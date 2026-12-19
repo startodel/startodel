@@ -26,20 +26,37 @@ const results = computed(() => rows.value.filter((row) => row.outcome !== "not-s
 const next = computed(() => ready.value[0]);
 const blocked = computed(() => waiting.value[0]);
 const search = ref(props.initial?.search ?? "");
-const filter = ref<PracticeView["filter"]>(props.initial?.filter ?? "all");
+const searchOpen = ref(!!search.value);
+const filter = ref<PracticeView["filter"]>(props.initial?.filter ?? "pending");
+if (!pending.value.length && filter.value === "pending") filter.value = "results";
 const filters = computed(
   () =>
     [
-      { id: "all", label: t("trackPractice.every"), rows: rows.value },
+      { id: "pending", label: t("trackPractice.pending"), rows: pending.value },
       { id: "ready", label: t("trackPractice.available"), rows: ready.value },
       { id: "locked", label: t("trackPractice.needsLessons"), rows: waiting.value },
-      { id: "results", label: t("trackPractice.history"), rows: results.value },
+      { id: "all", label: t("trackPractice.every"), rows: rows.value },
     ] as const,
 );
+const current = computed(
+  () => filters.value.find((item) => item.id === filter.value) ?? filters.value[0],
+);
+const menu = computed(() =>
+  filters.value.map((item) => ({
+    id: item.id,
+    label: item.label,
+    hint: n(item.rows.length),
+    icon: item.id === filter.value ? ("check" as const) : undefined,
+  })),
+);
+function select(id: string) {
+  const item = filters.value.find((option) => option.id === id);
+  if (item) filter.value = item.id;
+}
 const query = computed(() => search.value.trim().toLowerCase());
-const overview = computed(() => filter.value === "all" && !query.value);
+const overview = computed(() => filter.value === "pending" && !query.value);
 const matches = computed(() => {
-  const visible = filters.value.find((item) => item.id === filter.value)!.rows;
+  const visible = filter.value === "results" ? results.value : current.value.rows;
   const text = query.value;
   // The featured exercise occupies one of the ten places on page one only.
   // Filtering and searching restore the complete list in source order.
@@ -72,6 +89,7 @@ const page = computed(() =>
 const section = useTemplateRef("section");
 const list = useTemplateRef("list");
 const field = useTemplateRef("field");
+const searchId = useId();
 const heading = useId();
 const solve = useId();
 const expanded = ref(
@@ -107,9 +125,21 @@ async function changePage(delta: number) {
   list.value?.focus({ preventScroll: true });
   list.value?.scrollIntoView({ block: "start" });
 }
-function clear() {
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value;
+  if (!searchOpen.value) {
+    search.value = "";
+    section.value?.querySelector<HTMLButtonElement>(".s-practice-search")?.focus();
+    return;
+  }
+  await nextTick();
+  field.value?.focus();
+}
+async function clear() {
   search.value = "";
-  filter.value = "all";
+  filter.value = pending.value.length ? "pending" : "results";
+  searchOpen.value = true;
+  await nextTick();
   field.value?.focus();
 }
 </script>
@@ -120,14 +150,13 @@ function clear() {
     :aria-label="$t('trackProgress.exercises')"
   >
     <div v-if="showNext && next" class="s-practice-next">
-      <div>
-        <p class="s-eyebrow">
-          <UiIcon name="exercise" />{{
-            $t("trackPractice.next", { n: $n(next.number, { minimumIntegerDigits: 2 }) })
-          }}
-        </p>
-        <h2 :id="heading" class="s-subtitle">{{ next.title }}</h2>
-      </div>
+      <p class="s-eyebrow">
+        <UiIcon name="exercise" />{{
+          $t("trackPractice.next", { n: $n(next.number, { minimumIntegerDigits: 2 }) })
+        }}
+      </p>
+      <h2 :id="heading">{{ next.title }}</h2>
+      <p v-if="next.goal" class="s-muted"><UiInline :text="next.goal" /></p>
       <UiButton
         :to="task(next.id)"
         :data-task="next.id"
@@ -139,20 +168,18 @@ function clear() {
       </UiButton>
     </div>
     <div v-else-if="showNext && blocked?.remaining[0]" class="s-practice-next">
-      <div>
-        <p class="s-eyebrow"><UiIcon name="lesson" />{{ $t("trackPractice.noneReady") }}</p>
-        <h2 :id="heading" class="s-subtitle">{{ blocked.remaining[0].title }}</h2>
-        <p class="s-muted">
-          {{
-            $t("trackPractice.unlock", {
-              count: blocked.remaining.length,
-              remaining: $t("trackPractice.lessons", countArgs(blocked.remaining.length)),
-              number: $n(blocked.number, { minimumIntegerDigits: 2 }),
-              title: blocked.title,
-            })
-          }}
-        </p>
-      </div>
+      <p class="s-eyebrow"><UiIcon name="lesson" />{{ $t("trackPractice.noneReady") }}</p>
+      <h2 :id="heading">{{ blocked.remaining[0].title }}</h2>
+      <p class="s-muted">
+        {{
+          $t("trackPractice.unlock", {
+            count: blocked.remaining.length,
+            remaining: $t("trackPractice.lessons", countArgs(blocked.remaining.length)),
+            number: $n(blocked.number, { minimumIntegerDigits: 2 }),
+            title: blocked.title,
+          })
+        }}
+      </p>
       <UiButton
         :to="lesson(blocked.remaining[0].id)"
         variant="primary"
@@ -162,11 +189,40 @@ function clear() {
         <span :id="solve">{{ $t("trackPractice.openLesson") }}</span>
       </UiButton>
     </div>
-    <p v-else-if="showNext && !pending.length" class="s-cluster s-subtitle">
+    <p
+      v-else-if="!pending.length && !query && filter === 'results' && !offset"
+      class="s-cluster s-subtitle"
+    >
       <UiIcon name="check" /> {{ $t("trackPractice.done") }}
     </p>
-    <div class="s-practice-tools">
+    <div class="s-practice-tools" :class="{ 'is-searching': searchOpen }">
+      <UiMenu :items="menu" align="start" @select="select">
+        <UiButton class="s-practice-filter" variant="ghost" size="sm" icon-right="chevron-down">
+          {{ current.label }} <span class="s-label">{{ $n(current.rows.length) }}</span>
+        </UiButton>
+      </UiMenu>
+      <UiButton
+        class="s-practice-history"
+        size="sm"
+        :variant="filter === 'results' ? 'secondary' : 'ghost'"
+        :aria-pressed="filter === 'results'"
+        icon="check"
+        @click="filter = filter === 'results' && pending.length ? 'pending' : 'results'"
+      >
+        {{ $t("trackPractice.history") }} · {{ $n(results.length) }}
+      </UiButton>
+      <UiButton
+        class="s-practice-search"
+        size="sm"
+        variant="ghost"
+        :icon="searchOpen ? 'x' : 'search'"
+        :label="$t('trackPractice.search')"
+        :aria-controls="searchId"
+        :aria-expanded="searchOpen"
+        @click="toggleSearch"
+      />
       <UiInput
+        :id="searchId"
         ref="field"
         v-model="search"
         type="search"
@@ -174,20 +230,8 @@ function clear() {
         icon="search"
         :aria-label="$t('trackPractice.search')"
         :placeholder="$t('trackPractice.search')"
+        @keydown.esc="searchOpen && toggleSearch()"
       />
-      <div class="s-practice-filters">
-        <UiButton
-          v-for="item in filters"
-          :key="item.id"
-          size="sm"
-          :variant="filter === item.id ? 'secondary' : 'ghost'"
-          :aria-pressed="filter === item.id"
-          :icon="item.id === 'results' ? 'check' : item.id === 'locked' ? 'lock' : undefined"
-          @click="filter = item.id"
-        >
-          {{ item.label }} {{ $n(item.rows.length) }}
-        </UiButton>
-      </div>
     </div>
     <div ref="list" class="s-practice-list" tabindex="-1">
       <p role="status" class="s-label" :class="{ 's-sr': matches.length > 0 }">
@@ -224,19 +268,20 @@ function clear() {
 </template>
 <style scoped>
 .s-track-exercises {
-  --s-gap: var(--s-4);
+  --s-gap: var(--s-3);
+  width: min(100%, 41rem);
   overflow-wrap: anywhere;
 }
 .s-practice-next {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--s-4) var(--s-6);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
   border: 1px solid var(--s-bar);
   background: var(--s-raised);
   border-radius: var(--s-radius-md);
   box-shadow: var(--s-shadow-lift);
-  padding: var(--s-5) var(--s-6);
+  padding: var(--s-6);
+  margin-bottom: var(--s-3);
 }
 .s-practice-next .s-eyebrow {
   display: flex;
@@ -244,29 +289,42 @@ function clear() {
   align-items: center;
   color: var(--s-copper);
 }
-.s-practice-next .s-subtitle {
-  margin-top: var(--s-2);
-  font-size: clamp(var(--s-text-xl), 2.8cqi, 1.75rem);
-  line-height: 1.25;
+.s-practice-next h2 {
+  font: 585 clamp(1.5rem, 3.2cqi, 2rem) / 1.22 var(--s-font-read);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 .s-practice-next .s-muted {
+  font-size: var(--s-text-lg);
+  line-height: 1.55;
+  max-width: 50ch;
+}
+.s-practice-next .s-button {
+  justify-self: start;
   margin-top: var(--s-2);
 }
-.s-practice-tools,
-.s-practice-filters {
+.s-practice-tools {
   display: flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: var(--s-3);
 }
-.s-practice-tools {
-  gap: var(--s-4);
-  justify-content: space-between;
+.s-practice-tools .s-practice-filter {
+  padding-inline: 0 var(--s-1);
+  font: 580 var(--s-text-xl) / 1.3 var(--s-font-read);
+}
+.s-practice-filter .s-label {
+  margin-left: var(--s-2);
+}
+.s-practice-tools .s-practice-history {
+  --_ink: var(--s-sage);
+  margin-left: auto;
+}
+.s-practice-tools .s-practice-search {
+  display: none;
 }
 .s-practice-tools .s-input {
-  flex: 1;
   min-width: 0;
-  max-width: 18rem;
-  order: 1;
+  width: 15rem;
 }
 .s-practice-list {
   scroll-margin-top: var(--s-5);
@@ -282,33 +340,67 @@ function clear() {
     scroll-margin-top: var(--s-16);
   }
 }
-@container s-main (max-width:54rem) {
+@container s-main (max-width: 39rem) {
+  .s-track-exercises {
+    --s-gap: var(--s-2);
+  }
+  .s-practice-next {
+    padding: var(--s-5);
+    margin-bottom: 0;
+  }
   .s-practice-tools {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-2);
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--s-1);
+  }
+  .s-practice-tools .s-practice-filter {
+    justify-self: start;
+    text-align: left;
+    font-size: var(--s-text-lg);
+    gap: var(--s-1);
+  }
+  .s-practice-filter .s-label {
+    margin-left: var(--s-1);
+  }
+  .s-practice-tools .s-practice-history {
+    padding-inline: var(--s-2);
+    gap: var(--s-1);
+    font-size: var(--s-text-xs);
+  }
+  .s-practice-tools .s-practice-search {
+    display: inline-flex;
   }
   .s-practice-tools .s-input {
-    order: 0;
-    max-width: none;
+    grid-column: 1 / -1;
+    width: 100%;
   }
-  .s-practice-filters {
-    justify-content: space-between;
+  .s-practice-tools:not(.is-searching) .s-input {
+    display: none;
   }
 }
-@container s-main (max-width:39rem) {
+@container s-main (max-width: 32rem) {
   .s-practice-next {
-    grid-template-columns: minmax(0, 1fr);
     padding: var(--s-4);
   }
-  .s-practice-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .s-practice-next h2 {
+    font-size: var(--s-text-xl);
   }
-  .s-practice-filters .s-button {
+  .s-practice-next .s-muted {
+    font-size: var(--s-text-md);
+  }
+  .s-practice-next .s-button {
+    justify-self: stretch;
+  }
+}
+@container s-main (max-width: 22rem) {
+  .s-practice-tools .s-practice-filter {
+    font-size: var(--s-text-md);
+  }
+  .s-practice-tools .s-practice-history {
     padding-inline: var(--s-1);
-    min-height: 2.75rem;
-    font: 550 var(--s-text-sm)/1.4 var(--s-font-read);
+  }
+  .s-practice-history :deep(.s-icon) {
+    display: none;
   }
 }
 </style>

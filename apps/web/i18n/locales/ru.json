@@ -911,6 +911,7 @@
   "trackPractice": {
     "ready": "Можно решить {n}",
     "all": "Все задачи {n}",
+    "pending": "Осталось",
     "every": "Все",
     "available": "Доступно",
     "needsLessons": "После уроков",

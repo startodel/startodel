@@ -39,7 +39,7 @@ const countArgs = useCountArgs();
           </NuxtLinkLocale>
         </div>
       </details>
-      <div v-else class="s-practice-row">
+      <div v-else class="s-practice-row" :class="{ 'is-available': row.outcome === 'not-started' }">
         <span class="s-label">{{ $n(row.number, { minimumIntegerDigits: 2 }) }}</span>
         <span v-if="row.locked">{{ row.title }}</span>
         <NuxtLinkLocale
@@ -78,14 +78,15 @@ const countArgs = useCountArgs();
   align-items: center;
   gap: var(--s-1) var(--s-4);
   min-height: 3.5rem;
-  padding: var(--s-3) var(--s-4);
-  font: 540 var(--s-text-lg)/1.4 var(--s-font-read);
+  padding: var(--s-2) var(--s-3);
+  font: 540 var(--s-text-md)/1.4 var(--s-font-read);
+  letter-spacing: -0.012em;
   border-radius: var(--s-radius-sm);
 }
 .s-practice-rows summary.s-practice-row {
   cursor: pointer;
   list-style: none;
-  font-weight: 480;
+  font-weight: 500;
 }
 .s-practice-row::-webkit-details-marker {
   display: none;
@@ -110,7 +111,7 @@ const countArgs = useCountArgs();
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: start;
-  margin-left: calc(var(--s-8) + 1.25rem);
+  margin-left: calc(var(--s-6) + 1.25rem);
   padding: 0 var(--s-4) var(--s-3) 0;
   font-size: var(--s-text-sm);
 }
@@ -133,6 +134,12 @@ const countArgs = useCountArgs();
 .s-practice-row .is-assisted {
   color: var(--s-ochre);
 }
+.s-practice-row.is-available {
+  background: var(--s-selected);
+  box-shadow: inset 3px 0 var(--s-copper);
+  font-weight: 620;
+}
+.s-practice-row.is-available > .s-label:first-child,
 .s-practice-row .is-ready {
   color: var(--s-copper);
 }
@@ -140,11 +147,16 @@ const countArgs = useCountArgs();
   .s-practice-row {
     grid-template-columns: auto minmax(0, 1fr);
     padding: var(--s-2);
-    column-gap: var(--s-2);
+    column-gap: var(--s-3);
     align-items: baseline;
     font-size: var(--s-text-md);
   }
-  .s-practice-row .s-label:last-child {
+  .s-practice-row:not(summary, .is-available) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    font-size: var(--s-text-sm);
+  }
+  .s-practice-row:is(summary, .is-available) .s-label:last-child {
     grid-column: 2;
   }
   .s-practice-row .s-label:last-child .s-icon:last-child {

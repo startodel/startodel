@@ -911,6 +911,7 @@
   "trackPractice": {
     "ready": "Ready to solve {n}",
     "all": "All exercises {n}",
+    "pending": "To do",
     "every": "All",
     "available": "Available",
     "needsLessons": "After lessons",
