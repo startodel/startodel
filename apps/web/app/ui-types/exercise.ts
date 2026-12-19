@@ -57,16 +57,17 @@ export interface ExerciseActions {
 }
 
 export type PracticeView = {
-  expanded: boolean;
-  catalog: boolean;
+  expanded: string[];
+  focus?: string;
   search: string;
-  filter: "all" | "ready" | "locked" | "results";
+  filter: "pending" | "all" | "ready" | "locked" | "results";
   offset: number;
 };
 
 export type TrackExerciseOutcome = "not-started" | "solved" | "solved-with-help";
 export type ExerciseLesson = { id: string; title: string };
 export type TrackExerciseSummary = {
+  goal?: string;
   id: string;
   title: string;
   locked: boolean;

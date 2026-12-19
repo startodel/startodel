@@ -48,6 +48,7 @@ export function topicSelectionHttpTests(
       expect(
         buttons(named, "Alpha relay").every((button) => button.includes('aria-expanded="false"')),
       ).toBe(true);
+      expect(named).not.toContain('class="s-tabs__count"');
       const unknown = await html(prefix + "/tracks/" + track.slug + "?topic=missing");
       expect(
         buttons(unknown, "Alpha relay").every((button) => button.includes('aria-expanded="true"')),
@@ -57,6 +58,95 @@ export function topicSelectionHttpTests(
       ).toBe(true);
     }
   });
+
+  test.runIf(!!chromePath())(
+    "the Exercises count is in the first render and stays put through font loading and cached tab changes",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Stable exercise count");
+      const topic = await owner.upsertTopic({ slug: "tab-counter", title: "Counting" });
+      await owner.attachTopics(track.id, [topic.slug]);
+      const lesson = (await owner.createLesson({ topicId: topic.id, title: "Start here" }))!;
+      const { id: _id, ...body } = exerciseV2;
+      for (let n = 1; n <= 19; n++)
+        await owner.createTrackExercise(track.id, {
+          body: { ...body, title: "Exercise " + n },
+          unlockedBy: [lesson.id],
+        });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        for (const width of [390, 1440]) {
+          const page = await browser.newPage({ viewport: { width, height: 900 } });
+          const separator = cookie.indexOf("=");
+          await page
+            .context()
+            .addCookies([
+              { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+            ]);
+          const base = origin + "/ru/tracks/" + track.slug;
+          const bar = page.locator(".s-track-nav__links");
+          const bounds = () =>
+            bar
+              .locator("a")
+              .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().x));
+          const graphs: string[] = [];
+          page.on("request", (req) => {
+            if (req.url().endsWith("/graph")) graphs.push(req.url());
+          });
+          // Only hold the count's font. Wait for the serif navigation labels to settle.
+          let release!: () => void;
+          const gate = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          const font = /martian-mono-latin-wdth-normal.*\.woff2$/;
+          await page.route(font, async (route) => {
+            await gate;
+            await route.continue();
+          });
+          try {
+            const [response] = await Promise.all([
+              page.goto(base + "/exercises", { waitUntil: "domcontentloaded" }),
+              page.waitForRequest(font, { timeout: 10000 }),
+            ]);
+            const html = (await response!.text()).split('<script type="application/json"')[0]!;
+            expect(html).toMatch(/<span[^>]*class="s-tabs__count"[^>]*> · 19<\/span>/);
+            await page.evaluate(async () => {
+              await document.fonts.load(
+                '600 15px "Literata Variable"',
+                "Программа Задачи Аудит Аналитика",
+              );
+            });
+            const before = await bounds();
+            expect(before).toHaveLength(4);
+            release();
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+            expect(await bounds()).toEqual(before);
+            const count = bar.locator(".s-tabs__count");
+            const first = await count.elementHandle();
+            for (const path of [base, base + "/exercises"]) {
+              await bar.locator('a[href="' + new URL(path).pathname + '"]').click();
+              await page.waitForURL(path);
+              expect((await count.innerText()).trim()).toBe("· 19");
+              expect(await first!.evaluate((el) => el.isConnected)).toBe(true);
+              expect(await bounds()).toEqual(before);
+            }
+            expect(graphs).toEqual([]);
+          } finally {
+            release();
+            await page.close();
+          }
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30000,
+  );
 
   test.runIf(!!chromePath())(
     "the Programme stays usable while reviews load and shares its graph with Exercises",
@@ -134,8 +224,13 @@ export function topicSelectionHttpTests(
         expect(
           await tabs.getByRole("link", { name: "Exercises · 1" }).getAttribute("aria-current"),
         ).toBe("page");
-        await tasks.locator(".s-practice-switch button").last().press("Enter");
+        expect(await tasks.locator(".s-practice-next a").count()).toBe(1);
+        const toggle = tasks.locator(".s-practice-search");
+        expect(await tasks.getByRole("searchbox").count()).toBe(0);
+        await toggle.press("Enter");
         await tasks.getByRole("searchbox").waitFor();
+        await page.keyboard.press("Escape");
+        expect(await toggle.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
         expect(requests.filter((path) => /^\/api\/(tracks|topics)\//.test(path))).toEqual([]);
         release();
         await page.goBack();

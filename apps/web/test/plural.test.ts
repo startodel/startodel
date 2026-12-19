@@ -41,6 +41,23 @@ test("Lesson counts render in the selected language", () => {
   ]);
 });
 
+test("Exercise prerequisites distinguish one Lesson from twenty-one", () => {
+  const global = messages();
+  const unlock = (count: number) =>
+    global.t("trackPractice.unlock", {
+      count,
+      number: "03",
+      title: "Node",
+      remaining: global.t("trackPractice.lessons", { count, n: String(count) }),
+    });
+  expect(unlock(1)).toContain("этот урок");
+  expect(unlock(2)).toContain("2 урока");
+  expect(unlock(21)).toContain("21 урок");
+  global.locale.value = "en";
+  expect(unlock(1)).toContain("this lesson");
+  expect(unlock(2)).toContain("2 lessons");
+});
+
 test("Review actions distinguish one Topic from several, and count Topics outside the active Track", () => {
   const i18n = messages();
   const outside = (count: number) => i18n.t("next.reviewOutsideTrack", { count, n: String(count) });

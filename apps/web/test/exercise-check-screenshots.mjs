@@ -195,6 +195,14 @@ export async function checkTrackExercisePage({
     assert.equal(await practiceTab.getAttribute("aria-current"), "page");
     assert.equal(await programmeTab.getAttribute("href"), path);
     assert.equal(await page.locator(".s-next-lesson,.s-course").count(), 0);
+    const card = list.locator(".s-practice-next");
+    const goal = card.locator(".s-muted");
+    assert.equal(await goal.innerText(), body.statement.goal.replaceAll("`", ""));
+    const action = await openTask.boundingBox();
+    const copyBox = await goal.boundingBox();
+    assert.ok(action.y > copyBox.y + copyBox.height);
+    assert.ok(Math.abs(action.x - copyBox.x) < 1);
+    assert.ok(action.y + action.height < 760);
     await frame("practice");
     await openTask.click();
     await back.waitFor();
@@ -217,12 +225,29 @@ export async function checkTrackExercisePage({
     await frame("return");
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  const group = (title) => list.locator("summary").filter({ hasText: title });
-  const catalog = list.locator(".s-practice-switch button").last();
-  await list.getByRole("link", { name: body.title }).waitFor();
-  assert.ok(await list.getByText(lockedTitle).isHidden());
-  await group(copy.trackPractice.after).press("Enter");
-  await list.getByText(lockedTitle).waitFor();
+  const history = list.locator(".s-practice-history");
+  const catalog = list.locator(".s-practice-filter");
+  async function selectFilter(label) {
+    await catalog.press("Enter");
+    await page.getByRole("menuitem").filter({ hasText: label }).press("Enter");
+    await page.getByRole("menu").waitFor({ state: "hidden" });
+    // Reka returns keyboard focus to the trigger on the next turn after unmount.
+    await list.locator(".s-practice-filter:focus-visible").waitFor();
+  }
+  const catalogRows = list.locator(".s-practice-rows li");
+  await openTask.waitFor();
+  assert.equal(await list.locator(`a[href="${prefix}/exercises/${open.id}"]`).count(), 1);
+  assert.equal(await catalogRows.count(), 1);
+  const gate = list.locator("summary").filter({ hasText: lockedTitle });
+  await gate.press("Enter");
+  assert.ok(await list.getByRole("link", { name: next.title }).isHidden());
+  await gate.press("Space");
+  await page.keyboard.press("Tab");
+  assert.ok(
+    await list
+      .getByRole("link", { name: next.title })
+      .evaluate((el) => el.matches(":focus-visible")),
+  );
   assert.equal(await list.getByRole("link", { name: lockedTitle }).count(), 0);
   assert.match(
     await list.getByRole("link", { name: next.title }).getAttribute("href"),
@@ -278,21 +303,28 @@ export async function checkTrackExercisePage({
   await capture("read-only");
   await back.click();
   await list.getByText(copy.trackPractice.noneReady).waitFor();
-  await group(copy.trackPractice.history).press("Space");
-  await list.getByText(copy.exercisePractice.solved, { exact: true }).waitFor();
-  // A new prerequisite affects access, not the existing solution.
+  const lessonPath = prefix + "/lessons/" + next.id + "?track=" + track.slug;
+  assert.equal(await list.locator(".s-practice-next a").getAttribute("href"), lessonPath);
+  assert.equal(await list.getByText(body.title, { exact: true }).count(), 0);
+  await history.press("Space");
+  await list.getByText(copy.trackPractice.solved, { exact: true }).waitFor();
+  // A changed prerequisite cannot put a completed exercise back in either queue.
   await owner.updateTrackExercise(open.id, { unlockedBy: [next.id] });
   await visit(practice);
-  await group(copy.trackPractice.history).press("Enter");
-  await list.getByText(copy.trackPractice.solvedBefore, { exact: true }).waitFor();
-  assert.equal(await list.getByRole("link", { name: body.title }).count(), 0);
-  assert.equal(
-    await list
-      .locator(".s-practice-rows")
-      .getByRole("link", { name: next.title })
-      .getAttribute("href"),
-    prefix + "/lessons/" + next.id + "?track=" + track.slug,
-  );
+  assert.equal(await list.locator(".s-practice-next a").getAttribute("href"), lessonPath);
+  assert.ok((await list.locator(".s-practice-next").innerText()).includes(lockedTitle));
+  assert.equal(await list.locator('a[href*="/exercises/"]').count(), 0);
+  await selectFilter(copy.trackPractice.available);
+  assert.equal(await catalogRows.count(), 0);
+  await selectFilter(copy.trackPractice.needsLessons);
+  assert.equal(await catalogRows.count(), 1);
+  assert.equal(await catalogRows.first().getAttribute("value"), "2");
+  await history.press("Enter");
+  assert.equal(await catalogRows.count(), 1);
+  assert.equal(await catalogRows.first().getAttribute("value"), "1");
+  await catalogRows.getByText(copy.trackPractice.solved, { exact: true }).waitFor();
+  assert.equal(await catalogRows.locator("a,button,details").count(), 0);
+  assert.doesNotMatch(await catalogRows.innerText(), /Решить|Повторить|Retry|Solve exercise/i);
   await capture("relocked");
   await learner.markLessonRead(next.id);
   await visit(practice);
@@ -343,10 +375,17 @@ export async function checkTrackExercisePage({
   assert.ok(
     await sections.getByRole("link", { name: copy.trackProgress.exercises + " · 13" }).isVisible(),
   );
-  assert.equal(await list.locator(".s-practice-ready a").count(), 4);
-  await list.locator(".s-practice-more").press("Enter");
-  const links = list.locator(".s-practice-ready a");
+  const feature = list.locator(".s-practice-next a");
+  assert.equal(await feature.count(), 1);
+  assert.equal(await catalogRows.count(), 9);
+  assert.equal(await catalogRows.filter({ hasText: body.title + " 3" }).count(), 0);
+  assert.equal(await catalogRows.first().getAttribute("value"), "4");
+  assert.equal(await list.getByRole("searchbox").count(), 0);
+  await selectFilter(copy.trackPractice.available);
+  const links = catalogRows.locator("a");
   assert.equal(await links.count(), 10);
+  assert.equal(await feature.count(), 0);
+  assert.equal(await catalogRows.first().getAttribute("value"), "3");
   const visibleFocus = async (target) => {
     assert.ok(
       await target.evaluate((el) => {
@@ -363,13 +402,12 @@ export async function checkTrackExercisePage({
       }),
     );
   };
-  await visibleFocus(links.nth(4));
+  await links.nth(1).focus();
+  await visibleFocus(links.nth(1));
   await page.keyboard.press("Tab");
-  await visibleFocus(links.nth(5));
-  await list.locator(".s-practice-more").press("Space");
-  await visibleFocus(list.locator(".s-practice-more"));
-  await group(copy.trackPractice.after).press("Enter");
-  const number = list.locator('.s-practice-group li[value="13"] .s-label');
+  await visibleFocus(links.nth(2));
+  await selectFilter(copy.trackPractice.needsLessons);
+  const number = list.locator('.s-practice-rows li[value="13"] .s-label').first();
   assert.ok(
     await number.evaluate(
       (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
@@ -379,9 +417,7 @@ export async function checkTrackExercisePage({
   await page.waitForURL(new URL(path, address).href);
   await shortcut.press("Enter");
   await page.waitForURL(address);
-  await catalog.press("Space");
-  assert.equal(await catalog.getAttribute("aria-pressed"), "true");
-  const catalogRows = list.locator(".s-practice-rows li");
+  await selectFilter(copy.trackPractice.every);
   assert.equal(await catalogRows.count(), 10);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
@@ -390,13 +426,20 @@ export async function checkTrackExercisePage({
   const lastPageTask = catalogRows.locator(".s-practice-rows__link").first();
   await lastPageTask.scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => scrollY);
-  await lastPageTask.click();
+  await lastPageTask.press("Enter");
   await back.waitFor();
   await page.goBack();
   await lastPageTask.waitFor();
+  assert.ok(await lastPageTask.evaluate((el) => el.matches(":focus-visible")));
   assert.equal(await catalogRows.first().getAttribute("value"), "11");
   await page.waitForFunction((y) => Math.abs(scrollY - y) <= 2, scroll);
+  await list.locator(".s-practice-search").press("Enter");
   const search = list.getByRole("searchbox");
+  await search.fill(extra.title);
+  assert.equal(await catalogRows.first().getAttribute("value"), "13");
+  await search.fill("№03");
+  assert.equal(await catalogRows.first().getAttribute("value"), "3");
+  await history.press("Enter");
   await search.fill("#02");
   assert.equal(await catalogRows.first().getAttribute("value"), "2");
   await programmeTab.press("Enter");
@@ -411,10 +454,16 @@ export async function checkTrackExercisePage({
   assert.equal(await search.inputValue(), "#02");
   await search.fill(lockedTitle.toUpperCase());
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
-  await list.locator(".s-practice-filters button").nth(1).press("Space");
+  assert.equal(await history.getAttribute("aria-pressed"), "true");
+  await selectFilter(copy.trackPractice.available);
   await list.getByText(copy.ui.noMatch).waitFor();
   await search.fill("");
   assert.equal(await catalogRows.count(), 10);
+  await search.fill("no-such-task");
+  await list.getByRole("button", { name: copy.trackPractice.reset }).press("Enter");
+  assert.equal(await search.inputValue(), "");
+  assert.ok(await search.evaluate((el) => el.matches(":focus-visible")));
+  assert.ok((await catalog.innerText()).includes(copy.trackPractice.pending));
   await page.setViewportSize({ width: 1440, height: 900 });
   // One non-code page covers both keyboards and both outcomes without hitting the Runner.
   const key = {

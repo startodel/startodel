@@ -379,6 +379,41 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await bob.readTrackExercise(exercise.id)).toBeUndefined();
   });
 
+  test("the catalog only previews the next readable unfinished goal", async () => {
+    const { track, exercise, send, receive } = await enrolledExercise({
+      ...explanation,
+      title: "First",
+    });
+    const second = (await alice.createTrackExercise(track.id, {
+      body: {
+        ...explanation,
+        title: "Second",
+        statement: { ...explanation.statement, goal: "Trace one message." },
+      },
+      unlockedBy: [send.id],
+    }))!;
+    const preview = async () =>
+      (await bob.getTrackGraph(track.id, "en", { includeExerciseGoal: true }))!.exercises;
+    expect(JSON.stringify((await bob.getTrackGraph(track.id))?.exercises)).not.toContain("goal");
+    const locked = await preview();
+    expect(locked[0]).not.toHaveProperty("goal");
+    expect(locked[1]).toMatchObject({ id: second.id, goal: "Trace one message." });
+    expect(JSON.stringify(locked)).not.toMatch(
+      /rubric|explanation|Names both|Send before|Explain the order/,
+    );
+    await bob.markLessonRead(receive.id);
+    const unlocked = await preview();
+    expect(unlocked[0]).toMatchObject({ id: exercise.id, goal: explanation.statement.goal });
+    expect(unlocked[1]).not.toHaveProperty("goal");
+    await db.$client.query(
+      "insert into track_exercise_outcomes(user_id, exercise_owner_id, exercise_id, outcome) values ($1,$2,$3,'solved')",
+      [owners[1], owners[0], exercise.id],
+    );
+    const solved = await preview();
+    expect(solved[0]).not.toHaveProperty("goal");
+    expect(solved[1]).toMatchObject({ goal: "Trace one message." });
+  });
+
   test("Track Exercise attempts and outcomes require the original Track and Owner", async () => {
     const { exercise } = await enrolledExercise();
     const other = await bob.createTrack("My own Track");

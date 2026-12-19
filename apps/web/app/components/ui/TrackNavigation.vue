@@ -66,7 +66,9 @@ onMounted(() => {
                 :aria-current="entry.id === page ? 'page' : undefined"
                 @click="navigate"
                 >{{ entry.label
-                }}<span v-if="entry.count" class="s-tabs__count"> · {{ $n(entry.count) }}</span></a
+                }}<span v-if="entry.id === 'exercises'" class="s-tabs__count">{{
+                  entry.count ? " · " + $n(entry.count) : ""
+                }}</span></a
               >
             </NuxtLinkLocale>
           </template>
@@ -99,6 +101,14 @@ onMounted(() => {
 .s-track-nav .s-track-nav__links .s-tabs__tab {
   font-size: var(--s-text-md);
   min-height: var(--s-control-lg);
+}
+/* The shared Tabs stylesheet may arrive only after switching to Programme.
+   Set the type here and reserve the separator and two digits through font swaps. */
+.s-track-nav__links .s-tabs__count {
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
+  min-inline-size: 3.25em;
+  white-space: nowrap;
 }
 .s-track-nav .s-track-nav__links .s-tabs__tab[aria-current]::after {
   background: var(--s-copper);

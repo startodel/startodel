@@ -728,7 +728,7 @@ export async function checkTrackWorkspace({
       .filter({ hasText: lessons.at(-1).title })
       .waitFor();
     await practice.click();
-    await main.locator(".s-practice-ready a").waitFor();
+    await main.locator(".s-practice-next a").waitFor();
     await capture("exercises-" + width);
   }
   const longTitle = track.title + " · " + "async".repeat(28);
