@@ -1,4 +1,9 @@
-import { codeOutputVerificationHash, exerciseVerificationHash } from "@startodel/core";
+import {
+  codeOutputVerificationHash,
+  exerciseVerificationHash,
+  programTask,
+  type VerificationItem,
+} from "@startodel/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow } from "./owned.ts";
@@ -139,7 +144,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
           .returning({ id: cache.id }),
       ));
     },
-    async summary(trackId: string) {
+    async summary(trackId: string, visit?: (item: VerificationItem) => void) {
       if (!(await ownsTrack(trackId))) return;
       const [lessonRows, exerciseRows, exerciseCache] = await Promise.all([
         db
@@ -168,26 +173,39 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         row: { status: Status; contentHash: string } | undefined,
         hash: string,
       ) {
-        if (row?.contentHash !== hash) counts.unverified++;
-        else if (row.status === "failed") counts.failed++;
-        else counts.verified++;
+        const status =
+          row?.contentHash !== hash
+            ? "unverified"
+            : row.status === "failed"
+              ? "failed"
+              : "verified";
+        counts[status]++;
+        return status;
       }
       for (const lesson of lessonRows) {
         for (const block of lesson.blocks) {
-          if (block.type === "code" && block.runnable && block.expectedOutput !== undefined)
-            tally(
+          if (block.type === "code" && block.runnable && block.expectedOutput !== undefined) {
+            const status = tally(
               codeBlockOutputs,
               blockCache.get(lesson.id + ":" + block.id),
               codeOutputVerificationHash(block),
             );
+            visit?.({ kind: "output", lessonId: lesson.id, id: block.id, status });
+          }
         }
       }
-      for (const exercise of exerciseRows)
-        tally(
+      for (const exercise of exerciseRows) {
+        const status = tally(
           trackExerciseCounts,
           exerciseCache.get(exercise.id),
           exerciseVerificationHash(exercise.body),
         );
+        if (
+          visit &&
+          ("steps" in exercise.body ? exercise.body.steps : [exercise.body]).some(programTask)
+        )
+          visit({ kind: "exercise", id: exercise.id, status });
+      }
       return { codeBlockOutputs, trackExercises: trackExerciseCounts };
     },
   };

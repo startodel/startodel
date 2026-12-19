@@ -1,0 +1,519 @@
+import { describe, expect, test } from "vite-plus/test";
+import {
+  scoreTrack,
+  SCORECARD_CAPS as C,
+  SCORECARD_RULES as R,
+  type TrackScorecardInput as Input,
+  type LessonBlocks,
+  type StoredExercise,
+  type TrackCheckIssue,
+} from "../src/index.ts";
+
+const lang = [
+  { language: "en", status: "original" },
+  { language: "ru", status: "up_to_date" },
+] as const;
+const preferred = () => lang.map((l) => ({ ...l }));
+const quiz = () => ({
+  id: "quiz",
+  type: "quiz" as const,
+  questions: [
+    {
+      prompt: "Describe the QUEUE",
+      correctIndex: 0,
+      options: [{ text: "First in" }, { text: "Last in", feedback: "Not a stack." }],
+      variants: [{ prompt: "Which leaves first?" }],
+    },
+  ],
+});
+const diagram = {
+  id: "flow",
+  type: "diagram" as const,
+  title: "Packets",
+  source: "flowchart LR\nA-->B",
+  caption: "Order",
+};
+const code = {
+  id: "demo",
+  type: "code" as const,
+  language: "javascript",
+  code: "console.log(1)",
+  runnable: true,
+  runtime: "node-26" as const,
+  prediction: "What prints?",
+  expectedOutput: "1",
+};
+const prose = { id: "note", type: "theory" as const, markdown: "word ".repeat(600) };
+const hint = () => [
+  { tier: "nudge" as const, text: "Notice." },
+  { tier: "concept" as const, text: "Trace." },
+  { tier: "near-solution" as const, text: "Compare." },
+];
+const stmt = {
+  goal: "Identify the first packet.",
+  constraints: [],
+  requirements: [],
+  examples: [],
+  estimatedMinutes: 5,
+};
+const base = {
+  type: "exercise" as const,
+  capstone: false,
+  difficulty: "easy" as const,
+  introduction: "Packets",
+  statement: stmt,
+  explanation: "Read the queue.",
+  hints: hint(),
+};
+const tested = {
+  ...base,
+  kind: "write" as const,
+  files: [
+    { path: "test.js", role: "test" as const, content: "test()" },
+    { path: "hidden.js", role: "hiddenTest" as const, content: "test()" },
+  ],
+  checks: [
+    { id: "v", visibility: "visible" as const, title: "public", onFail: "retry" },
+    { id: "h", visibility: "hidden" as const, title: "hidden", onFail: "retry" },
+  ],
+};
+function fixture(): Input {
+  const bodies: StoredExercise[] = [
+    structuredClone(tested),
+    { ...base, kind: "explain", rubric: ["Order."], files: [], checks: [] },
+    { ...base, kind: "answer", mode: "text", files: [], checks: [] },
+    {
+      ...base,
+      kind: "order",
+      items: ["a", "b", "c"].map((id) => ({ id, text: id })),
+      checks: [],
+      files: [],
+    },
+  ];
+  const topics = [
+    {
+      id: "t",
+      position: 0,
+      objectives: ["Trace"],
+      lessons: [
+        {
+          id: "l",
+          position: 0,
+          blocks: [structuredClone(code), structuredClone(diagram), quiz(), prose],
+          terms: [{ id: "term", term: "queue", definition: "FIFO" }],
+        },
+      ],
+    },
+  ];
+  const exercises = bodies.map((body, i) => ({
+    id: "x" + i,
+    unlockedBy: ["l"],
+    relatedLessons: [],
+    body,
+  }));
+  return {
+    track: { id: "track", description: "A queue", audience: "beginners" },
+    topics,
+    exercises,
+    report: { ok: true, issues: [] },
+    verifications: [
+      { kind: "output", id: "demo", lessonId: "l", status: "verified" },
+      { kind: "exercise", id: "x0", status: "verified" },
+    ],
+    audit: {
+      inviteReady: true,
+      items: [
+        { group: "blocks", id: "demo", targetKind: "block", subject: "block", level: "green" },
+        {
+          group: "exercises",
+          id: "x0",
+          targetKind: "exercise",
+          subject: "exercise",
+          level: "green",
+        },
+        {
+          group: "subjects",
+          id: "track",
+          targetKind: "track",
+          subject: "track_flow",
+          level: "green",
+        },
+      ],
+    },
+    translations: {
+      primaryLanguage: "en",
+      availableLanguages: ["en", "ru"],
+      visibleLanguages: ["en", "ru"],
+      track: { languages: preferred() },
+      topics: [{ id: "t", slug: "queue", languages: preferred() }],
+      lessons: [
+        {
+          id: "l",
+          topicId: "t",
+          languages: preferred().map((l) => ({ ...l, untranslatedBlockIds: [] })),
+        },
+      ],
+      exercises: exercises.map((x) => ({ exerciseId: x.id, languages: preferred() })),
+    },
+    targetLanguages: ["en", "ru"],
+  };
+}
+function lesson(f: Input) {
+  return f.topics[0]!.lessons[0]!;
+}
+function blocks(f: Input, b: LessonBlocks) {
+  lesson(f).blocks = b;
+}
+function question(f: Input) {
+  return lesson(f).blocks.find((b) => b.type === "quiz")!.questions[0]!;
+}
+function byDim(f: Input, key: string) {
+  return scoreTrack(f).dimensions.find((d) => d.key === key)!;
+}
+const warning: TrackCheckIssue = {
+  code: "short_track_description",
+  severity: "warning",
+  slugs: [],
+  message: "Explain the outcome.",
+};
+const error: TrackCheckIssue = {
+  code: "lesson_without_blocks",
+  severity: "error",
+  slugs: ["queue"],
+  topicId: "t",
+  lessonId: "l",
+  patchPath: "blocks",
+  message: "Add Blocks.",
+};
+const clean = fixture();
+test("seven integer dimensions, a perfect flagship and a byte-stable result", () => {
+  const a = scoreTrack(clean);
+  expect(a.dimensions.map((d) => [d.score, d.weight, d.passed, d.applicable])).toEqual(
+    [15, 20, 15, 15, 10, 15, 10].map((w) => [100, w, true, true]),
+  );
+  expect(a).toMatchObject({
+    overallScore: 100,
+    uncappedScore: 100,
+    tier: "flagship",
+    scorecardVersion: 1,
+    totalActionCount: 0,
+    nextActions: [],
+    blockers: [],
+  });
+  expect(JSON.stringify(scoreTrack(clean))).toBe(JSON.stringify(a));
+});
+const cases: [string, string, (f: Input) => void][] = [
+  ["structure", "any error", (f) => (f.report = { ok: false, issues: [error] })],
+  ["structure", "warning", (f) => f.report.issues.push(warning)],
+  ["execution", "failed Exercise proof", (f) => (f.verifications[1]!.status = "failed")],
+  ["execution", "missing output proof", (f) => (f.verifications[0]!.status = "unverified")],
+  [
+    "practice",
+    "Topic without Exercise",
+    (f) => {
+      for (const x of f.exercises) x.unlockedBy = [];
+    },
+  ],
+  ["practice", "Step kind variety", (f) => (f.exercises = f.exercises.slice(0, 3))],
+  [
+    "practice",
+    "easy ramp",
+    (f) => {
+      for (const x of f.exercises) x.body = { ...x.body, difficulty: "hard" } as StoredExercise;
+    },
+  ],
+  [
+    "practice",
+    "both Check visibilities",
+    (f) => {
+      const b = f.exercises[0]!.body;
+      if ("checks" in b) b.checks = [];
+    },
+  ],
+  [
+    "practice",
+    "both test file roles",
+    (f) => {
+      const b = f.exercises[0]!.body;
+      if ("files" in b)
+        b.files = b.files.filter((file) => file.role !== "hiddenTest") as typeof b.files;
+    },
+  ],
+  [
+    "practice",
+    "all three hint tiers",
+    (f) => {
+      const b = f.exercises[0]!.body;
+      if ("hints" in b) b.hints.pop();
+    },
+  ],
+  [
+    "quizzes",
+    "quiz in Lesson",
+    (f) =>
+      blocks(
+        f,
+        lesson(f).blocks.filter((b) => b.type !== "quiz"),
+      ),
+  ],
+  [
+    "quizzes",
+    "feedback for distractor",
+    (f) => {
+      delete question(f).options[1]!.feedback;
+    },
+  ],
+  [
+    "quizzes",
+    "variant",
+    (f) => {
+      delete question(f).variants;
+    },
+  ],
+  [
+    "quizzes",
+    "glossary concept is tested",
+    (f) => {
+      question(f).prompt = "Describe events";
+    },
+  ],
+  [
+    "pedagogy",
+    "study band upper limit",
+    (f) =>
+      blocks(f, [...lesson(f).blocks, { ...prose, id: "long", markdown: "word ".repeat(2200) }]),
+  ],
+  [
+    "pedagogy",
+    "diagram",
+    (f) =>
+      blocks(
+        f,
+        lesson(f).blocks.filter((b) => b.type !== "diagram"),
+      ),
+  ],
+  [
+    "pedagogy",
+    "prediction on runnable code",
+    (f) => {
+      const b = lesson(f).blocks.find((b) => b.type === "code")!;
+      delete b.prediction;
+    },
+  ],
+  ...(["blocks", "exercises", "subjects"] as const).map(
+    (group): [string, string, (f: Input) => void] => [
+      "audits",
+      group,
+      (f) => {
+        f.audit.items.find((i) => i.group === group)!.level = "unchecked";
+      },
+    ],
+  ),
+  [
+    "multilingual",
+    "stale translation",
+    (f) => {
+      f.translations.track.languages[1]!.status = "stale";
+    },
+  ],
+  [
+    "multilingual",
+    "partially missing Lesson",
+    (f) => {
+      f.translations.lessons[0]!.languages[1]!.untranslatedBlockIds.push("quiz");
+    },
+  ],
+];
+describe("metric defects", () => {
+  for (const [key, name, edit] of cases)
+    test(name, () => {
+      const f = fixture();
+      edit(f);
+      const a = scoreTrack(f);
+      expect(a.dimensions.filter((d) => d.score < 100).map((d) => d.key)).toEqual([key]);
+    });
+});
+test("warning counters contribute to their own dimension as well as the static report", () => {
+  const f = fixture();
+  for (let i = 0; i < 4; i++)
+    f.report.issues.push(
+      { ...warning, code: "quiz_correct_longer" },
+      { ...warning, code: "code_without_trace" },
+    );
+  expect(byDim(f, "quizzes")).toMatchObject({ score: 96, metrics: { quizWarnings: 4 } });
+  expect(byDim(f, "pedagogy")).toMatchObject({ score: 95, metrics: { pedagogyWarnings: 4 } });
+  expect(byDim(f, "structure").score).toBe(100 - 8 * R.warningPenalty);
+});
+test("empty denominators are null and are omitted, not zero or perfect individual metrics", () => {
+  const f = fixture();
+  f.targetLanguages = ["en"];
+  f.topics = [];
+  f.exercises = [];
+  f.audit.items = [];
+  f.verifications = [];
+  for (const key of ["execution", "practice", "quizzes", "pedagogy", "audits", "multilingual"])
+    expect(byDim(f, key)).toMatchObject({ score: 100, applicable: false, passed: true });
+  expect(byDim(f, "execution").metrics.codeOutputsVerifiedPct).toBeNull();
+  expect(byDim(f, "practice").metrics.hasEasyEntry).toBeNull();
+  f.verifications = [{ kind: "output", id: "b", status: "unverified" }];
+  expect(byDim(f, "execution").score).toBe(0);
+});
+test("tier gates, all six hard caps, minimum wins and stable concrete IDs/patches", () => {
+  const f = fixture();
+  f.targetLanguages = ["en"];
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    overallScore: C.flagship_needs_second_language,
+  });
+  f.audit.inviteReady = false;
+  f.audit.items[0]!.level = "red";
+  f.verifications[0]!.status = "failed";
+  f.report = { ok: false, issues: [error] };
+  const a = scoreTrack(f);
+  expect(a.blockers.map((b) => b.cap)).toEqual(Object.values(C));
+  expect(a).toMatchObject({ tier: "draft", overallScore: C.check_errors });
+  expect(a.nextActions[0]).toMatchObject({
+    code: error.code,
+    targetKind: "lesson",
+    targetId: "l",
+    message: expect.stringContaining("t / l / blocks"),
+  });
+  expect(byDim(f, "execution").score).toBeLessThanOrEqual(R.failedExecutionCeiling);
+  for (const [condition, edit] of [
+    [
+      "execution_failed",
+      (u: Input) => {
+        u.verifications[0]!.status = "failed";
+      },
+    ],
+    [
+      "audit_red",
+      (u: Input) => {
+        u.audit.items[2]!.level = "red";
+      },
+    ],
+    [
+      "not_invite_ready",
+      (u: Input) => {
+        u.audit.inviteReady = false;
+      },
+    ],
+    [
+      "execution_incomplete",
+      (u: Input) => {
+        u.verifications[0]!.status = "unverified";
+      },
+    ],
+  ] as const) {
+    const u = fixture();
+    edit(u);
+    expect(scoreTrack(u).overallScore).toBe(C[condition]);
+  }
+  const u = fixture();
+  u.report.issues = [warning];
+  expect(scoreTrack(u)).toMatchObject({ tier: "invite_ready", blockers: [] });
+  u.report.issues = [];
+  expect(scoreTrack(u).tier).toBe("flagship");
+  u.singleLanguageRequested = true;
+  expect(scoreTrack(u)).toMatchObject({ tier: "invite_ready", overallScore: 94 });
+});
+test("remove exactly one gap: promotes the gate and estimates the actual capped score delta", () => {
+  for (const edit of [
+    (f: Input) => {
+      f.verifications[0]!.status = "failed";
+    },
+    (f: Input) => {
+      f.audit.inviteReady = false;
+      f.audit.items[0]!.level = "unchecked";
+    },
+    (f: Input) => {
+      f.audit.inviteReady = false;
+      f.report = { ok: false, issues: [error] };
+    },
+    (f: Input) => {
+      f.translations.track.languages[1]!.status = "stale";
+    },
+  ]) {
+    const f = fixture();
+    edit(f);
+    const bad = scoreTrack(f);
+    const repaired = scoreTrack(fixture());
+    expect(bad.nextActions[0]!.estimatedGain).toBe(repaired.overallScore - bad.overallScore);
+  }
+});
+test("budgeted action list is stable under shuffled input, including same-ID and same-code ties", () => {
+  const f = fixture();
+  f.verifications = Array.from({ length: 24 }, (_, i) => ({
+    kind: "output",
+    id: "repeat",
+    lessonId: "lesson-" + String(i).padStart(2, "0"),
+    status: "unverified",
+  }));
+  f.report.issues = [warning];
+  f.translations.track.languages[1]!.status = "missing";
+  const before = scoreTrack(f);
+  expect(before.totalActionCount).toBe(26);
+  expect(before.nextActions).toHaveLength(20);
+  expect(before.nextActions.map((a) => a.priority)).toEqual(
+    Array.from({ length: 20 }, (_, i) => i + 1),
+  );
+  expect(before.nextActions[0]!.message).toContain("lesson-00");
+  const shuffled = {
+    ...f,
+    verifications: [...f.verifications].reverse(),
+    exercises: [...f.exercises].reverse(),
+    audit: { ...f.audit, items: [...f.audit.items].reverse() },
+    targetLanguages: ["ru", "en", "ru"],
+  };
+  expect(JSON.stringify(scoreTrack(shuffled))).toBe(JSON.stringify(before));
+});
+test("only today's or a later Lesson of the same Topic can test its term", () => {
+  const f = fixture(),
+    t = f.topics[0]!,
+    l = lesson(f);
+  const second = { ...l, id: "later", position: 5, terms: [], blocks: [quiz()] };
+  l.blocks = l.blocks.filter((b) => b.type !== "quiz");
+  f.topics = [{ ...t, lessons: [second, l] }];
+  expect(byDim(f, "quizzes").metrics.glossaryTermsTestedPct).toBe(100);
+  second.position = -1;
+  expect(byDim(f, "quizzes").metrics.glossaryTermsTestedPct).toBe(0);
+  f.topics = [t, { ...t, id: "different", lessons: [second] }];
+  expect(byDim(f, "quizzes").metrics.glossaryTermsTestedPct).toBe(0);
+});
+
+test("equal gains sort by dimension, target kind, ID, then stable code", () => {
+  const f = fixture();
+  // A binding structural cap keeps these repairs at exactly zero points.
+  f.report = { ok: false, issues: [error] };
+  f.audit.items = [
+    { id: "z", subject: "track_flow", targetKind: "track", group: "subjects", level: "yellow" },
+    { id: "b", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
+    { id: "a", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
+    { id: "a", subject: "topic_flow", targetKind: "topic", group: "subjects", level: "yellow" },
+  ];
+  delete question(f).variants;
+  const actions = scoreTrack(f).nextActions;
+  expect(actions.map((a) => [a.dimension, a.targetKind, a.targetId, a.code])).toEqual([
+    ["structure", "lesson", "l", error.code],
+    ["quizzes", "block", "quiz", "missing_variant"],
+    ["audits", "track", "z", "audit_track_flow_yellow"],
+    ["audits", "topic", "a", "audit_topic_flow_yellow"],
+    ["audits", "topic", "a", "audit_topic_summary_yellow"],
+    ["audits", "topic", "b", "audit_topic_summary_yellow"],
+  ]);
+});
+test("a single repair is ranked by its actual gain, not the number of fields it touches", () => {
+  const f = fixture();
+  f.verifications[1]!.status = "unverified";
+  delete question(f).variants;
+  const a = scoreTrack(f);
+  expect(a.nextActions[0]!.dimension).toBe("execution");
+  f.verifications[1]!.status = "verified";
+  expect(a.nextActions[0]!.estimatedGain).toBe(scoreTrack(f).overallScore - a.overallScore);
+});
+test("a current green subject and stale green subject cannot both contribute to flagship", () => {
+  const f = fixture();
+  f.audit.items[2]!.level = "unchecked";
+  expect(scoreTrack(f).tier).toBe("invite_ready");
+  expect(byDim(f, "audits").metrics).toMatchObject({ subjectsGreenPct: 0, red: 0, unchecked: 1 });
+});

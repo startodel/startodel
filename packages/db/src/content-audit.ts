@@ -5,6 +5,7 @@ import {
   type SubjectAudit,
   type LessonBlocks,
   type Track,
+  type TrackCheckReport,
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -233,10 +234,10 @@ export function auditsForOwner(
       );
       return { ...missing, subject, subjectIssues, blockIssues };
     },
-    async getTrackAudit(trackId: string) {
+    async getTrackAudit(trackId: string, checked?: TrackCheckReport) {
       const [track] = await auditTrackText(db, ownerId, trackId);
       if (!track) return;
-      const report = await trackChecks(db, ownerId).checkTrack(trackId);
+      const report = checked ?? (await trackChecks(db, ownerId).checkTrack(trackId));
       if (!report) return;
       const rows = await memberLessons(db, ownerId, trackId).orderBy(
         trackTopics.position,

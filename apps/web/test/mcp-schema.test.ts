@@ -1,3 +1,4 @@
+import { SCORECARD_TOOLS } from "@startodel/core";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { expect, test } from "vite-plus/test";
@@ -306,6 +307,15 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         "edit_lesson_blocks",
       ]),
     );
+    expect(learnerNames).toEqual(expect.arrayContaining(Object.values(SCORECARD_TOOLS)));
+    expect(learnerTools.find((tool) => tool.name === "get_track_scorecard")).toMatchObject({
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        additionalProperties: false,
+        required: ["trackId"],
+        properties: { targetLanguages: { minItems: 1, maxItems: 10 } },
+      },
+    });
     const exerciseSchema = learnerTools.find((tool) => tool.name === "create_track_exercise")!
       .inputSchema as unknown as {
       properties: { body: { anyOf?: { properties?: Record<string, unknown> }[] } };
@@ -322,7 +332,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 75, owner: 83 } as const;
+    const expectedCount = { learner: 76, owner: 84 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

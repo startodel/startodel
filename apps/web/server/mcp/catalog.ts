@@ -283,6 +283,16 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   registerTrackExercises(register, data);
   registerExerciseValidation(register, data);
+  register(
+    "get_track_scorecard",
+    "Read the quality score, tier, blockers and nextActions for a Track you own. Target languages default to its original and all Available Languages. The original is always included. This never runs code: page check_track with outputCursor and call validate_exercise to fill the verification cache. Fix nextActions in order, then call again.",
+    z.strictObject({
+      trackId: id,
+      targetLanguages: z.array(TrackLanguage).min(1).max(10).optional(),
+    }),
+    ({ trackId, targetLanguages }) => data.getTrackScorecard(trackId, { targetLanguages }),
+    { readOnlyHint: true },
+  );
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",

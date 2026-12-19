@@ -31,6 +31,7 @@ type LessonRow = {
   terms: LessonTerms;
   language: string;
   revision: number;
+  position: number;
 };
 
 export function trackChecks(db: Connection, userId: string) {
@@ -55,6 +56,7 @@ export function trackChecks(db: Connection, userId: string) {
             terms: lessons.terms,
             language: lessons.language,
             revision: lessons.revision,
+            position: lessons.position,
           })
           .from(lessons)
           .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
@@ -110,6 +112,7 @@ export function trackChecks(db: Connection, userId: string) {
     const translationsByLesson = Map.groupBy(lessonTranslationRows, (row) => row.lessonId);
     const topics = graph.topics.map((topic) => ({
       id: topic.id,
+      position: topic.position,
       slug: topic.slug,
       summary: topic.summary,
       objectives: topic.objectives,
@@ -147,6 +150,7 @@ export function trackChecks(db: Connection, userId: string) {
     // Checks are an authoring tool: a learner never receives the author's report.
     if (!loaded || loaded.graph.track.enrolled) return;
     const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
+    const exercises = await trackExercisesForCheck(db, userId, loaded.graph.track.id);
     const report = checkTrack({
       topics: loaded.graph.topics.map((topic) => topic.slug),
       edges: loaded.graph.edges.flatMap((edge) => {
@@ -158,7 +162,7 @@ export function trackChecks(db: Connection, userId: string) {
       checkWriteExercise,
       description: loaded.graph.track.description,
       track: loaded.graph.track,
-      exercises: await trackExercisesForCheck(db, userId, loaded.graph.track.id),
+      exercises,
       topicsContent: loaded.topics.map((topic) => ({
         slug: topic.slug,
         topicId: topic.id,
@@ -179,7 +183,13 @@ export function trackChecks(db: Connection, userId: string) {
         })),
       },
     });
-    return { report, topics: loaded.topics, trackId: loaded.graph.track.id };
+    return {
+      report,
+      topics: loaded.topics,
+      trackId: loaded.graph.track.id,
+      track: loaded.graph.track,
+      exercises,
+    };
   }
 
   async function exerciseStatuses(
