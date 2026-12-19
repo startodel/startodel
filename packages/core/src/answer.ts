@@ -1,6 +1,6 @@
 import type { ExerciseTask, OrderItem } from "./content.ts";
 
-function normalized(input: string) {
+export function normalizeAnswer(input: string) {
   // Scan once from the right, even for long punctuation runs inside an answer.
   const letters = Array.from(input.normalize("NFC").toLowerCase().replaceAll("ё", "е"));
   while (letters.length && /[\p{P}\s]/u.test(letters.at(-1)!)) letters.pop();
@@ -18,8 +18,8 @@ function decimal(text: string) {
 
 export function acceptsAnswer(task: Extract<ExerciseTask, { kind: "answer" }>, input: string) {
   if (task.mode === "text") {
-    const response = normalized(input);
-    return !!response && !!task.acceptedAnswers?.some((key) => normalized(key) === response);
+    const response = normalizeAnswer(input);
+    return !!response && !!task.acceptedAnswers?.some((key) => normalizeAnswer(key) === response);
   }
   const number = input.trim().replace(",", ".");
   if (

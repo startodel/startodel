@@ -14,6 +14,8 @@ import {
   QUIZ_NEAR_DUPLICATE_MIN_LENGTH,
   type TrackCheckLesson,
   trackPublishBlockedMessage,
+  ExerciseV2Input,
+  exerciseV2Issues,
 } from "@startodel/core";
 
 const topic = {
@@ -2450,5 +2452,230 @@ test("check_track locates missing, miscounted and marked objectives without echo
   ]);
   expect(
     check("For developers.", ["Trace a - b", "3.5 seconds", "C# basics", "####### text"]).issues,
+  ).toEqual([]);
+});
+
+const writeShared = {
+  type: "exercise" as const,
+  introduction: "Practice addition.",
+  statement: {
+    goal: "Return the sum.",
+    requirements: ["Accept two numbers."],
+    examples: [{ input: "1, 2", output: "3" }],
+    constraints: ["No mutation."],
+    estimatedMinutes: 7,
+  },
+  difficulty: "easy" as const,
+  capstone: false,
+  runtime: "node-26" as const,
+  command: "test" as const,
+};
+const writeStarter = {
+  path: "sum.js",
+  role: "starter" as const,
+  content: "export function sum(a,b) {}",
+};
+const writeSolutionLine = "export const sum = (left, right) => left + right;";
+const writeTask = {
+  kind: "write" as const,
+  files: [
+    writeStarter,
+    { path: "sum.test.js", role: "test" as const, content: "test('pair', checkPair)" },
+    {
+      path: "hidden.js",
+      role: "hiddenTest" as const,
+      content: "test('zero', checkZero)\ntest('negative', checkNegative)",
+    },
+    { path: "answer.js", role: "solution" as const, content: writeSolutionLine },
+  ],
+  checks: [
+    { id: "pair", title: "Adds a pair", visibility: "visible" as const, onFail: "Check both." },
+    { id: "zero", title: "Adds zero", visibility: "hidden" as const, onFail: "Keep zero." },
+    {
+      id: "negative",
+      title: "Adds negatives",
+      visibility: "hidden" as const,
+      onFail: "Keep sign.",
+    },
+  ],
+  hints: [
+    { tier: "nudge" as const, text: "Which operator combines the inputs?" },
+    { tier: "concept" as const, text: "Return one expression from both parameters." },
+  ],
+  explanation: "Add the two operands.",
+};
+const writeExercise = { ...writeShared, ...writeTask };
+
+function exerciseWarnings(body: unknown) {
+  return exerciseV2Issues(ExerciseV2Input.parse(body));
+}
+
+test("exercise_hint_leaks_solution warns once per Hint that copies a distinctive solution line", () => {
+  expect(exerciseWarnings(writeExercise)).toEqual([]);
+  const leaked = exerciseWarnings({
+    ...writeExercise,
+    hints: [
+      { tier: "nudge", text: "Which operator combines the inputs?" },
+      { tier: "near-solution", text: "Use this line.\n" + writeSolutionLine },
+    ],
+  });
+  expect(leaked).toMatchObject([{ code: "exercise_hint_leaks_solution", patchPath: "hints[1]" }]);
+  expect(JSON.stringify(leaked)).not.toContain("left + right");
+});
+
+test("exercise_hint_leaks_solution ignores imports, braces, short lines, comments and starter-shared lines", () => {
+  const shared = "export function sum(a,b) { return a + b; }";
+  const source = [
+    "import { strict as assert } from 'node:assert';",
+    "}",
+    "return 1;",
+    "// a long distinctive comment that should stay quiet",
+    shared,
+    writeSolutionLine,
+  ].join("\n");
+  const quiet = exerciseWarnings({
+    ...writeExercise,
+    files: writeExercise.files.map((file) => {
+      if (file.role === "starter") return { ...file, content: shared };
+      if (file.role === "solution") return { ...file, content: source };
+      return file;
+    }),
+    hints: [
+      {
+        tier: "nudge",
+        text: [
+          "import { strict as assert } from 'node:assert';",
+          "}",
+          "return 1;",
+          "// a long distinctive comment that should stay quiet",
+          shared,
+        ].join("\n"),
+      },
+      { tier: "concept", text: "Return one expression from both parameters." },
+    ],
+  });
+  expect(quiet.filter((issue) => issue.code === "exercise_hint_leaks_solution")).toEqual([]);
+  expect(
+    exerciseWarnings({
+      ...writeExercise,
+      files: writeExercise.files.map((file) =>
+        file.role === "solution" ? { ...file, content: source } : file,
+      ),
+      hints: [
+        { tier: "nudge", text: "See the solution.\n" + writeSolutionLine },
+        { tier: "concept", text: "Return one expression from both parameters." },
+      ],
+    }).filter((issue) => issue.code === "exercise_hint_leaks_solution"),
+  ).toMatchObject([{ patchPath: "hints[0]" }]);
+});
+
+test("exercise_answer_tolerance_suspicious warns for a range that spans zero or a unit around zero", () => {
+  const { runtime: _runtime, command: _command, ...textShared } = writeShared;
+  const number = {
+    ...textShared,
+    kind: "answer" as const,
+    mode: "number" as const,
+    files: [],
+    checks: [],
+    hints: writeTask.hints,
+    explanation: "Two stops.",
+    statement: { ...writeShared.statement, examples: [] },
+    value: 2.5,
+    tolerance: 0.05,
+  };
+  expect(exerciseWarnings(number)).toEqual([]);
+  expect(exerciseWarnings({ ...number, value: 2.5, tolerance: 2.5 })).toMatchObject([
+    { code: "exercise_answer_tolerance_suspicious", patchPath: "tolerance" },
+  ]);
+  expect(exerciseWarnings({ ...number, value: -4, tolerance: 4 })).toMatchObject([
+    { code: "exercise_answer_tolerance_suspicious", patchPath: "tolerance" },
+  ]);
+  expect(exerciseWarnings({ ...number, value: 0, tolerance: 1 })).toMatchObject([
+    { code: "exercise_answer_tolerance_suspicious", patchPath: "tolerance" },
+  ]);
+  expect(exerciseWarnings({ ...number, value: 0, tolerance: 0.5 })).toEqual([]);
+  const parsed = ExerciseV2Input.parse(number);
+  if (!("kind" in parsed) || parsed.kind !== "answer") throw new Error("Expected an answer task");
+  expect(
+    exerciseV2Issues({
+      ...parsed,
+      value: 2.5,
+      tolerance: Number.POSITIVE_INFINITY,
+    }),
+  ).toMatchObject([{ code: "exercise_answer_tolerance_suspicious", patchPath: "tolerance" }]);
+});
+
+test("exercise_answer_duplicate_accepted uses the answer checker normalisation", () => {
+  const { runtime: _runtime, command: _command, ...textShared } = writeShared;
+  const text = {
+    ...textShared,
+    kind: "answer" as const,
+    mode: "text" as const,
+    files: [],
+    checks: [],
+    hints: writeTask.hints,
+    explanation: "The capital.",
+    statement: { ...writeShared.statement, examples: [] },
+    acceptedAnswers: ["Athens", "Pallas"],
+  };
+  expect(exerciseWarnings(text)).toEqual([]);
+  expect(
+    exerciseWarnings({ ...text, acceptedAnswers: ["Athens", "  athens. ", "Pallas"] }),
+  ).toMatchObject([
+    { code: "exercise_answer_duplicate_accepted", patchPath: "acceptedAnswers[1]" },
+  ]);
+  expect(
+    exerciseWarnings({ ...text, acceptedAnswers: ["Белое озеро", "белое   озеро!"] }),
+  ).toMatchObject([
+    { code: "exercise_answer_duplicate_accepted", patchPath: "acceptedAnswers[1]" },
+  ]);
+});
+
+test("exercise_order_spoiler flags leading ordinals in English and Russian and ignores mid-sentence numbers", () => {
+  const { runtime: _runtime, command: _command, ...textShared } = writeShared;
+  const order = {
+    ...textShared,
+    kind: "order" as const,
+    files: [],
+    checks: [],
+    hints: writeTask.hints,
+    explanation: "Follow the path.",
+    statement: { ...writeShared.statement, examples: [] },
+    items: [
+      { id: "a", text: "Lake" },
+      { id: "b", text: "Bridge" },
+      { id: "c", text: "Square" },
+    ],
+  };
+  expect(exerciseWarnings(order)).toEqual([]);
+  expect(
+    exerciseWarnings({
+      ...order,
+      items: [
+        { id: "a", text: "1. Mix the dough" },
+        { id: "b", text: "Then bake" },
+        { id: "c", text: "Finally cool" },
+      ],
+    }).map((issue) => issue.patchPath),
+  ).toEqual(["items[0].text", "items[1].text", "items[2].text"]);
+  expect(
+    exerciseWarnings({
+      ...order,
+      items: [
+        { id: "a", text: "Сначала смешайте тесто" },
+        { id: "b", text: "Затем испеките" },
+        { id: "c", text: "В конце остудите" },
+      ],
+    }).map((issue) => issue.code),
+  ).toEqual(["exercise_order_spoiler", "exercise_order_spoiler", "exercise_order_spoiler"]);
+  expect(
+    exerciseWarnings({
+      ...order,
+      items: [
+        { id: "a", text: "Read 1 file" },
+        { id: "b", text: "Ask for the first request" },
+        { id: "c", text: "Первый запрос к API" },
+      ],
+    }),
   ).toEqual([]);
 });

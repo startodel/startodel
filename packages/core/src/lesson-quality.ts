@@ -35,13 +35,28 @@ function isSharedTestBoilerplate(line: string) {
   );
 }
 
-export function distinctiveHiddenTestLines(source: string) {
+function distinctiveLines(source: string, extra?: (line: string) => boolean) {
   return source
     .split(/[\r\n]/)
     .map((line) => line.trim())
     .filter(
-      (line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !isSharedTestBoilerplate(line),
+      (line) =>
+        line.length >= 24 &&
+        /[\p{L}\d]/u.test(line) &&
+        !isSharedTestBoilerplate(line) &&
+        (!extra || extra(line)),
     );
+}
+
+const braceOnly = /^[{}()[\];,]+$/;
+const commentLine = /^(?:\/\/|#|\/\*|\*(?!\/))/;
+
+export function distinctiveCodeLines(source: string) {
+  return distinctiveLines(source, (line) => !braceOnly.test(line) && !commentLine.test(line));
+}
+
+export function distinctiveHiddenTestLines(source: string) {
+  return distinctiveLines(source);
 }
 
 /** A Hidden Test line is copied only when one trimmed line of the visible text is that line. */
