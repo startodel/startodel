@@ -169,8 +169,8 @@ function revealFocus(event: FocusEvent) {
     <div ref="layout" class="s-track-exercise__layout">
       <section class="s-track-exercise__statement s-stack">
         <h2 class="s-eyebrow s-track-exercise__label">{{ $t("trackExercise.statement") }}</h2>
-        <UiProse :markdown="body.introduction" :lang="track.language" />
-        <UiProse
+        <UiCodeProse :markdown="body.introduction" :lang="track.language" />
+        <UiCodeProse
           class="s-track-exercise__goal"
           :markdown="body.statement.goal"
           :lang="track.language"
@@ -293,7 +293,7 @@ function revealFocus(event: FocusEvent) {
   font-weight: 530;
   text-wrap: pretty;
 }
-.is-code .s-track-exercise__statement > .s-prose {
+.is-code .s-track-exercise__statement > .s-code-prose :deep(.s-prose) {
   font-size: var(--s-text-lg);
 }
 .s-track-exercise__links {
@@ -427,7 +427,7 @@ function revealFocus(event: FocusEvent) {
     gap: var(--s-5);
     --s-gap: var(--s-3);
   }
-  .s-track-exercise .s-track-exercise__statement > .s-prose {
+  .s-track-exercise .s-track-exercise__statement > .s-code-prose :deep(.s-prose) {
     font-size: var(--s-text-lg);
     line-height: 1.5;
   }

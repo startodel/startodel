@@ -6,9 +6,60 @@ import { editorLanguage } from "../app/utils/exercise-editor";
 import { lessonTermOccurrences, publicLessonBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps, practiceSubmissions } from "../app/utils/practice-quiz";
-import { inlineTextNodes, renderTermProse, renderMarkdown } from "../app/utils/markdown";
+import {
+  fencedParts,
+  inlineTextNodes,
+  renderTermProse,
+  renderMarkdown,
+} from "../app/utils/markdown";
 import { quizScore, lessonQuizPassed } from "../app/ui-types/quiz";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
+
+test("Exercise prose preserves surrounding Markdown and splits top-level fences in order", () => {
+  const before = "Read **this** [guide](https://example.org) and `inc`.";
+  const after = "- first\n- second";
+  const source = [
+    before,
+    "",
+    "```js sample",
+    "  const x = 1;",
+    "```",
+    "",
+    "~~~",
+    "raw",
+    "~~~",
+    "",
+    after,
+  ];
+  expect(fencedParts(source.join("\r\n"))).toEqual([
+    { markdown: before + "\n" },
+    { language: "js", code: "  const x = 1;" },
+    { language: "text", code: "raw" },
+    { markdown: "\n" + after },
+  ]);
+  expect(fencedParts("```python\npass\n```\n")).toEqual([{ language: "python", code: "pass" }]);
+});
+
+test("a link can use a reference defined after a fence", () => {
+  const parts = fencedParts(
+    "Read [the guide][docs].\n\n~~~js\n5\n~~~\n\n[docs]: https://example.org/ref",
+  );
+  expect(parts).toHaveLength(2);
+  const first = parts[0]!;
+  expect("markdown" in first && renderMarkdown(first.markdown, "Image:")).toContain(
+    'href="https://example.org/ref"',
+  );
+});
+
+test("nested fences stay in their Markdown list or blockquote", () => {
+  for (const markdown of [
+    "- a list item\n\n  ```js\n  const x = 1;\n  ```",
+    "> ```python\n> pass\n> ```",
+  ]) {
+    expect(fencedParts(markdown)).toEqual([{ markdown }]);
+    expect(renderMarkdown(markdown, "Image:")).toContain("<pre><code");
+  }
+});
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
   const html = renderMarkdown(

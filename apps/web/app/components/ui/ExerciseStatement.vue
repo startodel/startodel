@@ -12,7 +12,7 @@ defineProps<{
       <ol :lang="lang">
         <li v-for="(item, i) in statement.requirements" :key="i">
           <span aria-hidden="true" class="s-label">{{ $n(i + 1) }}</span>
-          <UiProse size="sm" :markdown="item" />
+          <UiCodeProse size="sm" :markdown="item" />
         </li>
       </ol>
     </section>
@@ -37,7 +37,7 @@ defineProps<{
       <h3 class="s-eyebrow">{{ $t("exercisePractice.constraints") }}</h3>
       <ul :lang="lang">
         <li v-for="(item, i) in statement.constraints" :key="i">
-          <UiProse size="sm" :markdown="item" />
+          <UiCodeProse size="sm" :markdown="item" />
         </li>
       </ul>
     </section>
@@ -74,7 +74,7 @@ defineProps<{
   color: var(--s-stone);
   border-radius: var(--s-radius-pill);
 }
-.s-statement .s-prose.s-prose--sm {
+.s-statement :deep(.s-prose.s-prose--sm) {
   font-size: var(--s-text-md);
 }
 .s-statement ul {

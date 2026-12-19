@@ -216,7 +216,7 @@ async function check(assessment?: "got-it" | "not-yet") {
 </script>
 <template>
   <form :id="form" class="s-stack s-exercise-step s-exercise-step--page" @submit.prevent="check()">
-    <UiProse v-if="instructions" :lang="lang" :markdown="instructions" />
+    <UiCodeProse v-if="instructions" :lang="lang" :markdown="instructions" />
     <UiExerciseWorkbench>
       <template #editor>
         <div ref="editor" class="s-stack s-exercise-step__editor">
@@ -425,10 +425,7 @@ async function check(assessment?: "got-it" | "not-yet") {
         <UiIcon name="tip" />
         <div class="s-stack">
           <h3 class="s-label">{{ $t("trackExercise.hintNumber", { n: $n(i + 1) }) }}</h3>
-          <template v-for="(part, index) in hintParts(hint)" :key="index">
-            <UiProse v-if="'markdown' in part" size="sm" :lang="lang" :markdown="part.markdown" />
-            <UiCodeViewer v-else v-bind="part" :line-numbers="false" />
-          </template>
+          <UiCodeProse :markdown="hint" size="sm" :lang="lang" />
         </div>
       </div>
       <template v-if="shownSolution">
@@ -440,7 +437,7 @@ async function check(assessment?: "got-it" | "not-yet") {
           :language="file.path.split('.').at(-1)"
           :title="file.path"
         />
-        <UiProse size="sm" :lang="lang" :markdown="shownSolution.explanation" />
+        <UiCodeProse size="sm" :lang="lang" :markdown="shownSolution.explanation" />
       </template>
     </div>
     <div ref="results" aria-live="polite" aria-atomic="true">
@@ -506,10 +503,10 @@ async function check(assessment?: "got-it" | "not-yet") {
   --s-gap: var(--s-4);
   min-width: 0;
 }
-.s-exercise-step > .s-prose {
+.s-exercise-step > .s-code-prose :deep(.s-prose) {
   font-size: var(--s-text-lg);
 }
-.s-exercise-step > .s-prose :deep(:not(pre) > code) {
+.s-exercise-step > .s-code-prose :deep(.s-prose :not(pre) > code) {
   padding-inline: 0.35em;
   border-radius: var(--s-radius-xs);
   background: var(--s-code-bg);
@@ -552,7 +549,7 @@ async function check(assessment?: "got-it" | "not-yet") {
   .s-exercise-step:has(.s-tabs) :deep(.s-workbench__actions) {
     margin-top: 0.375rem;
   }
-  .s-exercise-step > .s-prose {
+  .s-exercise-step > .s-code-prose :deep(.s-prose) {
     font-size: 1rem;
     line-height: 1.55;
   }
@@ -693,7 +690,7 @@ async function check(assessment?: "got-it" | "not-yet") {
 .s-exercise-step__hint :is(.s-label, .s-icon) {
   color: var(--s-ochre);
 }
-.s-exercise-step__hint .s-prose.s-prose--sm {
+.s-exercise-step__hint :deep(.s-prose.s-prose--sm) {
   font-size: var(--s-text-md);
 }
 </style>
