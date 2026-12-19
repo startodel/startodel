@@ -3001,6 +3001,58 @@ export function learningMcpTests(
       20000,
     );
 
+    test("an in-flight verification finishes normally if its parent is deleted; incomplete output is never cached", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("Worker ready"),
+      });
+      fake.beforeReply = async () => {
+        await owner.deleteTrackExercise(saved.id);
+      };
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        passed: 1,
+        cached: 0,
+        pending: 0,
+      });
+      expect((await owner.verifications.exercises(ref.trackId)).size).toBe(0);
+      fake.beforeReply = undefined;
+      fake.replies.push({ exitCode: null });
+      const incomplete = await call("check_track", ref);
+      expect(incomplete.outputChecks).toMatchObject({ notVerified: 1, cached: 0 });
+      expect(incomplete.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_not_verified",
+          message: expect.stringContaining("no_exit_code"),
+        }),
+      );
+      expect((await owner.verifications.blocks([id])).size).toBe(0);
+      await expect(
+        owner.verifications.save(
+          {
+            targetKind: "code_block_output",
+            lessonId: id,
+            blockId: "demo",
+            details: { exitCode: 0 },
+          },
+          "invalid",
+          "passed",
+        ),
+      ).rejects.toThrow();
+      fake.beforeReply = async () => {
+        await owner.deleteLesson(id);
+      };
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        matched: 1,
+        cached: 0,
+        pending: 0,
+      });
+      expect((await owner.verifications.blocks([id])).size).toBe(0);
+      expect(fake.requests).toHaveLength(3);
+    }, 20000);
+
     test("grouped output verification hashes only Runner inputs and never serves another Owner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const { code: _single, ...base } = example;
@@ -3042,7 +3094,7 @@ export function learningMcpTests(
           "0".repeat(64),
           "passed",
         ),
-      ).rejects.toThrow();
+      ).resolves.toBe(false);
       expect(await outsider.call("check_track", ref, true)).toEqual({ error: "Not found" });
     }, 20000);
 

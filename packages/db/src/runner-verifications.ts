@@ -1,7 +1,7 @@
 import { codeOutputVerificationHash, exerciseVerificationHash } from "@startodel/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedId } from "./owned.ts";
+import { ownedId, referencedRow } from "./owned.ts";
 import {
   lessons,
   runnerVerifications as cache,
@@ -71,7 +71,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       ),
     );
   }
-  // Compute the private key from the stored body, never from the Owner projection
+  // Compute the private cache digest from the stored body, never from the Owner projection
   // (which intentionally hides answer keys). Neither this digest nor the keys are tool output.
   async function exerciseTargets(by: { trackId: string } | { exerciseId: string }) {
     const rows = await db
@@ -114,19 +114,30 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       if (await ownsTrack(trackId)) return exerciseTargets({ trackId });
     },
     async save(target: Target, contentHash: string, status: Status) {
-      await db
-        .insert(cache)
-        .values({ ...target, ownerId, contentHash, status })
-        .onConflictDoUpdate({
-          target: [
-            cache.ownerId,
-            cache.targetKind,
-            cache.lessonId,
-            cache.blockId,
-            cache.exerciseId,
-          ],
-          set: { contentHash, status, details: target.details, verifiedAt: sql`clock_timestamp()` },
-        });
+      // Only the two composite parent FKs can reject this insert with 23503.
+      // An Owner may delete the target while the Runner is still responding.
+      // Keep that outcome in this response but do not recreate or cache the target.
+      return !!(await referencedRow(
+        db
+          .insert(cache)
+          .values({ ...target, ownerId, contentHash, status })
+          .onConflictDoUpdate({
+            target: [
+              cache.ownerId,
+              cache.targetKind,
+              cache.lessonId,
+              cache.blockId,
+              cache.exerciseId,
+            ],
+            set: {
+              contentHash,
+              status,
+              details: target.details,
+              verifiedAt: sql`clock_timestamp()`,
+            },
+          })
+          .returning({ id: cache.id }),
+      ));
     },
     async summary(trackId: string) {
       if (!(await ownsTrack(trackId))) return;
