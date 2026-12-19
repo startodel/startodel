@@ -144,6 +144,12 @@ export async function checkTrackWorkspace({
   }
   async function checkProgrammeHeading(width) {
     const header = main.locator(".s-course-head");
+    assert.equal(await header.getByRole("heading").count(), 0);
+    assert.ok(await header.locator(".s-label").isVisible());
+    if (width === 390) assert.ok((await header.getByRole("button").boundingBox()).height >= 44);
+  }
+  async function checkGraphHeading(width) {
+    const header = main.locator(".s-course-head");
     if (width === 390) {
       const title = await header.getByRole("heading").boundingBox();
       const count = await header.locator(".s-label").boundingBox();
@@ -179,7 +185,20 @@ export async function checkTrackWorkspace({
   }
   async function active(name, copy = ru) {
     await tab(name, copy).and(page.locator('[aria-current="page"]')).waitFor();
+    assert.equal(await main.locator(".s-track-nav__links").count(), 1);
     assert.equal(await main.locator(".s-tabs__tab[aria-current]").count(), 1);
+    if (page.url().includes(path)) {
+      const destinations = await main
+        .locator(".s-track-nav__links a")
+        .evaluateAll((links) => links.map((link) => link.pathname.replace(/^\/ru\//, "/")));
+      assert.deepEqual(destinations, [
+        path,
+        path + "/exercises",
+        path + "/audit",
+        path + "/analytics",
+        path + "/codes",
+      ]);
+    }
     assert.equal(await page.locator(".s-topbar .s-crumbs").count(), 0);
   }
   const focused = (locator) => locator.and(page.locator(":focus")).waitFor({ timeout: 4000 });
@@ -304,6 +323,8 @@ export async function checkTrackWorkspace({
     // Navigate with the router, including keyboard focus and query-only learner changes.
     await tab("track").focus();
     await page.keyboard.press("Tab");
+    await focused(main.locator('.s-track-nav__links a[href$="/exercises"]:focus-visible'));
+    await page.keyboard.press("Tab");
     assert.ok(
       await tab("audit").evaluate(
         (el) => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none",
@@ -389,7 +410,7 @@ export async function checkTrackWorkspace({
       .locator(".s-course-head")
       .evaluate((el) => scrollY + el.getBoundingClientRect().top - (innerWidth === 390 ? 56 : 24));
     await capture("graph-" + width, offset);
-    await checkProgrammeHeading(width);
+    await checkGraphHeading(width);
     await main.getByRole("button", { name: ru.track.backToProgramme }).click();
     assert.equal(await other.getAttribute("aria-expanded"), "true");
   }
@@ -552,6 +573,11 @@ export async function checkTrackWorkspace({
   await fit();
 
   await page.getByRole("button", { name: en.nav.expand }).click();
+  // A direct visit has no cached graph and still needs the Exercises destination.
+  await visit(path + "/audit");
+  await active("audit", en);
+  await fit();
+
   // Reading preference and source language are separate from the interface locale.
   const translated = "Node.js: asynchronous work, event loop and streams";
   const nextTitle = "Returning control to the event loop";
@@ -634,7 +660,8 @@ export async function checkTrackWorkspace({
     await setup(1440, index ? "light" : "dark");
     await visit(prefix + path);
     await fit();
-    assert.equal(await main.locator(".s-track-nav__links,.s-track-reading").count(), 0);
+    assert.equal(await main.locator(".s-track-nav__links a").count(), 2);
+    assert.equal(await main.locator(".s-track-reading").count(), 0);
     // The returning learner has finished one of eight Topics (12.5%).
     assert.equal(
       (await action.locator(".s-next-lesson__topics span").last().innerText()).replace(/\s/g, ""),
@@ -645,9 +672,7 @@ export async function checkTrackWorkspace({
     await visit(prefix + path);
     await fit();
     assert.equal(
-      await main
-        .locator(".s-track-nav__links,.s-language-edit,.s-track-summary,.s-track-reading")
-        .count(),
+      await main.locator(".s-language-edit,.s-track-summary,.s-track-reading").count(),
       0,
     );
     await capture(index ? "learner-resume-768-dark" : "learner-start-390");
@@ -679,7 +704,7 @@ export async function checkTrackWorkspace({
     assert.equal(await progress.getAttribute("aria-valuemax"), String(lessons.length));
     const practice = action.getByRole("link", { name: ru.track.openPractice });
     assert.equal(await practice.count(), 1);
-    assert.match(await practice.getAttribute("href"), /#exercises$/);
+    assert.equal(await practice.getAttribute("href"), base + "/exercises");
     assert.equal(await action.locator(".s-button--primary").count(), 1);
     assert.equal(await main.locator(".s-course__state.is-complete").count(), topics.length);
     await capture("finished-" + width);
@@ -689,6 +714,9 @@ export async function checkTrackWorkspace({
       .locator(".s-lessons__row")
       .filter({ hasText: lessons.at(-1).title })
       .waitFor();
+    await practice.click();
+    await main.locator(".s-practice-ready a").waitFor();
+    await capture("exercises-" + width);
   }
   const longTitle = track.title + " · " + "async".repeat(28);
   await author.updateTrack(track.id, { title: longTitle });
@@ -703,11 +731,29 @@ export async function checkTrackWorkspace({
     await fit();
   }
   const empty = await author.createTrack("Draft without invitations");
+  for (const { prefix, copy } of [
+    { prefix: "/ru", copy: ru },
+    { prefix: "", copy: en },
+  ]) {
+    const programme = prefix + "/tracks/" + empty.slug;
+    await visit(programme + "/exercises");
+    const back = main.locator(".s-empty__actions").getByRole("link", {
+      name: copy.track.backToProgramme,
+      exact: true,
+    });
+    assert.equal(await back.getAttribute("href"), programme);
+    await back.click();
+    await page.waitForURL(origin + programme);
+    await main.getByText(copy.track.empty).waitFor();
+  }
   await visit("/tracks/" + empty.slug);
   await active("track", en);
   assert.equal(await tab("codes", en).count(), 0);
   await main.getByText(en.track.empty).waitFor();
-  assert.equal(await main.locator("#exercises").count(), 0);
+  assert.equal(
+    await main.locator('.s-track-nav__links a[href$="/exercises"],.s-track-exercises').count(),
+    0,
+  );
   await sourceMenu(en, en.trackLanguage.english);
   await openEditor(en);
   await editor(en).click();

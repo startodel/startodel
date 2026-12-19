@@ -4,9 +4,9 @@ import { readTrackRef } from "../../utils/input";
 
 export default defineHandler(async (event) => {
   const data = await userData(event);
-  return readTrackRef(
-    event,
-    (id) => data.getTrack(id),
-    (slug) => data.getTrackBySlug(slug),
-  );
+  const read =
+    event.req.headers.get("x-startodel-track-view") === "header"
+      ? data.getTrackHeader
+      : data.getTrack;
+  return readTrackRef(event, read, (slug) => read({ slug }));
 });

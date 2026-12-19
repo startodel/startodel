@@ -1,12 +1,23 @@
 import type { TrackPageLinks, WorkspaceTrackHeader } from "../ui-types/track";
 
-export function trackGraphKey(slug: string, locale: string) {
-  return `track-graph:${slug}:${locale}`;
+export function trackGraphKey(slug: string, locale: string, userId: string | undefined) {
+  return `track-graph:${userId}:${slug}:${locale}`;
 }
+
+export function useTrackGraph(slug: string, locale: string, key: string) {
+  return useFetch(`/api/tracks/${encodeURIComponent(slug)}/graph`, {
+    headers: readingHeaders(locale),
+    key,
+  });
+}
+
+export type WorkspaceGraph = NonNullable<
+  Awaited<ReturnType<typeof useTrackGraph>>["data"]["value"]
+>;
 
 export function useTrackPages(
   track: MaybeRefOrGetter<WorkspaceTrackHeader | undefined>,
-  listCodes = false,
+  listCodes: MaybeRefOrGetter<boolean> = false,
 ) {
   const request = useRequestFetch();
   const ownerId = computed(() => {
@@ -15,7 +26,7 @@ export function useTrackPages(
   });
   // An Invite Track always has a Codes link. Only the overview and Codes page need its list.
   const codesId = computed(() =>
-    listCodes || toValue(track)?.visibility !== "invite" ? ownerId.value : undefined,
+    toValue(listCodes) || toValue(track)?.visibility !== "invite" ? ownerId.value : undefined,
   );
   const codes = useAsyncData(
     () => "invite-codes:" + codesId.value,
@@ -27,6 +38,9 @@ export function useTrackPages(
     const base = "/tracks/" + row?.slug;
     return {
       track: base,
+      exercises: row?.exerciseCount
+        ? { to: base + "/exercises", count: row.exerciseCount }
+        : undefined,
       audit: base + "/audit",
       analytics: base + "/analytics",
       codes: row?.visibility === "invite" || codes.data.value?.length ? base + "/codes" : undefined,

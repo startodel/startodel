@@ -6,6 +6,7 @@ import {
   pageLocale,
   languageCookie,
   privateTrackPath,
+  trackExercisesPath,
 } from "../../shared/locale";
 
 export default defineNuxtRouteMiddleware(async (to) => {
@@ -29,6 +30,21 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (!loggedIn.value) return;
     if (to.query.returnTo === undefined) return redirectEntry("/dashboard");
     return navigateTo(trackReturnTo(to.query.returnTo) ?? target("/dashboard"));
+  }
+  // Old bookmarks carry a fragment, invisible to SSR. Hydrate the original page
+  // before replacing it. The public catalogue has no separate Exercises list.
+  if (import.meta.client && to.hash === "#exercises" && /^\/(tracks|t)\/[^/]+\/?$/.test(path)) {
+    const destination = {
+      path: path.startsWith("/tracks/")
+        ? trackExercisesPath(String(to.params.slug), locale)
+        : to.path,
+      query: to.query,
+    };
+    if (!useNuxtApp().isHydrating) return navigateTo(destination, { replace: true });
+    const router = useRouter();
+    onNuxtReady(() => {
+      if (router.currentRoute.value.fullPath === to.fullPath) void router.replace(destination);
+    });
   }
   if (isPublicPage(to.path)) {
     // Keep the sealed Session's contents out of public hydration payloads.
@@ -63,7 +79,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     } else if ("slug" in destination && destination.slug !== ref) {
       // Preserve the original query encoding and repeated keys in legacy UUID bookmarks.
       const tail = import.meta.server ? useRequestURL().search : to.fullPath.slice(to.path.length);
-      return navigateTo(privateTrackPath(destination.slug, locale) + tail, {
+      const trackPath = to.meta.trackExercises ? trackExercisesPath : privateTrackPath;
+      return navigateTo(trackPath(destination.slug, locale) + tail, {
         external: true,
         redirectCode: 301,
         replace: true,

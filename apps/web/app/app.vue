@@ -16,5 +16,15 @@ useHead(() => {
 });
 </script>
 <template>
-  <NuxtLayout><NuxtPage :page-key="(pageRoute) => pageRoute.path" /></NuxtLayout>
+  <NuxtLayout>
+    <!-- Both Track sections share the same parent. The nested page changes with the tab. -->
+    <NuxtPage
+      :page-key="
+        (pageRoute) =>
+          pageRoute.meta.trackExercises
+            ? pageRoute.path.replace(/\/exercises\/?$/, '')
+            : pageRoute.path
+      "
+    />
+  </NuxtLayout>
 </template>

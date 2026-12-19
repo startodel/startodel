@@ -127,27 +127,29 @@ export function practiceHttpTests(
     const query = "?topic=one&filter=a%20b&filter=two";
     for (const prefix of ["", "/ru"]) {
       const base = prefix + "/tracks/";
-      const bookmark = base + id + query;
-      const redirect = await request(bookmark, own.cookie);
-      expect(redirect.status).toBe(301);
-      expect(redirect.headers.get("location")).toBe(base + slug + query);
-      expect(redirect.headers.get("cache-control")).toBe("private, no-store");
-      for (const [trackSlug, title] of [
-        [slug, "Legacy Track"],
-        [legacySlug, "Another legacy Track"],
-      ]) {
-        const page = await request(base + trackSlug, own.cookie);
-        expect(page.status).toBe(200);
-        expect(await page.text()).toContain(title);
+      for (const suffix of ["", "/exercises"]) {
+        const bookmark = base + id + suffix + query;
+        const redirect = await request(bookmark, own.cookie);
+        expect(redirect.status).toBe(301);
+        expect(redirect.headers.get("location")).toBe(base + slug + suffix + query);
+        expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+        for (const [trackSlug, title] of [
+          [slug, "Legacy Track"],
+          [legacySlug, "Another legacy Track"],
+        ]) {
+          const page = await request(base + trackSlug + suffix, own.cookie);
+          expect(page.status).toBe(200);
+          expect(await page.text()).toContain(title);
+        }
+        for (const ref of [id, slug, crypto.randomUUID()]) {
+          const foreign = await request(base + ref + suffix, other.cookie);
+          expect(foreign.status).toBe(404);
+          expect(foreign.headers.get("location")).toBeNull();
+        }
+        const anonymous = await request(bookmark);
+        expect(anonymous.status).toBe(302);
+        expect(anonymous.headers.get("location")).toBe(prefix || "/");
       }
-      for (const ref of [id, slug, crypto.randomUUID()]) {
-        const foreign = await request(base + ref, other.cookie);
-        expect(foreign.status).toBe(404);
-        expect(foreign.headers.get("location")).toBeNull();
-      }
-      const anonymous = await request(bookmark);
-      expect(anonymous.status).toBe(302);
-      expect(anonymous.headers.get("location")).toBe(prefix || "/");
     }
   });
 

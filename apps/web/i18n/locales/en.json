@@ -901,7 +901,7 @@
     "outcomes": "With results",
     "history": "My solutions",
     "after": "Unlock with lessons",
-    "overview": "Overview",
+    "empty": "No exercises in this Track yet",
     "search": "Title or number",
     "range": "{first}–{last} of {total}",
     "solvedBefore": "Solved previously.",
@@ -1718,7 +1718,7 @@
   },
   "trackPages": {
     "label": "Track pages",
-    "track": "Overview",
+    "track": "Programme",
     "audit": "Audit",
     "analytics": "Analytics",
     "codes": "Codes"

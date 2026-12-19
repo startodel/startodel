@@ -1,5 +1,5 @@
 import en from "../../i18n/locales/en.json";
-import { privateTrackPath } from "../../shared/locale";
+import { privateTrackPath, trackExercisesPath } from "../../shared/locale";
 import { primaryReviewCount } from "../../shared/next-step";
 import type { forUser } from "@startodel/db";
 
@@ -124,7 +124,7 @@ export function nextStep({
           : "All Lessons are read. Nothing is due today.",
         ...(step.practice
           ? {
-              href: privateTrackPath(step.practice.slug) + "#exercises",
+              href: trackExercisesPath(step.practice.slug),
               label: "Open practice",
             }
           : { prompt: "Call get_guide and help me plan my next Track." }),

@@ -330,6 +330,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiSettings: "settings",
     UiTopicOverview: "track",
     UiTrackOverview: "track",
+    UiTrackWorkspace: "track",
+    UiTrackPractice: "track",
     UiTrackExercise: "track",
     UiTrackAuthorSummary: "track",
   };
@@ -352,7 +354,6 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
     UiTrackProgramme: "UiTrackOverview",
-    UiTrackPractice: "UiTrackOverview",
     UiTrackPracticeRows: "UiTrackPractice",
     UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
@@ -376,7 +377,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiPanZoom: "UiLessonDiagram",
     UiZoomControls: "UiPanZoom",
     UiTranslationBanner: "UiLessonReader",
-    UiReadingLanguage: "UiTrackOverview",
+    UiReadingLanguage: "UiTrackWorkspace",
     // The root every showcase page renders inside, and the toasts it mounts once.
     UiRoot: "ShowcaseRoot",
     UiToaster: "UiRoot",
@@ -500,6 +501,7 @@ test.each([
   ["exercises/[id]", "app"],
   ["tracks/[slug]", "app"],
   ["tracks/[slug]/index", "app"],
+  ["tracks/[slug]/exercises", "app"],
   ["tracks/[slug]/audit", "app"],
   ["tracks/[slug]/analytics", "app"],
   ["tracks/[slug]/codes", "app"],
@@ -757,28 +759,36 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
 
 test("the Track, the Topic and their specimen render the same overviews and visibility dialog", () => {
   const specimen = sourceOf("components/showcase/screens/Track.vue");
-  const track = sourceOf("pages/tracks/[slug]/index.vue");
+  const track = sourceOf("pages/tracks/[slug].vue");
+  const programme = sourceOf("pages/tracks/[slug]/index.vue");
+  const practice = sourceOf("pages/tracks/[slug]/exercises.vue");
   const topic = sourceOf("pages/topics/[id].vue");
-  for (const view of [track, specimen]) {
+  for (const view of [programme, specimen]) {
     expect(view).toContain("<UiTrackOverview");
     expect(view).toContain("<UiTrackAuthorSummary");
+  }
+  for (const view of [practice, specimen]) expect(view).toContain("<UiTrackPractice");
+  expect(practice).toContain("<UiEmptyState");
+  for (const view of [track, specimen]) {
+    expect(view).toContain("<UiTrackWorkspace");
     expect(view).toContain("<UiTrackVisibility");
   }
   for (const view of [topic, specimen]) expect(view).toContain("<UiTopicOverview");
-  for (const view of [track, topic, specimen])
+  for (const view of [track, programme, practice, topic, specimen])
     expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
   expect(track).toContain("acceptTerms: true");
   const overview = sourceOf("components/ui/TrackOverview.vue");
   expect(overview).toContain('"track.readOf"');
   expect(overview).not.toContain('"track.mastered"');
-  expect(overview).toContain('t("visibility.copy")');
-  expect(overview).toContain('t("visibility.open")');
-  expect(overview).not.toMatch(/publicLink\.url\s*\}\}/);
+  const workspace = sourceOf("components/ui/TrackWorkspace.vue");
+  expect(workspace).toContain('t("visibility.copy")');
+  expect(workspace).toContain('t("visibility.open")');
+  expect(workspace).not.toMatch(/publicLink\.url\s*\}\}/);
+  expect(workspace).toContain("<UiTrackNavigation");
+  expect(overview + programme).not.toMatch(/<UiTrackPractice|#exercises|100dvh/);
   for (const tag of [
-    "UiTrackNavigation",
     "UiTrackProgramme",
     "UiProgress",
-    "UiTrackPractice",
     "UiTrackBoard",
     "UiTopicDetails",
     "UiTrackSources",

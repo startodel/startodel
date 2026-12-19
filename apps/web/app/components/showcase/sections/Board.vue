@@ -26,7 +26,17 @@ const boardScreens = [
   {
     screen: "track",
     component: "UiTrackOverview",
-    note: "The Track page: its header and actions, the board and the selected Topic.",
+    note: "The Programme, board and selected Topic.",
+  },
+  {
+    screen: "track",
+    component: "UiTrackWorkspace",
+    note: "The Track header, actions and Programme and Exercises links.",
+  },
+  {
+    screen: "track",
+    component: "UiTrackPractice",
+    note: "Open Exercises to see the queue and the full list.",
   },
   {
     screen: "track",

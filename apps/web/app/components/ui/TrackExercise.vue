@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackExercisesPath } from "../../../shared/locale";
 import type { PublicTrackExercise } from "@startodel/core";
 import type {
   ExerciseLesson,
@@ -114,7 +115,7 @@ function revealFocus(event: FocusEvent) {
       <template #kicker>
         <span class="s-track-exercise__head s-cluster">
           <UiButton
-            :to="backTo ?? { path: '/tracks/' + track.slug, hash: '#exercises' }"
+            :to="backTo ?? trackExercisesPath(track.slug)"
             icon="arrow-left"
             variant="ghost"
             size="sm"

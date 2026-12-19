@@ -70,10 +70,12 @@ export interface InviteCodeRow {
 export type WorkspaceTrackHeader = Pick<TrackSummary, "slug" | "title" | "visibility"> & {
   id: string;
   enrolled: boolean;
+  exerciseCount?: number;
 };
 
 export interface TrackPageLinks {
   track: LinkTarget;
+  exercises?: { to: LinkTarget; count: number };
   audit: LinkTarget;
   analytics: LinkTarget;
   codes?: LinkTarget;

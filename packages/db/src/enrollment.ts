@@ -74,9 +74,20 @@ export async function learnerTopic(tx: Transaction, userId: string, topicId: str
   return anchor?.id;
 }
 
-export function workspaceTrack(db: Connection, userId: string, ref: CatalogKey) {
+export function workspaceTrack(
+  db: Connection,
+  userId: string,
+  ref: CatalogKey,
+  withExerciseCount = false,
+) {
   return db
-    .select(workspaceTrackColumns(userId))
+    .select({
+      ...workspaceTrackColumns(userId),
+      ...(withExerciseCount && {
+        exerciseCount: sql<number>`(select count(*)::int from track_exercises x
+          where x.track_id = tracks.id and x.user_id = tracks.user_id)`,
+      }),
+    })
     .from(tracks)
     .where(
       and(

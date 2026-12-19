@@ -72,7 +72,7 @@ test("a finished Track, a blocked Track and a Review due now stay distinct in En
     title: en.track.allRead,
     why: "2 exercises still open",
     action: en.track.openPractice,
-    to: { path: "/tracks/queues", hash: "#exercises" },
+    to: "/tracks/queues/exercises",
     reviewTo: "/reviews",
     reviewAction: "Next review, 19 December",
     prompt: en.next.planPrompt,

@@ -123,6 +123,27 @@ export async function checkTrackExercisePage({
     body: { ...body, title: lockedTitle },
     unlockedBy: [start.id, next.id],
   });
+  // A full programme makes the distance to the old bottom-of-page list realistic.
+  let previous = topic;
+  for (const [index, title] of (russian
+    ? ["Вычитание", "Умножение", "Деление с остатком"]
+    : ["Subtraction", "Multiplication", "Division with remainders"]
+  ).entries()) {
+    const section = await owner.upsertTopic({
+      slug: "integers-" + locale + "-" + index,
+      title,
+      language: locale,
+    });
+    await owner.attachTopics(track.id, [section.slug]);
+    await owner.addEdge(previous.id, section.id);
+    previous = section;
+    await owner.createLesson({
+      topicId: section.id,
+      title,
+      language: locale,
+      blocks: [{ type: "theory", markdown: title }],
+    });
+  }
   await owner.setTrackVisibility(track.id, "public", true);
   await learner.enrollTrack(await owner.getPublicHandle(), track.slug);
   await learner.markLessonRead(start.id);
@@ -142,8 +163,60 @@ export async function checkTrackExercisePage({
     await page.setViewportSize({ width: 1440, height: 900 });
   };
   const path = prefix + "/tracks/" + track.slug;
-  await visit(path);
+  const practice = path + "/exercises";
+  const sections = page.getByRole("navigation", { name: copy.trackPages.label });
+  const programmeTab = sections.getByRole("link", { name: copy.track.programme, exact: true });
+  const practiceTab = sections.getByRole("link", {
+    name: copy.trackProgress.exercises + " · 2",
+    exact: true,
+  });
   const list = page.locator(".s-track-exercises");
+  const openTask = list.getByRole("link", { name: body.title });
+  const back = page.locator(".s-track-exercise__head").getByRole("link", { name: track.title });
+  for (const width of shot ? [1440, 390] : [390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    const frame = async (state) => {
+      if (!shot) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.mouse.move(0, 0);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await shot(`track-exercise-${locale}-${state}-${width}`, { fullPage: false });
+    };
+    await visit(path);
+    assert.equal(await sections.count(), 1);
+    assert.equal(await sections.getByRole("link").count(), 2);
+    assert.equal(await programmeTab.getAttribute("aria-current"), "page");
+    assert.equal(await practiceTab.getAttribute("href"), practice);
+    assert.equal(await list.count(), 0);
+    await frame("programme");
+    await practiceTab.click();
+    await openTask.waitFor();
+    assert.equal(new URL(page.url()).pathname, practice);
+    assert.equal(await practiceTab.getAttribute("aria-current"), "page");
+    assert.equal(await programmeTab.getAttribute("href"), path);
+    assert.equal(await page.locator(".s-next-lesson,.s-course").count(), 0);
+    await frame("practice");
+    await openTask.click();
+    await back.waitFor();
+    assert.equal(new URL(page.url()).pathname, prefix + "/exercises/" + open.id);
+    assert.equal(await back.getAttribute("href"), practice);
+    await page.locator(".cm-content").first().waitFor({ state: "attached" });
+    await frame("exercise");
+    await page.goBack();
+    await openTask.waitFor();
+    await page.goBack();
+    await page.locator(".s-next-lesson").waitFor();
+    assert.equal(new URL(page.url()).pathname, path);
+    await page.goForward();
+    await openTask.waitFor();
+    await page.goForward();
+    await back.waitFor();
+    await back.click();
+    await openTask.waitFor();
+    assert.equal(new URL(page.url()).pathname, practice);
+    await frame("return");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   const group = (title) => list.locator("summary").filter({ hasText: title });
   const catalog = list.locator(".s-practice-switch button").last();
   await list.getByRole("link", { name: body.title }).waitFor();
@@ -170,6 +243,12 @@ export async function checkTrackExercisePage({
   await page.locator(".s-runner.is-fail").waitFor();
   assert.doesNotMatch(await page.locator("body").innerText(), /private-|SECRET/);
   await capture("failing");
+  const clue = body.steps[0].checks[1].onFail;
+  await page.locator(".s-runner.is-fail").getByText(clue, { exact: true }).waitFor();
+  await page.reload();
+  await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+  await page.locator(".s-runner.is-fail").getByText(clue, { exact: true }).waitFor();
+  assert.doesNotMatch(await page.locator("body").innerText(), /private-|SECRET/);
   await button(copy.lesson.showHint).click();
   await page.getByText(hint).waitFor();
   await page.locator(".s-exercise-step__hint code span[style]").first().waitFor();
@@ -197,13 +276,13 @@ export async function checkTrackExercisePage({
   assert.match(await editor.innerText(), /return n \+ 1/);
   assert.equal(await run.count(), 0);
   await capture("read-only");
-  await visit(path);
+  await back.click();
   await list.getByText(copy.trackPractice.noneReady).waitFor();
   await group(copy.trackPractice.history).press("Space");
   await list.getByText(copy.exercisePractice.solved, { exact: true }).waitFor();
   // A new prerequisite affects access, not the existing solution.
   await owner.updateTrackExercise(open.id, { unlockedBy: [next.id] });
-  await visit(path + "?topic=" + topic.id + "#exercises");
+  await visit(practice);
   await group(copy.trackPractice.history).press("Enter");
   await list.getByText(copy.trackPractice.solvedBefore, { exact: true }).waitFor();
   assert.equal(await list.getByRole("link", { name: body.title }).count(), 0);
@@ -216,7 +295,7 @@ export async function checkTrackExercisePage({
   );
   await capture("relocked");
   await learner.markLessonRead(next.id);
-  await visit(path);
+  await visit(practice);
   await list.getByRole("link", { name: lockedTitle }).click();
   await button(copy.lesson.solution).click();
   await dialog.getByRole("button", { name: copy.trackExercise.confirm }).click();
@@ -224,7 +303,7 @@ export async function checkTrackExercisePage({
   await page.locator('.cm-content[aria-readonly="true"]').waitFor();
   assert.equal(await run.count(), 0);
   assert.equal(await button(russian ? "Вставить в редактор" : "Insert into editor").count(), 0);
-  await visit(path);
+  await back.click();
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
   await list.getByText(copy.trackPractice.done).waitFor();
   assert.equal(await list.getByRole("link", { name: body.title }).count(), 1);
@@ -254,16 +333,16 @@ export async function checkTrackExercisePage({
     .evaluateAll((icons) => icons.map((el) => el.getBoundingClientRect().top));
   assert.ok(Math.abs(icon - arrow) < 1, "The exercise count and arrow stay together");
   await shortcut.press("Enter");
-  const address = new URL(selected + "#exercises", page.url()).href;
+  const address = new URL(practice, page.url()).href;
   await page.waitForURL(address);
   await page.goBack();
   await page.waitForURL(new URL(selected, address).href);
   await page.goForward();
   await page.waitForURL(address);
-  await page.waitForFunction(() => {
-    const y = document.querySelector("#exercises h2").getBoundingClientRect().top;
-    return y >= document.querySelector(".s-topbar").getBoundingClientRect().bottom && y < 150;
-  });
+  await list.waitFor();
+  assert.ok(
+    await sections.getByRole("link", { name: copy.trackProgress.exercises + " · 13" }).isVisible(),
+  );
   assert.equal(await list.locator(".s-practice-ready a").count(), 4);
   await list.locator(".s-practice-more").press("Enter");
   const links = list.locator(".s-practice-ready a");
@@ -296,15 +375,8 @@ export async function checkTrackExercisePage({
       (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
     ),
   );
-  await list.locator(".s-practice-head a").press("Enter");
-  await page.waitForURL(new URL(selected + "#s-main", address).href);
-  assert.ok(
-    await page.evaluate(
-      () =>
-        document.querySelector("h1").getBoundingClientRect().top >=
-        document.querySelector(".s-topbar").getBoundingClientRect().bottom,
-    ),
-  );
+  await programmeTab.press("Enter");
+  await page.waitForURL(new URL(path, address).href);
   await shortcut.press("Enter");
   await page.waitForURL(address);
   await catalog.press("Space");
@@ -315,9 +387,28 @@ export async function checkTrackExercisePage({
   await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
   assert.equal(await catalogRows.count(), 3);
   assert.equal(await catalogRows.first().getAttribute("value"), "11");
+  const lastPageTask = catalogRows.locator(".s-practice-rows__link").first();
+  await lastPageTask.scrollIntoViewIfNeeded();
+  const scroll = await page.evaluate(() => scrollY);
+  await lastPageTask.click();
+  await back.waitFor();
+  await page.goBack();
+  await lastPageTask.waitFor();
+  assert.equal(await catalogRows.first().getAttribute("value"), "11");
+  await page.waitForFunction((y) => Math.abs(scrollY - y) <= 2, scroll);
   const search = list.getByRole("searchbox");
   await search.fill("#02");
   assert.equal(await catalogRows.first().getAttribute("value"), "2");
+  await programmeTab.press("Enter");
+  await page.waitForURL(new URL(path, address).href);
+  await page.goBack();
+  await search.waitFor();
+  assert.equal(await search.inputValue(), "#02");
+  assert.equal(await catalogRows.first().getAttribute("value"), "2");
+  await catalogRows.locator(".s-practice-rows__link").click();
+  await back.click();
+  await search.waitFor();
+  assert.equal(await search.inputValue(), "#02");
   await search.fill(lockedTitle.toUpperCase());
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
   await list.locator(".s-practice-filters button").nth(1).press("Space");
@@ -640,7 +731,7 @@ export async function checkTrackExercisePage({
   assert.ok((await steps.first().textContent()).includes(copy.exercisePractice.solved));
   assert.ok((await steps.nth(1).textContent()).includes(copy.trackExercise.currentStep));
   await page.locator(".s-track-exercise__head").getByRole("link", { name: track.title }).click();
-  await page.waitForURL(new URL(path + "#exercises", page.url()).href);
+  await page.waitForURL(new URL(practice, page.url()).href);
   await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(runner.requests.length, calls);
 }

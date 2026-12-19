@@ -42,7 +42,7 @@ export async function rememberReadingLanguageFromQuery(refresh: () => Promise<vo
   const nuxtApp = useNuxtApp();
   async function remember(target: Pick<typeof route, "path" | "query" | "params" | "hash">) {
     const requested = target.query.language;
-    const onTrack = /\/tracks\/[^/]+\/?$/.test(target.path);
+    const onTrack = /\/tracks\/[^/]+(?:\/exercises)?\/?$/.test(target.path);
     const track =
       typeof target.query.track === "string"
         ? target.query.track

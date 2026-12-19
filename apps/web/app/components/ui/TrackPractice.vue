@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { TrackExerciseSummary } from "../../ui-types/exercise";
+import type { PracticeView, TrackExerciseSummary } from "../../ui-types/exercise";
 import type { LinkTarget } from "../../ui-types/nav";
 
 const props = defineProps<{
   track: string;
+  initial?: PracticeView;
   exercises: TrackExerciseSummary[];
   exerciseTo?: (id: string) => LinkTarget;
   lessonTo?: (id: string) => LinkTarget;
@@ -32,7 +33,7 @@ const groups = computed(() => [
   ),
 ]);
 const preview = 4;
-const expanded = ref(false);
+const expanded = ref(props.initial?.expanded ?? false);
 const queue = useTemplateRef("queue");
 async function toggleQueue(event: MouseEvent) {
   const button = event.currentTarget as HTMLButtonElement;
@@ -45,11 +46,12 @@ async function toggleQueue(event: MouseEvent) {
 }
 // A short queue fits in two columns on desktop. Keep the disclosures in reach on phones.
 onMounted(() => {
-  expanded.value = ready.value.length <= 10 && matchMedia("(min-width: 52rem)").matches;
+  if (!props.initial)
+    expanded.value = ready.value.length <= 10 && matchMedia("(min-width: 52rem)").matches;
 });
-const catalog = ref(false);
-const search = ref("");
-const filter = ref<"all" | "ready" | "locked" | "results">("all");
+const catalog = ref(props.initial?.catalog ?? false);
+const search = ref(props.initial?.search ?? "");
+const filter = ref<PracticeView["filter"]>(props.initial?.filter ?? "all");
 const filters = computed(
   () =>
     [
@@ -67,7 +69,18 @@ const matches = computed(() => {
   return visible.filter((row) => row.number === number || row.title.toLowerCase().includes(text));
 });
 const size = 10;
-const offset = ref(0);
+// Returning from a solved exercise can remove the last item on the previous page.
+const lastPage = Math.max(0, Math.floor((matches.value.length - 1) / size)) * size;
+const offset = ref(Math.min(props.initial?.offset ?? 0, lastPage));
+defineExpose({
+  snapshot: (): PracticeView => ({
+    expanded: expanded.value,
+    catalog: catalog.value,
+    search: search.value,
+    filter: filter.value,
+    offset: offset.value,
+  }),
+});
 watch(matches, () => {
   offset.value = 0;
 });
@@ -80,17 +93,7 @@ async function changePage(delta: number) {
 }
 </script>
 <template>
-  <section
-    id="exercises"
-    class="s-track-exercises s-stack"
-    :aria-label="$t('trackProgress.exercises')"
-  >
-    <header class="s-practice-head">
-      <h2 class="s-subtitle">{{ $t("trackProgress.exercises") }}</h2>
-      <a href="#s-main" class="s-label"
-        ><UiIcon name="chevron-up" />{{ $t("trackPractice.overview") }}</a
-      >
-    </header>
+  <section class="s-track-exercises s-stack" :aria-label="$t('trackProgress.exercises')">
     <div class="s-practice-switch">
       <UiButton
         :variant="catalog ? 'ghost' : 'secondary'"
@@ -240,12 +243,9 @@ async function changePage(delta: number) {
   --s-gap: var(--s-4);
   overflow-wrap: anywhere;
 }
-.s-track-exercises,
 .s-practice-list {
   scroll-margin-top: var(--s-5);
 }
-.s-practice-head,
-.s-practice-head a,
 .s-practice-switch,
 .s-practice-filters,
 .s-practice-tools,
@@ -253,16 +253,6 @@ async function changePage(delta: number) {
   display: flex;
   gap: var(--s-2);
   align-items: center;
-}
-.s-practice-head {
-  justify-content: space-between;
-}
-.s-practice-head a {
-  color: var(--s-stone);
-  min-height: var(--s-control-md);
-}
-.s-practice-head a:hover {
-  color: var(--s-copper);
 }
 .s-practice-switch .s-button {
   font-family: var(--s-font-read);
@@ -368,7 +358,6 @@ async function changePage(delta: number) {
   margin-bottom: var(--s-2);
 }
 @media (max-width: 52rem) {
-  .s-track-exercises,
   .s-practice-list {
     scroll-margin-top: var(--s-16);
   }

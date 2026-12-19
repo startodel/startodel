@@ -196,6 +196,7 @@ export function forUser(
         .orderBy(tracks.createdAt, tracks.id);
     },
     getTrack,
+    getTrackHeader: async (key: CatalogKey) => (await workspaceTrack(db, userId, key, true))[0],
     getTrackBySlug: (slug: string) => getTrack({ slug }),
     deleteTrack(key: CatalogKey, options?: DeleteTrackOptions) {
       return db.transaction(async (tx) => {
