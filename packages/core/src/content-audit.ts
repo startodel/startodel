@@ -31,6 +31,29 @@ export function blockHash({ id: _id, ...content }: Block | ExerciseV2Input | Mig
   return canonicalHash(content);
 }
 
+// Key only what the Runner executes or compares, not the surrounding walkthrough.
+export function codeOutputVerificationHash({
+  language,
+  runtime,
+  entry,
+  code,
+  files,
+  expectedOutput,
+}: Extract<Block, { type: "code" }>) {
+  return canonicalHash({
+    language,
+    runtime,
+    entry,
+    code,
+    files: files?.map(({ path, code }) => ({ path, code })),
+    expectedOutput,
+  });
+}
+
+export function exerciseVerificationHash(body: ExerciseV2Input | MigratedExercise) {
+  return blockHash(body);
+}
+
 export const subjectHash = {
   track: ({ title, description, audience }: Pick<Track, "title" | "description" | "audience">) => {
     if (audience?.trim()) return canonicalHash({ title, description, audience });

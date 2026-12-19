@@ -1,4 +1,9 @@
-import { compareExpectedOutput, type Block, type OutputCheck } from "@startodel/core";
+import {
+  codeOutputVerificationHash,
+  compareExpectedOutput,
+  type Block,
+  type OutputCheck,
+} from "@startodel/core";
 import { authorRunnerBudget, codeRunRequest, RunnerError, runForUser } from "../lib/runner";
 import type { UserData } from "./register";
 import { validationLimit, validationPage, type Interruption } from "./track-validation";
@@ -34,11 +39,13 @@ type CheckedTrack = NonNullable<Awaited<ReturnType<UserData["checkTrackWithConte
 
 /** Use the same original Lessons as the static report. Run one program at a time. */
 export async function checkTrackOutput(
-  userId: string,
+  data: UserData,
   { trackId, report, topics }: CheckedTrack,
   deadline: AbortSignal,
   outputCursor?: string,
+  recheck = false,
 ) {
+  const { userId } = data;
   const candidates = [];
   for (const topic of topics) {
     for (const lesson of topic.lessons) {
@@ -55,26 +62,61 @@ export async function checkTrackOutput(
     candidates.map(({ lessonId, block }) => lessonId + ":" + block.id),
     outputCursor,
   );
+  const rows = recheck
+    ? undefined
+    : await data.verifications.blocks(candidates.map(({ lessonId }) => lessonId));
+  let cached = 0;
   let matched = 0;
   let mismatched = 0;
   let stopped: Interruption | undefined;
   let index = page.start;
   for (; index < candidates.length; index++) {
-    stopped = validationLimit(userId, deadline);
-    if (stopped) break;
-    const { topicId, slug, lessonId, block } = candidates[index]!;
-    const check = await checkOutput(userId, block, deadline);
     if (deadline.aborted) {
       stopped = { reason: "timeout" };
       break;
     }
-    if ("retryAfterSeconds" in check) {
-      stopped = { reason: check.reason, retryAfterSeconds: check.retryAfterSeconds };
-      break;
-    }
-    if (check.status === "not_verified" && check.reason === "runner_unavailable") {
-      stopped = { reason: "runner_unavailable" };
-      break;
+    const { topicId, slug, lessonId, block } = candidates[index]!;
+    const contentHash = codeOutputVerificationHash(block);
+    const row = rows?.get(lessonId + ":" + block.id);
+    let check: OutputCheck;
+    if (row?.contentHash === contentHash) {
+      cached++;
+      const exit = row.details.exitCode ? { exitCode: row.details.exitCode } : {};
+      check =
+        row.status === "passed"
+          ? { status: "match", ...exit }
+          : { status: "mismatch", diff: row.details.diff!, ...exit };
+    } else {
+      stopped = validationLimit(userId, deadline);
+      if (stopped) break;
+      const live = await checkOutput(userId, block, deadline);
+      if (deadline.aborted) {
+        stopped = { reason: "timeout" };
+        break;
+      }
+      if ("retryAfterSeconds" in live) {
+        stopped = { reason: live.reason, retryAfterSeconds: live.retryAfterSeconds };
+        break;
+      }
+      if (live.status === "not_verified" && live.reason === "runner_unavailable") {
+        stopped = { reason: "runner_unavailable" };
+        break;
+      }
+      if (live.status !== "not_verified")
+        await data.verifications.save(
+          {
+            targetKind: "code_block_output",
+            lessonId,
+            blockId: block.id,
+            details: {
+              exitCode: live.exitCode ?? 0,
+              ...(live.status === "mismatch" && { diff: live.diff }),
+            },
+          },
+          contentHash,
+          live.status === "match" ? "passed" : "failed",
+        );
+      check = live;
     }
     if (check.status === "match") {
       matched++;
@@ -127,6 +169,7 @@ export async function checkTrackOutput(
       outputChecks: {
         total,
         verified,
+        cached,
         matched,
         mismatched,
         notVerified: index - page.start - verified,

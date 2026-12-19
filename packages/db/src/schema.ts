@@ -1073,6 +1073,50 @@ export const trackExerciseAudits = pgTable(
   ],
 );
 
+export type VerificationDetails =
+  | { exitCode: number | null; diff?: string }
+  | { findings: Record<string, unknown>[] };
+
+export const runnerVerifications = pgTable(
+  "runner_verifications",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    ownerId: uuid("owner_id").notNull(),
+    targetKind: text("target_kind").$type<"code_block_output" | "track_exercise">().notNull(),
+    lessonId: uuid("lesson_id"),
+    blockId: text("block_id"),
+    trackId: uuid("track_id"),
+    exerciseId: uuid("exercise_id"),
+    contentHash: text("content_hash").notNull(),
+    status: text("status").$type<"passed" | "failed">().notNull(),
+    details: jsonb("details").$type<VerificationDetails>(),
+    verifiedAt: time("verified_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    parentKey(t.ownerId, t.lessonId, lessons),
+    foreignKey({
+      name: "runner_verifications_exercise_fk",
+      columns: [t.ownerId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+    unique("runner_verifications_target")
+      .on(t.ownerId, t.targetKind, t.lessonId, t.blockId, t.exerciseId)
+      .nullsNotDistinct(),
+    index("runner_verifications_lesson_idx").on(t.ownerId, t.lessonId),
+    index("runner_verifications_track_idx").on(t.ownerId, t.trackId),
+    check(
+      "runner_verifications_shape",
+      sql`(${t.targetKind} = 'code_block_output' and ${t.lessonId} is not null and ${t.blockId} is not null and ${t.trackId} is null and ${t.exerciseId} is null) or (${t.targetKind} = 'track_exercise' and ${t.lessonId} is null and ${t.blockId} is null and ${t.trackId} is not null and ${t.exerciseId} is not null)`,
+    ),
+    check("runner_verifications_status", sql`${t.status} in ('passed','failed')`),
+    check("runner_verifications_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
 export const subjectAudits = pgTable(
   "subject_audits",
   {

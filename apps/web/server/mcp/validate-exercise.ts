@@ -34,6 +34,7 @@ const input = z
     exerciseId: id.optional(),
     trackId: id.optional(),
     exerciseCursor: z.string().optional(),
+    recheck: z.boolean().optional(),
     stepId: BlockId.optional(),
     exercise: ExerciseV2Input.optional(),
   })
@@ -287,9 +288,35 @@ async function validate(
   return findings;
 }
 
-async function validateTrack(data: UserData, trackId: string, exerciseCursor?: string) {
+type VerificationTarget = NonNullable<
+  Awaited<ReturnType<UserData["verifications"]["exerciseTarget"]>>
+>;
+async function saveExercise(
+  data: UserData,
+  target: VerificationTarget,
+  findings: Record<string, unknown>[],
+) {
+  if (findings.some((f) => f.code === "exercise_not_verified")) return;
+  await data.verifications.save(
+    {
+      targetKind: "track_exercise",
+      trackId: target.trackId,
+      exerciseId: target.id,
+      details: findings.length ? { findings } : null,
+    },
+    target.contentHash,
+    findings.length ? "failed" : "passed",
+  );
+}
+
+async function validateTrack(
+  data: UserData,
+  trackId: string,
+  exerciseCursor?: string,
+  recheck = false,
+) {
   const deadline = AbortSignal.timeout(TRACK_VALIDATION_MS);
-  const items = await data.listTrackExercises(trackId);
+  const items = await data.verifications.trackTargets(trackId);
   if (!items) return;
   const page = validationPage(
     trackId,
@@ -297,12 +324,26 @@ async function validateTrack(data: UserData, trackId: string, exerciseCursor?: s
     items.map(({ id }) => id),
     exerciseCursor,
   );
+  const rows = recheck ? undefined : await data.verifications.exercises(trackId);
+  let cached = 0;
   const failed = [];
   const unverified = [];
   let stopped: Interruption | undefined;
   let index = page.start;
   for (; index < items.length; index++) {
-    const { id: exerciseId, position, body } = items[index]!;
+    const target = items[index]!;
+    const { id: exerciseId, position, body } = target;
+    if (deadline.aborted) {
+      stopped = { reason: "timeout" };
+      break;
+    }
+    const row = rows?.get(exerciseId);
+    if (row?.contentHash === target.contentHash) {
+      cached++;
+      if (row.status === "failed")
+        failed.push({ exerciseId, position, findings: row.findings, status: "failed" });
+      continue;
+    }
     // No Check outcome changes the run plan. Count it using the validator
     // itself so file pairing, predictions and examples have one source of truth.
     let needed = 0;
@@ -316,6 +357,7 @@ async function validateTrack(data: UserData, trackId: string, exerciseCursor?: s
     const findings = await validate(body, exerciseId, undefined, runner.run);
     stopped = deadline.aborted ? { reason: "timeout" } : runner.interrupted;
     if (stopped) break;
+    if (findings) await saveExercise(data, target, findings);
     if (!findings?.length) continue;
     const entry = { exerciseId, position, findings };
     if (findings.some(({ code }) => code !== "exercise_not_verified"))
@@ -325,6 +367,7 @@ async function validateTrack(data: UserData, trackId: string, exerciseCursor?: s
   return {
     summary: {
       total: items.length,
+      cached,
       passed: index - page.start - failed.length - unverified.length,
       failed: failed.length,
       notVerified: unverified.length,
@@ -340,15 +383,17 @@ async function validateTrack(data: UserData, trackId: string, exerciseCursor?: s
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
     "validate_exercise",
-    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. Batch validation reuses unchanged conclusive results (summary.cached); set recheck for fresh runs. Full single-Exercise validation warms the cache. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
-    async ({ exerciseId, stepId, exercise, trackId, exerciseCursor }) => {
-      if (trackId) return validateTrack(data, trackId, exerciseCursor);
-      const block = exerciseId ? (await data.getTrackExercise(exerciseId))?.body : exercise;
+    async ({ exerciseId, stepId, exercise, trackId, exerciseCursor, recheck }) => {
+      if (trackId) return validateTrack(data, trackId, exerciseCursor, recheck);
+      const target = exerciseId ? await data.verifications.exerciseTarget(exerciseId) : undefined;
+      const block = target?.body ?? exercise;
       if (!block) return;
       const { run, retry } = validationRunner(data.userId);
       const findings = await validate(block, exerciseId, stepId, run);
       if (!findings) return;
+      if (target && !stepId) await saveExercise(data, target, findings);
       return { findings, ...retry, runnerBudget: authorRunnerBudget(data.userId) };
     },
     { readOnlyHint: true },

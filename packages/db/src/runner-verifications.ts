@@ -1,0 +1,183 @@
+import { codeOutputVerificationHash, exerciseVerificationHash } from "@startodel/core";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { Connection } from "./index.ts";
+import { ownedId } from "./owned.ts";
+import {
+  lessons,
+  runnerVerifications as cache,
+  trackExercises,
+  tracks,
+  trackTopics,
+} from "./schema.ts";
+import { ownerBody } from "./exercise-translation.ts";
+
+type Status = "passed" | "failed";
+type Target =
+  | {
+      targetKind: "code_block_output";
+      lessonId: string;
+      blockId: string;
+      details: { exitCode: number | null; diff?: string };
+    }
+  | {
+      targetKind: "track_exercise";
+      trackId: string;
+      exerciseId: string;
+      details: { findings: Record<string, unknown>[] } | null;
+    };
+
+export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
+  const owned = eq(cache.ownerId, ownerId);
+  async function blocks(lessonIds: string[]) {
+    const rows = lessonIds.length
+      ? await db
+          .select()
+          .from(cache)
+          .where(
+            and(
+              owned,
+              eq(cache.targetKind, "code_block_output"),
+              inArray(cache.lessonId, [...new Set(lessonIds)]),
+            ),
+          )
+      : [];
+    return new Map(
+      rows.flatMap(({ lessonId, blockId, contentHash, status, details }) =>
+        lessonId && blockId && details && "exitCode" in details
+          ? [[lessonId + ":" + blockId, { contentHash, status, details }] as const]
+          : [],
+      ),
+    );
+  }
+  async function exercises(trackId: string) {
+    const rows = await db
+      .select()
+      .from(cache)
+      .where(and(owned, eq(cache.targetKind, "track_exercise"), eq(cache.trackId, trackId)));
+    return new Map(
+      rows.flatMap(({ exerciseId, contentHash, status, details }) =>
+        exerciseId
+          ? [
+              [
+                exerciseId,
+                {
+                  contentHash,
+                  status,
+                  findings: details && "findings" in details ? details.findings : [],
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    );
+  }
+  // Compute the private key from the stored body, never from the Owner projection
+  // (which intentionally hides answer keys). Neither this digest nor the keys are tool output.
+  async function exerciseTargets(by: { trackId: string } | { exerciseId: string }) {
+    const rows = await db
+      .select({
+        id: trackExercises.id,
+        trackId: trackExercises.trackId,
+        position: trackExercises.position,
+        body: trackExercises.body,
+      })
+      .from(trackExercises)
+      .where(
+        and(
+          eq(trackExercises.userId, ownerId),
+          "trackId" in by
+            ? eq(trackExercises.trackId, by.trackId)
+            : eq(trackExercises.id, by.exerciseId),
+        ),
+      )
+      .orderBy(trackExercises.position);
+    return rows.map(({ body, ...item }) => ({
+      ...item,
+      contentHash: exerciseVerificationHash(body),
+      body: ownerBody(body),
+    }));
+  }
+  async function ownsTrack(trackId: string) {
+    const [row] = await db
+      .select({ id: tracks.id })
+      .from(tracks)
+      .where(ownedId(tracks, ownerId, trackId));
+    return !!row;
+  }
+  return {
+    blocks,
+    exercises,
+    async exerciseTarget(exerciseId: string) {
+      return (await exerciseTargets({ exerciseId }))[0];
+    },
+    async trackTargets(trackId: string) {
+      if (await ownsTrack(trackId)) return exerciseTargets({ trackId });
+    },
+    async save(target: Target, contentHash: string, status: Status) {
+      await db
+        .insert(cache)
+        .values({ ...target, ownerId, contentHash, status })
+        .onConflictDoUpdate({
+          target: [
+            cache.ownerId,
+            cache.targetKind,
+            cache.lessonId,
+            cache.blockId,
+            cache.exerciseId,
+          ],
+          set: { contentHash, status, details: target.details, verifiedAt: sql`clock_timestamp()` },
+        });
+    },
+    async summary(trackId: string) {
+      if (!(await ownsTrack(trackId))) return;
+      const [lessonRows, exerciseRows, exerciseCache] = await Promise.all([
+        db
+          .select({ id: lessons.id, blocks: lessons.blocks })
+          .from(lessons)
+          .innerJoin(
+            trackTopics,
+            and(
+              eq(trackTopics.userId, ownerId),
+              eq(trackTopics.trackId, trackId),
+              eq(trackTopics.topicId, lessons.topicId),
+            ),
+          )
+          .where(eq(lessons.userId, ownerId)),
+        db
+          .select({ id: trackExercises.id, body: trackExercises.body })
+          .from(trackExercises)
+          .where(and(eq(trackExercises.userId, ownerId), eq(trackExercises.trackId, trackId))),
+        exercises(trackId),
+      ]);
+      const blockCache = await blocks(lessonRows.map(({ id }) => id));
+      const codeBlockOutputs = { verified: 0, failed: 0, unverified: 0 };
+      const trackExerciseCounts = { ...codeBlockOutputs };
+      function tally(
+        counts: typeof codeBlockOutputs,
+        row: { status: Status; contentHash: string } | undefined,
+        hash: string,
+      ) {
+        if (row?.contentHash !== hash) counts.unverified++;
+        else if (row.status === "failed") counts.failed++;
+        else counts.verified++;
+      }
+      for (const lesson of lessonRows) {
+        for (const block of lesson.blocks) {
+          if (block.type === "code" && block.runnable && block.expectedOutput !== undefined)
+            tally(
+              codeBlockOutputs,
+              blockCache.get(lesson.id + ":" + block.id),
+              codeOutputVerificationHash(block),
+            );
+        }
+      }
+      for (const exercise of exerciseRows)
+        tally(
+          trackExerciseCounts,
+          exerciseCache.get(exercise.id),
+          exerciseVerificationHash(exercise.body),
+        );
+      return { codeBlockOutputs, trackExercises: trackExerciseCounts };
+    },
+  };
+}
