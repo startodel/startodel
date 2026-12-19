@@ -44,7 +44,7 @@ test("reference links still resolve across a fence, including definitions nested
   const definition = '[guide]: <https://example.org/ref?a=1&amp;b=2> "The &quot;guide&quot;"';
   for (const prefix of ["", "> ", "- "]) {
     const prose = ["Read [the guide][guide].", prefix + definition];
-    for (const chunks of [prose, prose.toReversed()]) {
+    for (const chunks of [prose, [...prose].reverse()]) {
       const source = chunks.join("\n\n~~~js\n5\n~~~\n\n");
       const full = renderMarkdown(source, "Image:").replace(
         '<pre><code class="language-js">5\n</code></pre>\n',
