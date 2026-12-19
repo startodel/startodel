@@ -61,8 +61,12 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await expect(author.finishAuditRun(draft.id, previous)).rejects.toThrow(
       "Audit Run is finished",
     );
+    expect(await author.finishAuditRun(draft.id)).toEqual(finished);
     const plain = (await author.startAuditRun(source.id))!;
-    expect((await author.finishAuditRun(plain.id))!.rubric).toBeNull();
+    const ungraded = (await author.finishAuditRun(plain.id))!;
+    expect(ungraded.rubric).toBeNull();
+    expect(await author.finishAuditRun(plain.id)).toEqual(ungraded);
+    await expect(author.finishAuditRun(plain.id, rubric)).rejects.toThrow("Audit Run is finished");
     const second = await author.createTrack({ title: "Another Track" });
     const foreign = (await author.startAuditRun(second.id))!;
     expect((await author.getTrackAudit(second.id))!.latestRubric).toBeNull();
@@ -79,6 +83,17 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     });
     expect(await other.listAuditRuns(source.id)).toBeUndefined();
     expect(await other.getTrackAudit(source.id)).toBeUndefined();
+    const racing = (await author.startAuditRun(second.id))!;
+    const contenders = await Promise.allSettled([
+      author.finishAuditRun(racing.id, rubric),
+      author.finishAuditRun(racing.id, previous),
+    ]);
+    const winner = contenders.find((r) => r.status === "fulfilled");
+    expect(contenders.filter((r) => r.status === "rejected")).toMatchObject([
+      { reason: { message: "Audit Run is finished" } },
+    ]);
+    expect(winner?.value).toBeDefined();
+    expect(await author.finishAuditRun(racing.id)).toEqual(winner!.value);
     // PostgreSQL protects the top-level type even for writes outside the application.
     await expect(
       db.execute(sql`update audit_runs set rubric = '[]'::jsonb where id = ${draft.id}`),

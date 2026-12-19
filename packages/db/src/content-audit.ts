@@ -359,9 +359,10 @@ export function auditsForOwner(
         .set({ finishedAt: sql`clock_timestamp()`, rubric: AuditRubric.optional().parse(rubric) })
         .where(and(ownRun(runId), isNull(auditRuns.finishedAt)))
         .returning();
-      if (!closed && (await db.$count(auditRuns, ownRun(runId))))
-        throw new RangeError("Audit Run is finished");
-      return closed;
+      if (closed) return closed;
+      const [existing] = await db.select().from(auditRuns).where(ownRun(runId));
+      if (existing && rubric !== undefined) throw new RangeError("Audit Run is finished");
+      return existing;
     },
     recordBlockAudits(runId: string, input: BlockAudit[]) {
       return db.transaction(async (tx) => {

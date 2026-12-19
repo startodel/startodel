@@ -5565,6 +5565,10 @@ export function learningMcpTests(
       expect(await call("get_track_audit", ref)).toHaveProperty("latestRubric", null);
       const { finishedAt } = await call("finish_audit_run", { runId, rubric });
       expect(finishedAt).toEqual(expect.any(String));
+      expect(await call("finish_audit_run", { runId })).toMatchObject({ finishedAt, rubric });
+      expect(
+        await call("finish_audit_run", { runId, rubric: { ...rubric, pacing: 3 } }, true),
+      ).toEqual({ error: "Audit Run is finished" });
       const plain = await call("start_audit_run", ref);
       expect(await call("finish_audit_run", { runId: plain.id })).toHaveProperty("rubric", null);
       expect(await call("list_audit_runs", ref)).toMatchObject([
