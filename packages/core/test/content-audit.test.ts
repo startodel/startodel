@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
-import { BlockAudit, SubjectAudit, blockHash, canonicalHash, subjectHash } from "@startodel/core";
+import {
+  codeOutputVerificationHash,
+  exerciseVerificationHash,
+  type StoredExercise,
+  BlockAudit,
+  SubjectAudit,
+  blockHash,
+  canonicalHash,
+  subjectHash,
+} from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {
@@ -211,4 +220,66 @@ test("Track flow binds membership order, directed prerequisites, outcomes and To
     { title: "Read cost", summary: null, blocks: [] },
   ]);
   expect(subjectHash.trackFlow(track, [{ ...cost, flowHash }, scans, joins], edges)).not.toBe(hash);
+});
+
+test("verification hashes bind execution inputs but not surrounding prose", () => {
+  const code = {
+    type: "code" as const,
+    id: "demo",
+    language: "js",
+    runtime: "node-26" as const,
+    code: "print()",
+    runnable: true,
+    expectedOutput: "",
+  };
+  const base = codeOutputVerificationHash(code);
+  for (const change of [
+    { code: "other" },
+    { runtime: "python-3.15" as const },
+    { language: "ts" },
+    { entry: "a.js" },
+    { files: [{ path: "a.js", code: "print()" }] },
+    { expectedOutput: "ok" },
+  ]) {
+    expect(codeOutputVerificationHash({ ...code, ...change })).not.toBe(base);
+  }
+  expect(
+    codeOutputVerificationHash({ ...code, title: "Title", notes: [{ line: 1, text: "Note" }] }),
+  ).toBe(base);
+  const files = [
+    { path: "a.js", code: "one" },
+    { path: "b.js", code: "two" },
+  ];
+  expect(codeOutputVerificationHash({ ...code, files })).toBe(
+    codeOutputVerificationHash({
+      ...code,
+      files: files.map((f) => ({ ...f, notes: [{ line: 1, text: "Comment" }] })),
+    }),
+  );
+  expect(codeOutputVerificationHash({ ...code, files })).not.toBe(
+    codeOutputVerificationHash({ ...code, files: files.toReversed() }),
+  );
+  const body: StoredExercise = {
+    type: "exercise",
+    kind: "explain",
+    difficulty: "easy",
+    introduction: "Trace",
+    statement: {
+      goal: "Explain",
+      requirements: [],
+      examples: [],
+      constraints: [],
+      estimatedMinutes: 5,
+    },
+    capstone: false,
+    files: [],
+    checks: [],
+    hints: [],
+    rubric: ["Both events"],
+    explanation: "First one.",
+  };
+  expect(exerciseVerificationHash(body)).toBe(blockHash(body));
+  expect(exerciseVerificationHash({ ...body, explanation: "Both." })).not.toBe(
+    exerciseVerificationHash(body),
+  );
 });

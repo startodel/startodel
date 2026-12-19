@@ -556,6 +556,7 @@ export function learningMcpTests(
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
       expect(report.outputChecks).toEqual({
+        cached: 0,
         total: 1,
         verified: 1,
         matched: 0,
@@ -577,9 +578,14 @@ export function learningMcpTests(
         }),
       );
       expect(fake.requests).toHaveLength(1);
+      const replay = await call("check_track", ref);
+      expect(replay.outputChecks).toEqual({ ...report.outputChecks, cached: 1 });
+      expect(replay.issues).toEqual(report.issues);
+      expect(fake.requests).toHaveLength(1);
       fake.status = 503;
-      const unavailable = await call("check_track", ref);
+      const unavailable = await call("check_track", { ...ref, recheck: true });
       expect(unavailable.outputChecks).toEqual({
+        cached: 0,
         total: 1,
         verified: 0,
         matched: 0,
@@ -627,6 +633,7 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(12);
       expect(fake.requests.every((r) => r.files[0]?.content === example.code)).toBe(true);
       expect(report.outputChecks).toEqual({
+        cached: 0,
         total: 12,
         verified: 12,
         matched: 1,
@@ -639,8 +646,9 @@ export function learningMcpTests(
         report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
       ).toMatchObject(programs.slice(0, 11).map(({ id }) => ({ blockId: id })));
       fake.status = 429;
-      const limited = await call("check_track", ref);
+      const limited = await call("check_track", { ...ref, recheck: true });
       expect(limited.outputChecks).toEqual({
+        cached: 0,
         total: 12,
         verified: 0,
         matched: 0,
@@ -675,6 +683,7 @@ export function learningMcpTests(
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
       expect(report.outputChecks).toEqual({
+        cached: 0,
         total: 4,
         verified: 1,
         matched: 1,
@@ -719,6 +728,7 @@ export function learningMcpTests(
         outputCursor: report.outputChecks.nextCursor,
       });
       expect(rest.outputChecks).toEqual({
+        cached: 0,
         total: 4,
         verified: 2,
         matched: 2,
@@ -728,6 +738,14 @@ export function learningMcpTests(
         checkedBefore: 2,
       });
       expect(fake.requests).toHaveLength(5);
+      const refreshed = await call("check_track", ref);
+      expect(refreshed.outputChecks).toMatchObject({ cached: 3, matched: 4, pending: 0 });
+      expect(refreshed.issues).toContainEqual(
+        report.issues.find(
+          (issue: { code: string }) => issue.code === "expected_output_nonzero_exit",
+        ),
+      );
+      expect(fake.requests).toHaveLength(6);
       expect(
         rest.issues.filter((issue: { code: string }) => issue.code.startsWith("expected_output_")),
       ).toEqual([]);
@@ -740,6 +758,7 @@ export function learningMcpTests(
       fake.replies.push({ stdoutTruncated: true });
       const first = await call("check_track", ref);
       expect(first.outputChecks).toEqual({
+        cached: 0,
         total: 8,
         verified: 4,
         matched: 0,
@@ -755,6 +774,7 @@ export function learningMcpTests(
       await app.setTime(Date.now() + 61_000);
       const rest = await call("check_track", { ...ref, outputCursor });
       expect(rest.outputChecks).toEqual({
+        cached: 0,
         total: 8,
         verified: 3,
         matched: 0,
@@ -805,6 +825,9 @@ export function learningMcpTests(
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(
         [0, 1, 1, 2].map((i) => blocks[i]!.code),
       );
+      const replay = await call("check_track", ref);
+      expect(replay.outputChecks).toMatchObject({ total: 3, cached: 3, mismatched: 3, pending: 0 });
+      expect(fake.requests).toHaveLength(4);
     }, 40_000);
 
     test("check_track resumes by identity through edits and rejects invalid output cursors before running", async () => {
@@ -840,7 +863,7 @@ export function learningMcpTests(
         [b, d],
       ]) {
         await author.seedBlocks(id, blocks);
-        const resume = await call("check_track", { ...ref, outputCursor });
+        const resume = await call("check_track", { ...ref, outputCursor, recheck: true });
         expect(resume.outputChecks).toMatchObject({ checkedBefore: 1, pending: 0 });
       }
       expect(fake.requests.slice(3).map((r) => r.files[0]?.content)).toEqual([
@@ -852,7 +875,7 @@ export function learningMcpTests(
       // Interrupt the final candidate and then remove it and its only neighbour.
       // An unrelated new candidate cannot prove the old pass is complete.
       fake.statusAt.set(fake.requests.length + 2, 503);
-      const end = (await call("check_track", ref)).outputChecks;
+      const end = (await call("check_track", { ...ref, recheck: true })).outputChecks;
       expect(end.pending).toBe(1);
       const resume = () => call("check_track", { ...ref, outputCursor: end.nextCursor });
       await author.seedBlocks(id, [a]);
@@ -2666,6 +2689,7 @@ export function learningMcpTests(
       fake.replies.push({ stdout: "3\n" });
       const report = await call("check_track", ref);
       expect(report.outputChecks).toEqual({
+        cached: 0,
         total: 1,
         verified: 1,
         matched: 1,
@@ -2963,7 +2987,11 @@ export function learningMcpTests(
         expect(fake.requests).toHaveLength(ran);
 
         // The same list with no signed predecessor restarts at X instead of skipping it.
-        const leading = await call(tool, { ...ref, [field]: sign([null, current, after]) });
+        const leading = await call(tool, {
+          ...ref,
+          recheck: true,
+          [field]: sign([null, current, after]),
+        });
         const leadingCounts = field === "outputCursor" ? leading.outputChecks : leading.summary;
         expect(leadingCounts).toMatchObject({ total: 3, pending: 0, checkedBefore: 0 });
         expect(fake.requests.slice(ran).map((request) => request.files[0]?.content)).toEqual(
@@ -2972,6 +3000,182 @@ export function learningMcpTests(
       },
       20000,
     );
+
+    test("an in-flight verification finishes normally if its parent is deleted; incomplete output is never cached", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("Worker ready"),
+      });
+      fake.beforeReply = async () => {
+        await owner.deleteTrackExercise(saved.id);
+      };
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        passed: 1,
+        cached: 0,
+        pending: 0,
+      });
+      expect((await owner.verifications.exercises(ref.trackId)).size).toBe(0);
+      fake.beforeReply = undefined;
+      fake.replies.push({ exitCode: null });
+      const incomplete = await call("check_track", ref);
+      expect(incomplete.outputChecks).toMatchObject({ notVerified: 1, cached: 0 });
+      expect(incomplete.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_not_verified",
+          message: expect.stringContaining("no_exit_code"),
+        }),
+      );
+      expect((await owner.verifications.blocks([id])).size).toBe(0);
+      await expect(
+        owner.verifications.save(
+          {
+            targetKind: "code_block_output",
+            lessonId: id,
+            blockId: "demo",
+            details: { exitCode: 0 },
+          },
+          "invalid",
+          "passed",
+        ),
+      ).rejects.toThrow();
+      fake.beforeReply = async () => {
+        await owner.deleteLesson(id);
+      };
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        matched: 1,
+        cached: 0,
+        pending: 0,
+      });
+      expect((await owner.verifications.blocks([id])).size).toBe(0);
+      expect(fake.requests).toHaveLength(3);
+    }, 20000);
+
+    test("grouped output verification hashes only Runner inputs and never serves another Owner", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const { code: _single, ...base } = example;
+      const files = [
+        { path: "a.js", code: "console.log(1)" },
+        { path: "b.js", code: "console.log(2)" },
+      ];
+      const group = { ...base, language: "javascript", entry: "a.js", files };
+      for (const [index, block] of [
+        group,
+        { ...group, files: files.map((f) => ({ ...f, notes: [{ line: 1, text: "Observe." }] })) },
+        { ...group, entry: "b.js" },
+        { ...group, entry: "b.js", files: files.map((f) => ({ ...f, code: "console.log(3)" })) },
+        { ...example, code: "console.log(3)" },
+        { ...example, code: "console.log(4)" },
+        { ...example, expectedOutput: "Edited" },
+        { ...example, language: "javascript" },
+        { ...example, language: "python", runtime: "python-3.15", code: "print(1)" },
+      ].entries()) {
+        await author.seedBlocks(id, [block]);
+        expect((await call("check_track", ref)).outputChecks).toMatchObject({
+          cached: index === 1 ? 1 : 0,
+          verified: 1,
+        });
+      }
+      expect(fake.requests).toHaveLength(8);
+      const outsider = await connect(undefined, app.origin);
+      const theirCache = forUser(environment().db, outsider.user.id).verifications;
+      expect((await theirCache.blocks([id])).size).toBe(0);
+      expect(await theirCache.summary(ref.trackId)).toBeUndefined();
+      await expect(
+        theirCache.save(
+          {
+            targetKind: "code_block_output",
+            lessonId: id,
+            blockId: "demo",
+            details: { exitCode: 0 },
+          },
+          "0".repeat(64),
+          "passed",
+        ),
+      ).resolves.toBe(false);
+      expect(await outsider.call("check_track", ref, true)).toEqual({ error: "Not found" });
+    }, 20000);
+
+    test("persisted verification replays full results, ignores presentation edits and invalidates each target independently", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("original"),
+      });
+      const data = forUser(environment().db, author.user.id).verifications;
+      await call("validate_exercise", { exercise: predictionBody("original") });
+      await call("validate_exercise", { exerciseId: saved.id, stepId: "s0" });
+      expect((await data.exercises(ref.trackId)).size).toBe(0);
+      const single = await call("validate_exercise", { exerciseId: saved.id });
+      const batch = await call("validate_exercise", ref);
+      expect(batch.summary).toMatchObject({ cached: 1, failed: 1 });
+      expect(batch.exercises[0].findings).toEqual(single.findings);
+      expect(fake.requests).toHaveLength(3);
+      await call("update_track_exercise", {
+        exerciseId: saved.id,
+        body: predictionBody("Worker ready"),
+      });
+      expect((await data.summary(ref.trackId))?.trackExercises).toEqual({
+        verified: 0,
+        failed: 0,
+        unverified: 1,
+      });
+      fake.status = 502;
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        cached: 0,
+        notVerified: 1,
+      });
+      fake.status = 200;
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        cached: 0,
+        passed: 1,
+      });
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        cached: 1,
+        passed: 1,
+      });
+      fake.result.stdout = "new output";
+      expect((await call("validate_exercise", { ...ref, recheck: true })).summary).toMatchObject({
+        cached: 0,
+        failed: 1,
+      });
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        cached: 1,
+        failed: 1,
+      });
+      expect(fake.requests).toHaveLength(6);
+      const first = await call("check_track", ref);
+      expect(first.outputChecks).toMatchObject({ cached: 0, mismatched: 1 });
+      await author.seedBlocks(id, [
+        { ...example, title: "New walkthrough", notes: [{ line: 1, text: "Observe." }] },
+      ]);
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 1,
+        mismatched: 1,
+      });
+      await author.seedBlocks(id, [{ ...example, expectedOutput: "new output" }]);
+      expect((await data.summary(ref.trackId))?.codeBlockOutputs).toEqual({
+        verified: 0,
+        failed: 0,
+        unverified: 1,
+      });
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 0,
+        matched: 1,
+      });
+      expect(await data.summary(ref.trackId)).toEqual({
+        codeBlockOutputs: { verified: 1, failed: 0, unverified: 0 },
+        trackExercises: { verified: 0, failed: 1, unverified: 0 },
+      });
+      expect(fake.requests).toHaveLength(8);
+      await call("delete_track_exercise", { exerciseId: saved.id });
+      expect((await data.exercises(ref.trackId)).size).toBe(0);
+      await call("delete_lesson", { id });
+      expect((await data.blocks([id])).size).toBe(0);
+    }, 20000);
 
     test("validate_exercise batches preserve single findings and put failures before inconclusive Exercises", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
@@ -2988,7 +3192,14 @@ export function learningMcpTests(
       );
       fake.replies.push({ stdoutTruncated: true }, { stdout: "B\n" }, { stdout: "different" });
       const batch = await call("validate_exercise", ref);
-      expect(batch.summary).toEqual({ total: 4, passed: 1, failed: 2, notVerified: 1, pending: 0 });
+      expect(batch.summary).toEqual({
+        cached: 0,
+        total: 4,
+        passed: 1,
+        failed: 2,
+        notVerified: 1,
+        pending: 0,
+      });
       expect(batch).not.toHaveProperty("nextCursor");
       expect(fake.requests).toHaveLength(3);
       fake.replies.push({ stdout: "different" }, { stdoutTruncated: true });
@@ -3021,7 +3232,14 @@ export function learningMcpTests(
       const next = await save("C", "D");
       await save("E");
       const batch = await call("validate_exercise", ref);
-      expect(batch.summary).toEqual({ total: 3, passed: 0, failed: 1, notVerified: 0, pending: 2 });
+      expect(batch.summary).toEqual({
+        cached: 0,
+        total: 3,
+        passed: 0,
+        failed: 1,
+        notVerified: 0,
+        pending: 2,
+      });
       expect(batch.exercises).toMatchObject([{ exerciseId: first.id }]);
       expect(batch.runnerBudget.remaining).toBe(1);
       expect(batch).not.toHaveProperty("budgetCanFit");
@@ -3056,6 +3274,7 @@ export function learningMcpTests(
       fake.replies.push({ stdout: "C\n" }, { stdout: "bad" }, { stdout: "E\n" });
       const rest = await call("validate_exercise", { ...ref, exerciseCursor });
       expect(rest.summary).toEqual({
+        cached: 0,
         total: 3,
         passed: 1,
         failed: 1,
@@ -3063,6 +3282,9 @@ export function learningMcpTests(
         pending: 0,
         checkedBefore: 1,
       });
+      const replay = await call("validate_exercise", ref);
+      expect(replay.summary).toMatchObject({ cached: 3, pending: 0, failed: 2, passed: 1 });
+      expect(replay.exercises).toEqual([...batch.exercises, ...rest.exercises]);
       expect(rest.exercises).toMatchObject([{ exerciseId: next.id, findings: [{ stepId: "s1" }] }]);
       expect(rest).not.toHaveProperty("nextCursor");
       expect(JSON.stringify([batch, rest])).not.toContain("run_limit");
@@ -3133,7 +3355,7 @@ export function learningMcpTests(
         checkedBefore: 1,
       });
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(
-        ["A", "B", "C", "B", "B", "C", "D", "D"].map((item) => `console.log("${item}")`),
+        ["A", "B", "C", "B", "B", "C", "D"].map((item) => `console.log("${item}")`),
       );
     }, 15000);
 

@@ -23,6 +23,7 @@ export async function fakeRunner() {
     for await (const chunk of req) body += chunk;
     requests.push(JSON.parse(body));
     if (fake.holdAt === requests.length) return; // Let the call deadline abort this request.
+    await fake.beforeReply?.();
     const status = fake.statusAt.get(requests.length) ?? fake.status;
     if (status === 429) res.setHeader("Retry-After", "7");
     res.writeHead(status, { "content-type": "application/json" });
@@ -37,6 +38,7 @@ export async function fakeRunner() {
     replies: [] as Partial<RunResult>[],
     requests,
     holdAt: 0,
+    beforeReply: undefined as (() => Promise<void>) | undefined,
     statusAt: new Map<number, number>(),
     status: 200,
     close() {

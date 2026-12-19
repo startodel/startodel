@@ -1,3 +1,4 @@
+import { runnerVerificationsForOwner } from "./runner-verifications.ts";
 import { assertTrackDeletion, type DeleteTrackOptions } from "./delete-progress.ts";
 import { trackExercisesForLearner } from "./track-exercise-practice.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
@@ -81,6 +82,7 @@ export function forUser(
   return {
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),
+    verifications: runnerVerificationsForOwner(db, userId),
     ...auditsForOwner(db, userId, auditHash),
     ...inviteCodesForOwner(db, userId),
     ...enrollmentForUser(db, userId),
