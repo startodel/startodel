@@ -145,7 +145,8 @@ function clear() {
         <p class="s-muted">
           {{
             $t("trackPractice.unlock", {
-              ...countArgs(blocked.remaining.length),
+              count: blocked.remaining.length,
+              remaining: $t("trackPractice.lessons", countArgs(blocked.remaining.length)),
               number: $n(blocked.number, { minimumIntegerDigits: 2 }),
               title: blocked.title,
             })
