@@ -60,7 +60,7 @@ function toggle(value: T) {
   gap: var(--s-2);
   min-height: var(--s-control-sm);
   padding: 0 var(--s-3) 0 0.625rem;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
   background: var(--s-raised);
   color: var(--s-muted);

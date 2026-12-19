@@ -118,6 +118,9 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
   async function focused(locator) {
     assert.ok(await locator.evaluate((el) => document.activeElement === el));
   }
+  const rows = field.locator(".s-quiz__option");
+  const rowSizes = () =>
+    rows.evaluateAll((els) => els.map((el) => [el.offsetWidth, el.offsetHeight]));
   const turns = practice ? 5 : 3;
   for (let turn = 0; turn < turns; turn++) {
     await field.locator("input:enabled").first().waitFor();
@@ -141,8 +144,32 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const unknown = turn === 1 || turn === 4;
     const choice = q.options[turn === 0 ? (q.correctIndex + 1) % q.options.length : q.correctIndex];
     const option = field.getByRole("radio", { name: choice.text, exact: true });
+    const sizes = await rowSizes();
+    assert.ok(sizes.every(([, height]) => height >= 44));
+    if (!turn) {
+      assert.ok(
+        await rows.evaluateAll((els) =>
+          els.every((el) => {
+            const row = getComputedStyle(el);
+            const letter = getComputedStyle(el.querySelector(".s-quiz__letter"));
+            return (
+              row.borderColor === "rgba(0, 0, 0, 0)" &&
+              row.backgroundColor !== getComputedStyle(el.closest("form")).backgroundColor &&
+              letter.borderWidth === "0px" &&
+              letter.boxShadow === "none"
+            );
+          }),
+        ),
+      );
+    }
     await option.press("Enter");
     assert.ok(await option.isChecked());
+    assert.deepEqual(await rowSizes(), sizes);
+    assert.ok(await field.locator(".is-picked .s-quiz__letter svg").isVisible());
+    assert.equal(
+      await option.evaluate((el) => getComputedStyle(el.closest("label")).outlineWidth),
+      "2px",
+    );
     if (!turn) await capture("selected");
     await gap.press("Space");
     assert.ok(await gap.isChecked());

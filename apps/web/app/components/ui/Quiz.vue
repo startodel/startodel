@@ -333,17 +333,20 @@ legend.s-quiz__prompt {
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
+  min-height: 44px;
   padding: 0.625rem var(--s-3);
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
-  background: var(--s-raised);
+  background: var(--s-hover);
   cursor: pointer;
   transition:
     border-color var(--s-dur-1) var(--s-ease),
     background var(--s-dur-1) var(--s-ease);
 }
-.s-quiz__option.is-idle:hover:has(:enabled) {
-  border-color: var(--s-ink);
+@media (hover: hover) {
+  .s-quiz__option.is-idle:hover:has(:enabled) {
+    background: color-mix(in srgb, var(--s-ink) 6%, var(--s-hover));
+  }
 }
 .s-quiz__option:has(:disabled) {
   cursor: default;
@@ -364,20 +367,23 @@ legend.s-quiz__prompt {
   place-items: center;
   width: 1.375rem;
   height: 1.375rem;
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-xs);
-  background: var(--s-raised);
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-muted);
+  color: var(--_state, var(--s-muted));
 }
 .s-quiz__option-body {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   line-height: 1.45;
 }
 .s-quiz__option:is(.is-picked, .is-unknown) {
-  --_state: var(--s-stone);
+  --_state: var(--s-copper);
   background: var(--s-selected);
+}
+.s-quiz__option.is-picked .s-quiz__letter {
+  border-radius: 50%;
+  background: var(--s-copper);
+  color: var(--s-on-copper);
 }
 .s-quiz__option.is-correct {
   --_state: var(--s-sage);
@@ -390,15 +396,6 @@ legend.s-quiz__prompt {
 }
 .s-quiz__option:not(.is-idle) {
   border-color: var(--_state);
-}
-.s-quiz__option:not(.is-idle) .s-quiz__letter {
-  background: transparent;
-  border-color: var(--_state);
-  color: var(--_state);
-}
-.s-quiz__option:has(> input:checked) .s-quiz__letter {
-  box-shadow: inset 0 0 0 1px currentColor;
-  font-weight: 700;
 }
 .s-quiz__option.is-idle:has(:disabled) {
   color: var(--s-muted);
@@ -446,11 +443,6 @@ legend.s-quiz__prompt {
 }
 .is-unknown .s-quiz__feedback {
   background: var(--s-well);
-}
-@media (pointer: coarse) {
-  .s-quiz__option {
-    min-height: 44px;
-  }
 }
 .s-quiz__foot {
   display: flex;

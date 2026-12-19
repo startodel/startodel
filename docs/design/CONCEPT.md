@@ -118,7 +118,9 @@ Every Lesson Block sits on `raised` with a `line` hairline. Colour only the icon
 | Comparison                | `blue`         |
 | Video                     | `plum`         |
 
-Quiz choices start on `raised`. Hover strengthens the outline. A selected option uses `selected` with a heavier letter frame. Correct and wrong answers use `success` and `error` with a mark and a word. Wrong choices also have a dashed border and struck text. Disabled alternatives keep readable muted text.
+Lesson and Practice Quiz choices use the neutral `hover` surface with an unframed letter. Hover adds a little `ink` to the surface. Selection uses `selected` with a copper edge and check. Keyboard focus adds a separate `stone` ring. Correct and wrong answers use `success` and `error` with a mark and a word. Wrong choices also have a dashed border and struck text. Disabled alternatives keep readable muted text. Read-only choices remain a plain list.
+
+Radio cards and choice chips use a hairline around the group of text and marker. The marker keeps its strong outline.
 
 The toolbar and line numbers remain legible on the code surface. Next question advances the Quiz. Next in the Lesson footer leads to the destination shown beside it. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn.
 
