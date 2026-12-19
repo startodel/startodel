@@ -1,6 +1,6 @@
 import { h, type VNodeArrayChildren } from "vue";
 import { lessonMarkdownParser } from "@startodel/core";
-import MarkdownIt, { type Token } from "markdown-it";
+import MarkdownIt, { type Env, type Token } from "markdown-it";
 import { httpUrl } from "./links";
 // Parse emphasis and backticks only. Author text is always a Vue text child.
 const inline = new MarkdownIt("zero").enable(["backticks", "emphasis"]);
@@ -80,14 +80,16 @@ export function fencedParts(source: string) {
   const lines = source.split(/\r\n?|\n/);
   const parts: ({ markdown: string } | { code: string; language: string })[] = [];
   const tokens: Token[] = [];
-  md.block.parse(lines.join("\n"), md, {}, tokens);
+  const env: Env = {};
+  md.block.parse(lines.join("\n"), md, env, tokens);
   const fences = tokens.filter((token) => token.type === "fence" && !token.level && token.map);
   if (!fences.length) return source.trim() ? [{ markdown: source }] : parts;
-  // UiProse parses each chunk separately. Keep document-wide reference links available
-  // even when their definitions are on the opposite side of a fence.
-  const definitions = tokens
-    .filter((token) => token.type === "reference_definition" && !token.level && token.map)
-    .map((token) => lines.slice(...token.map!).join("\n"))
+  // UiProse parses each chunk on its own. Forward Markdown-it’s resolved definitions,
+  // not their source lines: they may have been nested in a list or blockquote.
+  const literal = (value: string) =>
+    md.utils.escapeHtml(value).replaceAll("\\", "&#92;").replaceAll("\n", "&#10;");
+  const definitions = Object.entries(env.references ?? {})
+    .map(([label, ref]) => `[${label}]: <${literal(ref.href)}> "${literal(ref.title)}"`)
     .join("\n");
   const prose = (from: number, to: number) => {
     const markdown = lines.slice(from, to).join("\n");

@@ -40,15 +40,23 @@ test("Exercise prose preserves surrounding Markdown and splits top-level fences 
   expect(fencedParts("```python\npass\n```\n")).toEqual([{ language: "python", code: "pass" }]);
 });
 
-test("a link can use a reference defined after a fence", () => {
-  const parts = fencedParts(
-    "Read [the guide][docs].\n\n~~~js\n5\n~~~\n\n[docs]: https://example.org/ref",
-  );
-  expect(parts).toHaveLength(2);
-  const first = parts[0]!;
-  expect("markdown" in first && renderMarkdown(first.markdown, "Image:")).toContain(
-    'href="https://example.org/ref"',
-  );
+test("reference links still resolve across a fence, including definitions nested in lists or quotes", () => {
+  const definition = '[guide]: <https://example.org/ref?a=1&amp;b=2> "The &quot;guide&quot;"';
+  for (const prefix of ["", "> ", "- "]) {
+    const prose = ["Read [the guide][guide].", prefix + definition];
+    for (const chunks of [prose, prose.toReversed()]) {
+      const source = chunks.join("\n\n~~~js\n5\n~~~\n\n");
+      const full = renderMarkdown(source, "Image:").replace(
+        '<pre><code class="language-js">5\n</code></pre>\n',
+        "",
+      );
+      const split = fencedParts(source)
+        .map((part) => ("markdown" in part ? renderMarkdown(part.markdown, "Image:") : ""))
+        .join("");
+      expect(split).toBe(full);
+      expect(split).toContain('href="https://example.org/ref?a=1&amp;b=2"');
+    }
+  }
 });
 
 test("nested fences stay in their Markdown list or blockquote", () => {
