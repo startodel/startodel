@@ -360,6 +360,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiCodeBar: "UiCodeViewer",
+    UiCodeProse: "UiTrackExercise",
     UiExerciseStep: "UiTrackExercise",
     UiExerciseStatement: "UiTrackExercise",
     UiTermsCheckbox: "UiTrackVisibility",

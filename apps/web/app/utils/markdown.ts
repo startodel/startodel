@@ -1,6 +1,6 @@
 import { h, type VNodeArrayChildren } from "vue";
 import { lessonMarkdownParser } from "@startodel/core";
-import MarkdownIt, { type Token } from "markdown-it";
+import MarkdownIt, { type Env, type Token } from "markdown-it";
 import { httpUrl } from "./links";
 // Parse emphasis and backticks only. Author text is always a Vue text child.
 const inline = new MarkdownIt("zero").enable(["backticks", "emphasis"]);
@@ -75,21 +75,39 @@ export function markdownOutlinePhrase(source: string) {
   return opening;
 }
 
-// Route complete fences through the same text-token highlighter as Exercise files.
-export function hintParts(source: string) {
-  const lines = source.split(/\r?\n/);
+// Only top-level fences leave Markdown; lists and blockquotes retain their structure.
+export function fencedParts(source: string) {
+  const lines = source.split(/\r\n?|\n/);
   const parts: ({ markdown: string } | { code: string; language: string })[] = [];
+  const tokens: Token[] = [];
+  const env: Env = {};
+  md.block.parse(lines.join("\n"), md, env, tokens);
+  const fences = tokens.filter((token) => token.type === "fence" && !token.level && token.map);
+  if (!fences.length) return source.trim() ? [{ markdown: source }] : parts;
+  // UiProse parses each chunk on its own. Forward Markdown-it’s resolved definitions,
+  // not their source lines: they may have been nested in a list or blockquote.
+  const literal = (value: string) =>
+    md.utils.escapeHtml(value).replaceAll("\\", "&#92;").replaceAll("\n", "&#10;");
+  const definitions = Object.entries(env.references ?? {})
+    .map(([label, ref]) => `[${label}]: <${literal(ref.href)}> "${literal(ref.title)}"`)
+    .join("\n");
+  const prose = (from: number, to: number) => {
+    const markdown = lines.slice(from, to).join("\n");
+    if (!markdown.trim()) return;
+    if (definitions && !tokens.some((t) => !t.hidden && t.map && t.map[0] >= from && t.map[0] < to))
+      return;
+    parts.push({ markdown: definitions ? definitions + "\n\n" + markdown : markdown });
+  };
   let start = 0;
-  for (const token of md.parse(source, {})) {
-    if (token.type !== "fence" || token.level || !token.map) continue;
-    const [from, to] = token.map;
-    if (start < from) parts.push({ markdown: lines.slice(start, from).join("\n") });
+  for (const token of fences) {
+    const [from, to] = token.map!;
+    prose(start, from);
     parts.push({
       code: token.content.replace(/\n$/, ""),
       language: token.info.trim().split(/\s+/)[0] || "text",
     });
     start = to;
   }
-  if (start < lines.length) parts.push({ markdown: lines.slice(start).join("\n") });
+  prose(start, lines.length);
   return parts;
 }

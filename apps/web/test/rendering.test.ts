@@ -6,9 +6,68 @@ import { editorLanguage } from "../app/utils/exercise-editor";
 import { lessonTermOccurrences, publicLessonBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps, practiceSubmissions } from "../app/utils/practice-quiz";
-import { inlineTextNodes, renderTermProse, renderMarkdown } from "../app/utils/markdown";
+import {
+  fencedParts,
+  inlineTextNodes,
+  renderTermProse,
+  renderMarkdown,
+} from "../app/utils/markdown";
 import { quizScore, lessonQuizPassed } from "../app/ui-types/quiz";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
+
+test("Exercise prose preserves surrounding Markdown and splits top-level fences in order", () => {
+  const before = "Read **this** [guide](https://example.org) and `inc`.";
+  const after = "- first\n- second";
+  const source = [
+    before,
+    "",
+    "```js sample",
+    "  const x = 1;",
+    "```",
+    "",
+    "~~~",
+    "raw",
+    "~~~",
+    "",
+    after,
+  ];
+  expect(fencedParts(source.join("\r\n"))).toEqual([
+    { markdown: before + "\n" },
+    { language: "js", code: "  const x = 1;" },
+    { language: "text", code: "raw" },
+    { markdown: "\n" + after },
+  ]);
+  expect(fencedParts("```python\npass\n```\n")).toEqual([{ language: "python", code: "pass" }]);
+});
+
+test("reference links still resolve across a fence, including definitions nested in lists or quotes", () => {
+  const definition = '[guide]: <https://example.org/ref?a=1&amp;b=2> "The &quot;guide&quot;"';
+  for (const prefix of ["", "> ", "- "]) {
+    const prose = ["Read [the guide][guide].", prefix + definition];
+    for (const chunks of [prose, [...prose].reverse()]) {
+      const source = chunks.join("\n\n~~~js\n5\n~~~\n\n");
+      const full = renderMarkdown(source, "Image:").replace(
+        '<pre><code class="language-js">5\n</code></pre>\n',
+        "",
+      );
+      const split = fencedParts(source)
+        .map((part) => ("markdown" in part ? renderMarkdown(part.markdown, "Image:") : ""))
+        .join("");
+      expect(split).toBe(full);
+      expect(split).toContain('href="https://example.org/ref?a=1&amp;b=2"');
+    }
+  }
+});
+
+test("nested fences stay in their Markdown list or blockquote", () => {
+  for (const markdown of [
+    "- a list item\n\n  ```js\n  const x = 1;\n  ```",
+    "> ```python\n> pass\n> ```",
+  ]) {
+    expect(fencedParts(markdown)).toEqual([{ markdown }]);
+    expect(renderMarkdown(markdown, "Image:")).toContain("<pre><code");
+  }
+});
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
   const html = renderMarkdown(

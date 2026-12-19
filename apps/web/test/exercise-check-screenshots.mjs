@@ -283,7 +283,7 @@ export async function checkTrackExercisePage({
   await dialog.getByText(copy.trackExercise.warning).waitFor();
   await dialog.getByRole("button", { name: copy.common.cancel }).click();
   await editor.click();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("export function inc(n) {\n  return n + 1;\n}");
   runner.replies.push(incrementReport(true));
   await run.click();
@@ -714,7 +714,7 @@ export async function checkTrackExercisePage({
   await editor.waitFor();
   assert.ok((await statement.boundingBox()).x < (await editor.boundingBox()).x);
   await editor.click();
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("const draft = 42;");
   await button(copy.lesson.showHint).click();
   await page.getByText(hint).waitFor();
@@ -783,4 +783,100 @@ export async function checkTrackExercisePage({
   await page.waitForURL(new URL(practice, page.url()).href);
   await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(runner.requests.length, calls);
+  if (!russian)
+    await checkExerciseCodeProse({
+      page,
+      owner,
+      trackId: track.id,
+      lessonId: start.id,
+      body,
+      visit,
+      shot,
+    });
+}
+
+async function checkExerciseCodeProse({ page, owner, trackId, lessonId, body, visit, shot }) {
+  const fence = (language, code) => ["`".repeat(3) + language, code, "`".repeat(3)].join("\n");
+  const js = fence(
+    "js",
+    'const readings = Array.from({ length: 10 }, (_, index) => ({ index, value: inc(index), unit: "samples" }));',
+  );
+  const py = fence("python", "def inc(n):\n    return n + 1");
+  const sample = await owner.createTrackExercise(trackId, {
+    body: {
+      ...body,
+      title: "Compare increment functions",
+      introduction: "Read **both** snippets.\n\n" + js + "\n\n" + py,
+      statement: {
+        ...body.statement,
+        goal: "Compare the **return values**.\n\n" + py,
+        requirements: ["Return the result.\n\n" + js],
+        constraints: [fence("pseudocode", "return next integer")],
+      },
+      steps: [
+        {
+          ...first,
+          instructions: "Edit `inc`.\n\n" + py,
+          hints: [{ tier: "nudge", text: "Compare the two calls.\n\n" + js }],
+          explanation: "Both functions add one.\n\n" + py,
+        },
+      ],
+    },
+    unlockedBy: [lessonId],
+  });
+  const url = new URL(page.url()).origin;
+  const context = page.context();
+  const [themeCookie] = (await context.cookies(url)).filter((c) => c.name === "startodel-theme");
+  const hydration = [];
+  const observe = (message) => {
+    if (/hydrat(?:e|ion)/i.test(message.text()) && ["warning", "error"].includes(message.type()))
+      hydration.push(message.text());
+  };
+  page.on("console", observe);
+  try {
+    const statement = page.locator(".s-track-exercise__statement");
+    const tokens = 'code span[style*="--shiki-token-"]';
+    for (const theme of ["light", "dark"]) {
+      await context.addCookies([{ name: "startodel-theme", value: theme, url }]);
+      await visit("/exercises/" + sample.id);
+      assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
+      for (const figure of await statement.locator("figure").all()) {
+        if ((await figure.locator("code").textContent()).includes("return next integer")) {
+          assert.equal(await figure.locator(tokens).count(), 0);
+        } else {
+          await figure.locator(tokens).first().waitFor();
+        }
+      }
+      assert.equal(await statement.locator("figure").count(), 5);
+      assert.equal(await statement.locator("[data-line]").count(), 0);
+      await statement.getByText("return values", { exact: true }).waitFor();
+      await page.locator(".s-exercise-step > .s-code-prose").locator(tokens).first().waitFor();
+      if (shot) await shot("track-exercise-fenced-statement-" + theme, { locator: statement });
+    }
+    await page.getByRole("button", { name: en.lesson.showHint, exact: true }).click();
+    await page.locator(".s-exercise-step__hint").locator(tokens).first().waitFor();
+    await page.getByRole("button", { name: en.lesson.solution, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: en.trackExercise.confirm }).click();
+    await page.locator(".s-exercise-step__help > .s-code-prose").locator(tokens).first().waitFor();
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page
+      .locator(".s-track-exercise__switch button")
+      .filter({ hasText: en.trackExercise.statement })
+      .click();
+    const longCode = statement.locator("pre").first();
+    assert.ok(
+      await longCode.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+        return el.scrollLeft > 0;
+      }),
+    );
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (shot) await shot("track-exercise-fenced-statement-320", { fullPage: false });
+    assert.deepEqual(hydration, []);
+  } finally {
+    page.off("console", observe);
+    await context.clearCookies({ name: "startodel-theme" });
+    if (themeCookie) await context.addCookies([themeCookie]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
 }
