@@ -176,8 +176,9 @@ export function exerciseProbeResults(result: RunResult, task: TestTask): Exercis
   if (result.signal !== null || result.stdoutTruncated || result.stderrTruncated)
     return { status: "inconclusive", reason: "incomplete_report" };
   const hidden = hiddenSuite(result, task);
-  if (hidden.completed && hidden.failed === 0) return { status: "accepted" };
-  return { status: "rejected" };
+  if (hidden.completed) return { status: hidden.failed === 0 ? "accepted" : "rejected" };
+  if (result.exitCode !== null && result.exitCode !== 0) return { status: "rejected" };
+  return { status: "inconclusive", reason: "incomplete_report" };
 }
 
 /** Author validation only. Exercise Attempts must never include hidden diagnostics. */

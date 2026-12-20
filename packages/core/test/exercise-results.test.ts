@@ -257,6 +257,19 @@ test("probe evaluation rejects Hidden Test import failures and accepts a weak hi
   ).toEqual({ status: "rejected" });
 });
 
+test("probe evaluation leaves an incomplete hidden suite inconclusive unless the run exited nonzero", () => {
+  for (const result of [
+    { ...ok, stdout: "", exitCode: 0 },
+    { ...ok, stdout: "not-json\n", exitCode: 0 },
+    { ...ok, stdout: "", exitCode: null },
+  ]) {
+    expect(exerciseProbeResults(result, task)).toEqual({
+      status: "inconclusive",
+      reason: "incomplete_report",
+    });
+  }
+});
+
 test("probe evaluation keeps Runner infrastructure failures inconclusive", () => {
   const complete = { ...ok, stdout: visible + hidden };
   for (const [change, reason] of [
