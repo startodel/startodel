@@ -96,7 +96,11 @@ test("Build skills install all references; rebuild and audit share editorial and
     const expected = name.startsWith("startodel-build-track")
       ? files
       : name === "startodel-content-audit" || name === "startodel-rebuild-track"
-        ? ["references/editorial-standard.md", "references/exercise-quality.md"]
+        ? [
+            "references/editorial-standard.md",
+            "references/exercise-quality.md",
+            ...(name === "startodel-content-audit" ? ["references/flagship-standard.md"] : []),
+          ]
         : [];
     expect([...new Set(references)].sort()).toEqual(expected);
     if (!expected.length) {

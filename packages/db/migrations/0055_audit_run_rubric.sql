@@ -1,0 +1,2 @@
+ALTER TABLE "audit_runs" ADD COLUMN "rubric" jsonb;--> statement-breakpoint
+ALTER TABLE "audit_runs" ADD CONSTRAINT "audit_runs_rubric_object" CHECK ("audit_runs"."rubric" is null or jsonb_typeof("audit_runs"."rubric") = 'object');

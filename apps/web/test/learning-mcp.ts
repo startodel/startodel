@@ -4588,6 +4588,7 @@ export function learningMcpTests(
         ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
         ["rebuild-track", "rebuild-track", "chapter"],
         ["editorial-standard", "references/editorial-standard", "reference"],
+        ["flagship-standard", "references/flagship-standard", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
       ] as const) {
@@ -4746,6 +4747,7 @@ export function learningMcpTests(
         "references/array-reduce-beginner",
         "references/editorial-standard",
         "references/exercise-quality",
+        "references/flagship-standard",
         "references/level-pair",
         "references/python",
         "references/reference-topic",
@@ -5536,6 +5538,49 @@ export function learningMcpTests(
       expect((await call("get_guide", input)).nextSteps).not.toContainEqual(
         expect.objectContaining({ flagId: flag.id }),
       );
+    });
+
+    test("an audit rubric survives the owner MCP round trip without changing the scorecard", async () => {
+      const { call, client, user } = await connect();
+      const { track } = await createFlagSource(environment().db, user.id);
+      const ref = { trackId: track.id };
+      const score = await call("get_track_scorecard", ref);
+      const { id: runId } = await call("start_audit_run", ref);
+      const rubric = {
+        accuracy: 5,
+        clarity: 4,
+        practice: 5,
+        pacing: 4,
+        style: 5,
+        comment: "Check the last transition.",
+      };
+      expect(
+        (
+          await client.callTool({
+            name: "finish_audit_run",
+            arguments: { runId, rubric: { ...rubric, pacing: 6 } },
+          })
+        ).isError,
+      ).toBe(true);
+      expect(await call("get_track_audit", ref)).toHaveProperty("latestRubric", null);
+      const { finishedAt } = await call("finish_audit_run", { runId, rubric });
+      expect(finishedAt).toEqual(expect.any(String));
+      expect(await call("finish_audit_run", { runId })).toMatchObject({ finishedAt, rubric });
+      expect(
+        await call("finish_audit_run", { runId, rubric: { ...rubric, pacing: 3 } }, true),
+      ).toEqual({ error: "Audit Run is finished" });
+      const plain = await call("start_audit_run", ref);
+      expect(await call("finish_audit_run", { runId: plain.id })).toHaveProperty("rubric", null);
+      expect(await call("list_audit_runs", ref)).toMatchObject([
+        { id: plain.id, rubric: null },
+        { id: runId, rubric },
+      ]);
+      expect((await call("get_track_audit", ref)).latestRubric).toEqual({
+        runId,
+        finishedAt,
+        ...rubric,
+      });
+      expect(await call("get_track_scorecard", ref)).toEqual(score);
     });
 
     test("get_guide in author mode recommends a stale Subject Audit until the content matches again", async () => {

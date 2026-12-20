@@ -1,4 +1,5 @@
 import {
+  AuditRubric,
   BlockAudit,
   blockHash,
   inviteAuditIssues,
@@ -7,7 +8,7 @@ import {
   type Track,
   type TrackCheckReport,
 } from "@startodel/core";
-import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   exerciseRows,
@@ -303,8 +304,25 @@ export function auditsForOwner(
         rows.flatMap((row) => questionsAtRisk(row.id, row.blocks)),
       );
       const flags = await clarityFlagCounts(db, ownerId, trackId);
+      const [graded] = await db
+        .select({ runId: auditRuns.id, finishedAt: auditRuns.finishedAt, rubric: auditRuns.rubric })
+        .from(auditRuns)
+        .where(
+          and(
+            eq(auditRuns.ownerId, ownerId),
+            eq(auditRuns.trackId, trackId),
+            isNotNull(auditRuns.finishedAt),
+            isNotNull(auditRuns.rubric),
+          ),
+        )
+        .orderBy(desc(auditRuns.finishedAt), desc(auditRuns.id))
+        .limit(1);
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
       return {
+        latestRubric:
+          graded?.finishedAt && graded.rubric
+            ? { runId: graded.runId, finishedAt: graded.finishedAt, ...graded.rubric }
+            : null,
         subjects,
         exercises,
         inviteReady:
@@ -335,14 +353,16 @@ export function auditsForOwner(
         .where(and(eq(auditRuns.ownerId, ownerId), eq(auditRuns.trackId, trackId)))
         .orderBy(desc(auditRuns.createdAt), desc(auditRuns.id));
     },
-    async finishAuditRun(runId: string) {
-      return (
-        await db
-          .update(auditRuns)
-          .set({ finishedAt: sql`coalesce(${auditRuns.finishedAt}, clock_timestamp())` })
-          .where(ownRun(runId))
-          .returning()
-      )[0];
+    async finishAuditRun(runId: string, rubric?: AuditRubric) {
+      const [closed] = await db
+        .update(auditRuns)
+        .set({ finishedAt: sql`clock_timestamp()`, rubric: AuditRubric.optional().parse(rubric) })
+        .where(and(ownRun(runId), isNull(auditRuns.finishedAt)))
+        .returning();
+      if (closed) return closed;
+      const [existing] = await db.select().from(auditRuns).where(ownRun(runId));
+      if (existing && rubric !== undefined) throw new RangeError("Audit Run is finished");
+      return existing;
     },
     recordBlockAudits(runId: string, input: BlockAudit[]) {
       return db.transaction(async (tx) => {
