@@ -82,6 +82,7 @@ export { isCodeLanguage } from "./code-language.ts";
 export * from "./track-graph.ts";
 export * from "./public-profile.ts";
 export * from "./lesson-terms.ts";
+export * from "./term-coverage.ts";
 export * from "./practice-queue.ts";
 export * from "./runner.ts";
 export * from "./exercise-results.ts";

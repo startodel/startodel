@@ -10,6 +10,7 @@ import {
   type Repair,
   type Cap,
 } from "./scorecard-model.ts";
+import { lessonTermCoverage } from "./term-coverage.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
 export const scorecardExerciseKinds = [
@@ -194,7 +195,11 @@ function collectContent(
   s: Facts,
   topics: TrackScorecardInput["topics"],
   coverage: ReadonlySet<string>,
+  exercises: TrackScorecardInput["exercises"],
 ) {
+  const terms = new Map(
+    lessonTermCoverage(topics, exercises).map((row) => [row.lessonId + "\0" + row.termId, row]),
+  );
   for (const t of topics) {
     s.ratio("topicsWithObjectivesPct", t.objectives.length > 0);
     s.ratio("topicsWithExercisePct", coverage.has(t.id));
@@ -224,7 +229,6 @@ function collectContent(
         },
         { topicsWithDiagramPct: 1 },
       );
-    const laterQuizText: string[] = [];
     for (const lesson of [...t.lessons].sort(position).reverse()) {
       const { id, blocks } = lesson;
       const minutes = lessonEffort(blocks).minutes;
@@ -293,12 +297,7 @@ function collectContent(
               },
               { questionsWithVariantPct: 1 },
             );
-          laterQuizText.push(
-            q.prompt.toLowerCase(),
-            ...variants.flatMap((v) => (v.prompt ? [v.prompt.toLowerCase()] : [])),
-          );
           for (const [i, opt] of q.options.entries()) {
-            laterQuizText.push(opt.text.toLowerCase());
             if (i === q.correctIndex) continue;
             const fb = !!opt.feedback?.trim();
             s.ratio("distractorsWithFeedbackPct", fb);
@@ -318,8 +317,7 @@ function collectContent(
         }
       }
       for (const term of lesson.terms) {
-        const word = term.term.toLowerCase();
-        const found = laterQuizText.some((text) => text.includes(word));
+        const found = terms.get(id + "\0" + term.id)?.tested ?? false;
         s.ratio("glossaryTermsTestedPct", found);
         if (!found)
           s.gap(
@@ -328,7 +326,10 @@ function collectContent(
               targetKind: "term",
               targetId: term.id,
               code: "term_not_tested",
-              message: "Test the glossary term from Lesson " + id + " here or later in this Topic.",
+              message:
+                "Test the glossary term from Lesson " +
+                id +
+                " in this Lesson, a later Lesson in this Topic, or a linked Track Exercise.",
               suggestedTool: T.edit,
             },
             { glossaryTermsTestedPct: 1 },
@@ -535,7 +536,7 @@ export function collectFacts(input: TrackScorecardInput) {
 
   collectExecution(s, input);
   const coverage = collectPractice(s, input);
-  collectContent(s, topics, coverage);
+  collectContent(s, topics, coverage, input.exercises);
   collectAudit(s, audit);
   const languages = collectTranslations(s, input);
   collectIssues(s, input);
