@@ -1,4 +1,10 @@
-import { scoreTrack, type AuditItem, type VerificationItem } from "@startodel/core";
+import {
+  scoreTrack,
+  TranslationLanguage,
+  type AuditItem,
+  type LanguageTranslationStatus,
+  type VerificationItem,
+} from "@startodel/core";
 import { trackChecks } from "./track-check.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { runnerVerificationsForOwner } from "./runner-verifications.ts";
@@ -57,6 +63,52 @@ function auditItems(audit: Snapshot) {
   }
   return result;
 }
+type TranslationStatusReport = NonNullable<
+  Awaited<ReturnType<ReturnType<typeof trackChecks>["getTranslationStatus"]>>
+>;
+function mergeLanguageStatuses<T extends LanguageTranslationStatus>(
+  current: readonly T[],
+  extra: readonly T[],
+) {
+  const seen = new Set(current.map((row) => row.language));
+  return [...current, ...extra.filter((row) => !seen.has(row.language))];
+}
+function mergeDraftTranslations(
+  base: TranslationStatusReport,
+  draft: TranslationStatusReport,
+): TranslationStatusReport {
+  return {
+    ...base,
+    track: { languages: mergeLanguageStatuses(base.track.languages, draft.track.languages) },
+    topics: base.topics.map((topic) => ({
+      ...topic,
+      languages: mergeLanguageStatuses(
+        topic.languages,
+        draft.topics.find((row) => row.id === topic.id)?.languages ?? [],
+      ),
+    })),
+    lessons: base.lessons.map((lesson) => ({
+      ...lesson,
+      languages: mergeLanguageStatuses(
+        lesson.languages,
+        draft.lessons.find((row) => row.id === lesson.id)?.languages ?? [],
+      ),
+    })),
+    ...(base.exercises && {
+      exercises: base.exercises.map((exercise) => ({
+        ...exercise,
+        languages: mergeLanguageStatuses(
+          exercise.languages,
+          draft.exercises?.find((row) => row.exerciseId === exercise.exerciseId)?.languages ?? [],
+        ),
+      })),
+    }),
+  };
+}
+function allowedTargetLanguage(tag: string, available: ReadonlySet<string>, owner: boolean) {
+  if (available.has(tag)) return true;
+  return owner && TranslationLanguage.safeParse(tag).success;
+}
 export function trackScorecards(db: Connection, ownerId: string, auditHash: ExerciseAuditHash) {
   return {
     getTrackScorecard(trackId: string, options: { targetLanguages?: readonly string[] } = {}) {
@@ -73,14 +125,21 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
           if (!checked) return;
           const { track, topics, exercises, report } = checked;
           const available = new Set([track.language, ...track.availableLanguages]);
+          const owner = !track.enrolled;
           const targetLanguages = [
             ...new Set([track.language, ...(options.targetLanguages ?? available)]),
           ];
-          if (targetLanguages.some((tag) => !available.has(tag)))
+          if (targetLanguages.some((tag) => !allowedTargetLanguage(tag, available, owner)))
             throw new RangeError("Language is not an Available Language of this Track");
+          const unpublishedLanguages = targetLanguages.filter((tag) => !available.has(tag));
           const audit = await auditsForOwner(tx, ownerId, auditHash).getTrackAudit(trackId, report);
-          const translations = await checks.getTranslationStatus(trackId);
+          let translations = await checks.getTranslationStatus(trackId);
           if (!audit || !translations) return;
+          for (const language of unpublishedLanguages) {
+            const draft = await checks.getTranslationStatus(trackId, language);
+            if (!draft) return;
+            translations = mergeDraftTranslations(translations, draft);
+          }
           return scoreTrack({
             track,
             topics,
@@ -90,6 +149,7 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
             audit: { inviteReady: audit.inviteReady, items: auditItems(audit) },
             translations,
             targetLanguages,
+            unpublishedLanguages,
             singleLanguageRequested:
               options.targetLanguages !== undefined && new Set(options.targetLanguages).size === 1,
           });

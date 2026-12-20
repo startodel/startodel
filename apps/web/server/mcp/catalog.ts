@@ -285,7 +285,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   registerExerciseValidation(register, data);
   register(
     "get_track_scorecard",
-    "Read the quality score, tier, blockers and nextActions for a Track you own. Target languages default to its original and all Available Languages. The original is always included. This never runs code: page check_track with outputCursor and call validate_exercise to fill the verification cache. Fix nextActions in order, then call again.",
+    "Read the quality score, tier, blockers and nextActions for a Track you own. Target languages default to its original and all Available Languages. The original is always included. Owners may pass a supported unpublished language (ru or en) to preview draft translation completeness before enabling it with update_track. unpublishedLanguages lists those target languages that are not yet Available Languages. A language_not_available blocker caps the score below flagship until they are enabled. Non-owners stay limited to Available Languages. Unsupported or malformed tags are rejected. This never runs code: page check_track with outputCursor and call validate_exercise to fill the verification cache. Fix nextActions in order, then call again.",
     z.strictObject({
       trackId: id,
       targetLanguages: z.array(TrackLanguage).min(1).max(10).optional(),

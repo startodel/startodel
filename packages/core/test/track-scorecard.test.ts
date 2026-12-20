@@ -366,7 +366,7 @@ test("empty denominators are null and are omitted, not zero or perfect individua
   f.verifications = [{ kind: "output", id: "b", status: "unverified" }];
   expect(byDim(f, "execution").score).toBe(0);
 });
-test("tier gates, all six hard caps, minimum wins and stable concrete IDs/patches", () => {
+test("tier gates, all hard caps, minimum wins and stable concrete IDs/patches", () => {
   const f = fixture();
   f.targetLanguages = ["en"];
   expect(scoreTrack(f)).toMatchObject({
@@ -377,6 +377,7 @@ test("tier gates, all six hard caps, minimum wins and stable concrete IDs/patche
   f.audit.items[0]!.level = "red";
   f.verifications[0]!.status = "failed";
   f.report = { ok: false, issues: [error] };
+  f.unpublishedLanguages = ["de"];
   const a = scoreTrack(f);
   expect(a.blockers.map((b) => b.cap)).toEqual(Object.values(C));
   expect(a).toMatchObject({ tier: "draft", overallScore: C.check_errors });
@@ -527,6 +528,33 @@ test("a current green subject and stale green subject cannot both contribute to 
   expect(byDim(f, "audits").metrics).toMatchObject({ subjectsGreenPct: 0, red: 0, unchecked: 1 });
 });
 
+test("an unpublished target language caps flagship and points at update_track", () => {
+  const f = fixture();
+  f.unpublishedLanguages = ["ru"];
+  const preview = scoreTrack(f);
+  expect(preview.unpublishedLanguages).toEqual(["ru"]);
+  expect(preview.tier).not.toBe("flagship");
+  expect(preview.overallScore).toBeLessThanOrEqual(C.language_not_available);
+  expect(preview.blockers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "language_not_available",
+        cap: C.language_not_available,
+        message: expect.stringMatching(/ru.*update_track/),
+      }),
+    ]),
+  );
+  expect(preview.nextActions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        code: "language_not_available",
+        suggestedTool: "update_track",
+      }),
+    ]),
+  );
+  expect(scoreTrack(fixture()).unpublishedLanguages).toEqual([]);
+  expect(scoreTrack(fixture()).tier).toBe("flagship");
+});
 test("selecting a second language credits only the available translation evidence", () => {
   const f = fixture();
   f.targetLanguages = ["en"];
