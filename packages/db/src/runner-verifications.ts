@@ -4,6 +4,7 @@ import {
   programTask,
   type VerificationItem,
 } from "@startodel/core";
+import type { ExerciseProbe } from "./schema.ts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow } from "./owned.ts";
@@ -28,7 +29,7 @@ type Target =
       targetKind: "track_exercise";
       trackId: string;
       exerciseId: string;
-      details: { findings: Record<string, unknown>[] } | null;
+      details: { findings: Record<string, unknown>[]; probes?: ExerciseProbe[] } | null;
     };
 
 export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
@@ -69,6 +70,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
                   contentHash,
                   status,
                   findings: details && "findings" in details ? details.findings : [],
+                  probes: details && "probes" in details && details.probes ? details.probes : [],
                 },
               ] as const,
             ]

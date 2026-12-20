@@ -218,6 +218,18 @@ function plannedProbeRuns(task: ExerciseTask, examples: Examples, runtime: Runti
 }
 
 type Examples = ExerciseV2Input["statement"]["examples"];
+type ProbeKind = "empty" | "first-example";
+type ProbeStatus = "rejected" | "accepted" | "skipped" | "inconclusive";
+export type ExerciseProbeResult = {
+  kind: ProbeKind;
+  status: ProbeStatus;
+  reason?: string;
+  stepId?: string;
+};
+
+function skippedProbe(kind: ProbeKind, reason: string): ExerciseProbeResult {
+  return { kind, status: "skipped", reason };
+}
 
 async function validateTask(
   task: ExerciseTask,
@@ -228,6 +240,7 @@ async function validateTask(
   statementExamples: Examples = examples,
 ) {
   const findings = [];
+  const probes: ExerciseProbeResult[] = [];
   const predict = task.kind === "predict";
   const starters = task.files.filter((f) =>
     predict ? f.role === "readonly" || f.role === "test" : f.role === "starter",
@@ -264,7 +277,7 @@ async function validateTask(
             ? "The empty prediction matches stdout."
             : "The starter passes every Check.",
         });
-      else if (role === "solution" && !outcome.passed)
+      else if (role === "solution" && !outcome.passed) {
         findings.push({
           patchPath,
           code: "exercise_solution_fails_checks",
@@ -279,35 +292,58 @@ async function validateTask(
               .map((c) => c.id),
           }),
         });
-      else if (
+        if (task.kind === "write" || task.kind === "fix") {
+          probes.push(skippedProbe("empty", "solution failed"));
+          probes.push(skippedProbe("first-example", "solution failed"));
+        }
+      } else if (
         role === "solution" &&
         outcome.passed &&
-        (task.kind === "write" || task.kind === "fix") &&
-        task.checks.some((check) => check.visibility === "hidden")
+        (task.kind === "write" || task.kind === "fix")
       ) {
-        const probes: { probe: "empty" | "first_example"; files: Files; message: string }[] = [];
-        if (!(task.kind === "fix" && starterEqualsEmpty(starters)))
-          probes.push({
-            probe: "empty",
-            files: emptyProbeFiles(starters),
-            message: "Hidden Checks pass an empty starter.",
-          });
-        const stub = firstExampleStub(task, starters, solutions, statementExamples, runtime);
-        if (stub)
-          probes.push({
-            probe: "first_example",
-            files: stub,
-            message: "Hidden Checks pass a stub that prints the first example.",
-          });
-        for (const probe of probes) {
-          const probed = await checkFiles(task, starters, probe.files, runtime, run);
-          if (hiddenChecksPassed(task, probed))
-            findings.push({
-              patchPath: prefix + "checks",
-              code: "exercise_weak_checks",
-              probe: probe.probe,
-              message: probe.message,
-            });
+        if (!task.checks.some((check) => check.visibility === "hidden")) {
+          probes.push(skippedProbe("empty", "no hidden checks"));
+          probes.push(skippedProbe("first-example", "no hidden checks"));
+        } else {
+          const runProbe = async (
+            kind: ProbeKind,
+            files: Files,
+            probe: "empty" | "first_example",
+            message: string,
+          ) => {
+            const probed = await checkFiles(task, starters, files, runtime, run);
+            if ("reason" in probed) {
+              probes.push({ kind, status: "inconclusive", reason: probed.reason });
+              return;
+            }
+            if (hiddenChecksPassed(task, probed)) {
+              probes.push({ kind, status: "accepted" });
+              findings.push({
+                patchPath: prefix + "checks",
+                code: "exercise_weak_checks",
+                probe,
+                message,
+              });
+            } else probes.push({ kind, status: "rejected" });
+          };
+          if (task.kind === "fix" && starterEqualsEmpty(starters))
+            probes.push(skippedProbe("empty", "fix task with empty starter"));
+          else
+            await runProbe(
+              "empty",
+              emptyProbeFiles(starters),
+              "empty",
+              "Hidden Checks pass an empty starter.",
+            );
+          const stub = firstExampleStub(task, starters, solutions, statementExamples, runtime);
+          if (stub)
+            await runProbe(
+              "first-example",
+              stub,
+              "first_example",
+              "Hidden Checks pass a stub that prints the first example.",
+            );
+          else probes.push(skippedProbe("first-example", "no first example stub"));
         }
       }
     }
@@ -327,7 +363,7 @@ async function validateTask(
         message: "Solution stdout differs from the example output.",
       });
   }
-  return findings;
+  return { findings, probes };
 }
 
 type SavedExercise = NonNullable<Awaited<ReturnType<UserData["listTrackExercises"]>>>[number];
@@ -347,6 +383,7 @@ async function validate(
   const programs = selected.filter(({ task }) => programTask(task));
   const exampleSteps = programs.filter(({ task }) => task.kind === "write" || task.kind === "fix");
   const findings = [];
+  const probes: ExerciseProbeResult[] = [];
   const place = { exerciseId, severity: "warning" };
   for (const warning of exerciseV2Issues(block)) {
     if (stepId && warning.stepId && warning.stepId !== stepId) continue;
@@ -355,7 +392,7 @@ async function validate(
   }
   const { examples } = block.statement;
   for (const { task, stepId, prefix } of programs) {
-    const issues = await validateTask(
+    const result = await validateTask(
       task,
       prefix,
       exampleSteps.length === 1 && exampleSteps[0]!.task === task ? examples : [],
@@ -363,7 +400,8 @@ async function validate(
       run,
       examples,
     );
-    for (const issue of issues) findings.push({ ...place, stepId, ...issue });
+    for (const issue of result.findings) findings.push({ ...place, stepId, ...issue });
+    for (const probe of result.probes) probes.push(stepId ? { ...probe, stepId } : probe);
   }
   // The Statement cannot distinguish between multiple write or fix Steps.
   if (exampleSteps.length > 1)
@@ -373,16 +411,30 @@ async function validate(
         patchPath: `statement.examples[${i}].output`,
         ...notVerified("example", { reason: "ambiguous_example" }),
       });
-  return findings;
+  return { findings, probes };
 }
 
 type VerificationTarget = NonNullable<
   Awaited<ReturnType<UserData["verifications"]["exerciseTarget"]>>
 >;
+function probeCounts(probes: ExerciseProbeResult[]) {
+  const counts = { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 };
+  for (const probe of probes) counts[probe.status]++;
+  return counts;
+}
+
+function addProbeCounts(
+  counts: ReturnType<typeof probeCounts>,
+  probes: ExerciseProbeResult[] | undefined,
+) {
+  for (const probe of probes ?? []) counts[probe.status]++;
+}
+
 async function saveExercise(
   data: UserData,
   target: VerificationTarget,
   findings: Record<string, unknown>[],
+  probes: ExerciseProbeResult[],
 ) {
   if (findings.some((f) => f.code === "exercise_not_verified")) return;
   await data.verifications.save(
@@ -390,7 +442,7 @@ async function saveExercise(
       targetKind: "track_exercise",
       trackId: target.trackId,
       exerciseId: target.id,
-      details: findings.length ? { findings } : null,
+      details: findings.length || probes.length ? { findings, probes } : null,
     },
     target.contentHash,
     findings.length ? "failed" : "passed",
@@ -416,6 +468,7 @@ async function validateTrack(
   let cached = 0;
   const failed = [];
   const unverified = [];
+  const probes = probeCounts([]);
   let stopped: Interruption | undefined;
   let index = page.start;
   for (; index < items.length; index++) {
@@ -428,8 +481,16 @@ async function validateTrack(
     const row = rows?.get(exerciseId);
     if (row?.contentHash === target.contentHash) {
       cached++;
+      addProbeCounts(probes, row.probes);
       if (row.status === "failed")
-        failed.push({ exerciseId, position, findings: row.findings, status: "failed" });
+        failed.push({
+          exerciseId,
+          position,
+          findings: row.findings,
+          ...(row.probes.length && { probes: row.probes }),
+          status: "failed",
+          cached: true,
+        });
       continue;
     }
     // No Check outcome changes the run plan. Count it using the validator
@@ -445,13 +506,19 @@ async function validateTrack(
     stopped = validationLimit(data.userId, deadline, needed);
     if (stopped) break;
     const runner = validationRunner(data.userId, deadline);
-    const findings = await validate(body, exerciseId, undefined, runner.run);
+    const result = await validate(body, exerciseId, undefined, runner.run);
     stopped = deadline.aborted ? { reason: "timeout" } : runner.interrupted;
     if (stopped) break;
-    if (findings) await saveExercise(data, target, findings);
-    if (!findings?.length) continue;
-    const entry = { exerciseId, position, findings };
-    if (findings.some(({ code }) => code !== "exercise_not_verified"))
+    if (result) await saveExercise(data, target, result.findings, result.probes);
+    addProbeCounts(probes, result?.probes);
+    if (!result?.findings.length) continue;
+    const entry = {
+      exerciseId,
+      position,
+      findings: result.findings,
+      ...(result.probes.length && { probes: result.probes }),
+    };
+    if (result.findings.some(({ code }) => code !== "exercise_not_verified"))
       failed.push({ ...entry, status: "failed" });
     else unverified.push({ ...entry, status: "not_verified" });
   }
@@ -462,6 +529,7 @@ async function validateTrack(
       passed: index - page.start - failed.length - unverified.length,
       failed: failed.length,
       notVerified: unverified.length,
+      probes,
       ...page.counts(index),
     },
     exercises: [...failed, ...unverified],
@@ -474,7 +542,7 @@ async function validateTrack(
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
     "validate_exercise",
-    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. Batch validation reuses unchanged conclusive results (summary.cached); set recheck for fresh runs. Full single-Exercise validation warms the cache. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. After a write or fix solution passes, exercise_weak_checks reports Hidden Checks that also pass an empty starter or a stub that prints the first example. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise. Pass exerciseId for your Track Exercise or exercise with the inline body for a dry run. Supply stepId to check one Step. Those single targets allow 10 runs in 10 seconds. Alternatively pass trackId alone as the original Owner for a batch in position order, up to ${TRACK_VALIDATION_MS / 1000} seconds per call. Read summary (total, passed, failed, notVerified, probes, pending, checkedBefore on continuation) then exercises with findings only, failed first. If budgetCanFit is false, requiredRuns exceeds a whole author minute: inspect individual Steps instead of retrying. Otherwise wait retryAfterSeconds if present and pass nextCursor as exerciseCursor with trackId while pending. An interrupted Exercise restarts in full. Batch validation reuses unchanged conclusive results (summary.cached); set recheck for fresh runs. Full single-Exercise validation warms the cache. An answer Step needs acceptedAnswers for text or value and a nonnegative tolerance for number. An order Step needs 3 to 10 items with distinct ids and nonempty text. For a written answer, an explain Step needs a rubric and runs nothing. Validation checks structure, not the learner’s answer. Runner diagnostics apply only to write, fix and predict Steps. ${writeStepWarnings} Examples are checked only against write and fix solutions. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. After a write or fix solution is checked, probes reports empty and first-example as rejected, accepted, skipped or inconclusive. accepted still emits exercise_weak_checks. skipped names why a probe did not run. inconclusive is a timeout or Runner error: it does not fail the Exercise or block caching, but re-run before treating the probe as rejected. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
     async ({ exerciseId, stepId, exercise, trackId, exerciseCursor, recheck }) => {
       if (trackId) return validateTrack(data, trackId, exerciseCursor, recheck);
@@ -482,10 +550,15 @@ export function registerExerciseValidation(register: Register, data: UserData) {
       const block = target?.body ?? exercise;
       if (!block) return;
       const { run, retry } = validationRunner(data.userId);
-      const findings = await validate(block, exerciseId, stepId, run);
-      if (!findings) return;
-      if (target && !stepId) await saveExercise(data, target, findings);
-      return { findings, ...retry, runnerBudget: authorRunnerBudget(data.userId) };
+      const result = await validate(block, exerciseId, stepId, run);
+      if (!result) return;
+      if (target && !stepId) await saveExercise(data, target, result.findings, result.probes);
+      return {
+        findings: result.findings,
+        probes: result.probes,
+        ...retry,
+        runnerBudget: authorRunnerBudget(data.userId),
+      };
     },
     { readOnlyHint: true },
   );

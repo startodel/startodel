@@ -1079,9 +1079,16 @@ export const trackExerciseAudits = pgTable(
   ],
 );
 
+export type ExerciseProbe = {
+  kind: "empty" | "first-example";
+  status: "rejected" | "accepted" | "skipped" | "inconclusive";
+  reason?: string;
+  stepId?: string;
+};
+
 export type VerificationDetails =
   | { exitCode: number | null; diff?: string }
-  | { findings: Record<string, unknown>[] };
+  | { findings: Record<string, unknown>[]; probes?: ExerciseProbe[] };
 
 export const runnerVerifications = pgTable(
   "runner_verifications",
