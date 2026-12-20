@@ -318,10 +318,22 @@ export function auditsForOwner(
         .orderBy(desc(auditRuns.finishedAt), desc(auditRuns.id))
         .limit(1);
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
+      const currentAuditsGreen =
+        summary.every((lesson) => lesson.blocks.every((block) => block.level === "green")) &&
+        exercises.every((exercise) => exercise.level === "green") &&
+        counts.yellow === 0 &&
+        counts.red === 0 &&
+        counts.unchecked === 0;
       return {
         latestRubric:
           graded?.finishedAt && graded.rubric
-            ? { runId: graded.runId, finishedAt: graded.finishedAt, ...graded.rubric }
+            ? {
+                runId: graded.runId,
+                finishedAt: graded.finishedAt,
+                ...graded.rubric,
+                stale: !currentAuditsGreen,
+                staleReason: currentAuditsGreen ? null : ("content_changed" as const),
+              }
             : null,
         subjects,
         exercises,
