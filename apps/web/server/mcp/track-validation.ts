@@ -42,6 +42,7 @@ export function validationPage(
       .digest("base64url");
   }
   let start = 0;
+  let freshAnchor: string | undefined;
   if (cursor !== undefined) {
     const invalid = () => new RangeError(`Invalid ${field} for this Track.`);
     const [payload, signature, extra] = cursor.split(".");
@@ -52,7 +53,14 @@ export function validationPage(
     } catch {
       throw invalid();
     }
-    if (!Array.isArray(boundary) || boundary.length !== 3) throw invalid();
+    if (
+      !Array.isArray(boundary) ||
+      !(
+        boundary.length === 3 ||
+        (field === "exerciseCursor" && boundary.length === 4 && boundary[3] === "fresh")
+      )
+    )
+      throw invalid();
     const [before, current, after]: unknown[] = boundary;
     if (
       (before !== null && typeof before !== "string") ||
@@ -60,6 +68,7 @@ export function validationPage(
       (after !== null && typeof after !== "string")
     )
       throw invalid();
+    if (boundary[3] === "fresh") freshAnchor = current;
     start = keys.indexOf(current);
     // A live anchor is not enough. An insert immediately before it leaves
     // `current` findable, so resuming there skips the new candidate and counts
@@ -84,15 +93,21 @@ export function validationPage(
       }
     }
   }
-  function continuation(index: number) {
+  function continuation(index: number, freshExercise = false) {
     if (index >= keys.length) return;
     const payload = Buffer.from(
-      JSON.stringify([keys[index - 1], keys[index], keys[index + 1]]),
+      JSON.stringify([
+        keys[index - 1],
+        keys[index],
+        keys[index + 1],
+        ...(freshExercise ? ["fresh"] : []),
+      ]),
     ).toString("base64url");
     return { nextCursor: `${payload}.${sign(payload)}` };
   }
   return {
     start,
+    resumesFreshExercise: freshAnchor !== undefined && keys[start] === freshAnchor,
     counts: (index: number) => ({
       pending: keys.length - index,
       ...(cursor !== undefined && { checkedBefore: start }),

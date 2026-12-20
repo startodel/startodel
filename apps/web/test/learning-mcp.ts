@@ -3489,8 +3489,18 @@ export function learningMcpTests(
             "select step_key from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2 order by step_key",
           )
         ).rows;
+      fake.replies.push({ stdout: "old A\n" });
+      await call("validate_exercise", { exerciseId: saved.id, stepId: "s0" });
+      const ordinary = await call("validate_exercise", ref);
+      expect(ordinary.reason).toBe("runner_rate_limited");
+      const time = Date.now();
+      await app.setTime(time + 61_000);
       fake.replies.push({ stdout: "A\n" }, { stdout: "B\n" });
-      const batch = await call("validate_exercise", ref);
+      const batch = await call("validate_exercise", {
+        ...ref,
+        exerciseCursor: ordinary.nextCursor,
+        recheck: true,
+      });
       expect(batch).toMatchObject({
         summary: { total: 1, pending: 1 },
         reason: "runner_rate_limited",
@@ -3503,10 +3513,15 @@ export function learningMcpTests(
         (await sql("select status from runner_verifications where owner_id=$1 and exercise_id=$2"))
           .rowCount,
       ).toBe(0);
-      await app.setTime(Date.now() + 61_000);
-      const done = await call("validate_exercise", { ...ref, exerciseCursor: batch.nextCursor });
+      await app.setTime(time + 122_000);
+      const done = await call("validate_exercise", {
+        ...ref,
+        exerciseCursor: batch.nextCursor,
+        recheck: true,
+      });
       expect(done.summary).toMatchObject({ pending: 0, passed: 1, cached: 0 });
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual([
+        'console.log("A")',
         'console.log("A")',
         'console.log("B")',
       ]);
@@ -3775,6 +3790,86 @@ export function learningMcpTests(
       ]);
     }, 25000);
 
+    test("an inconclusive probe retains conclusive sibling Steps even with a cached whole-Exercise verdict", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const { id: _id, ...shared } = exerciseV2;
+      const body = {
+        ...shared,
+        statement: { ...shared.statement, examples: [] },
+        steps: [predictionBody("A").steps[0], shared.steps[0]],
+      };
+      const saved = await call("create_track_exercise", { ...ref, unlockedBy: [id], body });
+      fake.replies.push({ stdout: "A\n" }, checkReport("positive"), checkReport(), {
+        status: "timeout",
+        stdout: "",
+        exitCode: null,
+      });
+      const one = () => call("validate_exercise", { exerciseId: saved.id });
+      const checkpoints = async () =>
+        (
+          await environment().db.$client.query(
+            "select step_key from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2",
+            [author.user.id, saved.id],
+          )
+        ).rows;
+      expect((await one()).probes).toContainEqual(
+        expect.objectContaining({ stepId: "first", status: "inconclusive" }),
+      );
+      expect((await call("validate_exercise", ref)).summary.cached).toBe(1);
+      expect(await checkpoints()).toEqual([{ step_key: "s0" }]);
+      fake.replies.push(checkReport("positive"), checkReport(), checkReport("private-id"));
+      const n = fake.requests.length;
+      expect((await one()).probes).toContainEqual(
+        expect.objectContaining({ stepId: "first", status: "rejected" }),
+      );
+      expect(fake.requests.slice(n).map((r) => r.command)).toEqual(["test", "test", "test"]);
+      expect(await checkpoints()).toEqual([]);
+    }, 15000);
+
+    test("an old Step finishing after an Exercise edit cannot evict new-version evidence", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("A", "B"),
+      });
+      const target = { exerciseId: saved.id, stepId: "s0" };
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fake.beforeReply = () => (fake.requests.length === 1 ? gate : Promise.resolve());
+      const slow = call("validate_exercise", target);
+      try {
+        await vi.waitFor(() => expect(fake.requests).toHaveLength(1), { timeout: 5000 });
+        await call("update_track_exercise", {
+          exerciseId: saved.id,
+          body: predictionBody("C", "D"),
+        });
+        await call("validate_exercise", target);
+        const cp = async () =>
+          (
+            await environment().db.$client.query(
+              "select step_key,content_hash from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2",
+              [author.user.id, saved.id],
+            )
+          ).rows;
+        const fresh = await cp();
+        expect(fresh).toHaveLength(1);
+        release();
+        await slow;
+        expect(await cp()).toEqual(fresh);
+        await call("validate_exercise", { exerciseId: saved.id });
+        expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(
+          ["A", "C", "D"].map((x) => "console.log(" + JSON.stringify(x) + ")"),
+        );
+        expect(await cp()).toEqual([]);
+      } finally {
+        release();
+        await slow;
+      }
+    }, 20000);
+
     test("Track verification recovers stale jobs and ignores checkpoints for a new hash or fresh check", async () => {
       const { call, fake, ref, id, author } = await runnerFixture();
       const pool = environment().db.$client;
@@ -3902,7 +3997,7 @@ export function learningMcpTests(
     }, 15000);
 
     test("validate_exercise with stepId runs examples only on the selected write or fix Step", async () => {
-      const { fake, call } = await runnerFixture();
+      const { fake, call, ref, id } = await runnerFixture();
       const edits = (["write", "fix"] as const).map((kind) => {
         const step = structuredClone(exerciseV2.steps[0]!);
         step.files[2]!.path = "main.js";
@@ -3917,35 +4012,55 @@ export function learningMcpTests(
           examples: [{ input: "sample stdin", output: "expected" }],
         },
       };
-      for (const step of edits) {
-        const before = fake.requests.length;
-        fake.replies.push(
-          checkReport("positive"),
-          checkReport(),
-          checkReport("private-id"),
-          checkReport("private-id"),
-          { stdout: "other" },
-        );
-        const result = await call("validate_exercise", { exercise, stepId: step.id });
-        expect(result.findings).toContainEqual(
-          expect.objectContaining({
-            code: "exercise_example_mismatch",
-            stepId: step.id,
-            patchPath: "statement.examples[0].output",
-          }),
-        );
-        expect(fake.requests.slice(before)).toMatchObject([
-          { command: "test" },
-          { command: "test" },
-          { command: "test" },
-          { command: "test" },
-          {
-            command: "run",
-            stdin: "sample stdin",
-            files: [{ path: "main.js", content: step.files[1]!.content }, { path: "fixture.js" }],
-          },
-        ]);
-      }
+      const { id: _id, ...body } = exercise;
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: { ...body, steps: edits },
+      });
+      for (const source of [{ exercise }, { exerciseId: saved.id }])
+        for (const step of edits) {
+          const before = fake.requests.length;
+          fake.replies.push(
+            checkReport("positive"),
+            checkReport(),
+            checkReport("private-id"),
+            checkReport("private-id"),
+            { stdout: "other" },
+          );
+          const result = await call("validate_exercise", { ...source, stepId: step.id });
+          expect(result.findings).toContainEqual(
+            expect.objectContaining({
+              code: "exercise_example_mismatch",
+              stepId: step.id,
+              patchPath: "statement.examples[0].output",
+            }),
+          );
+          expect(fake.requests.slice(before)).toMatchObject([
+            { command: "test" },
+            { command: "test" },
+            { command: "test" },
+            { command: "test" },
+            {
+              command: "run",
+              stdin: "sample stdin",
+              files: [{ path: "main.js", content: step.files[1]!.content }, { path: "fixture.js" }],
+            },
+          ]);
+        }
+      const beforeFull = fake.requests.length;
+      const full = await call("validate_exercise", { exerciseId: saved.id });
+      expect(fake.requests.length).toBe(beforeFull);
+      expect(full.findings).toContainEqual(
+        expect.objectContaining({
+          code: "exercise_not_verified",
+          reason: "ambiguous_example",
+          patchPath: "statement.examples[0].output",
+        }),
+      );
+      expect(
+        full.findings.filter((f: { code: string }) => f.code === "exercise_example_mismatch"),
+      ).toEqual([]);
       fake.result.stdout = "OK\n";
       for (const step of [predictionStep, ...keyedSteps]) {
         const before = fake.requests.length;

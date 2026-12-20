@@ -52,7 +52,7 @@ const input = z
   );
 
 // Single targets keep their original limits. Batches share a Track-wide
-// deadline and roll back partial findings on an interruption.
+// deadline. Conclusive saved Steps survive an interrupted Exercise.
 function validationRunner(userId: string, batchDeadline?: AbortSignal) {
   const deadline = batchDeadline ?? AbortSignal.timeout(OUTPUT_CHECK_MS);
   let interrupted: Interruption | undefined;
@@ -464,7 +464,7 @@ async function stepStore(
   fresh = false,
   selected = false,
 ) {
-  if (fresh && !selected) await data.verifications.clearCheckpoints(target.id);
+  if (fresh && !selected) await data.verifications.clearCheckpoints(target);
   const rows = await data.verifications.checkpoints(target.id, target.contentHash);
   if (selected || fresh) rows.clear();
   return {
@@ -493,17 +493,11 @@ async function saveExercise(
   probes: ExerciseProbeResult[],
 ) {
   if (findings.some((f) => f.code === "exercise_not_verified")) return;
-  await data.verifications.save(
-    {
-      targetKind: "track_exercise",
-      trackId: target.trackId,
-      exerciseId: target.id,
-      details: findings.length || probes.length ? { findings, probes } : null,
-    },
-    target.contentHash,
+  await data.verifications.finishExercise(
+    target,
+    findings.length || probes.length ? { findings, probes } : null,
     findings.length ? "failed" : "passed",
   );
-  await data.verifications.clearCheckpoints(target.id);
 }
 
 export async function verifyExerciseTarget(
@@ -549,6 +543,7 @@ async function validateTrack(
   const probes = probeCounts([]);
   let stopped: Interruption | undefined;
   let index = page.start;
+  let freshBoundary = false;
   for (; index < items.length; index++) {
     const target = items[index]!;
     const { id: exerciseId, position } = target;
@@ -571,10 +566,16 @@ async function validateTrack(
         });
       continue;
     }
-    const verified = await verifyExerciseTarget(data, target, deadline, recheck);
+    // A continuation of the same fresh pass reuses the Steps that its preceding
+    // page completed; every newly entered Exercise still starts from scratch.
+    const fresh = recheck && !(index === page.start && page.resumesFreshExercise);
+    const verified = await verifyExerciseTarget(data, target, deadline, fresh);
     const { result } = verified;
     stopped = verified.stopped;
-    if (stopped) break;
+    if (stopped) {
+      freshBoundary = recheck;
+      break;
+    }
     addProbeCounts(probes, result?.probes);
     if (!result?.findings.length) continue;
     const entry = {
@@ -598,7 +599,7 @@ async function validateTrack(
       ...page.counts(index),
     },
     exercises: [...failed, ...unverified],
-    ...page.continuation(index),
+    ...page.continuation(index, freshBoundary),
     ...stopped,
     runnerBudget: authorRunnerBudget(data.userId),
   };

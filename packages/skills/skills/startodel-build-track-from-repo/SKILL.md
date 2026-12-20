@@ -202,7 +202,7 @@ Read `outputChecks` when a Block opts in. `total` counts all candidates. For thi
 
 ### Whole-Track verification
 
-Start `start_track_verification` with the original Owner's Track ID. Poll `get_track_verification` with its job ID. A duplicate start returns the existing job. Blocks run first, then Exercises in position order. Inspect the final summary, including mismatches, unverified targets and inconclusive probes; a completed job is not necessarily a clean Track. Saved results are visible before the job ends. A busy Runner or spent minute pauses the job. To stop it, use `cancel_track_verification`; starting again reuses completed work. If the server restarted, start a new job. Set recheck only when fresh evidence is required.
+Start `start_track_verification` with the original Owner's Track ID. Poll `get_track_verification` with its job ID. A duplicate start returns the existing job. Blocks run first, then Exercises in position order. Inspect the final summary, including mismatches, unverified targets and inconclusive probes; a completed job is not necessarily a clean Track. Saved results are visible before the job ends. A busy Runner or spent minute pauses the job. To stop it, use `cancel_track_verification`; starting again reuses completed work. If the server restarted, start a new job. Set recheck only when fresh evidence is required. If a single Step cannot fit even a full minute, inspect that Step rather than starting the same job again.
 
 ### Runner limits and retries
 

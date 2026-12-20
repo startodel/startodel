@@ -112,6 +112,59 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       .where(ownedId(tracks, ownerId, trackId));
     return !!row;
   }
+  // Protect evidence from a slow Runner finishing after an author edited or
+  // deleted the Exercise. Do not overwrite or clear a newer version's Steps.
+  type CurrentExercise = { id: string; trackId: string; contentHash: string };
+  async function ifCurrent<T>(target: CurrentExercise, write: (tx: Connection) => Promise<T>) {
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ body: trackExercises.body })
+        .from(trackExercises)
+        .where(
+          and(
+            eq(trackExercises.userId, ownerId),
+            eq(trackExercises.trackId, target.trackId),
+            eq(trackExercises.id, target.id),
+          ),
+        )
+        .for("update");
+      if (row && exerciseVerificationHash(row.body) === target.contentHash) return write(tx);
+    });
+  }
+  function clear(tx: Connection, id: string) {
+    return tx.delete(cp).where(and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, id)));
+  }
+  async function save(
+    target: Target,
+    contentHash: string,
+    status: Status,
+    connection: Connection = db,
+  ) {
+    // Only the two composite parent FKs can reject this insert with 23503.
+    // An Owner may delete the target while the Runner is still responding.
+    // Keep that outcome in this response but do not recreate or cache the target.
+    return !!(await referencedRow(
+      connection
+        .insert(cache)
+        .values({ ...target, ownerId, contentHash, status })
+        .onConflictDoUpdate({
+          target: [
+            cache.ownerId,
+            cache.targetKind,
+            cache.lessonId,
+            cache.blockId,
+            cache.exerciseId,
+          ],
+          set: {
+            contentHash,
+            status,
+            details: target.details,
+            verifiedAt: sql`clock_timestamp()`,
+          },
+        })
+        .returning({ id: cache.id }),
+    ));
+  }
   return {
     blocks,
     exercises,
@@ -125,7 +178,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       return new Map(rows.map((row) => [row.stepKey, row]));
     },
     async saveCheckpoint(
-      target: { id: string; trackId: string; contentHash: string },
+      target: CurrentExercise,
       stepKey: string,
       findings: Record<string, unknown>[],
       probes: ExerciseProbe[],
@@ -139,24 +192,48 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         findings,
         probes,
       };
-      return !!(await referencedRow(
-        db
-          .insert(cp)
-          .values(values)
-          .onConflictDoUpdate({
-            target: [cp.ownerId, cp.exerciseId, cp.stepKey],
-            set: {
-              contentHash: values.contentHash,
-              findings,
-              probes,
-              updatedAt: sql`clock_timestamp()`,
-            },
-          })
-          .returning({ id: cp.exerciseId }),
-      ));
+      return ifCurrent(
+        target,
+        async (tx) =>
+          !!(
+            await tx
+              .insert(cp)
+              .values(values)
+              .onConflictDoUpdate({
+                target: [cp.ownerId, cp.exerciseId, cp.stepKey],
+                set: {
+                  contentHash: values.contentHash,
+                  findings,
+                  probes,
+                  updatedAt: sql`clock_timestamp()`,
+                },
+              })
+              .returning({ id: cp.exerciseId })
+          )[0],
+      );
     },
-    async clearCheckpoints(exerciseId: string) {
-      await db.delete(cp).where(and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, exerciseId)));
+    async clearCheckpoints(target: CurrentExercise) {
+      await ifCurrent(target, async (tx) => {
+        await clear(tx, target.id);
+      });
+    },
+    async finishExercise(
+      target: CurrentExercise,
+      details: Extract<Target, { targetKind: "track_exercise" }>["details"],
+      status: Status,
+    ) {
+      await ifCurrent(target, async (tx) => {
+        await save(
+          { targetKind: "track_exercise", trackId: target.trackId, exerciseId: target.id, details },
+          target.contentHash,
+          status,
+          tx,
+        );
+        // Keep #609's whole-Exercise verdict, but an inconclusive auxiliary
+        // probe must not discard conclusive sibling Steps on a targeted retry.
+        if (!details?.probes?.some((probe) => probe.status === "inconclusive"))
+          await clear(tx, target.id);
+      });
     },
     async exerciseTarget(exerciseId: string) {
       return (await exerciseTargets({ exerciseId }))[0];
@@ -164,32 +241,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
     async trackTargets(trackId: string) {
       if (await ownsTrack(trackId)) return exerciseTargets({ trackId });
     },
-    async save(target: Target, contentHash: string, status: Status) {
-      // Only the two composite parent FKs can reject this insert with 23503.
-      // An Owner may delete the target while the Runner is still responding.
-      // Keep that outcome in this response but do not recreate or cache the target.
-      return !!(await referencedRow(
-        db
-          .insert(cache)
-          .values({ ...target, ownerId, contentHash, status })
-          .onConflictDoUpdate({
-            target: [
-              cache.ownerId,
-              cache.targetKind,
-              cache.lessonId,
-              cache.blockId,
-              cache.exerciseId,
-            ],
-            set: {
-              contentHash,
-              status,
-              details: target.details,
-              verifiedAt: sql`clock_timestamp()`,
-            },
-          })
-          .returning({ id: cache.id }),
-      ));
-    },
+    save,
     async summary(trackId: string, visit?: (item: VerificationItem) => void) {
       if (!(await ownsTrack(trackId))) return;
       const [lessonRows, exerciseRows, exerciseCache] = await Promise.all([
