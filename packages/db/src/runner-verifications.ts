@@ -293,11 +293,17 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         }
       }
       for (const exercise of exerciseRows) {
-        const status = tally(
-          trackExerciseCounts,
-          exerciseCache.get(exercise.id),
-          exerciseVerificationHash(exercise.body),
-        );
+        const row = exerciseCache.get(exercise.id);
+        const hash = exerciseVerificationHash(exercise.body);
+        const status =
+          row?.contentHash !== hash
+            ? "unverified"
+            : row.status === "failed"
+              ? "failed"
+              : row.probes.some((probe) => probe.status === "inconclusive")
+                ? "unverified"
+                : "verified";
+        trackExerciseCounts[status]++;
         if (
           visit &&
           ("steps" in exercise.body ? exercise.body.steps : [exercise.body]).some(programTask)

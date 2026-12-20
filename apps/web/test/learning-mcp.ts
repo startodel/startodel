@@ -4564,6 +4564,264 @@ export function learningMcpTests(
       );
     }, 20000);
 
+    test("validate_exercise classifies Hidden Test import failures without masking a weak suite", async () => {
+      const { fake, call } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const covered = {
+        ...steps[0]!,
+        kind: "write" as const,
+        checks: [
+          ...steps[0]!.checks,
+          {
+            id: "zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+        files: [
+          ...steps[0]!.files,
+          {
+            path: "zero-case.js",
+            role: "hiddenTest" as const,
+            content: "import { inc } from './inc.js'; test('zero', () => assert.equal(inc(0), 1))",
+          },
+        ],
+      };
+      const tests: [string, string][] = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+        ["zero-case.js", "zero"],
+      ];
+      const report = (...failures: string[]) => runnerReport(tests, failures);
+      const hidden = {
+        ...shared,
+        ...covered,
+        statement: { ...shared.statement, examples: [] },
+      };
+      const importFail = (file: string, message: string) => ({
+        stdout: JSON.stringify({
+          file,
+          type: "test:fail",
+          data: { name: file, assertion: false, message },
+        }),
+        exitCode: 1,
+      });
+      const hiddenPass = runnerReport(
+        [
+          ["private-case.js", "private-id"],
+          ["zero-case.js", "zero"],
+        ],
+        [],
+      );
+
+      fake.replies.push(report("positive", "private-id", "zero"), report(), {
+        stdout: [
+          importFail(
+            "inc.test.js",
+            "The requested module './main.mjs' does not provide an export named 'inc'",
+          ).stdout,
+          hiddenPass.stdout,
+        ].join("\n"),
+        exitCode: 1,
+      });
+      const masked = await call("validate_exercise", { exercise: hidden });
+      expect(masked.probes).toEqual([
+        { kind: "empty", status: "accepted" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+      expect(masked.findings).toContainEqual(
+        expect.objectContaining({ code: "exercise_weak_checks", probe: "empty" }),
+      );
+
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        importFail("private-case.js", "does not provide an export named 'inc'"),
+      );
+      expect((await call("validate_exercise", { exercise: hidden })).probes).toEqual([
+        { kind: "empty", status: "rejected" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+
+      const pythonTests: [string, string][] = [
+        ["test_inc.py", "test_positive"],
+        ["test_private.py", "test_private"],
+        ["test_zero.py", "test_zero"],
+      ];
+      const pythonReport = (...failures: string[]) => runnerReport(pythonTests, failures);
+      const python = {
+        ...hidden,
+        runtime: "python-3.15" as const,
+        files: [
+          { path: "main.py", role: "starter" as const, content: "def inc(n):\n    return n\n" },
+          {
+            path: "solution.py",
+            role: "solution" as const,
+            content: "def inc(n):\n    return n + 1\n",
+          },
+          {
+            path: "test_inc.py",
+            role: "test" as const,
+            content:
+              "import unittest\nfrom main import inc\nclass Inc(unittest.TestCase):\n    def test_positive(self):\n        self.assertEqual(inc(2), 3)\n",
+          },
+          {
+            path: "test_private.py",
+            role: "hiddenTest" as const,
+            content:
+              "import unittest\nfrom main import inc\nclass Hidden(unittest.TestCase):\n    def test_private(self):\n        self.assertEqual(inc(-23), -22)\n",
+          },
+          {
+            path: "test_zero.py",
+            role: "hiddenTest" as const,
+            content:
+              "import unittest\nfrom main import inc\nclass Zero(unittest.TestCase):\n    def test_zero(self):\n        self.assertEqual(inc(0), 1)\n",
+          },
+        ],
+        checks: [
+          {
+            id: "test_private",
+            title: "private-title",
+            visibility: "hidden" as const,
+            onFail: "private-failure",
+          },
+          {
+            id: "test_positive",
+            title: "Increments two",
+            visibility: "visible" as const,
+            onFail: "private-visible-failure",
+          },
+          {
+            id: "test_zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+      };
+      fake.replies.push(
+        pythonReport("test_positive", "test_private", "test_zero"),
+        pythonReport(),
+        {
+          stdout: "",
+          stderr: "ImportError: cannot import name 'inc' from 'main'",
+          exitCode: 1,
+        },
+      );
+      expect((await call("validate_exercise", { exercise: python })).probes).toEqual([
+        { kind: "empty", status: "rejected" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+
+      for (const change of [
+        { status: "timeout" as const, stdout: "", exitCode: null },
+        { signal: "SIGKILL", stdout: "", exitCode: null },
+        { stdoutTruncated: true },
+        { stderrTruncated: true },
+      ]) {
+        fake.replies.push(report("positive", "private-id", "zero"), report(), change);
+        expect((await call("validate_exercise", { exercise: hidden })).probes).toContainEqual({
+          kind: "empty",
+          status: "inconclusive",
+          reason: "status" in change ? "timeout" : "incomplete_report",
+        });
+      }
+    }, 20000);
+
+    test("batch validate_exercise lists inconclusive probes and the scorecard keeps them unverified", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const covered = {
+        ...steps[0]!,
+        kind: "write" as const,
+        checks: [
+          ...steps[0]!.checks,
+          {
+            id: "zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+        files: [
+          ...steps[0]!.files.map((file) =>
+            file.role === "starter" ? { ...file, path: "main.js" } : file,
+          ),
+          {
+            path: "zero-case.js",
+            role: "hiddenTest" as const,
+            content: "test('zero', () => assert.equal(inc(0), 1))",
+          },
+        ],
+      };
+      const tests: [string, string][] = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+        ["zero-case.js", "zero"],
+      ];
+      const report = (...failures: string[]) => runnerReport(tests, failures);
+      const { id: _id, ...body } = {
+        ...shared,
+        ...covered,
+        statement: { ...shared.statement, examples: [{ input: "2\n", output: "3\n" }] },
+      };
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        { status: "timeout", stdout: "", exitCode: null },
+        report("positive", "private-id", "zero"),
+        { stdout: "3\n" },
+      );
+      const fresh = await call("validate_exercise", ref);
+      expect(fresh.summary.probes.inconclusive).toBeGreaterThan(0);
+      expect(fresh.exercises).toContainEqual(
+        expect.objectContaining({
+          exerciseId: saved.id,
+          position: 0,
+          findings: [],
+          probes: expect.arrayContaining([
+            expect.objectContaining({ kind: "empty", status: "inconclusive" }),
+          ]),
+        }),
+      );
+      const cached = await call("validate_exercise", ref);
+      expect(cached.summary).toMatchObject({
+        cached: 1,
+        probes: { inconclusive: 1 },
+      });
+      expect(cached.exercises).toContainEqual(
+        expect.objectContaining({
+          exerciseId: saved.id,
+          position: 0,
+          cached: true,
+          findings: [],
+          probes: expect.arrayContaining([
+            expect.objectContaining({ kind: "empty", status: "inconclusive" }),
+          ]),
+        }),
+      );
+      const data = forUser(environment().db, author.user.id).verifications;
+      expect((await data.summary(ref.trackId))?.trackExercises).toEqual({
+        verified: 0,
+        failed: 0,
+        unverified: 1,
+      });
+      const score = await call("get_track_scorecard", ref);
+      expect(score.overallScore).toBeLessThanOrEqual(89);
+      expect(score.tier).not.toBe("flagship");
+      expect(score.blockers).toContainEqual(
+        expect.objectContaining({ code: "execution_incomplete", cap: 89 }),
+      );
+      expect(score.nextActions).toContainEqual(
+        expect.objectContaining({
+          suggestedTool: "validate_exercise",
+          targetId: saved.id,
+        }),
+      );
+    }, 20000);
+
     test("only the author reading original Blocks receives Expected Output", async () => {
       const { db } = environment();
       const author = await connect();
