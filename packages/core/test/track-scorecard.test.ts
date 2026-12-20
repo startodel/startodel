@@ -170,6 +170,13 @@ function question(f: Input) {
 function byDim(f: Input, key: string) {
   return scoreTrack(f).dimensions.find((d) => d.key === key)!;
 }
+function hideQueueInExercises(f: Input) {
+  for (const exercise of f.exercises) {
+    const body = exercise.body;
+    if ("explanation" in body) body.explanation = "Read the packets.";
+    if ("steps" in body) for (const step of body.steps) step.explanation = "Read the packets.";
+  }
+}
 const warning: TrackCheckIssue = {
   code: "short_track_description",
   severity: "warning",
@@ -275,6 +282,7 @@ const cases: [string, string, (f: Input) => void][] = [
     "glossary concept is tested",
     (f) => {
       question(f).prompt = "Describe events";
+      hideQueueInExercises(f);
     },
   ],
   [
@@ -471,6 +479,7 @@ test("only today's or a later Lesson of the same Topic can test its term", () =>
   const f = fixture(),
     t = f.topics[0]!,
     l = lesson(f);
+  hideQueueInExercises(f);
   const second = { ...l, id: "later", position: 5, terms: [], blocks: [quiz()] };
   l.blocks = l.blocks.filter((b) => b.type !== "quiz");
   f.topics = [{ ...t, lessons: [second, l] }];
@@ -540,13 +549,17 @@ test("selecting a second language credits only the available translation evidenc
   f.translations.track.languages[1]!.status = "up_to_date";
   expect(gain()).toBe(0);
 });
-test("glossary coverage uses learner-facing question, option and variant prose, not code", () => {
+test("glossary coverage uses Quiz scan text, including code, options and variant prose", () => {
   const f = fixture(),
     q = question(f);
+  hideQueueInExercises(f);
   q.prompt = "What happens?";
   q.code = { language: "javascript", source: "queue()" };
   q.variants = [{ code: { language: "javascript", source: "QUEUE()" } }];
   const coverage = () => byDim(f, "quizzes").metrics.glossaryTermsTestedPct;
+  expect(coverage()).toBe(100);
+  q.code = { language: "javascript", source: "ready()" };
+  q.variants = [{ code: { language: "javascript", source: "READY()" } }];
   expect(coverage()).toBe(0);
   q.variants[0]!.prompt = "Explain the QUEUE.";
   expect(coverage()).toBe(100);

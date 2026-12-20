@@ -12,7 +12,8 @@ import {
   hiddenTestLineCopied,
   lessonTeachingIssues,
 } from "./lesson-quality.ts";
-import { lessonMarkdownParser, lessonMarkdownText, lessonTermOccursIn } from "./lesson-terms.ts";
+import { lessonMarkdownParser } from "./lesson-terms.ts";
+import { lessonTermCoverage } from "./term-coverage.ts";
 import { earlyTopicIds, isEasyEntryExercise, scorecardExerciseKinds } from "./scorecard-facts.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import {
@@ -750,59 +751,6 @@ function questionVariantsMissing(question: Record<string, unknown> | undefined) 
   return !Array.isArray(question?.variants) || question.variants.length === 0;
 }
 
-function* quizTermScanTexts(question: Record<string, unknown>) {
-  if (typeof question.prompt === "string") yield question.prompt;
-  if (Array.isArray(question.variants))
-    for (const variant of question.variants) {
-      const row = asRecord(variant);
-      if (typeof row?.prompt === "string") yield row.prompt;
-      const code = asRecord(row?.code);
-      if (typeof code?.source === "string") yield code.source;
-    }
-  const code = asRecord(question.code);
-  if (typeof code?.source === "string") yield code.source;
-  if (Array.isArray(question.options))
-    for (const option of question.options) {
-      const row = asRecord(option);
-      if (typeof row?.text === "string") yield row.text;
-      if (typeof row?.feedback === "string") yield row.feedback;
-    }
-  if (typeof question.explanation === "string") yield question.explanation;
-}
-
-function* markdownTexts(value: unknown) {
-  if (typeof value === "string") yield* lessonMarkdownText(value);
-}
-
-function* exerciseLearnerTexts(body: StoredExercise) {
-  yield* markdownTexts(body.title);
-  yield* markdownTexts(body.introduction);
-  const { statement } = body;
-  yield* markdownTexts(statement.goal);
-  for (const key of ["requirements", "constraints"] as const)
-    for (const value of statement[key]) yield* markdownTexts(value);
-  for (const example of statement.examples) {
-    yield* markdownTexts(example.input);
-    yield* markdownTexts(example.output);
-  }
-  for (const task of "steps" in body ? body.steps : [body]) {
-    if ("instructions" in task) yield* markdownTexts(task.instructions);
-    for (const hint of task.hints) yield* markdownTexts(hint.text);
-    if (task.kind === "order") for (const item of task.items) yield* markdownTexts(item.text);
-    for (const check of task.checks) {
-      yield* markdownTexts(check.title);
-      yield* markdownTexts(check.onFail);
-    }
-    yield* markdownTexts(task.explanation);
-    if ("rubric" in task && task.rubric) for (const item of task.rubric) yield* markdownTexts(item);
-  }
-}
-
-function termOccursIn(term: LessonTerms[number], texts: Iterable<string>) {
-  for (const text of texts) if (lessonTermOccursIn(text, term)) return true;
-  return false;
-}
-
 function exerciseKinds(body: StoredExercise) {
   return ("steps" in body ? body.steps : [body]).map((task) => task.kind);
 }
@@ -1425,15 +1373,12 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         issues.push(draft({ ...warning, severity: "warning", slugs: [], exerciseId }));
     }
   }
-  const exerciseTextsByLesson = new Map<string, string[]>();
-  for (const exercise of input.exercises ?? []) {
-    const texts = [...exerciseLearnerTexts(exercise.body)];
-    for (const lessonId of new Set([...exercise.unlockedBy, ...exercise.relatedLessons])) {
-      const current = exerciseTextsByLesson.get(lessonId);
-      if (current) current.push(...texts);
-      else exerciseTextsByLesson.set(lessonId, [...texts]);
-    }
-  }
+  const termCoverage = new Map(
+    lessonTermCoverage(topics, input.exercises).map((row) => [
+      row.lessonId + "\0" + row.termId,
+      row,
+    ]),
+  );
   const lessonVocabulary = new Map<TrackCheckLesson, ReturnType<typeof collectLessonVocabulary>>();
   const topicWords = new Map<string, Set<string>>();
   const topicTeachingWords = new Map<string, Set<string>>();
@@ -1586,15 +1531,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
       }
       if (lesson.terms?.length) {
-        const quizTexts: string[] = [];
-        for (const record of (blocks ?? []).map(asRecord)) {
-          if (record?.type !== "quiz" || !Array.isArray(record.questions)) continue;
-          for (const question of record.questions) {
-            const row = asRecord(question);
-            if (row) quizTexts.push(...quizTermScanTexts(row));
-          }
-        }
-        const exerciseTexts = exerciseTextsByLesson.get(lesson.id) ?? [];
         for (const [index, term] of lesson.terms.entries()) {
           if (!vocabulary.seenTerms.has(term.id)) {
             issues.push(
@@ -1612,7 +1548,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             );
             continue;
           }
-          if (termOccursIn(term, quizTexts) || termOccursIn(term, exerciseTexts)) continue;
+          if (termCoverage.get(lesson.id + "\0" + term.id)?.tested) continue;
           issues.push(
             draft(
               {
@@ -1620,7 +1556,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
                 code: "lesson_term_never_tested",
                 severity: "warning",
                 patchPath: `terms[${index}]`,
-                message: `Term "${term.term}" (${term.id}) is never tested in this Lesson’s Quiz or a linked Track Exercise.`,
+                message: `Term "${term.term}" (${term.id}) is never tested in this Lesson, a later Lesson in this Topic, or a linked Track Exercise.`,
               },
               topicIndex + 1,
               lessonIndex,
