@@ -247,7 +247,7 @@ export function createVerificationScheduler() {
       closing = true;
       const work = [...live.values()];
       await Promise.allSettled(work.map((w) => stop(w, "server_restarted")));
-      await Promise.allSettled(work.map((w) => w.running));
+      await Promise.allSettled(work.flatMap((w) => (w.running ? [w.running] : [])));
     },
   };
 }

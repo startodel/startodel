@@ -3719,7 +3719,8 @@ export function learningMcpTests(
       ]);
       const job = starts.find((r) => !r.deduplicated);
       const selector = { jobId: job.jobId };
-      expect(starts.map((s) => s.deduplicated).sort()).toEqual([false, true]);
+      expect(starts.filter((s) => s.deduplicated === true)).toHaveLength(1);
+      expect(starts.filter((s) => s.deduplicated === false)).toHaveLength(1);
       expect(starts[0].jobId).toBe(starts[1].jobId);
       for (const [name, args] of [
         ["start_track_verification", ref],
@@ -5428,6 +5429,7 @@ export function learningMcpTests(
         "get_track_exercise",
         "get_track_graph",
         "get_track_scorecard",
+        "get_track_verification",
         "get_translation_status",
         "list_audit_runs",
         "list_due_reviews",
