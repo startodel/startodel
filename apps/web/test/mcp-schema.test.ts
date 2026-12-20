@@ -304,6 +304,9 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         "create_track_exercise",
         "update_track_exercise",
         "validate_exercise",
+        "start_track_verification",
+        "get_track_verification",
+        "cancel_track_verification",
         "edit_lesson_blocks",
       ]),
     );

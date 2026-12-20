@@ -69,7 +69,7 @@ export function learningMcpTests(
         expect(result.isError ?? false, name + " " + content.text).toBe(error);
         const value = JSON.parse(content.text);
         expect(result.structuredContent, name).toEqual(
-          Array.isArray(value) ? { items: value } : value,
+          value === null ? undefined : Array.isArray(value) ? { items: value } : value,
         );
         return value;
       }
@@ -3289,7 +3289,7 @@ export function learningMcpTests(
       const batch = await call("validate_exercise", ref);
       expect(batch.summary).toMatchObject({ cached: 1, failed: 1 });
       expect(batch.exercises[0].findings).toEqual(single.findings);
-      expect(fake.requests).toHaveLength(3);
+      expect(fake.requests).toHaveLength(2);
       await call("update_track_exercise", {
         exerciseId: saved.id,
         body: predictionBody("Worker ready"),
@@ -3322,7 +3322,7 @@ export function learningMcpTests(
         cached: 1,
         failed: 1,
       });
-      expect(fake.requests).toHaveLength(6);
+      expect(fake.requests).toHaveLength(5);
       const first = await call("check_track", ref);
       expect(first.outputChecks).toMatchObject({ cached: 0, mismatched: 1 });
       await author.seedBlocks(id, [
@@ -3346,7 +3346,7 @@ export function learningMcpTests(
         codeBlockOutputs: { verified: 1, failed: 0, unverified: 0 },
         trackExercises: { verified: 0, failed: 1, unverified: 0 },
       });
-      expect(fake.requests).toHaveLength(8);
+      expect(fake.requests).toHaveLength(7);
       await call("delete_track_exercise", { exerciseId: saved.id });
       expect((await data.exercises(ref.trackId)).size).toBe(0);
       await call("delete_lesson", { id });
@@ -3397,7 +3397,7 @@ export function learningMcpTests(
       );
     }, 15000);
 
-    test("validate_exercise batches reserve whole Exercises and resume after the author minute", async () => {
+    test("validate_exercise batches checkpoint whole Steps and resume after the author minute", async () => {
       const { fake, app, call, ref, id, author } = await runnerFixture("100", "3");
       const save = (...outputs: string[]) =>
         call("create_track_exercise", {
@@ -3408,6 +3408,7 @@ export function learningMcpTests(
       const first = await save("A", "B");
       const next = await save("C", "D");
       await save("E");
+      fake.replies.push({}, {}, { stdout: "C\n" });
       const batch = await call("validate_exercise", ref);
       expect(batch.summary).toEqual({
         cached: 0,
@@ -3419,11 +3420,11 @@ export function learningMcpTests(
         probes: { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 },
       });
       expect(batch.exercises).toMatchObject([{ exerciseId: first.id }]);
-      expect(batch.runnerBudget.remaining).toBe(1);
+      expect(batch.runnerBudget.remaining).toBe(0);
       expect(batch).not.toHaveProperty("budgetCanFit");
       expect(batch.reason).toBe("runner_rate_limited");
       expect(batch.retryAfterSeconds).toBe(batch.runnerBudget.resetsInSeconds);
-      expect(fake.requests).toHaveLength(2);
+      expect(fake.requests).toHaveLength(3);
       const exerciseCursor = batch.nextCursor;
       expect(exerciseCursor).toEqual(expect.any(String));
       const other = await call("create_track", { title: "Other", slug: "other" });
@@ -3447,9 +3448,9 @@ export function learningMcpTests(
       expect(
         (await call("check_track", { ...ref, outputCursor: exerciseCursor }, true)).error,
       ).toMatch(/invalid outputCursor/i);
-      expect(fake.requests).toHaveLength(2);
+      expect(fake.requests).toHaveLength(3);
       await app.setTime(Date.now() + 61_000);
-      fake.replies.push({ stdout: "C\n" }, { stdout: "bad" }, { stdout: "E\n" });
+      fake.replies.push({ stdout: "bad" }, { stdout: "E\n" });
       const rest = await call("validate_exercise", { ...ref, exerciseCursor });
       expect(rest.summary).toEqual({
         cached: 0,
@@ -3474,28 +3475,46 @@ export function learningMcpTests(
       );
     }, 15000);
 
-    test("validate_exercise batches identify an Exercise too large even for a fresh minute", async () => {
-      const { fake, call, ref, id } = await runnerFixture("100", "1");
-      await call("create_track_exercise", {
+    test("validate_exercise finishes a multi-Step Exercise larger than one budget window without repeating Step 1", async () => {
+      const { fake, app, call, ref, id, author } = await runnerFixture("100", "1");
+      const saved = await call("create_track_exercise", {
         ...ref,
         unlockedBy: [id],
         body: predictionBody("A", "B"),
       });
+      const sql = (q: string) => environment().db.$client.query(q, [author.user.id, saved.id]);
+      const rows = async () =>
+        (
+          await sql(
+            "select step_key from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2 order by step_key",
+          )
+        ).rows;
+      fake.replies.push({ stdout: "A\n" }, { stdout: "B\n" });
       const batch = await call("validate_exercise", ref);
       expect(batch).toMatchObject({
-        summary: { total: 1, passed: 0, failed: 0, notVerified: 0, pending: 1 },
+        summary: { total: 1, pending: 1 },
         reason: "runner_rate_limited",
-        retryAfterSeconds: 1,
-        requiredRuns: 2,
-        budgetCanFit: false,
         nextCursor: expect.any(String),
         exercises: [],
-        runnerBudget: { remaining: 1, resetsInSeconds: 0 },
+        runnerBudget: { remaining: 0 },
       });
-      expect(fake.requests).toHaveLength(0);
+      expect(await rows()).toEqual([{ step_key: "s0" }]);
+      expect(
+        (await sql("select status from runner_verifications where owner_id=$1 and exercise_id=$2"))
+          .rowCount,
+      ).toBe(0);
+      await app.setTime(Date.now() + 61_000);
+      const done = await call("validate_exercise", { ...ref, exerciseCursor: batch.nextCursor });
+      expect(done.summary).toMatchObject({ pending: 0, passed: 1, cached: 0 });
+      expect(fake.requests.map((r) => r.files[0]?.content)).toEqual([
+        'console.log("A")',
+        'console.log("B")',
+      ]);
+      expect(await rows()).toEqual([]);
+      expect((await call("validate_exercise", ref)).summary.cached).toBe(1);
     }, 15000);
 
-    test("validate_exercise batches discard interrupted findings, retry the whole Exercise and follow deletions", async () => {
+    test("validate_exercise batches preserve completed Steps, retry the interrupted Step and follow deletions", async () => {
       const { fake, author, call, ref, id } = await runnerFixture();
       const save = (...outputs: string[]) =>
         call("create_track_exercise", {
@@ -3536,7 +3555,7 @@ export function learningMcpTests(
         checkedBefore: 1,
       });
       expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(
-        ["A", "B", "C", "B", "B", "C", "D"].map((item) => `console.log("${item}")`),
+        ["A", "B", "C", "C", "C", "D"].map((item) => `console.log("${item}")`),
       );
     }, 15000);
 
@@ -3560,12 +3579,261 @@ export function learningMcpTests(
           findings: [{ reason: "ambiguous_example" }],
         },
       ]);
-      const single = await call("validate_exercise", { exerciseId: saved.id });
+      const single = await call("validate_exercise", { exerciseId: saved.id, recheck: true });
       expect(fake.requests).toHaveLength(28);
       expect(single.findings).toContainEqual(
         expect.objectContaining({ stepId: "s5", reason: "run_limit" }),
       );
     }, 15000);
+
+    test("Track verification limits workers globally and by owner, and queued cancel never reaches the Runner", async () => {
+      const { fake, app, call, ref } = await runnerFixture();
+      const others = await Promise.all([
+        connect(undefined, app.origin),
+        connect(undefined, app.origin),
+      ]);
+      const create = async (c: typeof call, name: string) => {
+        const { id: trackId } = await c("create_track", { title: name, slug: name });
+        await c("upsert_topics", { topics: [{ slug: name, title: name, language: "en" }] });
+        await c("attach_topics_to_track", { trackId, slugs: [name] });
+        await c("create_lesson", {
+          topic: name,
+          title: name,
+          blocks: [{ ...example, code: "console.log(" + JSON.stringify(name) + ")" }],
+        });
+        return { trackId };
+      };
+      const [same, other, third] = await Promise.all([
+        create(call, "same-owner"),
+        create(others[0]!.call, "second-owner"),
+        create(others[1]!.call, "third-owner"),
+      ]);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fake.beforeReply = () => gate;
+      try {
+        const a = await call("start_track_verification", ref);
+        const b = await call("start_track_verification", same);
+        await vi.waitFor(() => expect(fake.requests).toHaveLength(1), { timeout: 5000 });
+        const c = await others[0]!.call("start_track_verification", other);
+        await vi.waitFor(() => expect(fake.requests).toHaveLength(2), { timeout: 5000 });
+        const d = await others[1]!.call("start_track_verification", third);
+        expect((await call("get_track_verification", { jobId: b.jobId })).status).toBe("queued");
+        expect((await others[1]!.call("get_track_verification", { jobId: d.jobId })).status).toBe(
+          "queued",
+        );
+        expect((await call("cancel_track_verification", { jobId: b.jobId })).status).toBe(
+          "canceled",
+        );
+        release();
+        await vi.waitFor(
+          async () => {
+            expect((await call("get_track_verification", { jobId: a.jobId })).status).toBe(
+              "completed",
+            );
+            expect(
+              (await others[0]!.call("get_track_verification", { jobId: c.jobId })).status,
+            ).toBe("completed");
+            expect(
+              (await others[1]!.call("get_track_verification", { jobId: d.jobId })).status,
+            ).toBe("completed");
+          },
+          { timeout: 5000 },
+        );
+        expect(fake.requests.map((r) => r.files[0]?.content)).toEqual([
+          example.code,
+          'console.log("second-owner")',
+          'console.log("third-owner")',
+        ]);
+      } finally {
+        release();
+      }
+    }, 20000);
+
+    test("Track verification cancels a Runner wait and a new job resumes its completed Step", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("A", "B"),
+      });
+      const q = () =>
+        environment().db.$client.query(
+          "select step_key from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2",
+          [author.user.id, saved.id],
+        );
+      fake.statusAt.set(3, 429);
+      const old = await call("start_track_verification", { ...ref, recheck: true });
+      await vi.waitFor(() => expect(fake.requests).toHaveLength(3), { timeout: 5000 });
+      expect((await call("cancel_track_verification", { jobId: old.jobId })).status).toBe(
+        "canceled",
+      );
+      expect((await q()).rows).toEqual([{ step_key: "s0" }]);
+      const next = await call("start_track_verification", ref);
+      await vi.waitFor(
+        async () =>
+          expect((await call("get_track_verification", { jobId: next.jobId })).status).toBe(
+            "completed",
+          ),
+        { timeout: 5000 },
+      );
+      expect(fake.requests.map((r) => r.files[0]?.content)).toEqual([
+        example.code,
+        'console.log("A")',
+        'console.log("B")',
+        'console.log("B")',
+      ]);
+      expect((await q()).rowCount).toBe(0);
+    }, 15000);
+
+    test("Track verification persists each target, resumes after a busy Step and cancels without losing progress", async () => {
+      const { fake, app, call, ref, id, author } = await runnerFixture();
+      const other = await connect(undefined, app.origin);
+      const save = (...s: string[]) =>
+        call("create_track_exercise", { ...ref, unlockedBy: [id], body: predictionBody(...s) });
+      const first = await save("A", "B");
+      const second = await save("C");
+      fake.statusAt.set(3, 503);
+      fake.holdAt = 5;
+      expect(await call("get_track_verification", ref)).toBeNull();
+      const starts = await Promise.all([
+        call("start_track_verification", ref),
+        call("start_track_verification", ref),
+      ]);
+      const job = starts.find((r) => !r.deduplicated);
+      const selector = { jobId: job.jobId };
+      expect(starts.map((s) => s.deduplicated).sort()).toEqual([false, true]);
+      expect(starts[0].jobId).toBe(starts[1].jobId);
+      for (const [name, args] of [
+        ["start_track_verification", ref],
+        ["get_track_verification", selector],
+        ["get_track_verification", ref],
+        ["cancel_track_verification", selector],
+      ] as const)
+        expect(await other.call(name, args, true)).toEqual({ error: "Not found" });
+      for (const args of [{}, { ...ref, ...selector }])
+        expect(
+          await author.client.callTool({ name: "get_track_verification", arguments: args }),
+        ).toMatchObject({ isError: true });
+      await vi.waitFor(() => expect(fake.requests).toHaveLength(3), { timeout: 5000 });
+      const mid = await call("get_track_verification", selector);
+      expect(mid).toMatchObject({
+        status: "running",
+        currentTarget: { kind: "track_exercise", exerciseId: first.id, stepId: "s1" },
+        summary: { codeBlocks: { matched: 1 } },
+      });
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        matched: 1,
+        cached: 1,
+      });
+      const score = await call("get_track_scorecard", ref);
+      expect(
+        score.dimensions.find((d: { key: string }) => d.key === "execution").metrics
+          .codeOutputsVerifiedPct,
+      ).toBe(100);
+      expect(
+        (
+          await environment().db.$client.query(
+            "select step_key from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2",
+            [author.user.id, first.id],
+          )
+        ).rows,
+      ).toEqual([{ step_key: "s0" }]);
+      await vi.waitFor(() => expect(fake.requests).toHaveLength(5), { timeout: 7000 });
+      expect((await call("get_track_verification", ref)).currentTarget.exerciseId).toBe(second.id);
+      expect(
+        (
+          await environment().db.$client.query(
+            "select status from runner_verifications where owner_id=$1 and exercise_id=$2",
+            [author.user.id, first.id],
+          )
+        ).rows,
+      ).toEqual([{ status: "failed" }]);
+      expect(await call("cancel_track_verification", selector)).toMatchObject({
+        status: "canceled",
+        finishedAt: expect.any(String),
+      });
+      const retry = await call("start_track_verification", ref);
+      await vi.waitFor(
+        async () =>
+          expect(await call("get_track_verification", { jobId: retry.jobId })).toMatchObject({
+            status: "completed",
+            currentTarget: null,
+            summary: { codeBlocks: { cached: 1, matched: 1 }, exercises: { cached: 1, failed: 2 } },
+          }),
+        { timeout: 5000 },
+      );
+      expect(fake.requests.map((r) => r.files[0]?.content)).toEqual([
+        example.code,
+        'console.log("A")',
+        'console.log("B")',
+        'console.log("B")',
+        'console.log("C")',
+        'console.log("C")',
+      ]);
+    }, 25000);
+
+    test("Track verification recovers stale jobs and ignores checkpoints for a new hash or fresh check", async () => {
+      const { call, fake, ref, id, author } = await runnerFixture();
+      const pool = environment().db.$client;
+      const saved = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("A", "B"),
+      });
+      const target = { exerciseId: saved.id };
+      const one = () => call("validate_exercise", { ...target, stepId: "s0" });
+      const checkpoints = () =>
+        pool.query(
+          "select step_key,content_hash from exercise_step_checkpoints where owner_id=$1 and exercise_id=$2",
+          [author.user.id, saved.id],
+        );
+      await one();
+      const old = (await checkpoints()).rows[0];
+      await one();
+      expect((await checkpoints()).rows).toEqual([old]);
+      await call("update_track_exercise", { ...target, body: predictionBody("C", "D") });
+      await call("validate_exercise", target);
+      expect((await checkpoints()).rowCount).toBe(0);
+      await one();
+      await call("validate_exercise", { ...target, recheck: true });
+      expect(fake.requests.map((r) => r.files[0]?.content)).toEqual(
+        ["A", "A", "C", "D", "C", "C", "D"].map((x) => "console.log(" + JSON.stringify(x) + ")"),
+      );
+      await one();
+      await call("delete_track_exercise", target);
+      expect((await checkpoints()).rowCount).toBe(0);
+      for (const status of ["queued", "running"]) {
+        const {
+          rows: [stale],
+        } = await pool.query(
+          "insert into track_verification_jobs(owner_id,track_id,status,created_at,heartbeat_at) values ($1,$2,$3,now()-interval '10 minutes',case when $3='running' then now()-interval '10 minutes' end) returning id",
+          [author.user.id, ref.trackId, status],
+        );
+        await expect(
+          pool.query(
+            "insert into track_verification_jobs(owner_id,track_id,status) values($1,$2,'queued')",
+            [author.user.id, ref.trackId],
+          ),
+        ).rejects.toMatchObject({ code: "23505" });
+        expect(await call("get_track_verification", { jobId: stale.id })).toMatchObject({
+          status: "failed",
+          error: "server_restarted",
+          finishedAt: expect.any(String),
+        });
+      }
+      const fresh = await call("start_track_verification", ref);
+      expect(fresh.deduplicated).toBe(false);
+      await vi.waitFor(
+        async () =>
+          expect((await call("get_track_verification", { jobId: fresh.jobId })).status).toBe(
+            "completed",
+          ),
+        { timeout: 5000 },
+      );
+    }, 20000);
 
     test("check_track and validate_exercise accept a saved prediction without examples", async () => {
       const { fake, call, id, ref, author } = await runnerFixture();

@@ -103,7 +103,7 @@ const retainsOwner = new Set([
   "update_track",
   "set_track_visibility",
 ]);
-type ToolValue = Record<string, unknown> | unknown[];
+type ToolValue = Record<string, unknown> | unknown[] | null;
 function toolResult(name: string, value: ToolValue, isError = false) {
   const text = JSON.stringify(
     value,
@@ -114,7 +114,7 @@ function toolResult(name: string, value: ToolValue, isError = false) {
   return {
     ...(isError && { isError }),
     content: [{ type: "text" as const, text }],
-    structuredContent: Array.isArray(json) ? { items: json } : json,
+    ...(json !== null && { structuredContent: Array.isArray(json) ? { items: json } : json }),
   };
 }
 

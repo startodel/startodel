@@ -9,6 +9,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow } from "./owned.ts";
 import {
+  exerciseStepCheckpoints as cp,
   lessons,
   runnerVerifications as cache,
   trackExercises,
@@ -114,6 +115,49 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
   return {
     blocks,
     exercises,
+    async checkpoints(exerciseId: string, hash: string) {
+      const rows = await db
+        .select()
+        .from(cp)
+        .where(
+          and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, exerciseId), eq(cp.contentHash, hash)),
+        );
+      return new Map(rows.map((row) => [row.stepKey, row]));
+    },
+    async saveCheckpoint(
+      target: { id: string; trackId: string; contentHash: string },
+      stepKey: string,
+      findings: Record<string, unknown>[],
+      probes: ExerciseProbe[],
+    ) {
+      const values = {
+        ownerId,
+        trackId: target.trackId,
+        exerciseId: target.id,
+        stepKey,
+        contentHash: target.contentHash,
+        findings,
+        probes,
+      };
+      return !!(await referencedRow(
+        db
+          .insert(cp)
+          .values(values)
+          .onConflictDoUpdate({
+            target: [cp.ownerId, cp.exerciseId, cp.stepKey],
+            set: {
+              contentHash: values.contentHash,
+              findings,
+              probes,
+              updatedAt: sql`clock_timestamp()`,
+            },
+          })
+          .returning({ id: cp.exerciseId }),
+      ));
+    },
+    async clearCheckpoints(exerciseId: string) {
+      await db.delete(cp).where(and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, exerciseId)));
+    },
     async exerciseTarget(exerciseId: string) {
       return (await exerciseTargets({ exerciseId }))[0];
     },

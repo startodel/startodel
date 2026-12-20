@@ -37,15 +37,7 @@ export async function checkOutput(
 
 type CheckedTrack = NonNullable<Awaited<ReturnType<UserData["checkTrackWithContent"]>>>;
 
-/** Use the same original Lessons as the static report. Run one program at a time. */
-export async function checkTrackOutput(
-  data: UserData,
-  { trackId, report, topics }: CheckedTrack,
-  deadline: AbortSignal,
-  outputCursor?: string,
-  recheck = false,
-) {
-  const { userId } = data;
+export function outputCandidates(topics: CheckedTrack["topics"]) {
   const candidates = [];
   for (const topic of topics) {
     for (const lesson of topic.lessons) {
@@ -56,6 +48,111 @@ export async function checkTrackOutput(
       }
     }
   }
+  return candidates;
+}
+
+type OutputRows = Awaited<ReturnType<UserData["verifications"]["blocks"]>>;
+export async function verifyOutputCandidate(
+  data: UserData,
+  item: ReturnType<typeof outputCandidates>[number],
+  deadline: AbortSignal,
+  rows?: OutputRows,
+) {
+  const { userId } = data;
+  const issues: CheckedTrack["report"]["issues"] = [];
+  const { topicId, slug, lessonId, block } = item;
+  const contentHash = codeOutputVerificationHash(block);
+  const row = rows?.get(lessonId + ":" + block.id);
+  let check: OutputCheck;
+  if (row?.contentHash === contentHash) {
+    const exit = row.details.exitCode ? { exitCode: row.details.exitCode } : {};
+    check =
+      row.status === "passed"
+        ? { status: "match", ...exit }
+        : { status: "mismatch", diff: row.details.diff!, ...exit };
+  } else {
+    const stopped = validationLimit(userId, deadline);
+    if (stopped) return { stopped } as const;
+    const live = await checkOutput(userId, block, deadline);
+    if (deadline.aborted) {
+      return { stopped: { reason: "timeout" } } as const;
+    }
+    if ("retryAfterSeconds" in live) {
+      return {
+        stopped: { reason: live.reason, retryAfterSeconds: live.retryAfterSeconds },
+      } as const;
+    }
+    if (live.status === "not_verified" && live.reason === "runner_unavailable") {
+      return { stopped: { reason: "runner_unavailable" } } as const;
+    }
+    if (live.status !== "not_verified")
+      await data.verifications.save(
+        {
+          targetKind: "code_block_output",
+          lessonId,
+          blockId: block.id,
+          details: {
+            exitCode: live.exitCode ?? 0,
+            ...(live.status === "mismatch" && { diff: live.diff }),
+          },
+        },
+        contentHash,
+        live.status === "match" ? "passed" : "failed",
+      );
+    check = live;
+  }
+  if (check.status === "match") {
+    if (check.exitCode)
+      issues.push({
+        code: "expected_output_nonzero_exit",
+        severity: "warning",
+        slugs: [slug],
+        topicId,
+        lessonId,
+        blockId: block.id,
+        message: `Standard output matches expectedOutput, but the program exited with code ${check.exitCode}.`,
+      });
+  } else if (check.status === "mismatch") {
+    issues.push({
+      code: "expected_output_mismatch",
+      severity: "warning",
+      slugs: [slug],
+      topicId,
+      lessonId,
+      blockId: block.id,
+      patchPath: "expectedOutput",
+      message:
+        "Standard output differs from expectedOutput." +
+        (check.exitCode ? ` Program exited with code ${check.exitCode}.` : ""),
+      diff: check.diff,
+    });
+  } else {
+    issues.push({
+      code: "expected_output_not_verified",
+      severity: "warning",
+      slugs: [slug],
+      topicId,
+      lessonId,
+      blockId: block.id,
+      patchPath: "expectedOutput",
+      message: check.reason
+        ? `Expected output was not verified (${check.reason}).`
+        : "Expected output was not verified.",
+    });
+  }
+  return { status: check.status, cached: row?.contentHash === contentHash, issues } as const;
+}
+
+/** Use the same original Lessons as the static report. Run one program at a time. */
+export async function checkTrackOutput(
+  data: UserData,
+  { trackId, report, topics }: CheckedTrack,
+  deadline: AbortSignal,
+  outputCursor?: string,
+  recheck = false,
+) {
+  const { userId } = data;
+  const candidates = outputCandidates(topics);
   const page = validationPage(
     trackId,
     "outputCursor",
@@ -75,90 +172,15 @@ export async function checkTrackOutput(
       stopped = { reason: "timeout" };
       break;
     }
-    const { topicId, slug, lessonId, block } = candidates[index]!;
-    const contentHash = codeOutputVerificationHash(block);
-    const row = rows?.get(lessonId + ":" + block.id);
-    let check: OutputCheck;
-    if (row?.contentHash === contentHash) {
-      cached++;
-      const exit = row.details.exitCode ? { exitCode: row.details.exitCode } : {};
-      check =
-        row.status === "passed"
-          ? { status: "match", ...exit }
-          : { status: "mismatch", diff: row.details.diff!, ...exit };
-    } else {
-      stopped = validationLimit(userId, deadline);
-      if (stopped) break;
-      const live = await checkOutput(userId, block, deadline);
-      if (deadline.aborted) {
-        stopped = { reason: "timeout" };
-        break;
-      }
-      if ("retryAfterSeconds" in live) {
-        stopped = { reason: live.reason, retryAfterSeconds: live.retryAfterSeconds };
-        break;
-      }
-      if (live.status === "not_verified" && live.reason === "runner_unavailable") {
-        stopped = { reason: "runner_unavailable" };
-        break;
-      }
-      if (live.status !== "not_verified")
-        await data.verifications.save(
-          {
-            targetKind: "code_block_output",
-            lessonId,
-            blockId: block.id,
-            details: {
-              exitCode: live.exitCode ?? 0,
-              ...(live.status === "mismatch" && { diff: live.diff }),
-            },
-          },
-          contentHash,
-          live.status === "match" ? "passed" : "failed",
-        );
-      check = live;
+    const result = await verifyOutputCandidate(data, candidates[index]!, deadline, rows);
+    if (result.stopped) {
+      stopped = result.stopped;
+      break;
     }
-    if (check.status === "match") {
-      matched++;
-      if (check.exitCode)
-        report.issues.push({
-          code: "expected_output_nonzero_exit",
-          severity: "warning",
-          slugs: [slug],
-          topicId,
-          lessonId,
-          blockId: block.id,
-          message: `Standard output matches expectedOutput, but the program exited with code ${check.exitCode}.`,
-        });
-    } else if (check.status === "mismatch") {
-      mismatched++;
-      report.issues.push({
-        code: "expected_output_mismatch",
-        severity: "warning",
-        slugs: [slug],
-        topicId,
-        lessonId,
-        blockId: block.id,
-        patchPath: "expectedOutput",
-        message:
-          "Standard output differs from expectedOutput." +
-          (check.exitCode ? ` Program exited with code ${check.exitCode}.` : ""),
-        diff: check.diff,
-      });
-    } else {
-      report.issues.push({
-        code: "expected_output_not_verified",
-        severity: "warning",
-        slugs: [slug],
-        topicId,
-        lessonId,
-        blockId: block.id,
-        patchPath: "expectedOutput",
-        message: check.reason
-          ? `Expected output was not verified (${check.reason}).`
-          : "Expected output was not verified.",
-      });
-    }
+    if (result.cached) cached++;
+    if (result.status === "match") matched++;
+    if (result.status === "mismatch") mismatched++;
+    report.issues.push(...result.issues);
   }
   const total = candidates.length;
   const verified = matched + mismatched;
