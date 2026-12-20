@@ -2,7 +2,7 @@
 
 An invite-ready Track is safe to share with its intended learners. A flagship Track should also stand up as a teaching reference: the stated audience can follow the sequence, transfer the skill to a new case and verify the result. Check both the scorecard and the teaching; neither substitutes for the other.
 
-**Invite-ready.** Run `check_track` through the final output page. Fix every error; explain any warnings that remain. Use `validate_exercise` on all Exercises. Fix failed solutions or mismatched predictions and distinguish missing proof from a failure. Read `get_track_audit`: at least one Lesson, publishing checks pass and every current Lesson Block and Exercise has a green finding. The scorecard tier **invite_ready** also rules out failed execution. A whole-Track rubric is optional and does not gate invitations.
+**Invite-ready.** Start `start_track_verification` for the whole Track, poll `get_track_verification` to completion, and inspect its block and Exercise findings. Run `check_track` for structural checks. Fix every error; explain any warnings that remain. Use `validate_exercise` for a specific Exercise or Step. Fix failed solutions or mismatched predictions and distinguish missing proof from a failure. Read `get_track_audit`: at least one Lesson, publishing checks pass and every current Lesson Block and Exercise has a green finding. The scorecard tier **invite_ready** also rules out failed execution. A whole-Track rubric is optional and does not gate invitations.
 
 **Flagship.** Require the following evidence on current content:
 

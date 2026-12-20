@@ -1130,6 +1130,95 @@ export const runnerVerifications = pgTable(
   ],
 );
 
+export type JobStatus = "queued" | "running" | "completed" | "failed" | "canceled";
+export type JobTarget =
+  | { kind: "code_block_output"; lessonId: string; blockId: string }
+  | { kind: "track_exercise"; exerciseId: string; stepId?: string };
+export function emptyVerificationSummary() {
+  return {
+    codeBlocks: {
+      total: 0,
+      cached: 0,
+      matched: 0,
+      mismatched: 0,
+      notVerified: 0,
+      issues: [] as Record<string, unknown>[],
+    },
+    exercises: {
+      total: 0,
+      cached: 0,
+      passed: 0,
+      failed: 0,
+      notVerified: 0,
+      probes: { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 },
+      findings: [] as Record<string, unknown>[],
+    },
+  };
+}
+export const exerciseStepCheckpoints = pgTable(
+  "exercise_step_checkpoints",
+  {
+    ownerId: uuid("owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    exerciseId: uuid("exercise_id").notNull(),
+    stepKey: text("step_key").notNull(),
+    contentHash: text("content_hash").notNull(),
+    findings: jsonb("findings").$type<Record<string, unknown>[]>().notNull(),
+    probes: jsonb("probes").$type<ExerciseProbe[]>().notNull(),
+    updatedAt: time("updated_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.exerciseId, t.stepKey] }),
+    foreignKey({
+      name: "exercise_step_checkpoints_exercise_fk",
+      columns: [t.ownerId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+    check("exercise_step_checkpoints_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+export const trackVerificationJobs = pgTable(
+  "track_verification_jobs",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    ownerId: uuid("owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    status: text("status").$type<JobStatus>().notNull(),
+    recheck: boolean("recheck").default(false).notNull(),
+    totalCodeBlocks: integer("total_code_blocks").default(0).notNull(),
+    completedCodeBlocks: integer("completed_code_blocks").default(0).notNull(),
+    totalExercises: integer("total_exercises").default(0).notNull(),
+    completedExercises: integer("completed_exercises").default(0).notNull(),
+    currentTarget: jsonb("current_target").$type<JobTarget>(),
+    summary: jsonb("summary")
+      .$type<ReturnType<typeof emptyVerificationSummary>>()
+      .notNull()
+      .default(emptyVerificationSummary()),
+    error: text("error"),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+    startedAt: time("started_at"),
+    heartbeatAt: time("heartbeat_at"),
+    finishedAt: time("finished_at"),
+  },
+  (t) => [
+    parentKey(t.ownerId, t.trackId, tracks),
+    check(
+      "track_verification_jobs_status",
+      sql`${t.status} in ('queued','running','completed','failed','canceled')`,
+    ),
+    uniqueIndex("track_verification_jobs_active")
+      .on(t.ownerId, t.trackId)
+      .where(sql`${t.status} in ('queued','running')`),
+    index("track_verification_jobs_history").on(t.ownerId, t.trackId, t.createdAt),
+  ],
+);
+
 export const subjectAudits = pgTable(
   "subject_audits",
   {

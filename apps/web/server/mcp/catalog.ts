@@ -29,6 +29,7 @@ import { z } from "zod";
 import { registerTrackContent } from "./track-content";
 import { registerTrackExercises } from "./track-exercises";
 import { registerExerciseValidation, writeStepWarnings } from "./validate-exercise";
+import { registerVerificationJobs } from "./verification-tools";
 import { checkTrackOutput } from "./expected-output";
 import { TRACK_VALIDATION_MS } from "./track-validation";
 import { lessonWarnings } from "./lesson-warnings";
@@ -283,9 +284,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   registerTrackExercises(register, data);
   registerExerciseValidation(register, data);
+  registerVerificationJobs(register, data);
   register(
     "get_track_scorecard",
-    "Read the quality score, tier, blockers and nextActions for a Track you own. Target languages default to its original and all Available Languages. The original is always included. Owners may pass a supported unpublished language (ru or en) to preview draft translation completeness before enabling it with update_track. unpublishedLanguages lists those target languages that are not yet Available Languages. A language_not_available blocker caps the score below flagship until they are enabled. Non-owners stay limited to Available Languages. Unsupported or malformed tags are rejected. This never runs code: page check_track with outputCursor and call validate_exercise to fill the verification cache. Fix nextActions in order, then call again.",
+    "Read the quality score, tier, blockers and nextActions for a Track you own. Target languages default to its original and all Available Languages. The original is always included. Owners may pass a supported unpublished language (ru or en) to preview draft translation completeness before enabling it with update_track. unpublishedLanguages lists those target languages that are not yet Available Languages. A language_not_available blocker caps the score below flagship until they are enabled. Non-owners stay limited to Available Languages. Unsupported or malformed tags are rejected. This never runs code: use start_track_verification for one background pass, or check_track and validate_exercise for targeted checks. Fix nextActions in order, then call again.",
     z.strictObject({
       trackId: id,
       targetLanguages: z.array(TrackLanguage).min(1).max(10).optional(),
