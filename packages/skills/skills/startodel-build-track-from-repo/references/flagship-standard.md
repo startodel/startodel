@@ -7,7 +7,7 @@ An invite-ready Track is safe to share with its intended learners. A flagship Tr
 **Flagship.** Require the following evidence on current content:
 
 - Zero errors and zero warnings, including missing option feedback or variants, untested terms, overused Exercise kinds and a missing easy ramp.
-- Every executable Exercise and expected output has a passing Runner verification. For applicable write/fix anti-cheat probes the solution must pass and the deliberately wrong alternatives must fail hidden checks. Inconclusive probes are not passes. Assess non-executable Steps against the taught idea yourself.
+- Every executable Exercise and expected output has a passing Runner verification. A flagship write or fix Exercise needs every applicable probe rejected. accepted means Hidden Checks still pass a wrong variant. skipped probes are not applicable. inconclusive means re-run; it is not a pass. Assess non-executable Steps against the taught idea yourself.
 - All audit targets, including subjects, are green. In `get_track_scorecard`, look for **flagship**, overall ≥ 95, every applicable dimension ≥ 90 and at least two fully synced target languages with no missing or stale translations.
 - Aim for every sub-score in the latest graded run ≥ 4, with at least three at 5. This is an editorial target, not a scorecard input.
 

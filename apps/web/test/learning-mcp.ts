@@ -3261,6 +3261,7 @@ export function learningMcpTests(
         failed: 2,
         notVerified: 1,
         pending: 0,
+        probes: { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 },
       });
       expect(batch).not.toHaveProperty("nextCursor");
       expect(fake.requests).toHaveLength(3);
@@ -3301,6 +3302,7 @@ export function learningMcpTests(
         failed: 1,
         notVerified: 0,
         pending: 2,
+        probes: { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 },
       });
       expect(batch.exercises).toMatchObject([{ exerciseId: first.id }]);
       expect(batch.runnerBudget.remaining).toBe(1);
@@ -3343,10 +3345,13 @@ export function learningMcpTests(
         notVerified: 0,
         pending: 0,
         checkedBefore: 1,
+        probes: { rejected: 0, accepted: 0, skipped: 0, inconclusive: 0 },
       });
       const replay = await call("validate_exercise", ref);
       expect(replay.summary).toMatchObject({ cached: 3, pending: 0, failed: 2, passed: 1 });
-      expect(replay.exercises).toEqual([...batch.exercises, ...rest.exercises]);
+      expect(replay.exercises).toEqual(
+        [...batch.exercises, ...rest.exercises].map((exercise) => ({ ...exercise, cached: true })),
+      );
       expect(rest.exercises).toMatchObject([{ exerciseId: next.id, findings: [{ stepId: "s1" }] }]);
       expect(rest).not.toHaveProperty("nextCursor");
       expect(JSON.stringify([batch, rest])).not.toContain("run_limit");
@@ -3783,11 +3788,283 @@ export function learningMcpTests(
       expect(cached.exercises[0]).toMatchObject({
         exerciseId: saved.id,
         status: "failed",
+        cached: true,
         findings: expect.arrayContaining([
           expect.objectContaining({ code: "exercise_weak_checks", probe: "empty" }),
         ]),
+        probes: expect.arrayContaining([
+          expect.objectContaining({ kind: "empty", status: "accepted" }),
+        ]),
       });
     }, 15000);
+
+    test("validate_exercise reports rejected, accepted, skipped and inconclusive probes", async () => {
+      const { fake, call, ref, id } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const covered = {
+        ...steps[0]!,
+        kind: "write" as const,
+        checks: [
+          ...steps[0]!.checks,
+          {
+            id: "zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+        files: [
+          ...steps[0]!.files,
+          {
+            path: "zero-case.js",
+            role: "hiddenTest" as const,
+            content: "test('zero', () => assert.equal(inc(0), 1))",
+          },
+        ],
+      };
+      const tests: [string, string][] = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+        ["zero-case.js", "zero"],
+      ];
+      const report = (...failures: string[]) => runnerReport(tests, failures);
+      const hidden = {
+        ...shared,
+        ...covered,
+        statement: { ...shared.statement, examples: [] },
+      };
+
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        report("positive", "private-id", "zero"),
+      );
+      expect((await call("validate_exercise", { exercise: hidden })).probes).toEqual([
+        { kind: "empty", status: "rejected" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+
+      fake.replies.push(report("positive", "private-id", "zero"), report(), report());
+      const accepted = await call("validate_exercise", { exercise: hidden });
+      expect(accepted.probes).toEqual([
+        { kind: "empty", status: "accepted" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+      expect(accepted.findings).toContainEqual(
+        expect.objectContaining({ code: "exercise_weak_checks", probe: "empty" }),
+      );
+
+      const visibleOnly = {
+        ...hidden,
+        checks: covered.checks.filter((check) => check.visibility === "visible"),
+        files: covered.files.filter((file) => file.role !== "hiddenTest"),
+      };
+      fake.replies.push(
+        runnerReport([["inc.test.js", "positive"]], ["positive"]),
+        runnerReport([["inc.test.js", "positive"]]),
+      );
+      expect((await call("validate_exercise", { exercise: visibleOnly })).probes).toEqual([
+        { kind: "empty", status: "skipped", reason: "no hidden checks" },
+        { kind: "first-example", status: "skipped", reason: "no hidden checks" },
+      ]);
+
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report("positive", "private-id", "zero"),
+      );
+      expect((await call("validate_exercise", { exercise: hidden })).probes).toEqual([
+        { kind: "empty", status: "skipped", reason: "solution failed" },
+        { kind: "first-example", status: "skipped", reason: "solution failed" },
+      ]);
+
+      const emptyFix = {
+        ...hidden,
+        kind: "fix" as const,
+        files: covered.files.map((file) =>
+          file.role === "starter" ? { ...file, content: "" } : file,
+        ),
+      };
+      fake.replies.push(report("positive", "private-id", "zero"), report());
+      expect((await call("validate_exercise", { exercise: emptyFix })).probes).toEqual([
+        { kind: "empty", status: "skipped", reason: "fix task with empty starter" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+
+      fake.replies.push(report("positive", "private-id", "zero"), report(), {
+        status: "timeout",
+        stdout: "",
+        exitCode: null,
+      });
+      const timedOut = await call("validate_exercise", { exercise: hidden });
+      expect(
+        timedOut.findings.filter(
+          (finding: { code?: string }) => finding.code === "exercise_weak_checks",
+        ),
+      ).toEqual([]);
+      expect(
+        timedOut.findings.some(
+          (finding: { code?: string }) => finding.code === "exercise_not_verified",
+        ),
+      ).toBe(false);
+      expect(timedOut.probes).toEqual([
+        { kind: "empty", status: "inconclusive", reason: "timeout" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+
+      const { id: _id, ...body } = hidden;
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      fake.replies.push(report("positive", "private-id", "zero"), report(), {
+        status: "timeout",
+        stdout: "",
+        exitCode: null,
+      });
+      const first = await call("validate_exercise", { exerciseId: saved.id });
+      expect(first.probes).toEqual([
+        { kind: "empty", status: "inconclusive", reason: "timeout" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+      const cached = await call("validate_exercise", ref);
+      expect(cached.summary).toMatchObject({
+        cached: 1,
+        failed: 1,
+        probes: { rejected: 0, accepted: 0, skipped: 1, inconclusive: 1 },
+      });
+      expect(cached.exercises).toContainEqual(
+        expect.objectContaining({
+          exerciseId: saved.id,
+          status: "failed",
+          cached: true,
+          probes: first.probes,
+        }),
+      );
+
+      fake.statusAt.set(fake.requests.length + 3, 502);
+      const runnerErrorBody = { ...body, introduction: "Practice addition again." };
+      const errored = await call("create_track_exercise", {
+        ...ref,
+        body: runnerErrorBody,
+        unlockedBy: [id],
+      });
+      fake.replies.push(report("positive", "private-id", "zero"), report());
+      const unavailable = await call("validate_exercise", { exerciseId: errored.id });
+      expect(unavailable.probes).toContainEqual({
+        kind: "empty",
+        status: "inconclusive",
+        reason: "runner_unavailable",
+      });
+      expect(
+        unavailable.findings.some(
+          (finding: { code?: string }) => finding.code === "exercise_not_verified",
+        ),
+      ).toBe(false);
+    }, 20000);
+
+    test("validate_exercise replays cached probes and re-runs a stale validator hash", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const covered = {
+        ...steps[0]!,
+        kind: "write" as const,
+        checks: [
+          ...steps[0]!.checks,
+          {
+            id: "zero",
+            title: "Keeps zero",
+            visibility: "hidden" as const,
+            onFail: "Keep zero.",
+          },
+        ],
+        files: [
+          ...steps[0]!.files,
+          {
+            path: "zero-case.js",
+            role: "hiddenTest" as const,
+            content: "test('zero', () => assert.equal(inc(0), 1))",
+          },
+        ],
+      };
+      const tests: [string, string][] = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+        ["zero-case.js", "zero"],
+      ];
+      const report = (...failures: string[]) => runnerReport(tests, failures);
+      const { id: _id, ...body } = {
+        ...shared,
+        ...covered,
+        statement: { ...shared.statement, examples: [] },
+      };
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        report("positive", "private-id", "zero"),
+      );
+      const single = await call("validate_exercise", { exerciseId: saved.id });
+      expect(single.probes).toEqual([
+        { kind: "empty", status: "rejected" },
+        { kind: "first-example", status: "skipped", reason: "no first example stub" },
+      ]);
+      const ran = fake.requests.length;
+      const cached = await call("validate_exercise", ref);
+      expect(fake.requests).toHaveLength(ran);
+      expect(cached.summary).toMatchObject({
+        cached: 1,
+        failed: 1,
+        probes: { rejected: 1, accepted: 0, skipped: 1, inconclusive: 0 },
+      });
+      expect(cached.exercises).toContainEqual(
+        expect.objectContaining({
+          exerciseId: saved.id,
+          status: "failed",
+          cached: true,
+          probes: single.probes,
+        }),
+      );
+
+      const owner = forUser(environment().db, author.user.id);
+      const staleHash = "0".repeat(64);
+      await environment().db.$client.query(
+        "update runner_verifications set content_hash=$1, status='passed', details=$2 where owner_id=$3 and exercise_id=$4",
+        [
+          staleHash,
+          JSON.stringify({ findings: [], probes: single.probes }),
+          author.user.id,
+          saved.id,
+        ],
+      );
+      expect((await owner.verifications.exercises(ref.trackId)).get(saved.id)?.contentHash).toBe(
+        staleHash,
+      );
+      fake.replies.push(
+        report("positive", "private-id", "zero"),
+        report(),
+        report("positive", "private-id", "zero"),
+      );
+      const rerun = await call("validate_exercise", ref);
+      expect(rerun.summary).toMatchObject({ cached: 0, failed: 1 });
+      expect(fake.requests.length).toBe(ran + 3);
+
+      fake.replies.push(report("positive", "private-id", "zero"), report(), report());
+      const weak = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: { ...body, introduction: "Practice addition with a weak check." },
+      });
+      await call("validate_exercise", { exerciseId: weak.id });
+      const failedReplay = await call("validate_exercise", ref);
+      expect(failedReplay.exercises).toContainEqual(
+        expect.objectContaining({
+          exerciseId: weak.id,
+          status: "failed",
+          cached: true,
+          probes: [
+            { kind: "empty", status: "accepted" },
+            { kind: "first-example", status: "skipped", reason: "no first example stub" },
+          ],
+        }),
+      );
+    }, 20000);
 
     test("only the author reading original Blocks receives Expected Output", async () => {
       const { db } = environment();

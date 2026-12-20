@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   codeOutputVerificationHash,
   exerciseVerificationHash,
+  EXERCISE_VALIDATOR_VERSION,
   type StoredExercise,
   AuditRubric,
   BlockAudit,
@@ -294,8 +295,29 @@ test("verification hashes bind execution inputs but not surrounding prose", () =
     rubric: ["Both events"],
     explanation: "First one.",
   };
-  expect(exerciseVerificationHash(body)).toBe(blockHash(body));
+  expect(EXERCISE_VALIDATOR_VERSION).toBe(2);
+  const { id: _id, ...exerciseBody } = { ...body, id: "increment" };
+  expect(exerciseVerificationHash(body)).toBe(
+    canonicalHash({ validatorVersion: EXERCISE_VALIDATOR_VERSION, body: exerciseBody }),
+  );
+  expect(exerciseVerificationHash({ ...body, id: "increment" })).toBe(
+    exerciseVerificationHash(body),
+  );
+  expect(exerciseVerificationHash(body)).not.toBe(blockHash(body));
+  expect(exerciseVerificationHash(body)).not.toBe(
+    canonicalHash({ validatorVersion: EXERCISE_VALIDATOR_VERSION - 1, body: exerciseBody }),
+  );
   expect(exerciseVerificationHash({ ...body, explanation: "Both." })).not.toBe(
     exerciseVerificationHash(body),
+  );
+  expect(codeOutputVerificationHash(code)).toBe(
+    canonicalHash({
+      language: code.language,
+      runtime: code.runtime,
+      entry: undefined,
+      code: code.code,
+      files: undefined,
+      expectedOutput: code.expectedOutput,
+    }),
   );
 });

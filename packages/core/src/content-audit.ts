@@ -50,8 +50,11 @@ export function codeOutputVerificationHash({
   });
 }
 
+export const EXERCISE_VALIDATOR_VERSION = 2;
+
 export function exerciseVerificationHash(body: ExerciseV2Input | MigratedExercise) {
-  return blockHash(body);
+  const { id: _id, ...content } = body;
+  return canonicalHash({ validatorVersion: EXERCISE_VALIDATOR_VERSION, body: content });
 }
 
 export const subjectHash = {
