@@ -31,6 +31,7 @@ export const SCORECARD_CAPS = {
   not_invite_ready: 75,
   execution_incomplete: 89,
   flagship_needs_second_language: 94,
+  language_not_available: 94,
 } as const;
 export type Cap = keyof typeof SCORECARD_CAPS;
 export const targetKinds = [
@@ -79,6 +80,7 @@ export type TrackScorecardInput = {
     exercises?: readonly { exerciseId: string; languages: LanguageTranslationStatus[] }[];
   };
   targetLanguages: readonly string[];
+  unpublishedLanguages?: readonly string[];
   singleLanguageRequested?: boolean;
 };
 export interface NextAction {
@@ -100,6 +102,7 @@ export type TrackScorecard = {
   uncappedScore: number;
   blockers: { code: Cap; message: string; cap: number }[];
   targetLanguages: string[];
+  unpublishedLanguages: string[];
   dimensions: {
     key: DimensionKey;
     score: number;

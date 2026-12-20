@@ -463,6 +463,23 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
       ["flagship_needs_second_language"],
     );
   }
+  const unpublished = [...new Set(input.unpublishedLanguages ?? [])].filter(
+    (language) => language !== translations.primaryLanguage,
+  );
+  s.add("unpublished", unpublished.length);
+  if (unpublished.length)
+    s.gap(
+      {
+        dimension: "multilingual",
+        targetKind: "track",
+        targetId: track.id,
+        code: "language_not_available",
+        message: "Enable " + unpublished.join(", ") + " with update_track.",
+        suggestedTool: T.track,
+      },
+      { unpublished: -unpublished.length },
+      ["language_not_available"],
+    );
   return languages;
 }
 function collectIssues(s: Facts, { track, report }: TrackScorecardInput) {

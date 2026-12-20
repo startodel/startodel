@@ -3115,6 +3115,120 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(2);
     }, 20000);
 
+    test("owners preview unpublished draft languages on the scorecard before enabling them", async () => {
+      const { call, client, user } = await connect();
+      const other = await connect();
+      const track = await call("create_track", {
+        title: "Карта",
+        slug: fixtureIdentity("draft-score"),
+        language: "ru",
+        description: "Читать карту.",
+        audience: "Для путников, которые читают карты.",
+      });
+      const ref = { trackId: track.id };
+      const { atlas: topicId } = await call("upsert_topics", {
+        topics: [{ slug: "atlas", title: "Атлас", language: "ru" }],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["atlas"] });
+      const lesson = await call("create_lesson", {
+        topic: "atlas",
+        title: "Линия",
+        blocks: [{ id: "line", type: "theory", markdown: "Идите вдоль горизонтали." }],
+      });
+      const preview = () => call("get_track_scorecard", { ...ref, targetLanguages: ["ru", "en"] });
+      const multilingual = (score: {
+        dimensions: { key: string; score: number; metrics: { missing: number; stale: number } }[];
+      }) => score.dimensions.find((d) => d.key === "multilingual")!;
+      expect(await call("get_track_scorecard", { ...ref, targetLanguages: ["de"] }, true)).toEqual({
+        error: "Language is not an Available Language of this Track",
+      });
+      expect(
+        await client.callTool({
+          name: "get_track_scorecard",
+          arguments: { ...ref, targetLanguages: ["EN"] },
+        }),
+      ).toMatchObject({ isError: true });
+      await call("update_track", {
+        id: track.id,
+        translation: { language: "en", title: "Map", description: "Read a map." },
+      });
+      await call("update_track", { id: track.id, title: "Новая карта" });
+      const partial = await preview();
+      expect(partial.unpublishedLanguages).toEqual(["en"]);
+      expect(partial.blockers).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "language_not_available",
+            message: expect.stringMatching(/en.*update_track/),
+          }),
+        ]),
+      );
+      expect(
+        multilingual(partial).metrics.missing + multilingual(partial).metrics.stale,
+      ).toBeGreaterThan(0);
+      await call("update_track", {
+        id: track.id,
+        translation: {
+          language: "en",
+          title: "New map",
+          description: "Read a map.",
+          audience: "Walkers who read maps.",
+        },
+      });
+      await call("update_topic", { id: topicId, language: "en", title: "Atlas" });
+      await call("update_lesson", {
+        id: lesson.id,
+        language: "en",
+        title: "Line",
+        blocks: [{ id: "line", type: "theory", markdown: "Follow the contour." }],
+      });
+      const audit = await call("get_track_audit", ref);
+      const { id: runId } = await call("start_audit_run", ref);
+      await call("record_block_audits", {
+        runId,
+        audits: audit.lessons[0].blocks.map((block: { blockId: string; hash: string }) => ({
+          lessonId: lesson.id,
+          blockId: block.blockId,
+          hash: block.hash,
+          level: "green",
+        })),
+      });
+      await call("finish_audit_run", { runId });
+      const ready = await preview();
+      expect(ready.unpublishedLanguages).toEqual(["en"]);
+      expect(multilingual(ready).score).toBe(100);
+      expect(ready.tier).not.toBe("flagship");
+      expect(ready.blockers).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: "language_not_available" })]),
+      );
+      expect(ready.nextActions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: "language_not_available",
+            suggestedTool: "update_track",
+          }),
+        ]),
+      );
+      await call("update_track", { id: track.id, availableLanguages: ["ru", "en"] });
+      const enabled = await preview();
+      expect(enabled.unpublishedLanguages).toEqual([]);
+      expect(enabled.blockers.map((b: { code: string }) => b.code)).not.toContain(
+        "language_not_available",
+      );
+      expect(
+        await other.call("get_track_scorecard", { ...ref, targetLanguages: ["ru", "en"] }, true),
+      ).toEqual({ error: "Not found" });
+      const owner = forUser(environment().db, user.id);
+      await owner.setTrackVisibility(track.id, "public", true);
+      await forUser(environment().db, other.user.id).enrollTrack(
+        (await owner.getPublicHandle())!,
+        track.slug,
+      );
+      expect(
+        await other.call("get_track_scorecard", { ...ref, targetLanguages: ["en"] }, true),
+      ).toEqual({ error: "Not found" });
+    });
+
     test("grouped output verification hashes only Runner inputs and never serves another Owner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const { code: _single, ...base } = example;
@@ -5856,8 +5970,57 @@ export function learningMcpTests(
         runId,
         finishedAt,
         ...rubric,
+        stale: true,
+        staleReason: "content_changed",
       });
       expect(await call("get_track_scorecard", ref)).toEqual(score);
+    });
+
+    test("latestRubric.stale is false on fully green audits and true after an audited edit", async () => {
+      const { call, user } = await connect();
+      const { track, target } = await createFlagSource(environment().db, user.id);
+      const trackId = track.id;
+      const { lessonId } = target;
+      const content = await call("get_track_content", { trackId });
+      const topic = content.topics[0];
+      const lesson = topic.lessons[0];
+      const { id: runId } = await call("start_audit_run", { trackId });
+      await call("record_block_audits", {
+        runId,
+        audits: lesson.blocks.map((block: { id: string; hash: string }) => ({
+          lessonId,
+          blockId: block.id,
+          hash: block.hash,
+          level: "green",
+        })),
+      });
+      await call("record_subject_audits", {
+        runId,
+        audits: [
+          { kind: "track_text", trackId, hash: content.textHash, level: "green" },
+          { kind: "track_flow", trackId, hash: content.flowHash, level: "green" },
+          { kind: "topic_flow", topicId: topic.id, hash: topic.flowHash, level: "green" },
+          { kind: "lesson_flow", lessonId, hash: lesson.flowHash, level: "green" },
+        ],
+      });
+      const rubric = { accuracy: 5, clarity: 4, practice: 5, pacing: 4, style: 5 };
+      await call("finish_audit_run", { runId, rubric });
+      expect((await call("get_track_audit", { trackId })).latestRubric).toMatchObject({
+        runId,
+        ...rubric,
+        stale: false,
+        staleReason: null,
+      });
+      await call("update_lesson_block", {
+        id: lessonId,
+        blockId: lesson.blocks[0].id,
+        block: { type: "theory", markdown: "Compare the estimated cost." },
+      });
+      expect((await call("get_track_audit", { trackId })).latestRubric).toMatchObject({
+        runId,
+        stale: true,
+        staleReason: "content_changed",
+      });
     });
 
     test("get_guide in author mode recommends a stale Subject Audit until the content matches again", async () => {

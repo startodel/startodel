@@ -46,8 +46,12 @@ const messages: Record<Cap, string> = {
   not_invite_ready: "The Track is not ready for invitations.",
   execution_incomplete: "Verify all current executable content.",
   flagship_needs_second_language: "Flagship needs two fully synced target languages.",
+  language_not_available: "Enable unpublished target languages with update_track.",
 };
-function evaluate(s: Facts, delta: Repair = {}) {
+function unpublishedMessage(languages: readonly string[]) {
+  return "Enable " + languages.join(", ") + " with update_track.";
+}
+function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly string[] = []) {
   const n = (key: string) => s.n(key) + (delta[key] ?? 0);
   const pct = (k: string) => (n(k + "Total") ? (100 * n(k)) / n(k + "Total") : null);
   const penalty = (count: number, k: number) => Math.max(0, 100 - count * k);
@@ -165,10 +169,18 @@ function evaluate(s: Facts, delta: Repair = {}) {
     not_invite_ready: !invite,
     execution_incomplete: n("unproven") > 0,
     flagship_needs_second_language: n("synced") < rules.languages || !!n("singleTarget"),
+    language_not_available: n("unpublished") > 0,
   };
   const blockers = (Object.keys(caps) as Cap[])
     .filter((key) => reasons[key])
-    .map((code) => ({ code, message: messages[code], cap: caps[code] }));
+    .map((code) => ({
+      code,
+      message:
+        code === "language_not_available"
+          ? unpublishedMessage(unpublishedLanguages)
+          : messages[code],
+      cap: caps[code],
+    }));
   const overallScore = Math.min(uncappedScore, ...blockers.map((b) => b.cap));
   const ready = invite && !errors && !failed;
   const flagship =
@@ -182,19 +194,24 @@ function evaluate(s: Facts, delta: Repair = {}) {
     !n("unchecked") &&
     n("synced") >= rules.languages &&
     !n("stale") &&
-    !n("missing");
+    !n("missing") &&
+    !n("unpublished");
   const tier: TrackScorecard["tier"] = flagship ? "flagship" : ready ? "invite_ready" : "draft";
   return { dimensions: parts, tier, overallScore, uncappedScore, blockers };
 }
 export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
+  const unpublishedLanguages = [...(input.unpublishedLanguages ?? [])];
   const { s, languages } = collectFacts(input),
-    result = evaluate(s);
+    result = evaluate(s, {}, unpublishedLanguages);
   const ceiling = Math.min(...result.blockers.map((b) => b.cap));
   const active = result.blockers.filter((b) => b.cap === ceiling);
   const ranked = s.gaps.map(({ action, delta, caps: fixes }) => ({
     action: {
       ...action,
-      estimatedGain: Math.max(0, evaluate(s, delta).overallScore - result.overallScore),
+      estimatedGain: Math.max(
+        0,
+        evaluate(s, delta, unpublishedLanguages).overallScore - result.overallScore,
+      ),
     },
     first: active.some((b) => fixes.includes(b.code)),
   }));
@@ -214,6 +231,7 @@ export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
     scorecardVersion: 1,
     ...result,
     targetLanguages: languages,
+    unpublishedLanguages,
     totalActionCount: ranked.length,
     nextActions: ranked
       .slice(0, rules.actionLimit)

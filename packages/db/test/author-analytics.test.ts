@@ -80,6 +80,8 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       runId: draft.id,
       finishedAt: finished.finishedAt,
       ...rubric,
+      stale: true,
+      staleReason: "content_changed",
     });
     expect(await other.listAuditRuns(source.id)).toBeUndefined();
     expect(await other.getTrackAudit(source.id)).toBeUndefined();
