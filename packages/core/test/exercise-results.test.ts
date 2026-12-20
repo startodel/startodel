@@ -3,6 +3,7 @@ import {
   exerciseRunRequest,
   predictionReport,
   RUN_LIMITS,
+  exerciseProbeResults,
   exerciseRunResults,
   exerciseValidationResults,
   type RunResult,
@@ -213,6 +214,75 @@ test("prediction Checks compare exact stdout and leave incomplete runs unassesse
     expect(predictionReport("Next", "3\n", { ...result, ...change }).runResults).toMatchObject({
       status: "error",
       tests: [],
+    });
+  }
+});
+
+const importFail = (file: string, message: string) =>
+  entry(file, "fail", { name: file, assertion: false, message });
+
+test("probe evaluation rejects Hidden Test import failures and accepts a weak hidden suite", () => {
+  const nodeVisibleImport =
+    importFail(
+      "a.js",
+      "The requested module './main.mjs' does not provide an export named 'scheduleReady'",
+    ) + hidden;
+  expect(exerciseProbeResults({ ...ok, stdout: nodeVisibleImport, exitCode: 1 }, task)).toEqual({
+    status: "accepted",
+  });
+  expect(
+    exerciseValidationResults({ ...ok, stdout: nodeVisibleImport, exitCode: 1 }, task),
+  ).toMatchObject({
+    reason: "incomplete_report",
+  });
+
+  const nodeHiddenImport = visible + importFail("b.js", "does not provide an export named 'inc'");
+  expect(exerciseProbeResults({ ...ok, stdout: nodeHiddenImport, exitCode: 1 }, task)).toEqual({
+    status: "rejected",
+  });
+
+  const pythonImport = {
+    ...ok,
+    stdout: "",
+    stderr: "ImportError: cannot import name 'increment' from 'main'",
+    exitCode: 1,
+  };
+  expect(exerciseProbeResults(pythonImport, task)).toEqual({ status: "rejected" });
+
+  expect(exerciseProbeResults({ ...ok, stdout: visible + hidden }, task)).toEqual({
+    status: "accepted",
+  });
+  expect(
+    exerciseProbeResults({ ...ok, stdout: visible + failedHidden, exitCode: 1 }, task),
+  ).toEqual({ status: "rejected" });
+});
+
+test("probe evaluation leaves an incomplete hidden suite inconclusive unless the run exited nonzero", () => {
+  for (const result of [
+    { ...ok, stdout: "", exitCode: 0 },
+    { ...ok, stdout: "not-json\n", exitCode: 0 },
+    { ...ok, stdout: "", exitCode: null },
+  ]) {
+    expect(exerciseProbeResults(result, task)).toEqual({
+      status: "inconclusive",
+      reason: "incomplete_report",
+    });
+  }
+});
+
+test("probe evaluation keeps Runner infrastructure failures inconclusive", () => {
+  const complete = { ...ok, stdout: visible + hidden };
+  for (const [change, reason] of [
+    [{ status: "timeout" }, "timeout"],
+    [{ status: "memory_limit" }, "memory_limit"],
+    [{ status: "error" }, "error"],
+    [{ signal: "SIGKILL" }, "incomplete_report"],
+    [{ stdoutTruncated: true }, "incomplete_report"],
+    [{ stderrTruncated: true }, "incomplete_report"],
+  ] as const) {
+    expect(exerciseProbeResults({ ...complete, ...change }, task)).toEqual({
+      status: "inconclusive",
+      reason,
     });
   }
 });

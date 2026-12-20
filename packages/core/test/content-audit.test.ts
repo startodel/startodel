@@ -295,7 +295,7 @@ test("verification hashes bind execution inputs but not surrounding prose", () =
     rubric: ["Both events"],
     explanation: "First one.",
   };
-  expect(EXERCISE_VALIDATOR_VERSION).toBe(2);
+  expect(EXERCISE_VALIDATOR_VERSION).toBe(3);
   const { id: _id, ...exerciseBody } = { ...body, id: "increment" };
   expect(exerciseVerificationHash(body)).toBe(
     canonicalHash({ validatorVersion: EXERCISE_VALIDATOR_VERSION, body: exerciseBody }),

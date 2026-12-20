@@ -50,7 +50,7 @@ export function codeOutputVerificationHash({
   });
 }
 
-export const EXERCISE_VALIDATOR_VERSION = 2;
+export const EXERCISE_VALIDATOR_VERSION = 3;
 
 export function exerciseVerificationHash(body: ExerciseV2Input | MigratedExercise) {
   const { id: _id, ...content } = body;

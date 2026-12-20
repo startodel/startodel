@@ -114,6 +114,73 @@ function parseReport(result: RunResult, { checks, files }: TestTask) {
   return { outcomes, statuses, passed };
 }
 
+export type ExerciseProbeEvaluation =
+  | { status: "accepted" | "rejected" }
+  | { status: "inconclusive"; reason: string };
+
+function hiddenSuite(result: RunResult, { checks, files }: TestTask) {
+  const hidden = checks.filter((check) => check.visibility === "hidden");
+  const suites = new Map(
+    files
+      .filter((file) => file.role === "hiddenTest")
+      .map((file) => [file.path, { passed: 0, failed: 0, done: false }]),
+  );
+  const outcomes = new Map<string, Status>();
+  if (!hidden.length || !suites.size) return { completed: false, failed: 1 };
+  try {
+    for (const line of result.stdout.trim().split("\n")) {
+      if (!line) continue;
+      const item = event.parse(JSON.parse(line));
+      const suite = suites.get(item.file);
+      // Visible suites may fail to import. Probe classification uses Hidden Tests only.
+      if (!suite) continue;
+      if (item.type === "test:stdout" || item.type === "test:stderr") continue;
+      if (suite.done) return { completed: false, failed: 1 };
+      if (item.type === "test:summary") {
+        const { tests, passed, failed, success } = item.data;
+        if (
+          !tests ||
+          tests !== passed + failed ||
+          passed !== suite.passed ||
+          failed !== suite.failed ||
+          success !== (failed === 0)
+        )
+          return { completed: false, failed: 1 };
+        suite.done = true;
+      } else if (item.type === "test:pass" || item.type === "test:fail") {
+        const id = item.data.name;
+        const check = hidden.find((entry) => entry.id === id);
+        // Node names a failed import after the test file instead of a Check.
+        if (!check || outcomes.has(id)) return { completed: false, failed: 1 };
+        if (item.type === "test:pass") {
+          suite.passed++;
+          outcomes.set(id, "pass");
+        } else {
+          suite.failed++;
+          outcomes.set(id, item.data.assertion ? "fail" : "error");
+        }
+      }
+    }
+  } catch {
+    return { completed: false, failed: 1 };
+  }
+  const completed =
+    outcomes.size === hidden.length && [...suites.values()].every((suite) => suite.done);
+  const failed = [...outcomes.values()].filter((status) => status !== "pass").length;
+  return { completed, failed: completed ? failed : Math.max(failed, 1) };
+}
+
+/** Anti-cheat probes judge Hidden Tests only, including deterministic import failures. */
+export function exerciseProbeResults(result: RunResult, task: TestTask): ExerciseProbeEvaluation {
+  if (result.status !== "ok") return { status: "inconclusive", reason: result.status };
+  if (result.signal !== null || result.stdoutTruncated || result.stderrTruncated)
+    return { status: "inconclusive", reason: "incomplete_report" };
+  const hidden = hiddenSuite(result, task);
+  if (hidden.completed) return { status: hidden.failed === 0 ? "accepted" : "rejected" };
+  if (result.exitCode !== null && result.exitCode !== 0) return { status: "rejected" };
+  return { status: "inconclusive", reason: "incomplete_report" };
+}
+
 /** Author validation only. Exercise Attempts must never include hidden diagnostics. */
 export function exerciseValidationResults(result: RunResult, task: TestTask) {
   const report = parseReport(result, task);
