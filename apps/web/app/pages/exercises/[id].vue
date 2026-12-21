@@ -1,14 +1,36 @@
 <script setup lang="ts">
+import { createExerciseSubmissions } from "../../utils/exercise-submissions";
 import type { StepActions } from "../../ui-types/exercise";
 definePageMeta({ layout: "app", key: (route) => route.path });
 const { t, locale } = useI18n();
 const headers = { "x-startodel-locale": locale.value };
 const route = useRoute();
 const url = `/api/exercises/${encodeURIComponent(String(route.params.id))}` as const;
-const { data, error, refresh } = await useFetch(url, { headers });
+const { data, error } = await useFetch(url, { headers });
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: t("common.error") });
 useHead({ title: () => data.value?.body.title ?? t("block.exercise") });
+
+const { user } = useUserSession();
+const submissions = createExerciseSubmissions();
+const scope = computed(() =>
+  JSON.stringify([user.value?.id, data.value?.hash, data.value?.track.language]),
+);
+watch(scope, () => submissions.clear(), { flush: "sync" });
+let mounted = true;
+onScopeDispose(() => {
+  mounted = false;
+});
+
+async function refreshExercise(target: string) {
+  if (!mounted || scope.value !== target) return;
+  try {
+    const updated = await $fetch(url, { headers });
+    if (mounted && scope.value === target) data.value = updated;
+  } catch {
+    // A failed follow-up read must not discard the receipt or the current page.
+  }
+}
 
 const actions: StepActions = {
   async hint({ stepId }, tier) {
@@ -37,22 +59,27 @@ const actions: StepActions = {
     }
   },
   async check({ stepId }, input) {
+    const target = scope.value;
+    const delivery =
+      "attemptId" in input || "rubric" in input ? undefined : submissions.begin(stepId, input);
     try {
       const result = await $fetch(`${url}/check`, {
         method: "POST",
         headers,
         body:
-          "attemptId" in input
-            ? input
-            : { ...input, stepId: stepId ?? undefined, submissionId: crypto.randomUUID() },
+          delivery?.body ?? ("rubric" in input ? { ...input, stepId: stepId ?? undefined } : input),
       });
+      delivery?.settle();
       if ("rubric" in result) return result;
-      if (result.assessment === "got-it") await refresh();
+      if (result.assessment === "got-it") await refreshExercise(target);
       return result;
     } catch (error) {
       const failure = error as { status?: number; data?: { data?: { code?: string } } };
+      // A transport failure, timeout or server error may follow a committed write.
+      if (failure.status && failure.status >= 400 && failure.status < 500 && failure.status !== 408)
+        delivery?.settle();
       if (failure.status === 409) {
-        await refresh();
+        await refreshExercise(target);
         return t("trackExercise.closed");
       }
       if (failure.status === 429) return t("run.limited");
