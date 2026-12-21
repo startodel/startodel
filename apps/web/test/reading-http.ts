@@ -1333,6 +1333,12 @@ export function readingHttpTests(
       translation: "up_to_date",
       lang: "ru",
     });
+    const outline = [
+      { id: lesson.id, title: "Остановка", lang: "ru" },
+      { id: staleLesson.id, title: "Смещение", lang: "ru" },
+      { id: missing.id, title: "Gap", lang: "en" },
+    ];
+    expect(graph.programme).toMatchObject(outline);
     const defaultPage = await fetch(env().origin + "/ru/tracks/" + track.slug, {
       headers: { cookie, accept: "text/html" },
     });
@@ -1341,6 +1347,7 @@ export function readingHttpTests(
 
     const viewed = await (await api("/api/lessons/" + lesson.id, "ru", track.slug)).json();
     expect(viewed.readingLanguage).toBe("ru");
+    expect(viewed.programme).toMatchObject(outline);
     expect(viewed.lesson).toMatchObject({
       title: "Остановка",
       translation: "up_to_date",

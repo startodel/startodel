@@ -580,6 +580,90 @@ describe.skipIf(!url)("translations", () => {
     await assertPreview("en", "ru", "Цикл"); // A stored but unpublished Translation is not shown.
   });
 
+  test("Lesson summaries select only text metadata and keep the Track's language permissions", async () => {
+    const topic = await alice.upsertTopic({ slug: "outline", title: "Тема", language: "ru" });
+    const translatedTrack = await alice.createTrack({
+      title: "Обзор",
+      language: "ru",
+      availableLanguages: ["ru", "en"],
+    });
+    const originalTrack = await alice.createTrack({ title: "Только русский", language: "ru" });
+    async function lesson(position: number, title: string) {
+      return (await alice.createLesson({
+        topicId: topic.id,
+        title,
+        summary: "Исходное описание",
+        blocks: [{ id: "opening", type: "theory", markdown: "Источники." }],
+        position,
+      }))!;
+    }
+    const current = await lesson(1, "Актуальный");
+    const stale = await lesson(2, "Устаревший");
+    const missing = await lesson(3, "Без перевода");
+    await alice.updateLesson(
+      current.id,
+      {
+        title: "Current",
+        blocks: [{ id: "opening", type: "theory", markdown: "Translated content." }],
+      },
+      "en",
+    );
+    await alice.updateLesson(stale.id, { summary: "Earlier translation." }, "en");
+    await alice.updateLesson(stale.id, { title: "Обновлённый" });
+
+    for (const track of [translatedTrack, originalTrack]) {
+      await alice.attachTopics(track.id, [topic.slug]);
+      await alice.setTrackVisibility(track.id, "public", true);
+    }
+
+    const selects: string[] = [];
+    const reader = forAuditTestUser(
+      drizzle({
+        client: db.$client,
+        schema,
+        logger: { logQuery: (sql) => selects.push(sql) },
+      }),
+      owners[1]!,
+    );
+    const authorRows = await alice.listLessonSummaries(topic.id);
+    // Without an Enrollment the learner has no access to the Topic.
+    expect(await reader.listLessonSummaries(topic.id)).toEqual([]);
+    await reader.enrollTrack(handle, translatedTrack.slug);
+    await reader.enrollTrack(handle, originalTrack.slug);
+    const read = await reader.markLessonRead(current.id);
+    const rows = await reader.listLessonSummaries(topic.id);
+    expect(rows.map((row) => row.id)).toEqual([current.id, stale.id, missing.id]);
+
+    selects.length = 0;
+    expect(await reader.presentLessonSummaries(rows, "ru", translatedTrack.id)).toEqual(
+      rows.map((row) => ({ ...row, translation: "original" })),
+    );
+    expect(selects).toEqual([]);
+
+    const localized = await reader.presentLessonSummaries(rows, "en", translatedTrack.id);
+    expect(localized).toEqual([
+      { ...rows[0], title: "Current", readAt: read?.readAt, translation: "up_to_date" },
+      { ...rows[1], summary: "Earlier translation.", translation: "stale" },
+      { ...rows[2], translation: "missing" },
+    ]);
+    expect(selects).toHaveLength(1);
+    expect(selects[0]).toContain('from "lesson_translations"');
+    expect(selects[0]).not.toMatch(/"(blocks|terms|created_at|updated_at)"|xmin/);
+
+    expect(await reader.presentLessonSummaries(rows, "en", originalTrack.id)).toEqual(
+      rows.map((row) => ({ ...row, translation: "missing" })),
+    );
+    // The author's preview is allowed to see their Translation even on the original-only Track.
+    expect(await alice.presentLessonSummaries(authorRows, "en", originalTrack.id)).toEqual(
+      localized.map((row) => ({ ...row, readAt: null })),
+    );
+
+    const full = (await reader.getLesson(current.id))!;
+    expect((await reader.lessonReading(full, "en", translatedTrack.id)).lesson.blocks).toEqual([
+      { id: "opening", type: "theory", markdown: "Translated content." },
+    ]);
+  });
+
   test("the Reading Language is remembered per Track and leaves the learning record alone", async () => {
     const track = await alice.createTrack({
       title: "Loops",
