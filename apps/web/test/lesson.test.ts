@@ -25,7 +25,8 @@ test.each([
   (read, topicComplete, quizPending, status) => {
     expect(lessonEndAction({ ...context, read, topicComplete, quizPending }, t)).toEqual({
       status,
-      description: "Next Lesson: Timers",
+      label: "Next Lesson",
+      title: "Timers",
       review: undefined,
       to: { path: "/lessons/second", query: { track: "node" } },
       back: "/topics/events",
@@ -39,7 +40,8 @@ test.each([true, false])(
   (read) => {
     const review = { title: "Events", href: "/reviews/events/practice?track=node" };
     expect(lessonEndAction({ ...context, read, secondaryReview: review }, t)).toMatchObject({
-      description: "Next Lesson: Timers",
+      label: "Next Lesson",
+      title: "Timers",
       to: { path: "/lessons/second", query: { track: "node" } },
       review: { label: "Review: Events", to: review.href },
       marks: !read,
@@ -47,11 +49,21 @@ test.each([true, false])(
   },
 );
 
+test("a pending Review is available while marking can create its destination", () => {
+  const secondaryReview = { title: "Events", href: null };
+  expect(lessonEndAction({ ...context, read: false, secondaryReview }, t).review).toEqual({
+    label: "Review: Events",
+    to: undefined,
+  });
+  expect(lessonEndAction({ ...context, read: true, secondaryReview }, t).review).toBeUndefined();
+});
+
 test("a stale study target pointing to this Lesson and a finished graph lead back to the Track", () => {
   for (const step of [{ ...context.step, lessonId: "first" }, { kind: "plan" }] as const) {
     for (const read of [true, false]) {
       expect(lessonEndAction({ ...context, read, step }, t)).toMatchObject({
-        description: "Track: Node",
+        label: "Track",
+        title: "Node",
         to: "/tracks/node",
         back: "/topics/events",
       });
@@ -60,7 +72,8 @@ test("a stale study target pointing to this Lesson and a finished graph lead bac
   expect(
     lessonEndAction({ ...context, track: undefined, step: { kind: "plan" } }, t),
   ).toMatchObject({
-    description: "Topic: Events",
+    label: "Topic",
+    title: "Events",
     to: "/topics/events",
     back: "/topics/events",
   });
@@ -70,7 +83,8 @@ test("an awaiting-author step opens its Track and names the chosen Topic", () =>
   expect(
     lessonEndAction({ ...context, step: { kind: "awaiting_author", title: "Scheduling" } }, t),
   ).toMatchObject({
-    description: "Awaiting a Lesson: Scheduling",
+    label: "Awaiting a Lesson",
+    title: "Scheduling",
     to: "/tracks/node",
     back: "/topics/events",
   });

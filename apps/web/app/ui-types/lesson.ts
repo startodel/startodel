@@ -37,17 +37,19 @@ export function lessonEndAction(
   function destination() {
     if (step.kind === "study" && step.lessonId !== lessonId)
       return {
-        description: t("lesson.nextLesson", { title: step.title }),
+        label: t("lesson.nextLesson"),
+        title: step.title,
         to: { path: "/lessons/" + step.lessonId, query: { track: track?.slug } },
       };
     if (track) {
-      const description =
-        step.kind === "awaiting_author" && step.title
-          ? t("lesson.awaitingLesson", { title: step.title })
-          : t("lesson.trackDestination", { title: track.title });
-      return { description, to: privateTrackPath(track.slug) };
+      const awaiting = step.kind === "awaiting_author" ? step.title : undefined;
+      return {
+        label: awaiting ? t("lesson.awaitingLesson") : t("lesson.trackDestination"),
+        title: awaiting || track.title,
+        to: privateTrackPath(track.slug),
+      };
     }
-    return { description: t("lesson.topicDestination", { title: topic.title }), to: back };
+    return { label: t("lesson.topicDestination"), title: topic.title, to: back };
   }
   const detail = quizPending
     ? t("lesson.quizPending")
@@ -57,12 +59,14 @@ export function lessonEndAction(
   return {
     status: read ? [t("lesson.read"), detail].filter(Boolean).join(" · ") : undefined,
     ...destination(),
-    review: secondaryReview
-      ? {
-          label: t("lesson.reviewDestination", { title: secondaryReview.title }),
-          to: secondaryReview.href ?? undefined,
-        }
-      : undefined,
+    // A first enrolled read can create the learner's Review destination.
+    review:
+      secondaryReview && (!read || secondaryReview.href)
+        ? {
+            label: t("lesson.reviewDestination", { title: secondaryReview.title }),
+            to: secondaryReview.href ?? undefined,
+          }
+        : undefined,
     back,
     marks: !read,
   };
