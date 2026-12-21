@@ -823,9 +823,11 @@ type QuizAttempt = typeof quizAttempts.$inferSelect;
 type QuizDelivery = NonNullable<QuizAttempt["submissionResult"]>;
 export type PracticeReceipt = {
   signature: string;
-  translatedLessons: string[];
-  results: (Pick<QuizAttempt, "lessonId" | "blockId" | "questionResults"> &
-    Pick<QuizDelivery, "feedback" | "reasks"> & { perQuestion: (boolean | null)[] })[];
+  results: (Pick<QuizDelivery, "feedback" | "reasks"> & {
+    attemptId: string;
+    translated?: true;
+    perQuestion: (boolean | null)[];
+  })[];
   box: number;
   dueAt: string;
   mastery: MasteryLevel;

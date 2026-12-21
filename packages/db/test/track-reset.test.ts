@@ -84,53 +84,68 @@ describe.skipIf(!url)("exclusive Track progress", () => {
     expect(await submit()).toBeUndefined();
   });
 
-  test("unpublishing a source translation also withdraws access to its replay", async () => {
-    const { track, lesson, topic } = fixture;
-    await db.$client.query("update tracks set available_languages=array['en','ru'] where id=$1", [
-      track.id,
-    ]);
-    await author.updateLesson(
-      lesson.id,
-      {
-        blocks: [
-          {
-            type: "quiz",
-            id: "buffer",
-            questions: [
-              {
-                prompt: "Когда продолжить?",
-                options: [{ text: "На close" }, { text: "На drain" }],
-                correctIndex: 1,
-                explanation: "Продолжай после drain.",
-              },
-            ],
-          },
-        ],
-      },
-      "ru",
-    );
-    await learner.enrollTrack(members[0]!.handle, track.slug);
-    await learner.markLessonRead(lesson.id);
-    const anchor = (await learner.getMastery(topic.id))!.topicId;
-    const { revision } = (await learner.getPractice(anchor, "ru", track.id))!;
-    const delivery = { id: randomUUID() };
-    const submit = () =>
-      learner.submitPractice(
-        anchor,
-        revision,
-        [{ lessonId: lesson.id, blockId: "buffer", answers: [1] }],
-        "ru",
+  test.each(["locale", "lesson translation", "quiz translation"] as const)(
+    "withdrawing the %s also withdraws access to its replay",
+    async (removed) => {
+      const { track, lesson, topic } = fixture;
+      await db.$client.query("update tracks set available_languages=array['en','ru'] where id=$1", [
         track.id,
-        delivery,
+      ]);
+      await author.updateLesson(
+        lesson.id,
+        {
+          blocks: [
+            {
+              type: "quiz",
+              id: "buffer",
+              questions: [
+                {
+                  prompt: "Когда продолжить?",
+                  options: [{ text: "На close" }, { text: "На drain" }],
+                  correctIndex: 1,
+                  explanation: "Продолжай после drain.",
+                },
+              ],
+            },
+          ],
+        },
+        "ru",
       );
-    expect(await submit()).toMatchObject({
-      results: [{ feedback: [{ explanation: "Продолжай после drain." }] }],
-    });
-    await db.$client.query("update tracks set available_languages=array['en'] where id=$1", [
-      track.id,
-    ]);
-    expect(await submit()).toBeUndefined();
-  });
+      await learner.enrollTrack(members[0]!.handle, track.slug);
+      await learner.markLessonRead(lesson.id);
+      const anchor = (await learner.getMastery(topic.id))!.topicId;
+      const { revision } = (await learner.getPractice(anchor, "ru", track.id))!;
+      const delivery = { id: randomUUID() };
+      const submit = () =>
+        learner.submitPractice(
+          anchor,
+          revision,
+          [{ lessonId: lesson.id, blockId: "buffer", answers: [1] }],
+          "ru",
+          track.id,
+          delivery,
+        );
+      expect(await submit()).toMatchObject({
+        results: [{ feedback: [{ explanation: "Продолжай после drain." }] }],
+      });
+      if (removed === "locale") {
+        await db.$client.query("update tracks set available_languages=array['en'] where id=$1", [
+          track.id,
+        ]);
+      } else if (removed === "lesson translation") {
+        await db.$client.query(
+          "delete from lesson_translations where lesson_id=$1 and language='ru'",
+          [lesson.id],
+        );
+      } else {
+        await db.$client.query(
+          "update lesson_translations set blocks=blocks - 'buffer', title='Буфер' where lesson_id=$1 and language='ru'",
+          [lesson.id],
+        );
+      }
+      expect(await submit()).toBeUndefined();
+    },
+  );
 
   test("a private note from another reader stays invisible", async () => {
     const { lesson, track } = fixture;

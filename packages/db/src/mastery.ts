@@ -92,10 +92,7 @@ export async function recordReview(
         correct: number;
         total: number;
         mastery: MasteryLevel;
-        delivery?: { id: string } & Pick<
-          PracticeReceipt,
-          "signature" | "results" | "translatedLessons"
-        >;
+        delivery?: { id: string } & Pick<PracticeReceipt, "signature" | "results">;
       },
   origin: "review" | "grill" = "review",
   at?: Date,
@@ -144,7 +141,6 @@ export async function recordReview(
           receipt: {
             signature: note.delivery.signature,
             results: note.delivery.results,
-            translatedLessons: note.delivery.translatedLessons,
             box: values.box,
             dueAt: values.dueAt.toISOString(),
             mastery: note.mastery,
