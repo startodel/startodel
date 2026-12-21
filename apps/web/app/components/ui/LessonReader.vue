@@ -200,6 +200,7 @@ useStudyOutline(() => props.study);
         <UiCodeBlock
           v-else-if="b.type === 'code'"
           :key="lessonId"
+          :index="i + 1"
           :block-id="b.id"
           :title="b.title"
           :code="b.code"

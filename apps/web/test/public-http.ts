@@ -489,7 +489,7 @@ export function publicHttpTests(
     const page = block.page();
     await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
     await block.getByRole("button", { name, exact: true }).press("Enter");
-    const drawer = page.locator(".s-modal--side[role=dialog]");
+    const drawer = page.locator(".s-modal--code[role=dialog]");
     await drawer.waitFor();
     return drawer;
   }
@@ -549,7 +549,7 @@ export function publicHttpTests(
     }
 
     const drawer = await openCode(workers, en.run.inspect);
-    await drawer.getByRole("heading", { name: group.entry }).waitFor();
+    await drawer.getByRole("heading", { name: en.block.code }).waitFor();
     await drawer.getByRole("tab", { name: "worker.js" }).click();
     expect(await drawer.locator("pre").innerText()).toContain("console.log('original')");
     expect(await workers.locator("pre").innerText()).toContain("new Worker");
@@ -592,8 +592,66 @@ export function publicHttpTests(
     await page.evaluate(() => document.fonts.ready);
     expect(await pre.textContent()).toBe(code);
     expect(await block.locator(".s-code__notes").count()).toBe(0);
+    expect(await block.locator(".s-program__status, .s-output").count()).toBe(0);
+    expect(await block.getByRole("textbox").count()).toBe(1);
+    const forecast = block.getByLabel(ru.run.forecast);
+    const skip = block.getByRole("button", { name: ru.run.skip, exact: true });
+    const run = block.getByRole("button", { name: ru.run.start, exact: true });
+    await forecast.fill("   ");
+    expect(await skip.isEnabled()).toBe(true);
+    expect(await run.count()).toBe(0);
+    await forecast.fill("1");
+    expect(await skip.count()).toBe(0);
+    expect(await run.isEnabled()).toBe(true);
+    await block.getByRole("button", { name: ru.run.clear }).press("Enter");
+    expect(await forecast.inputValue()).toBe("");
+    expect(await forecast.evaluate((el) => el === document.activeElement)).toBe(true);
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 844 });
+      await expect
+        .poll(async () => {
+          const box = (await block.boundingBox())!;
+          return {
+            width: box.width,
+            centered: Math.abs(box.x * 2 + box.width - width) < 1,
+            fits: box.y > 0 && box.y + box.height <= 845,
+            aligned:
+              width === 1440
+                ? Math.abs(box.y * 2 + box.height - 844) < 1
+                : Math.abs(box.y + box.height - 844) < 1,
+          };
+        })
+        .toEqual({ width: Math.min(656, width), centered: true, fits: true, aligned: true });
+      if (width === 390) {
+        // A phone keyboard can shrink and offset the visual viewport but leave 100dvh unchanged.
+        await forecast.focus();
+        await page.evaluate(() => {
+          const view = window.visualViewport!;
+          Object.defineProperties(view, {
+            height: { value: 381, configurable: true },
+            offsetTop: { value: 45, configurable: true },
+          });
+          view.dispatchEvent(new Event("resize"));
+        });
+        await expect
+          .poll(async () => {
+            const panel = (await block.boundingBox())!;
+            const field = (await forecast.boundingBox())!;
+            return (
+              panel.y >= 45 &&
+              panel.y + panel.height <= 427 &&
+              field.y > panel.y &&
+              field.y + field.height <= panel.y + panel.height + 1
+            );
+          })
+          .toBe(true);
+        await page.evaluate(() => {
+          const view = window.visualViewport!;
+          Reflect.deleteProperty(view, "height");
+          Reflect.deleteProperty(view, "offsetTop");
+          view.dispatchEvent(new Event("resize"));
+        });
+      }
       const rows = await pre.locator("code > span").evaluateAll((nodes) =>
         nodes.map((node) => {
           const style = getComputedStyle(node);
@@ -639,7 +697,7 @@ export function publicHttpTests(
     const next = page.locator("#lesson-block-plain");
     const before = await next.boundingBox();
     fake.result.stdout = "Result\n".repeat(200);
-    await block.getByRole("button", { name: ru.run.skip }).press("Enter");
+    await skip.press("Enter");
     await block.getByText(ru.run.finished, { exact: true }).waitFor();
     await block.locator(".s-program__status:focus").waitFor();
     expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -650,7 +708,14 @@ export function publicHttpTests(
     await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => scrollY)).toBe(pageY);
     expect((await next.boundingBox())!.y).toBe(before!.y);
-    const toggle = block.getByRole("button", { name: ru.run.notes, exact: true });
+    const close = block.getByRole("button", { name: ru.ui.close });
+    const closeBox = (await close.boundingBox())!;
+    expect(closeBox.y).toBeGreaterThan(0);
+    expect(closeBox.y + closeBox.height).toBeLessThan(480);
+    const toggle = block.getByRole("button", { name: ru.run.walkthrough, exact: true });
+    expect(await block.locator(".s-code__notes").count()).toBe(0);
+    await toggle.press("Enter");
+    await block.locator(".s-code__notes button:focus").waitFor();
     await toggle.click();
     expect(await block.locator(".s-code__notes").count()).toBe(0);
     expect((await next.boundingBox())!.y).toBe(before!.y);
@@ -667,6 +732,28 @@ export function publicHttpTests(
       "  log(2);\n",
     ]);
     expect(fake.requests[0]?.files[0]?.content).toBe(code);
+    await page.keyboard.press("Escape");
+    await page.locator("#lesson-block-one button:focus").waitFor();
+    expect(await page.evaluate(() => scrollY)).toBe(pageY);
+    expect((await next.boundingBox())!.y).toBe(before!.y);
+    const reopened = await openCode(page.locator("#lesson-block-one"), ru.run.tryIt);
+    expect(await reopened.locator(".s-output pre").textContent()).toBe(fake.result.stdout);
+    await page.keyboard.press("Escape");
+    const inspect = await openCode(next, ru.run.inspect);
+    const source = inspect.locator(".s-code__pre");
+    await source.locator("span[style]").first().waitFor();
+    expect(
+      await source.evaluate((el) => {
+        el.scrollLeft = 80;
+        return el.scrollLeft;
+      }),
+    ).toBe(80);
+    expect(
+      await inspect.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
   }, 30000);
 
   test("run-only runs the authored group without inputs, editing or a conflicting Prediction", async () => {
@@ -733,8 +820,8 @@ export function publicHttpTests(
     expect(await notes.count()).toBe(0);
     await skip.tap();
     await range.waitFor();
-    expect(await block.getByText(en.run.prediction).count()).toBe(0);
-    expect(await block.getByRole("button", { name: en.run.start, exact: true }).isEnabled()).toBe(
+    expect(await block.getByText(en.run.forecast).count()).toBe(0);
+    expect(await block.getByRole("button", { name: en.run.repeat, exact: true }).isEnabled()).toBe(
       true,
     );
     expect(await range.innerText()).toContain("Lines 1 to 2");
@@ -764,7 +851,7 @@ export function publicHttpTests(
     await page.keyboard.press("Escape");
     const editable = await openCode(page.locator("#lesson-block-edit"));
     expect(await editable.getByText(group.prediction).count()).toBe(0);
-    expect(await editable.getByLabel(en.run.prediction).count()).toBe(0);
+    expect(await editable.getByLabel(en.run.forecast).count()).toBe(0);
     await editable.getByRole("button", { name: "Edit copy" }).tap();
     const editor = editable.locator(".cm-content");
     await editor.click();
@@ -917,7 +1004,7 @@ export function publicHttpTests(
     const main = drawer.getByRole("tab", { name: /main.js.*entry/i });
     const worker = drawer.getByRole("tab", { name: "worker.js" });
     const lead = drawer.getByText("The worker logs the original text.");
-    const answer = drawer.getByRole("textbox", { name: en.run.prediction });
+    const answer = drawer.getByRole("textbox", { name: en.run.forecast });
     await drawer.getByRole("link", { name: "Sign in to run this code" }).waitFor();
     expect(await lead.isVisible()).toBe(true);
     expect(await answer.count()).toBe(0);
@@ -964,9 +1051,16 @@ export function publicHttpTests(
     await openCode(workers);
     expect(await drawer.locator(".cm-content").count()).toBe(0);
     expect(await lead.count()).toBe(0);
-    expect(await button("Run").isDisabled()).toBe(true);
+    expect(await button("Run").count()).toBe(0);
+    expect(await button(en.run.skip).isEnabled()).toBe(true);
+    expect(await drawer.getByRole("textbox").count()).toBe(1);
     await answer.fill("first\nsecond");
+    await button(en.run.stdin).click();
+    await drawer.getByRole("textbox", { name: en.run.stdin }).and(page.locator(":focus")).waitFor();
     await drawer.getByLabel(en.run.stdin).fill("21");
+    await button(en.run.hideInput).click();
+    expect(await drawer.getByRole("textbox").count()).toBe(1);
+    await button(en.run.hasInput).click();
     await page.keyboard.press("Escape");
     await openCode(workers);
     expect(await answer.inputValue()).toBe("first\nsecond");
@@ -1008,13 +1102,14 @@ export function publicHttpTests(
     expect(await drawer.innerText()).toContain("Worker ready");
     expect(await prediction.textContent()).toBe("first\nsecond");
     fake.result.stdout = "New output\n";
-    await button("Run").click();
+    await button(en.run.again).click();
     await drawer.getByText("New output").waitFor();
     expect(await prediction.textContent()).toBe("first\nsecond");
 
     await button(en.ui.close).click();
     await openCode(editable);
     await edit("first()");
+    await button(en.run.stdin).click();
     await drawer.getByLabel(en.run.stdin).fill("сыр\n123\n");
     await worker.click();
     await edit("second()");
@@ -1068,11 +1163,11 @@ export function publicHttpTests(
     fake.result.stdoutTruncated = true;
     fake.result.exitCode = null;
     expect(await drawer.getByText("Что выведет поток?").isVisible()).toBe(true);
-    expect(await button(ru.run.start).isDisabled()).toBe(true);
+    expect(await button(ru.run.start).count()).toBe(0);
     await button(ru.run.skip).click();
     await drawer.getByText(ru.run.outputLimit).waitFor();
-    expect(await drawer.getByText(ru.run.prediction).count()).toBe(0);
-    expect(await button(ru.run.start).isEnabled()).toBe(true);
+    expect(await drawer.getByText(ru.run.forecast).count()).toBe(0);
+    expect(await button(ru.run.again).isEnabled()).toBe(true);
     expect(await drawer.innerText()).toContain(ru.run.truncated);
 
     await page.keyboard.press("Escape");

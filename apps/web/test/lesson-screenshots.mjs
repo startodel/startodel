@@ -768,7 +768,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       const trigger = page
         .locator("#lesson-block-double")
         .getByRole("button", { name: run.tryIt, exact: true });
-      const block = page.getByRole("dialog", { name: program.title });
+      const block = page.getByRole("dialog", { name: (ru ? ruCopy : en).block.code });
       const button = (name) => block.getByRole("button", { name, exact: true });
       const capture = async (state) => {
         await page.mouse.move(0, 0);
@@ -785,35 +785,56 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       await trigger.click();
       await block.locator("pre span[style]").first().waitFor();
       assert.ok(await preview.isVisible());
+      await block.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       assert.ok(
         await block.evaluate((el) => {
           const rect = el.getBoundingClientRect();
           return (
-            el.classList.contains("s-modal--side") &&
-            rect.right === innerWidth &&
-            rect.height === innerHeight &&
+            el.classList.contains("s-modal--code") &&
+            rect.top > 0 &&
+            rect.bottom <= innerHeight + 1 &&
+            Math.abs(rect.x * 2 + rect.width - innerWidth) < 1 &&
+            (innerWidth === 390
+              ? rect.width === innerWidth && Math.abs(rect.bottom - innerHeight) < 1
+              : rect.width === 656 && Math.abs(rect.y * 2 + rect.height - innerHeight) < 1) &&
             el.scrollWidth <= el.clientWidth
           );
         }),
       );
       assert.equal((await next.boundingBox()).y, before.y);
-      if (predict) await block.getByLabel(run.prediction).fill("42");
-      else assert.equal(await block.getByLabel(run.prediction).count(), 0);
+      assert.equal(await block.locator(".s-program__status, .s-output").count(), 0);
+      assert.equal(await block.getByRole("textbox", { name: run.stdin }).count(), 0);
+      if (predict) await block.getByLabel(run.forecast).fill("42");
+      else assert.equal(await block.getByLabel(run.forecast).count(), 0);
       if (mode === "edit-code") {
         await button(run.editCopy).click();
         await block.locator(".cm-content").waitFor();
       } else assert.equal(await button(run.editCopy).count(), 0);
       if (mode === "run-only") assert.equal(await block.getByRole("textbox").count(), 0);
-      else await block.getByLabel(run.stdin).fill("21");
+      else {
+        await button(run.stdin).click();
+        await block.getByLabel(run.stdin).fill("21");
+        await button(run.hideInput).click();
+      }
       await capture(predict ? "before" : mode);
       runner.replies.push({ stdout: "42\n" });
       await button(run.start).click();
-      await block.locator(".s-output").getByText("42", { exact: true }).waitFor();
+      await block.locator(".s-output__streams").getByText("42", { exact: true }).waitFor();
       assert.equal(runner.requests.at(-1).stdin, mode === "run-only" ? "" : "21");
       assert.equal((await next.boundingBox()).y, before.y);
+      if (predict) {
+        await capture("after");
+        assert.equal(await block.locator(".s-program__prediction pre").textContent(), "42");
+        await button(run.walkthrough).press("Enter");
+        const notes = block.locator(".s-code__notes button");
+        await notes.first().and(page.locator(":focus")).waitFor();
+        await notes.last().press("Enter");
+        assert.equal(await block.locator(".s-code__row.is-active").getAttribute("data-line"), "2");
+        await block.locator('.s-code__row[data-line="1"]').click();
+        assert.equal(await notes.first().getAttribute("aria-pressed"), "true");
+      }
       assert.ok(await block.locator(".s-code__notes").isVisible());
-      if (predict) await capture("after");
-      await button(run.notes).click();
+      await button(predict ? run.walkthrough : run.notes).click();
       assert.equal(await block.locator(".s-code__notes").count(), 0);
       assert.equal((await next.boundingBox()).y, before.y);
       await page.keyboard.press("Escape");

@@ -13,13 +13,13 @@ import {
  * A dialog. It traps focus, closes on Escape and returns focus to the control that opened it.
  * Supply a trigger slot to let the dialog manage its opener.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string;
     /** One sentence under the title. Screen readers announce it when the dialog opens. */
     description?: string;
     /** A side panel fills the phone. A nav panel shares the first row with its close button. */
-    size?: "sm" | "md" | "lg" | "fullscreen" | "side" | "nav";
+    size?: "sm" | "md" | "lg" | "fullscreen" | "side" | "nav" | "code";
     /** Render the panel in the page flow. For documentation only. */
     inline?: boolean;
   }>(),
@@ -27,6 +27,34 @@ withDefaults(
 );
 const open = defineModel<boolean>("open", { default: false });
 const layer = useLayer();
+// Mobile keyboards can shrink and pan the visual viewport without changing 100dvh.
+const codeViewport = shallowRef<Record<string, string>>();
+watchEffect((cleanup) => {
+  if (!import.meta.client || props.size !== "code" || !open.value) return;
+  const view = window.visualViewport;
+  if (!view) return;
+  function measure() {
+    codeViewport.value =
+      view && view.scale === 1
+        ? { "--_visible": view.height + "px", "--_offset": view.offsetTop + "px" }
+        : undefined;
+  }
+  function resize() {
+    measure();
+    const field = document.activeElement;
+    if (!(field instanceof HTMLTextAreaElement) || !field.closest(".s-modal--code")) return;
+    nextTick(() => {
+      if (field === document.activeElement) field.scrollIntoView({ block: "nearest" });
+    });
+  }
+  measure();
+  view.addEventListener("resize", resize);
+  view.addEventListener("scroll", measure);
+  cleanup(() => {
+    view.removeEventListener("resize", resize);
+    view.removeEventListener("scroll", measure);
+  });
+});
 </script>
 <template>
   <div
@@ -49,21 +77,22 @@ const layer = useLayer();
   <DialogRoot v-else v-model:open="open">
     <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
     <DialogPortal :to="layer">
-      <DialogOverlay class="s-modal__scrim" />
+      <DialogOverlay class="s-modal__scrim" :class="{ 's-modal__scrim--code': size === 'code' }" />
       <DialogContent
         class="s-modal"
         :class="'s-modal--' + size"
+        :style="codeViewport"
         :aria-describedby="description ? undefined : ''"
       >
         <header class="s-modal__header">
-          <DialogTitle class="s-modal__title" :class="{ 's-sr': size === 'nav' }">{{
-            title
-          }}</DialogTitle>
+          <DialogTitle class="s-modal__title" :class="{ 's-sr': size === 'nav' }"
+            ><slot name="title">{{ title }}</slot></DialogTitle
+          >
           <DialogClose class="s-modal__close" :aria-label="$t('ui.close')"
             ><UiIcon name="x"
           /></DialogClose>
         </header>
-        <div class="s-modal__body" :tabindex="size === 'side' ? 0 : undefined">
+        <div class="s-modal__body" :tabindex="size === 'side' || size === 'code' ? 0 : undefined">
           <DialogDescription v-if="description" class="s-modal__description">{{
             description
           }}</DialogDescription>
@@ -223,5 +252,66 @@ const layer = useLayer();
   padding: var(--s-3) var(--s-5);
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
+}
+.s-root .s-modal__scrim--code {
+  backdrop-filter: blur(1px);
+}
+.s-root .s-modal--code {
+  --_w: 41rem;
+  --_height: var(--_visible, 100dvh);
+  top: calc(var(--_offset, 0px) + var(--_height) / 2);
+  max-height: calc(var(--_height) - var(--s-12));
+  border: 0;
+}
+.s-root .s-modal--code .s-modal__header {
+  flex: none;
+  padding: var(--s-4) var(--s-5) var(--s-2) var(--s-6);
+  border: 0;
+}
+.s-root .s-modal--code .s-modal__close {
+  flex: none;
+}
+.s-root .s-modal--code .s-modal__title {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  color: var(--s-stone);
+  font: 610 var(--s-text-lg) / 1.4 var(--s-font-read);
+}
+.s-root .s-modal--code .s-modal__body {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0 var(--s-6) var(--s-6);
+  overscroll-behavior: contain;
+  outline-offset: -3px;
+  color: var(--s-ink);
+}
+.s-root .s-modal--code .s-modal__description {
+  font: 560 var(--s-text-xl) / 1.45 var(--s-font-read);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: var(--s-ink);
+}
+@media (max-width: 42rem) {
+  .s-root .s-modal--code {
+    width: 100%;
+    top: calc(var(--_offset, 0px) + var(--_height));
+    translate: -50% -100%;
+    max-height: calc(var(--_height) - var(--s-3) - env(safe-area-inset-top));
+    border-radius: var(--s-radius-lg) var(--s-radius-lg) 0 0;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  .s-root .s-modal--code[data-state="open"] {
+    animation-name: s-fade-in;
+  }
+  .s-root .s-modal--code .s-modal__header {
+    padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4);
+  }
+  .s-root .s-modal--code .s-modal__body {
+    padding: 0 var(--s-4) calc(var(--s-5) + env(safe-area-inset-bottom));
+  }
+  .s-root .s-modal--code .s-modal__description {
+    font-size: var(--s-text-lg);
+    text-wrap: pretty;
+  }
 }
 </style>

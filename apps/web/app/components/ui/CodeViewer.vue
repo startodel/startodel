@@ -6,6 +6,7 @@ const props = withDefaults(
     code: string;
     notes?: CodeNote[];
     hideNotes?: boolean;
+    externalToggle?: boolean;
     language?: string;
     title?: string;
     lineNumbers?: boolean;
@@ -42,12 +43,38 @@ const rows = computed(() =>
     };
   }),
 );
+// For a walkthrough with one note per line, the marker is the line number.
+const numberedNotes = computed(
+  () =>
+    annotations.value.length === plain.value.length &&
+    annotations.value.every((note) => note.start === note.number && note.end === note.number),
+);
 const selected = ref<string[]>([]);
 const hovered = ref<string[]>();
-const active = computed(() => hovered.value ?? selected.value);
+const active = computed(() => {
+  const first = annotations.value[0];
+  return hovered.value ?? (selected.value.length || !first ? selected.value : [first.id]);
+});
 function select(ids: string[]) {
   hovered.value = undefined;
   selected.value = ids;
+}
+function showNote(ids: string[]) {
+  select(ids);
+  const first = ids[0];
+  if (!first) return;
+  if (!window.getSelection()?.toString())
+    document.getElementById(first)?.scrollIntoView({ block: "nearest" });
+}
+function selectNote(id: string, line: number) {
+  select([id]);
+  const pre = viewport.value;
+  const row = pre?.querySelector<HTMLElement>(`[data-line="${line}"]`);
+  if (!row || !pre) return;
+  const target = row.getBoundingClientRect();
+  const frame = pre.getBoundingClientRect();
+  if (target.top < frame.top || target.bottom > frame.bottom)
+    pre.scrollTop += target.top - frame.top;
 }
 function tokenStyle(token: CodeToken) {
   return { color: token.color, fontStyle: token.italic ? "italic" : undefined };
@@ -90,7 +117,7 @@ onMounted(() =>
     <figcaption>
       <UiCodeBar :code="code" :language="language" :title="title" />
       <UiButton
-        v-if="annotated && !hideNotes"
+        v-if="annotated && !hideNotes && !externalToggle"
         variant="ghost"
         size="sm"
         :icon-right="showNotes ? 'chevron-up' : 'chevron-down'"
@@ -107,6 +134,7 @@ onMounted(() =>
         'can-scroll-left': fadeLeft,
         'can-scroll-right': fadeRight,
         's-code__trace': annotated,
+        's-code__walkthrough': numberedNotes,
       }"
     >
       <pre
@@ -125,7 +153,7 @@ onMounted(() =>
           :aria-describedby="row.ids.join(' ') || undefined"
           @mouseenter="hovered = row.ids"
           @mouseleave="hovered = undefined"
-          @click="select(row.ids)"
+          @click="showNote(row.ids)"
         ><span class="s-code__gutter"><button
           v-for="note in row.markers"
           :key="note.id"
@@ -136,7 +164,7 @@ onMounted(() =>
           @mouseenter="hovered = [note.id]"
           @mouseleave="hovered = row.ids"
           @focus="select([note.id])"
-          @click.stop="select([note.id])"
+          @click.stop="showNote([note.id])"
         ><span class="s-code__marker">{{ note.number }}</span></button></span><span class="s-code__source"><template v-if="lines?.[i]"><template
           v-for="(token, j) in lines[i]"
           :key="j"
@@ -154,11 +182,12 @@ onMounted(() =>
           :class="{ 'is-active': active.includes(note.id) }"
           @mouseenter="hovered = [note.id]"
           @mouseleave="hovered = undefined"
-          @focusin="select([note.id])"
-          @click="select([note.id])"
+          @focusin="selectNote(note.id, note.start)"
+          @click="selectNote(note.id, note.start)"
         >
           <button type="button" :aria-pressed="active.includes(note.id)">
-            <span class="s-code__marker">{{ note.number }}</span>{{ note.label }}
+            <span class="s-code__marker">{{ note.number }}</span
+            ><span :class="{ 's-sr': numberedNotes }">{{ note.label }}</span>
           </button>
           <UiProse :markdown="note.text" size="sm" />
         </li>
@@ -269,6 +298,26 @@ onMounted(() =>
 }
 .s-code__trace:has(.s-code__notes) .s-code__row {
   grid-template-columns: var(--s-control-sm) calc(var(--_digits) + var(--s-2)) minmax(0, 1fr);
+}
+.s-code__trace.s-code__walkthrough .s-code__row {
+  grid-template-columns: var(--s-control-sm) 0 minmax(0, 1fr);
+}
+.s-code__walkthrough .s-code__row::before {
+  content: none;
+}
+.s-code__walkthrough .s-code__notes > li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-1);
+  min-height: var(--s-control-sm);
+  padding-block: var(--s-2);
+}
+.s-code__walkthrough .s-code__notes button {
+  margin-block: calc((var(--s-6) - var(--s-control-sm)) / 2);
+}
+.s-code__walkthrough .s-code__notes :deep(.s-prose.s-prose--sm) {
+  font-size: var(--s-text-md);
 }
 .s-code__row::before {
   grid-area: 1 / 2;
