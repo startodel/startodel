@@ -94,6 +94,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return navigateTo(target("/"), { external: true, redirectCode: 302 });
   }
   if (path === "/consent" || path === "/flags") return;
+  // The Track programme and Exercises use their graph; the shell uses the Session.
+  // Their cabinet lookup above still checks access on every navigation.
+  if (kind === "tracks") return;
   me.value = await fetchMe();
   if (kind || to.meta.trackAuthorPage) return;
   if (/^\/login\/?$/.test(path)) return redirectEntry("/dashboard");

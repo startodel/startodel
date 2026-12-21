@@ -225,6 +225,9 @@ export function topicSelectionHttpTests(
           await tabs.getByRole("link", { name: "Exercises · 1" }).getAttribute("aria-current"),
         ).toBe("page");
         expect(await tasks.locator(".s-practice-next a").count()).toBe(1);
+        expect(
+          requests.filter((path) => path.startsWith("/api/cabinet/") || path === "/api/me"),
+        ).toEqual(["/api/cabinet/tracks/" + track.slug]);
         const toggle = tasks.locator(".s-practice-search");
         expect(await tasks.getByRole("searchbox").count()).toBe(0);
         await toggle.press("Enter");
@@ -370,8 +373,12 @@ export function topicSelectionHttpTests(
         const page = await browser.newPage({ viewport: { width: 420, height: 360 } });
         page.on("pageerror", (error: Error) => errors.push(error.message));
         let graphs = 0;
+        const guardRequests: string[] = [];
+        const cabinetPath = "/api/cabinet/tracks/" + track.slug;
         page.on("request", (req: { url: () => string }) => {
-          if (new URL(req.url()).pathname.endsWith("/graph")) graphs += 1;
+          const pathname = new URL(req.url()).pathname;
+          if (pathname.endsWith("/graph")) graphs += 1;
+          if (pathname === "/api/me" || pathname === cabinetPath) guardRequests.push(pathname);
         });
         const separator = cookie.indexOf("=");
         await page.context().addCookies([
@@ -384,11 +391,16 @@ export function topicSelectionHttpTests(
         const path = "/ru/tracks/" + track.slug;
         await page.goto(origin + "/ru/dashboard");
         const hydrated = "window.useNuxtApp?.().isHydrating === false";
-        await page.goto(origin + path + "?extra=kept");
+        await page.waitForFunction(hydrated);
+        guardRequests.length = 0;
+        const response = await page.goto(origin + path + "?extra=kept");
+        expect(response?.status()).toBe(200);
+        expect(await response!.text()).not.toContain('"mcpUrl"');
         await page.waitForFunction(hydrated);
         await page.locator(".s-course").waitFor();
         await expectPressed(page, "Alpha relay", true);
         expect(new URL(page.url()).searchParams.has("topic")).toBe(false);
+        const hydrationRequests = guardRequests.splice(0);
         const loadedGraphs = graphs;
         const started = await page.evaluate(() => performance.timeOrigin);
         const historyBefore = await page.evaluate(() => history.length);
@@ -401,6 +413,10 @@ export function topicSelectionHttpTests(
         // A DOM click does not scroll the way the test runner's pointer does.
         await betaButton.evaluate((button: HTMLButtonElement) => button.click());
         await page.waitForURL((url: URL) => url.searchParams.get("topic") === beta.id);
+        expect({ hydration: hydrationRequests, topic: guardRequests }).toEqual({
+          hydration: [cabinetPath],
+          topic: [cabinetPath],
+        });
         const address = new URL(page.url());
         expect(address.pathname).toBe(path);
         expect(address.searchParams.get("extra")).toBe("kept");
@@ -455,6 +471,23 @@ export function topicSelectionHttpTests(
         await page.waitForFunction(hydrated);
         await expectPressed(page, "Beta relay", true);
         expect(new URL(page.url()).searchParams.get("topic")).toBe("missing");
+        // Pages that consume the profile still fetch it on a real link navigation.
+        for (const [section, destination] of [
+          [".s-rail__nav", "/ru/dashboard"],
+          [".s-rail__nav", "/ru/settings"],
+          ["main", "/ru/settings/connect"],
+        ] as const) {
+          const [profile] = await Promise.all([
+            page.waitForResponse((response) => response.url() === origin + "/api/me"),
+            page
+              .locator(section + ' a[href="' + destination + '"]')
+              .first()
+              .click(),
+          ]);
+          await page.waitForURL(origin + destination);
+          expect(profile.status()).toBe(200);
+          expect((await profile.json()).user.id).toBe(user.id);
+        }
         expect(errors).toEqual([]);
       } finally {
         await browser.close();
