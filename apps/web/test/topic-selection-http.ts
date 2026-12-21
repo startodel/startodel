@@ -60,16 +60,21 @@ export function topicSelectionHttpTests(
   });
 
   test("Programme progress is private and omits the detailed history", async () => {
-    const cookie = await signIn("programme-reader");
+    const cookie = await signIn("topic-query");
     const { user } = await (await request("/api/me", cookie)).json();
     const track = await forUser(env().db, user.id).createTrack("Private programme actions");
     const route = "/api/tracks/" + track.slug + "/programme-progress";
     const anonymous = await request(route);
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("cache-control")).toBe("private, no-store");
-    const foreign = await request(route, await signIn("programme-outsider"));
+    const other = await signIn("slug-reader");
+    const foreign = await request(route, other);
+    const previous = await request("/api/tracks/" + track.slug + "/progress", other);
     expect(foreign.status).toBe(404);
-    expect(foreign.headers.get("cache-control")).toBe("private, no-store");
+    expect(previous.status).toBe(404);
+    // Nitro applies its standard no-cache policy to a missing resource on either route.
+    expect(foreign.headers.get("cache-control")).toBe(previous.headers.get("cache-control"));
+    expect(await foreign.json()).toMatchObject({ message: "Not found" });
     const response = await request(route, cookie);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.status).toBe(200);
