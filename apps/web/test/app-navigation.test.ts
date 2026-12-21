@@ -80,6 +80,10 @@ test("programme search keeps study order, Topic context and matching Lessons", (
   expect(programmeTopics(outline, "").map((t) => t.id)).toEqual(["one", "two"]);
   expect(programmeTopics(outline, "  СОБЫТИЯ ")).toMatchObject([{ id: "one", lessons }]);
   expect(programmeTopics(outline, "выз")).toMatchObject([{ id: "one", lessons: [lessons[0]] }]);
-  expect(programmeTopics(outline, "timers")).toMatchObject([{ id: "two", lessons: [] }]);
+  // Filtering by a Topic or a Lesson never renumbers the programme.
+  expect(programmeTopics(outline, "timers")).toMatchObject([
+    { id: "two", ordinal: 2, lessons: [] },
+  ]);
+  expect(programmeTopics(outline, "выз")[0]?.ordinal).toBe(1);
   expect(programmeTopics(outline, "unknown")).toEqual([]);
 });

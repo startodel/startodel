@@ -21,13 +21,29 @@ const panelOpen = ref(false);
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 const main = useTemplateRef("main");
 
+// Line wrapping above a visible Lesson Block can change when the pane moves.
+// Anchor the first visible Block heading without scrolling a page at its start.
+function readingAnchor(content: HTMLElement) {
+  if (!window.scrollY) return;
+  for (const block of content.querySelectorAll(".lesson__blocks > .s-block")) {
+    const top = block.getBoundingClientRect().top;
+    if (top >= window.innerHeight) break;
+    if (top >= 0) return { block, top };
+  }
+}
+
 // Lay out the reading column once at its destination, then move it from its previous
 // position. Animating grid tracks would reflow the Lesson at every intermediate width.
 async function setCollapsed(value: boolean) {
   const content = main.value!;
   const left = content.getBoundingClientRect().left;
+  const anchor = readingAnchor(content);
   collapsed.value = value;
   await nextTick();
+  if (anchor) {
+    const delta = anchor.block.getBoundingClientRect().top - anchor.top;
+    if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+  }
   content.style.transition = "none";
   const distance = left - content.getBoundingClientRect().left;
   content.style.translate = distance + "px";
@@ -69,7 +85,6 @@ async function setCollapsed(value: boolean) {
                 class="s-shell__panel"
                 :tracks="tracks"
                 :current-track="currentTrack"
-                :review="items.find((item) => item.id === 'reviews')"
                 @navigate="panelOpen = false"
               />
             </UiModal>
@@ -127,13 +142,14 @@ async function setCollapsed(value: boolean) {
 }
 .s-shell__panel.s-programme {
   max-height: min(50rem, calc(100dvh - var(--s-8) - 2px));
-  padding: var(--s-4) var(--s-2);
+  padding: var(--s-2) var(--s-1);
 }
-.s-shell__panel.s-programme:has(.s-programme__track) {
+.s-shell__panel.s-programme:has(.s-programme__action) {
   height: 100dvh;
+  background: var(--s-sidebar);
 }
 .s-shell__panel :deep(.s-programme__views) {
-  margin-right: calc(var(--s-control-sm) + var(--s-5));
+  padding-right: calc(2.75rem + var(--s-4));
 }
 .s-shell__skip {
   position: absolute;

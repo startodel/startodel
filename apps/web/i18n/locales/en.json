@@ -55,6 +55,10 @@
   },
   "nav": {
     "programme": "Track programme",
+    "search": "Search",
+    "searchTrack": "Search this Track",
+    "topicsRead": "{percent} of Topics read",
+    "matchedTopics": "Matching Topics · {count}",
     "searchProgramme": "Find a Topic or Lesson",
     "readingProgress": "{title} · {percent}% of Topics read",
     "clearSearch": "Clear search",
