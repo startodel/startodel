@@ -64,9 +64,14 @@ export function topicSelectionHttpTests(
     const { user } = await (await request("/api/me", cookie)).json();
     const track = await forUser(env().db, user.id).createTrack("Private programme actions");
     const route = "/api/tracks/" + track.slug + "/programme-progress";
-    expect((await request(route)).status).toBe(401);
-    expect((await request(route, await signIn("programme-outsider"))).status).toBe(404);
+    const anonymous = await request(route);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("cache-control")).toBe("private, no-store");
+    const foreign = await request(route, await signIn("programme-outsider"));
+    expect(foreign.status).toBe(404);
+    expect(foreign.headers.get("cache-control")).toBe("private, no-store");
     const response = await request(route, cookie);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       trackSlug: track.slug,
@@ -275,7 +280,7 @@ export function topicSelectionHttpTests(
         await tasks.waitFor();
         expect(
           requests.filter((path) =>
-            /\/(graph|progress|audit|analytics)$|^\/api\/topics\//.test(path),
+            /\/(graph|progress|programme-progress|audit|analytics)$|^\/api\/topics\//.test(path),
           ),
         ).toEqual([]);
         const errors: string[] = [];
@@ -288,6 +293,43 @@ export function topicSelectionHttpTests(
         expect(
           await tabs.getByRole("link", { name: "Задачи · 1" }).getAttribute("aria-current"),
         ).toBe("page");
+        // A slow new Track must not show links to the previous Track, even across a locale switch.
+        await tabs.getByRole("link", { name: "Программа" }).click();
+        await review.waitFor();
+        expect(await review.getAttribute("href")).toContain("/ru/reviews/" + first.id);
+        const other = await data.createTrack("Different programme");
+        const grill = (await data.startGrill({ trackId: other.id, title: "Different recall" }))!;
+        const otherPath = "/tracks/" + other.slug;
+        let allow!: () => void;
+        const hold = new Promise<void>((resolve) => {
+          allow = resolve;
+        });
+        const otherEndpoint = origin + "/api/tracks/" + other.slug + "/programme-progress";
+        await page.route(
+          otherEndpoint,
+          async (intercepted) => {
+            await hold;
+            await intercepted.continue();
+          },
+          { times: 1 },
+        );
+        try {
+          await Promise.all([
+            page.waitForRequest(otherEndpoint),
+            page.evaluate(
+              "window.useNuxtApp().$router.push(" + JSON.stringify("/ru" + otherPath) + ")",
+            ),
+          ]);
+          await page.getByRole("heading", { name: other.title, exact: true }).waitFor();
+          expect(await review.count()).toBe(0);
+        } finally {
+          allow();
+        }
+        await review.waitFor();
+        expect(await review.getAttribute("href")).toBe("/ru/grills/" + grill.id);
+        await page.evaluate("window.useNuxtApp().$router.push(" + JSON.stringify(otherPath) + ")");
+        await page.waitForURL(origin + otherPath);
+        await page.locator('.s-track-progress__next[href="/grills/' + grill.id + '"]').waitFor();
         expect(errors).toEqual([]);
       } finally {
         release();
