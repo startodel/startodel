@@ -15,7 +15,26 @@ type Work = {
   heartbeat: ReturnType<typeof setInterval>;
   timeout: ReturnType<typeof setTimeout>;
 };
+function publicSummary(summary: Job["summary"]) {
+  const { waiting: _waiting, ...rest } = summary;
+  return rest;
+}
 function snapshot(row: Job) {
+  const stored = row.summary.waiting;
+  const waiting =
+    row.status === "running" &&
+    stored &&
+    (stored.reason === "runner_rate_limited" || stored.reason === "runner_busy") &&
+    typeof stored.resumeAt === "string"
+      ? {
+          reason: stored.reason,
+          resumeAt: stored.resumeAt,
+          retryAfterSeconds: Math.max(
+            0,
+            Math.ceil((Date.parse(stored.resumeAt) - Date.now()) / 1000),
+          ),
+        }
+      : null;
   return {
     jobId: row.id,
     trackId: row.trackId,
@@ -28,7 +47,8 @@ function snapshot(row: Job) {
       completedExercises: row.completedExercises,
     },
     currentTarget: row.currentTarget,
-    summary: row.summary,
+    summary: publicSummary(row.summary),
+    waiting,
     error: row.error,
     createdAt: row.createdAt,
     startedAt: row.startedAt,
@@ -36,12 +56,25 @@ function snapshot(row: Job) {
     finishedAt: row.finishedAt,
   };
 }
-async function waitForRunner(stop: Interruption, signal: AbortSignal) {
+async function waitForRunner(
+  stop: Interruption,
+  signal: AbortSignal,
+  persist: (waiting: Job["summary"]["waiting"] | null) => Promise<void>,
+) {
   signal.throwIfAborted();
   if (stop.budgetCanFit === false) throw new Error("step_exceeds_runner_budget");
   if (stop.reason !== "runner_rate_limited" && stop.reason !== "runner_busy")
     throw new Error(stop.reason);
-  await sleep(Math.max(1, stop.retryAfterSeconds ?? 1) * 1000, undefined, { signal });
+  const waitMs = Math.max(1, stop.retryAfterSeconds ?? 1) * 1000;
+  await persist({
+    reason: stop.reason,
+    resumeAt: new Date(Date.now() + waitMs).toISOString(),
+  });
+  try {
+    await sleep(waitMs, undefined, { signal });
+  } finally {
+    if (!signal.aborted) await persist(null);
+  }
 }
 async function runWork({ data, row, control }: Work) {
   const { signal } = control,
@@ -74,6 +107,12 @@ async function runWork({ data, row, control }: Work) {
     if (!(await jobs.progress(row.id, { ...progress, summary, currentTarget })))
       throw new Error("job_ended");
   }
+  async function persistWait(waiting: Job["summary"]["waiting"] | null) {
+    if (waiting) summary.waiting = waiting;
+    else delete summary.waiting;
+    signal.throwIfAborted();
+    if (!(await jobs.progress(row.id, { summary }))) throw new Error("job_ended");
+  }
   await report(null);
   for (const block of blocks) {
     await report({ kind: "code_block_output", lessonId: block.lessonId, blockId: block.block.id });
@@ -81,7 +120,7 @@ async function runWork({ data, row, control }: Work) {
       signal.throwIfAborted();
       const result = await verifyOutputCandidate(data, block, signal, blockRows);
       if (result.stopped) {
-        await waitForRunner(result.stopped, signal);
+        await waitForRunner(result.stopped, signal, persistWait);
         continue;
       }
       if (result.cached) summary.codeBlocks.cached++;
@@ -115,7 +154,7 @@ async function runWork({ data, row, control }: Work) {
         const { result, stopped } = await verifyExerciseTarget(data, item, signal, fresh, show);
         fresh = false;
         if (stopped) {
-          await waitForRunner(stopped, signal);
+          await waitForRunner(stopped, signal, persistWait);
           continue;
         }
         findings = result?.findings ?? [];
