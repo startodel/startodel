@@ -93,8 +93,8 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     },
     {
       "type": "theory",
-      "title": "Check your result",
-      "markdown": "- The starting amount on the receipt is 0.\n- The amount after the first item is 3.\n- The printed total equals the last amount, 8.\n\nIn the next Lesson you will total a receipt with no items."
+      "title": "One more item",
+      "markdown": "If a third item goes on the receipt, add its price to the total so far, not to the price of the second item. What total would you carry if there were no items at all?"
     }
   ]
 }

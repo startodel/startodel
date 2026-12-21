@@ -5780,8 +5780,10 @@ export function learningMcpTests(
         );
         expect(description, name).toContain("create_track_exercise");
         expect(description, name).toMatch(
-          /2 to 4 Quiz questions.*practical tip.*three checkable statements.*next Lesson/i,
+          /2 to 4 Quiz questions.*practical tip.*End at the tip.*rule for a different case/i,
         );
+        expect(description, name).toMatch(/next Lesson only if/i);
+        expect(description, name).not.toMatch(/three (?:checkable|recap) statements/i);
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
         );

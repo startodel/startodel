@@ -239,8 +239,9 @@ test("every worked reference payload passes its content write schema", () => {
         for (const file of block.files ?? [block])
           expect(file.notes?.length, id).toBeGreaterThan(0);
       }
-      expect(blocks.at(-2), id).toMatchObject({ type: "callout", variant: "tip" });
-      expect(blocks.at(-1)?.type, id).toBe("theory");
+      const last = blocks.at(-1);
+      const tip = last?.type === "theory" ? blocks.at(-2) : last;
+      expect(tip, id).toMatchObject({ type: "callout", variant: "tip" });
     }
   }
 });
@@ -517,8 +518,12 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   expect(contract).toMatch(/previous Lesson.*Track’s goal/);
   expect(contract).toMatch(/at most three things.*Trace each one/);
   expect(contract).toMatch(/inside the Code Block.*`explanation`.*`notes`/);
-  expect(contract).toMatch(
-    /2 to 4 Quiz questions.*scenario.*practical `tip`.*three statements.*next Lesson/,
+  expect(contract).toMatch(/2 to 4 Quiz questions.*scenario.*practical `tip`/);
+  expect(contract).toMatch(/If the tip already.*different case, stop there/);
+  expect(contract).toMatch(/next Lesson only if/i);
+  expect(workflow("content-audit")).toMatch(/Hide the worked example.*nearby case/);
+  expect(workflow("content-audit")).toMatch(
+    /list of filenames, outputs or labels.*`yellow`.*not `green`/,
   );
   expect(lesson).toMatch(/Explain every unfamiliar operation and connect it to its effect/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);

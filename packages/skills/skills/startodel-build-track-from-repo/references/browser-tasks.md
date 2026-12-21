@@ -143,7 +143,7 @@ For optional practice after the Lesson, use the [timer Track Exercise](level-pai
     "type": "theory",
     "id": "recap",
     "title": "What to remember",
-    "markdown": "- Your current task runs to the end.\n- A timer delay sets the earliest time its work can run.\n- Code that needs the timer’s result belongs after that result is available.\n\nIn the next Lesson you will trace what happens when two timers are waiting."
+    "markdown": "A shorter timer delay cannot interrupt a running click handler. If the handler spends longer in its loop, the timer callback still has to wait for the handler to finish."
   }
 ]
 ```

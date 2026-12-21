@@ -93,12 +93,7 @@ This is Lesson 2 of “Before the vote” in the [roadmap](roadmap-skeleton.md).
       "type": "callout",
       "variant": "tip",
       "title": "Check the verb",
-      "markdown": "Underline the verb in a label. Try to point to a passage that supports that exact action."
-    },
-    {
-      "type": "theory",
-      "title": "Check your label",
-      "markdown": "- The agenda names the proposal.\n- The proposal could still have failed.\n- A record of approval would support the stronger claim.\n\nTry the same check on a different proposal before you accept a claim about the result."
+      "markdown": "Underline the verb in a label. For “approved,” look for a record of the decision; an agenda supports “proposed,” even when it names the same project."
     }
   ]
 }
@@ -179,11 +174,11 @@ Write the Topic summary as one short plain-text sentence naming the problem the 
 
 ### Three Lessons
 
-| Lesson and objective             | Problem and prediction                                                                   | Example, trace and name                                                                                                                                                                           | Practice and close                                                                                                                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Who supplies the row? (1)        | Theory bridges from reading chunks. Ask where the reader splits the row in `prediction`. | Code reads the six-byte file three bytes at a time. Code Notes trace the two pieces. Name Readable in theory.                                                                                     | Quiz on the cut and the source. Tip: quote each piece when printing it. Recap the byte count, cut and newline, then ask where the pieces should go.                                                                      |
-| Who takes the pieces? (2)        | Show two writes and ask what the completed copy prints in `prediction`.                  | Code writes both pieces, ends the stream and prints the finished copy. Code Notes trace their order in the copy. Name Writable, then use the Link activity to locate both file roles in the docs. | Quiz on the resulting row and the end signal. Tip: compare the last character of the two files. Recap the order, final newline and end signal, then introduce the need for capital letters.                              |
-| Where do the letters change? (3) | Ask which characters the uppercase step prints in `prediction`.                          | Code changes one chunk. Code Notes trace the callback. Name Transform, then introduce Duplex through a socket. Use the Diagram to compare the two paths.                                          | Quiz on choosing the middle step and tracing its output. Finish with the practical tip below and three checks: uppercase letters, unchanged comma, final newline. The next Lesson joins the three file-processing steps. |
+| Lesson and objective             | Problem and prediction                                                                   | Example, trace and name                                                                                                                                                                           | Practice and close                                                                                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who supplies the row? (1)        | Theory bridges from reading chunks. Ask where the reader splits the row in `prediction`. | Code reads the six-byte file three bytes at a time. Code Notes trace the two pieces. Name Readable in theory.                                                                                     | Quiz on the cut and the source. Tip: quote each piece when printing it. Ask whether a shorter chunk changes the row or just where it is cut.        |
+| Who takes the pieces? (2)        | Show two writes and ask what the completed copy prints in `prediction`.                  | Code writes both pieces, ends the stream and prints the finished copy. Code Notes trace their order in the copy. Name Writable, then use the Link activity to locate both file roles in the docs. | Quiz on the resulting row and the end signal. Tip: compare the last character of the two files. Show why changing the cut must not change the copy. |
+| Where do the letters change? (3) | Ask which characters the uppercase step prints in `prediction`.                          | Code changes one chunk. Code Notes trace the callback. Name Transform, then introduce Duplex through a socket. Use the Diagram to compare the two paths.                                          | Quiz on choosing the middle step and tracing its output. End at the practical tip below: test the middle step alone before adding the destination.  |
 
 ### Selected Blocks in teaching order
 
