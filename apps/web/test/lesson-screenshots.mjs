@@ -824,6 +824,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       assert.equal((await next.boundingBox()).y, before.y);
       if (predict) {
         await capture("after");
+        assert.ok(await button(width === 390 ? run.repeat : run.again).isEnabled());
         assert.equal(await block.locator(".s-program__prediction pre").textContent(), "42");
         await button(run.walkthrough).press("Enter");
         const notes = block.locator(".s-code__notes button");

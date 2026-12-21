@@ -1102,7 +1102,7 @@ export function publicHttpTests(
     expect(await drawer.innerText()).toContain("Worker ready");
     expect(await prediction.textContent()).toBe("first\nsecond");
     fake.result.stdout = "New output\n";
-    await button(en.run.again).click();
+    await button(en.run.repeat).click();
     await drawer.getByText("New output").waitFor();
     expect(await prediction.textContent()).toBe("first\nsecond");
 
@@ -1167,7 +1167,7 @@ export function publicHttpTests(
     await button(ru.run.skip).click();
     await drawer.getByText(ru.run.outputLimit).waitFor();
     expect(await drawer.getByText(ru.run.forecast).count()).toBe(0);
-    expect(await button(ru.run.again).isEnabled()).toBe(true);
+    expect(await button(ru.run.repeat).isEnabled()).toBe(true);
     expect(await drawer.innerText()).toContain(ru.run.truncated);
 
     await page.keyboard.press("Escape");
