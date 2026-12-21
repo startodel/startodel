@@ -5,7 +5,6 @@ import {
   overlayPublicBlocks,
   shownLanguage,
   publicReadingLanguage,
-  translationStatus,
   studyOrder,
   TrackSources,
   type PublicBlock,
@@ -317,20 +316,19 @@ export function sharedTrackReader(db: Connection, viewer?: string) {
         .where(and(publicTrack(db, undefined, slug, audience), eq(lessons.id, id)));
       if (!row) return;
       const reading = publicReadingLanguage(locale, row.primary);
-      const status = translationStatus(
-        row.original,
-        reading,
-        row.translated?.sourceRevision,
-        row.revision,
-      );
       return {
         id: row.id,
         title: row.translated?.title ?? row.title,
-        lang: shownLanguage(row.original, reading, status),
-        blocks: overlayPublicBlocks(row.blocks, row.translated?.blocks, status === "up_to_date", {
-          original: row.original,
-          reading,
-        }),
+        lang: row.translated ? reading : row.original,
+        blocks: overlayPublicBlocks(
+          row.blocks,
+          row.translated?.blocks,
+          row.translated?.sourceRevision === row.revision,
+          {
+            original: row.original,
+            reading,
+          },
+        ),
       };
     },
     lesson(login: string | undefined, slug: string, id: string, locale?: "en" | "ru") {
