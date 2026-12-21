@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { expect, test } from "vite-plus/test";
 import { createDatabase, forUser } from "@startodel/db";
@@ -23,6 +23,7 @@ test.skipIf(!url)("polling for the first owned or enrolled Track is one read", a
       .returning();
     const track = await forUser(db, owner!.id).createTrack("First Track");
     async function hasTrack(userId: string, expected: boolean) {
+      expect((await forUser(db, userId).getDashboard()).tracks.length > 0).toBe(expected);
       queries.length = 0;
       expect(await forUser(observed, userId).getDashboardOnboarding()).toEqual({
         hasTrack: expected,
@@ -34,7 +35,17 @@ test.skipIf(!url)("polling for the first owned or enrolled Track is one read", a
     }
     await hasTrack(owner!.id, true);
     await hasTrack(learner!.id, false);
+    await db
+      .update(schema.tracks)
+      .set({ visibility: "invite" })
+      .where(eq(schema.tracks.id, track.id));
+    await hasTrack(learner!.id, false);
     await db.insert(schema.enrollments).values({ trackId: track.id, userId: learner!.id });
+    await hasTrack(learner!.id, true);
+    await db
+      .update(schema.tracks)
+      .set({ visibility: "private" })
+      .where(eq(schema.tracks.id, track.id));
     await hasTrack(learner!.id, true);
     await forUser(db, learner!.id).leaveTrack(track.id);
     await hasTrack(learner!.id, false);

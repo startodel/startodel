@@ -43,11 +43,11 @@ useEmptyDashboardRefresh(
       () => null,
     );
     // Keep the last board on a transient probe failure. The next visible tick retries.
-    if (!status || signal.aborted) return;
+    if (!status || signal.aborted || data.value?.tracks.length) return;
     if (!status.hasTrack && data.value?.hasConnectedAgent === status.hasConnectedAgent) return;
     // Read the board first so the other requests see at least the first Track it saw.
-    await refresh();
-    await Promise.all([retryProgress(), retryReviews()]);
+    await refresh({ signal });
+    if (!signal.aborted) await Promise.all([retryProgress({ signal }), retryReviews({ signal })]);
   },
 );
 const levels = computed(() =>
