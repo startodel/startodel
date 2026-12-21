@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { publicBlock, shownLanguage } from "@startodel/core";
+import { shownLanguage } from "@startodel/core";
 import { pageLocale, privateTrackPath } from "../../../../shared/locale";
 import {
   publicLessonLanguages,
@@ -59,16 +59,10 @@ const firstLesson = topics[0]?.lessons[0];
 const { data: peek } = await useAsyncData("track-peek:" + slug + ":" + urlLanguage, async () => {
   if (!firstLesson) return null;
   try {
-    const lesson = await request(
-      `/api/public/catalog/tracks/${encodeURIComponent(slug)}/lessons/${encodeURIComponent(firstLesson.id)}`,
+    return await request(
+      `/api/public/catalog/tracks/${encodeURIComponent(slug)}/lessons/${encodeURIComponent(firstLesson.id)}/peek`,
       { query: { locale: urlLanguage } },
     );
-    return {
-      id: lesson.id,
-      title: lesson.title,
-      lang: lesson.shownLanguage,
-      blocks: lessonPeek(lesson.blocks.map(publicBlock)),
-    };
   } catch {
     return null;
   }

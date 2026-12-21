@@ -4,6 +4,7 @@ import {
   applyTermTranslation,
   overlayPublicBlocks,
   shownLanguage,
+  publicReadingLanguage,
   studyOrder,
   TrackSources,
   type PublicBlock,
@@ -19,7 +20,16 @@ import { readableTrack } from "./enrollment.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
 import { publicLinkTargets, type PublicLinkResource } from "./public-links.ts";
 import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
-import { profiles, users, tracks, trackTopics, topics, topicEdges, lessons } from "./schema.ts";
+import {
+  profiles,
+  users,
+  tracks,
+  trackTopics,
+  topics,
+  topicEdges,
+  lessons,
+  lessonTranslations,
+} from "./schema.ts";
 
 const author = { login: users.handle, name: users.name, avatarUrl: users.avatarUrl };
 const visible = eq(tracks.visibility, "public");
@@ -274,6 +284,52 @@ export function sharedTrackReader(db: Connection, viewer?: string) {
     },
     track(login: string | undefined, slug: string, locale?: "en" | "ru") {
       return db.transaction((tx) => readTrack(tx, login, slug, locale, audience), publicSnapshot);
+    },
+    // A cover already has its localized syllabus. Read just the selected Lesson and its
+    // published Translation, not the whole Track's language context or Lesson navigation.
+    async lessonPreview(slug: string, id: string, locale?: "en" | "ru") {
+      const [row] = await db
+        .select({
+          id: lessons.id,
+          title: lessons.title,
+          original: lessons.language,
+          primary: tracks.language,
+          revision: lessons.revision,
+          blocks: previewBlocks,
+          translated: {
+            sourceRevision: lessonTranslations.sourceRevision,
+            title: lessonTranslations.title,
+            blocks: lessonTranslations.blocks,
+          },
+        })
+        .from(tracks)
+        .innerJoin(trackTopics, eq(trackTopics.trackId, tracks.id))
+        .innerJoin(lessons, eq(lessons.topicId, trackTopics.topicId))
+        .leftJoin(
+          lessonTranslations,
+          and(
+            eq(lessonTranslations.lessonId, lessons.id),
+            eq(lessonTranslations.language, locale ?? tracks.language),
+            sql`${lessonTranslations.language} <> ${lessons.language} and ${lessonTranslations.language} = any(${tracks.availableLanguages})`,
+          ),
+        )
+        .where(and(publicTrack(db, undefined, slug, audience), eq(lessons.id, id)));
+      if (!row) return;
+      const reading = publicReadingLanguage(locale, row.primary);
+      return {
+        id: row.id,
+        title: row.translated?.title ?? row.title,
+        lang: row.translated ? reading : row.original,
+        blocks: overlayPublicBlocks(
+          row.blocks,
+          row.translated?.blocks,
+          row.translated?.sourceRevision === row.revision,
+          {
+            original: row.original,
+            reading,
+          },
+        ),
+      };
     },
     lesson(login: string | undefined, slug: string, id: string, locale?: "en" | "ru") {
       return db.transaction(

@@ -1,3 +1,4 @@
+import { lessonPeek } from "../../shared/lesson-peek";
 import { runnerConfigured } from "./runner";
 import { defineHandler, getRouterParam, type RequestEvent } from "nuxt/server";
 import { found, rowId } from "../utils/input";
@@ -42,4 +43,12 @@ export const publicLessonHandler = defineHandler(async (event) => {
     ),
   );
   return { ...lesson, runnerAvailable: runnerConfigured(useRuntimeConfig()) };
+});
+
+export const publicLessonPeekHandler = defineHandler(async (event) => {
+  const data = await trackReader(event);
+  const preview = found(
+    await data.lessonPreview(getRouterParam(event, "slug")!, rowId(event), publicUrlLocale(event)),
+  );
+  return { ...preview, blocks: lessonPeek(preview.blocks) };
 });

@@ -1,5 +1,7 @@
 import { forAuditTestUser } from "./audit-fixture.ts";
 import { randomInt } from "node:crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
+import * as schema from "@startodel/db/schema";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, publicReader, signInWithGitHub } from "@startodel/db";
@@ -523,6 +525,59 @@ describe.skipIf(!url)("translations", () => {
         { id: original.id, translationLanguages: [] },
       ]);
     }
+  });
+
+  test("the public cover reads one Lesson without reloading the syllabus or leaking Quiz keys", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Циклы", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Цикл",
+      blocks: [quiz],
+    }))!;
+    const track = await alice.createTrack({
+      title: "Циклы",
+      language: "ru",
+      availableLanguages: ["ru", "en"],
+    });
+    await alice.attachTopics(track.id, [topic.slug]);
+    await alice.updateLesson(
+      lesson.id,
+      {
+        title: "Loop",
+        blocks: [
+          { ...quiz, questions: [{ ...quiz.questions[0]!, prompt: "Which ends the loop?" }] },
+        ],
+      },
+      "en",
+    );
+    await alice.setTrackVisibility(track.id, "public", true);
+    const selects: string[] = [];
+    const reader = publicReader(
+      drizzle({
+        client: db.$client,
+        schema,
+        logger: {
+          logQuery(query) {
+            if (/^select /i.test(query)) selects.push(query);
+          },
+        },
+      }),
+    );
+    const assertPreview = async (locale: "ru" | "en", lang: string, title: string) => {
+      const full = (await reader.lesson(undefined, track.slug, lesson.id, locale))!;
+      selects.length = 0;
+      const preview = await reader.lessonPreview(track.slug, lesson.id, locale);
+      expect(selects).toHaveLength(1);
+      expect(selects[0]).not.toMatch(/track_translations|topic_translations|topic_edges/);
+      expect(preview).toEqual({ id: lesson.id, title, lang, blocks: full.blocks });
+      expect(JSON.stringify(preview)).not.toMatch(/correctIndex|sourceHash|break leaves the loop/);
+    };
+    await assertPreview("ru", "ru", "Цикл");
+    await assertPreview("en", "en", "Loop");
+    await alice.updateLesson(lesson.id, { summary: "Новое описание" });
+    await assertPreview("en", "en", "Loop"); // A stale but compatible Translation is still shown.
+    await alice.updateTrack(track.id, { availableLanguages: ["ru"] });
+    await assertPreview("en", "ru", "Цикл"); // A stored but unpublished Translation is not shown.
   });
 
   test("the Reading Language is remembered per Track and leaves the learning record alone", async () => {

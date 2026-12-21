@@ -1,6 +1,6 @@
 import type { PublicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
-import { lessonPeek } from "../app/utils/lesson-peek";
+import { lessonPeek } from "../shared/lesson-peek";
 
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 const question = (prompt: string) => ({ prompt, options: ["A", "B"] });
