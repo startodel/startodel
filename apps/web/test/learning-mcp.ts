@@ -5916,7 +5916,9 @@ export function learningMcpTests(
       expect(blocks[3]).toMatchObject({ id: "latency", variant: "production" });
       expect(blocks[3].markdown).toMatch(/Performance panel/);
       expect(blocks[3].markdown).not.toMatch(/which message|pick an order|predict/i);
-      expect(blocks.at(-1).markdown.match(/^- /gm)).toHaveLength(3);
+      expect(blocks.at(-1).markdown).toMatch(
+        /shorter timer delay cannot interrupt.*click handler/i,
+      );
       for (const block of blocks.filter((b: { type: string }) => b.type !== "quiz")) {
         expect(block.title).toMatch(/\S/);
         expect(block.title.length).toBeLessThanOrEqual(120);
