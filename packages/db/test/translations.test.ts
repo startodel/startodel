@@ -527,6 +527,125 @@ describe.skipIf(!url)("translations", () => {
     }
   });
 
+  test("a Practice answer reads one Quiz while the revision still covers every Lesson and visible Translation", async () => {
+    const topic = await alice.upsertTopic({
+      slug: "practice-projection",
+      title: "Loops",
+      language: "en",
+    });
+    const lessons = [];
+    const blocks = (i: number, translated: boolean) => [
+      { type: "theory", id: "read", markdown: "NO_TRANSFER_" + String(i).repeat(3000) },
+      ...[0, 1].map((j) => ({
+        ...quiz,
+        id: "q-" + j,
+        questions: [
+          {
+            ...quiz.questions[0]!,
+            prompt: (translated ? "Какой? " : "Which? ") + i + "/" + j,
+            explanation: (translated ? "Перевод " : "Original ") + i + "/" + j,
+          },
+        ],
+      })),
+    ];
+    for (let i = 0; i < 6; i++) {
+      const lesson = (await alice.createLesson({
+        topicId: topic.id,
+        title: "Lesson " + i,
+        blocks: blocks(i, false),
+      }))!;
+      lessons.push(lesson);
+      await alice.updateLesson(lesson.id, { blocks: blocks(i, true) }, "ru");
+    }
+    await alice.recordReviewResult(topic.id, "weak");
+    const statements: { text: string; values: unknown[] }[] = [];
+    const observed = forAuditTestUser(
+      drizzle({
+        client: db.$client,
+        schema,
+        logger: {
+          logQuery: (text, values) => {
+            if (/^select /i.test(text)) statements.push({ text, values });
+          },
+        },
+      }),
+      owners[0]!,
+    );
+    // Compare the actual projected rows of the two readers on the same PostgreSQL fixture.
+    async function selectedRows() {
+      const rows = [];
+      for (const q of statements.splice(0)) {
+        rows.push(...(await db.$client.query({ ...q, rowMode: "array" })).rows);
+      }
+      return JSON.stringify(rows);
+    }
+    const practice = (await observed.getPractice(topic.id, "ru"))!;
+    expect(practice.questions).toHaveLength(12);
+    const all = await selectedRows();
+    expect(all).toContain("NO_TRANSFER_");
+    const answer = {
+      lessonId: lessons[0]!.id,
+      blockId: "q-1",
+      questionIndex: 0,
+      revision: practice.revision,
+      response: { unknown: true } as const,
+    };
+    expect(await observed.checkPracticeAnswer(topic.id, answer, "ru")).toMatchObject({
+      explanation: "Перевод 0/1",
+    });
+    const one = await selectedRows();
+    expect(one).not.toContain("NO_TRANSFER_");
+    expect(one).not.toContain("Перевод 0/0");
+    expect(one).not.toContain("Original 5/1");
+    expect(Buffer.byteLength(one)).toBeLessThan(Buffer.byteLength(all) / 5);
+    expect(
+      await observed.checkPracticeAnswer(topic.id, { ...answer, blockId: "read" }, "ru"),
+    ).toBeUndefined();
+    expect(await selectedRows()).not.toContain("NO_TRANSFER_");
+    await alice.updateLesson(lessons[5]!.id, { summary: "Changed other Lesson" });
+    expect(await observed.checkPracticeAnswer(topic.id, answer, "ru")).toBe("stale");
+    expect(
+      await observed.checkPracticeAnswer(topic.id, { ...answer, blockId: "missing" }, "ru"),
+    ).toBe("stale");
+    const fresh = (await observed.getPractice(topic.id, "ru"))!;
+    await alice.updateLesson(lessons[5]!.id, { title: "Новый заголовок" }, "ru");
+    expect(
+      await observed.checkPracticeAnswer(topic.id, { ...answer, revision: fresh.revision }, "ru"),
+    ).toBe("stale");
+    const changed = {
+      ...quiz,
+      id: "q-1",
+      questions: [
+        {
+          ...quiz.questions[0]!,
+          prompt: "A different question?",
+          explanation: "Changed in English.",
+        },
+      ],
+    };
+    await alice.updateLessonBlock(lessons[0]!.id, "q-1", changed);
+    for (const language of ["ru", "de"]) {
+      // The RU overlay is now incompatible; there is no DE overlay.
+      const current = (await observed.getPractice(topic.id, language))!;
+      expect(
+        await observed.checkPracticeAnswer(
+          topic.id,
+          { ...answer, revision: current.revision },
+          language,
+        ),
+      ).toMatchObject({ explanation: "Changed in English." });
+    }
+    const empty = await alice.upsertTopic({ slug: "no-quiz", title: "Reading" });
+    await alice.createLesson({
+      topicId: empty.id,
+      title: "Read",
+      blocks: [{ type: "theory", markdown: "Text." }],
+    });
+    await alice.recordReviewResult(empty.id, "weak");
+    expect(await observed.checkPracticeAnswer(empty.id, answer, "ru")).toBeUndefined();
+    expect(await bob.checkPracticeAnswer(topic.id, answer, "ru")).toBeUndefined();
+  });
+
   test("the public cover reads one Lesson without reloading the syllabus or leaking Quiz keys", async () => {
     const topic = await alice.upsertTopic({ slug: "loops", title: "Циклы", language: "ru" });
     const lesson = (await alice.createLesson({

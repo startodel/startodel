@@ -257,6 +257,39 @@ export function translationVisibilityHttpTests(
         if (pub) expect(body, path).toContain(expected);
         else expect(body, path).not.toContain(marker);
       }
+      const path = "/api/reviews/" + anchor.id + "/practice";
+      const headers = {
+        cookie: learner.cookie,
+        origin: origin(),
+        "content-type": "application/json",
+        "x-startodel-track": track.id,
+        "x-startodel-locale": "en",
+      };
+      const practice = await (await fetch(origin() + path, { headers })).json();
+      const answerInput = {
+        revision: practice.revision,
+        lessonId: lesson.id,
+        blockId: "quiz",
+        questionIndex: 0,
+        response: { choice: 1, confidence: "sure" },
+      };
+      const check = (input: typeof answerInput) =>
+        fetch(origin() + path + "/check", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(input),
+        });
+      const checked = await check(answerInput);
+      expect(checked.status).toBe(200);
+      const prefix = pub ? marker : "Исходный";
+      expect(await checked.json()).toMatchObject({
+        correct: false,
+        explanation: prefix + " explanation",
+        optionFeedback: prefix + " feedback",
+      });
+      expect((await check({ ...answerInput, blockId: "absent" })).status).toBe(404);
+      expect((await check({ ...answerInput, questionIndex: 10 })).status).toBe(400);
+      expect((await check({ ...answerInput, revision: "0".repeat(64) })).status).toBe(409);
       // The practice query also serves check/submit; test explicit language independently
       // of the UI language resolver, which already picks the Track's primary language.
       const content = await learner.data.getPractice(anchor.id, "en", track.id);
