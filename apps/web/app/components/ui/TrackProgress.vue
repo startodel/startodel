@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import type { TrackProgress } from "../../ui-types/track";
+import type { ProgrammeProgress } from "../../ui-types/track";
 import type { LinkTarget } from "../../ui-types/nav";
 const props = defineProps<{
-  data?: TrackProgress;
+  data?: ProgrammeProgress;
   failed?: boolean;
   exampleTo?: LinkTarget;
   nextLesson?: string;
 }>();
 defineEmits<{ load: [] }>();
 const { t } = useI18n();
-const track = computed(() => props.data?.perTrack[0]);
 const next = computed(() => {
   const step = props.data?.nextStep;
   if (!step) return;
@@ -22,7 +21,7 @@ const next = computed(() => {
         title: step.topic.title,
         to: {
           path: "/lessons/" + step.topic.firstLessonId,
-          query: { track: track.value?.trackSlug },
+          query: { track: props.data?.trackSlug },
         },
       };
     case "review":
@@ -54,7 +53,7 @@ const next = computed(() => {
         ><UiButton @click="$emit('load')">{{ $t("common.retry") }}</UiButton></template
       >
     </UiNotice>
-    <template v-else-if="data && track">
+    <template v-else-if="data">
       <NuxtLinkLocale v-if="next" class="s-track-progress__next" :to="exampleTo ?? next.to">
         <UiIcon :name="next.icon" />
         <span class="s-label">{{ next.label }}</span>
@@ -80,7 +79,7 @@ const next = computed(() => {
               (review.hasQuiz
                 ? {
                     path: '/reviews/' + review.topicId + '/practice',
-                    query: { track: track.trackSlug },
+                    query: { track: data.trackSlug },
                   }
                 : '/reviews')
             "

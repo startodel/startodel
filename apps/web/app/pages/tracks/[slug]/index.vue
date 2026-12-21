@@ -17,9 +17,9 @@ const props = defineProps<{
 const data = toRef(props, "graph");
 const route = useRoute();
 // The graph already supplies the programme, next Lesson and exercise outcomes.
-// Fetch reviews and quiz history only after the client can display the Track.
+// Fetch only supplementary navigation after the client can display the Track.
 const progress = useLazyFetch(
-  `/api/tracks/${encodeURIComponent(String(route.params.slug))}/progress`,
+  () => `/api/tracks/${encodeURIComponent(String(route.params.slug))}/programme-progress`,
   {
     server: false,
   },

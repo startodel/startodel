@@ -287,24 +287,7 @@ export const sampleContentAudit = {
 };
 
 export const sampleTrackProgress = {
-  perTrack: [{ trackSlug: "node", readCount: 2, lessonCount: 3 }],
-  perTopic: [
-    {
-      topicId: "loop",
-      title: "Event loop",
-      readCount: 1,
-      lessonCount: 1,
-      level: 1,
-    },
-    {
-      topicId: "timers",
-      title: "Timers",
-      readCount: 1,
-      lessonCount: 2,
-      level: 1,
-    },
-  ],
+  trackSlug: "node",
   nextStep: { kind: "review", title: "Event loop", href: "/reviews" },
   dueReviews: [{ topicId: "loop", title: "Event loop", hasQuiz: true }],
-  trackExercises: { total: 3, solved: 1, solvedWithHelp: 1 },
-} satisfies import("../../ui-types/track").TrackProgress;
+} satisfies import("../../ui-types/track").ProgrammeProgress;

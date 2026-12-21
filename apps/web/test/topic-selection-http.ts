@@ -59,6 +59,22 @@ export function topicSelectionHttpTests(
     }
   });
 
+  test("Programme progress is private and omits the detailed history", async () => {
+    const cookie = await signIn("programme-reader");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const track = await forUser(env().db, user.id).createTrack("Private programme actions");
+    const route = "/api/tracks/" + track.slug + "/programme-progress";
+    expect((await request(route)).status).toBe(401);
+    expect((await request(route, await signIn("programme-outsider"))).status).toBe(404);
+    const response = await request(route, cookie);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      trackSlug: track.slug,
+      dueReviews: [],
+      nextStep: { kind: "plan" },
+    });
+  });
+
   test.runIf(!!chromePath())(
     "the Exercises count is in the first render and stays put through font loading and cached tab changes",
     async () => {
@@ -192,7 +208,12 @@ export function topicSelectionHttpTests(
           .addCookies([
             { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
           ]);
-        const endpoint = origin + "/api/tracks/" + track.slug + "/progress";
+        const fullProgress = origin + "/api/tracks/" + track.slug + "/progress";
+        const endpoint = origin + "/api/tracks/" + track.slug + "/programme-progress";
+        const detailedRequests: string[] = [];
+        page.on("request", (req) => {
+          if (req.url() === fullProgress) detailedRequests.push(req.url());
+        });
         await page.route(
           endpoint,
           async (route) => {
@@ -241,6 +262,7 @@ export function topicSelectionHttpTests(
         const review = page.locator(".s-track-progress__next");
         await review.waitFor();
         expect(await review.getAttribute("href")).toContain("/reviews/" + first.id + "/practice");
+        expect(detailedRequests).toEqual([]);
         expect(await page.getByRole("button", { name: /Quiz mistakes/ }).count()).toBe(0);
         expect(requests.filter((path) => /^\/api\/(tracks|topics)\//.test(path))).toEqual([]);
         await page.route(endpoint, (route) => route.fulfill({ status: 422 }), { times: 1 });

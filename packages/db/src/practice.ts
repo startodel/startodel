@@ -22,7 +22,7 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion, readableTopicTranslation } from "./translations.ts";
@@ -250,7 +250,12 @@ export async function nextDueReview(
   };
 }
 
-export function reviewsBefore(db: Connection, userId: string, before: Date, slugs?: string[]) {
+export function reviewsBefore(
+  db: Connection,
+  userId: string,
+  before: Date,
+  slugs?: string[] | SQLWrapper,
+) {
   return db
     .select({
       topicId: topics.id,

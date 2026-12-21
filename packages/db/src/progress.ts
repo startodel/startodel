@@ -7,7 +7,7 @@ import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
 import { nextDueReview } from "./practice.ts";
-import { trackProgressSummary } from "./track-progress.ts";
+import { programmeProgress, trackProgressSummary } from "./track-progress.ts";
 import { quizAttemptColumns, type CatalogKey, type Transaction } from "./owned.ts";
 import { recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
@@ -66,6 +66,17 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
     where ${mcpTokens.userId}=${userId} and ${mcpTokens.revokedAt} is null
       and ${mcpTokens.lastUsedAt} is not null) or ${hasOAuthConnection(userId)}`;
   const dueBefore = (now: Date) => startOfNextLocalDay(now, timeZone);
+  async function readTrackProgress<T>(
+    ref: CatalogKey,
+    read: (tx: Transaction, userId: string, ref: CatalogKey, before: Date) => Promise<T>,
+  ) {
+    const now = new Date();
+    await enrollLevelOneReviews(db, userId, now);
+    return db.transaction((tx) => read(tx, userId, ref, dueBefore(now)), {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    });
+  }
   async function trackProgress(tx: Transaction) {
     const completed = topicCompletedSql(tx, userId, trackTopics.topicId);
     return tx
@@ -238,14 +249,8 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    async getTrackProgress(ref: CatalogKey) {
-      const now = new Date();
-      await enrollLevelOneReviews(db, userId, now);
-      return db.transaction((tx) => trackProgressSummary(tx, userId, ref, dueBefore(now)), {
-        isolationLevel: "repeatable read",
-        accessMode: "read only",
-      });
-    },
+    getTrackProgress: (ref: CatalogKey) => readTrackProgress(ref, trackProgressSummary),
+    getProgrammeProgress: (ref: CatalogKey) => readTrackProgress(ref, programmeProgress),
     async getProgress() {
       await enrollLevelOneReviews(db, userId, new Date());
       return db.transaction(

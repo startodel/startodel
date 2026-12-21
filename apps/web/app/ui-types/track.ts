@@ -81,16 +81,8 @@ export interface TrackPageLinks {
   codes?: LinkTarget;
 }
 
-export interface TrackProgress {
-  perTrack: { trackSlug: string; readCount: number; lessonCount: number }[];
-  perTopic: {
-    topicId: string;
-    title: string;
-    level: number;
-    readCount: number;
-    lessonCount: number;
-  }[];
-  trackExercises?: { total: number; solved: number; solvedWithHelp: number };
+export interface ProgrammeProgress {
+  trackSlug: string;
   dueReviews: { topicId: string; title: string; hasQuiz: boolean }[];
   nextStep:
     | { kind: "review"; title: string; href: string }
