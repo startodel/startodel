@@ -690,7 +690,10 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await checkAccount(page);
   await page.setViewportSize(previous);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
-  await page.locator(".lesson-end").locator("button.lesson-end__next").click();
+  await page.locator(".lesson-end [data-mark-read]").click();
+  await page.getByRole("dialog", { name: ruCopy.lesson.read, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".lesson-end a.lesson-end__next").click();
   await page.waitForURL((url) => url.pathname !== "/ru/lessons/" + last.id);
   await railTrack.getByText("11%", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart);
@@ -909,8 +912,11 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     const status = footer.getByRole("status");
     const readLabel = messages.lesson.read + " · " + messages.lesson.quizPending;
     const forwardName = messages.lesson.nextLesson + " " + next.title;
-    // An unread Lesson renders the next action as a button. It marks this Lesson read, then leaves.
-    const forwardButton = footer.getByRole("button", { name: forwardName });
+    const forwardButton = footer.getByRole("button", {
+      name: messages.lesson.markRead,
+      exact: true,
+    });
+    const moment = page.getByRole("dialog", { name: messages.lesson.read, exact: true });
 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -981,26 +987,20 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       );
       assert.equal(await footer.getByRole("button").count(), 1);
       assert.ok(await forwardButton.isEnabled());
-      assert.equal(await forwardButton.getByText(next.title, { exact: true }).count(), 1);
       assert.equal(
         await forwardButton.getAttribute("aria-describedby"),
         await hint.getAttribute("id"),
       );
-      assert.equal(await footer.locator(".lesson-end__next").count(), 1);
+      assert.equal(await footer.locator(".lesson-end__next").count(), 0);
+      assert.equal(await footer.getByRole("link", { name: forwardName }).count(), 0);
       const navBox = await footer.getByRole("navigation").boundingBox();
       const nextBox = await forwardButton.boundingBox();
-      assert.ok(Math.abs(navBox.x - nextBox.x) <= 1);
-      assert.ok(Math.abs(navBox.width - nextBox.width) <= 1);
       const hintBox = await hint.boundingBox();
-      const backBox = await footer
-        .getByRole("link", { name: messages.lesson.toTopic })
-        .boundingBox();
-      assert.ok(hintBox.y >= nextBox.y + nextBox.height);
-      assert.ok(backBox.y >= hintBox.y + hintBox.height);
+      assert.ok(Math.abs(navBox.x - nextBox.x) <= 1 && nextBox.height >= 44);
+      assert.ok(hintBox.y + hintBox.height <= nextBox.y);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      assert.equal(await status.innerText(), "");
+      assert.equal(await status.count(), 0);
       assert.equal(await forwardButton.evaluate((el) => el.tagName), "BUTTON");
-      assert.equal(await footer.getByRole("link", { name: forwardName }).count(), 0);
       await capture("footer-unread", footer);
     }
 
@@ -1020,19 +1020,22 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       await footer.getByRole("alert").getByText(messages.lesson.readError).waitFor();
       assert.equal(new URL(page.url()).pathname, prefix + "/lessons/" + lesson.id);
       assert.ok(await forwardButton.isEnabled());
-      await page.waitForFunction(() =>
-        document.activeElement?.classList.contains("lesson-end__next"),
-      );
+      await page.waitForFunction(() => document.activeElement?.hasAttribute("data-mark-read"));
     }
     const [read] = await Promise.all([
       page.waitForResponse(
         (response) => response.url() === readUrl && response.request().method() === "POST",
       ),
-      page.waitForURL((url) => url.pathname === prefix + "/lessons/" + next.id),
       forwardButton.click(),
     ]);
     assert.ok(read.ok());
+    await moment.waitFor();
+    assert.equal(new URL(page.url()).pathname, prefix + "/lessons/" + lesson.id);
+    assert.ok(await moment.getByRole("link", { name: new RegExp(next.title) }).isVisible());
+    await page.keyboard.press("Escape");
+    await moment.waitFor({ state: "hidden" });
     await visit(path);
+    assert.equal(await moment.count(), 0);
     const forward = footer.getByRole("link", { name: forwardName });
     assert.equal(await status.count(), 1);
     assert.equal(await footer.getByRole("button").count(), 0);
@@ -1044,10 +1047,13 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       await page.setViewportSize({ width, height: 900 });
       await shot(`lesson-footer-read-${locale}-${width}`, { locator: footer });
     }
-    // Choosing the secondary action marks the last Lesson before its new Practice Quiz opens.
     await forward.click();
     const reviewName = messages.lesson.reviewDestination.replace("{title}", topic.title);
-    const review = footer.getByRole("button", { name: reviewName, exact: true });
+    await footer.getByRole("button", { name: messages.lesson.markRead, exact: true }).click();
+    await moment.waitFor();
+    await page.keyboard.press("Escape");
+    await moment.waitFor({ state: "hidden" });
+    const review = footer.getByRole("link", { name: reviewName, exact: true });
     await review.click();
     await page.waitForURL(
       (url) =>
@@ -1140,7 +1146,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await owner.addEdge(events.id, delivery.id);
   const lesson = await owner.createLesson({
     topicId: events.id,
-    title: "Порядок событий",
+    title: "Запусти независимые операции и дождись группы",
     blocks: [
       {
         type: "theory",
@@ -1172,8 +1178,31 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   });
   const next = await owner.createLesson({
     topicId: delivery.id,
-    title: "Запусти независимые операции и дождись группы",
+    title: "Необработанное отклонение: подписывайся на отказ вовремя",
     blocks: [{ type: "theory", markdown: "Получатель обрабатывает сообщения из очереди." }],
+  });
+  const released = await owner.createTrackExercise(track.id, {
+    unlockedBy: [lesson.id],
+    body: {
+      type: "exercise",
+      title: "Потерянная квитанция загрузки",
+      capstone: false,
+      difficulty: "easy",
+      introduction: "Проверь квитанцию.",
+      statement: {
+        goal: "Проверь квитанцию.",
+        requirements: [],
+        constraints: [],
+        examples: [],
+        estimatedMinutes: 3,
+      },
+      kind: "explain",
+      files: [],
+      checks: [],
+      hints: [],
+      rubric: ["Названа причина."],
+      explanation: "Событие доставки приходит после записи.",
+    },
   });
   await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 1], "ui");
   const lessonPath = (id) => "/ru/lessons/" + id + "?track=" + track.slug;
@@ -1185,90 +1214,73 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   const review = "/ru/reviews/" + events.id + "/practice?track=" + track.slug;
   const reviewName = ruCopy.lesson.reviewDestination.replace("{title}", events.title);
   const status = footer.getByRole("status");
-  const unlocked = ruCopy.lesson.unlocked.replace("{title}", delivery.title);
-  const primary = footer.locator("button.lesson-end__next");
+  const primary = footer.getByRole("button", { name: ruCopy.lesson.markRead, exact: true });
   const nextLink = footer.locator("a.lesson-end__next");
-  async function captureState(id, state, label, title) {
-    for (const theme of ["light", "dark"]) {
-      await page
-        .context()
-        .addCookies([{ name: "startodel-theme", value: theme, url: new URL(page.url()).origin }]);
-      await visit(lessonPath(id));
-      assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
-      await page.evaluate(() => document.fonts.ready);
-      const read = state === "read";
-      const nextAction = read ? nextLink : primary;
-      const due = footer.getByRole(read ? "link" : "button", { name: reviewName, exact: true });
-      const back = footer.getByRole("link", { name: ruCopy.lesson.toTopic, exact: true });
-      assert.equal(await footer.locator(".lesson-end__next").count(), 1);
-      assert.ok(await due.isVisible());
-      await nextAction.getByText(label, { exact: true }).waitFor();
-      await nextAction.getByText(title, { exact: true }).waitFor();
-      assert.equal(await footer.getByText(title, { exact: true }).count(), 1);
-      for (const width of [320, 390, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        const button = await nextAction.boundingBox();
-        const secondary = await due.boundingBox();
-        const topicLink = await back.boundingBox();
-        const nav = await footer.boundingBox();
-        assert.ok(Math.abs(button.width - nav.width) <= 1);
-        for (const box of [button, secondary, topicLink]) {
-          assert.ok(
-            box.height >= 44 && box.x >= nav.x - 1 && box.x + box.width <= nav.x + nav.width + 1,
-          );
-        }
-        assert.ok(secondary.y >= button.y + button.height);
-        assert.ok(topicLink.y >= button.y + button.height);
-        if (!read) {
-          const hint = await footer.getByText(ruCopy.lesson.markHint).boundingBox();
-          assert.ok(Math.abs(hint.x - button.x) <= 1);
-          assert.ok(hint.y >= button.y + button.height);
-          assert.ok(hint.y + hint.height <= secondary.y);
-        }
-        if (width < 400) {
-          assert.ok(topicLink.y >= secondary.y + secondary.height);
-          assert.ok(Math.abs(secondary.x - topicLink.x) <= 1);
-        } else {
-          assert.ok(topicLink.x >= secondary.x + secondary.width);
-        }
-        await nextAction.focus();
-        await page.keyboard.press("Tab");
-        assert.ok(await due.evaluate((el) => el === document.activeElement));
-        await page.keyboard.press("Tab");
-        assert.ok(await back.evaluate((el) => el === document.activeElement));
-        await back.blur();
-        await footer.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-        await page.mouse.move(0, 0);
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        await shot(`lesson-end-${state}-ru-${theme}-${width}`, { locator: footer });
-      }
+  const modal = page.getByRole("dialog", { name: ruCopy.lesson.read, exact: true });
+  for (const theme of ["light", "dark"]) {
+    await page
+      .context()
+      .addCookies([{ name: "startodel-theme", value: theme, url: new URL(page.url()).origin }]);
+    await visit(lessonPath(lesson.id));
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await nextLink.count(), 0);
+      assert.equal(await footer.locator(".lesson-end__review").count(), 0);
+      const mark = await primary.boundingBox();
+      const hint = await footer.getByText(ruCopy.lesson.markHint).boundingBox();
+      assert.ok(mark.height >= 44 && Math.abs(hint.x - mark.x) <= 1);
+      assert.ok(hint.y + hint.height <= mark.y);
+      await shot(`lesson-end-unread-ru-${theme}-${width}`, { locator: footer });
     }
   }
-  await captureState(lesson.id, "unread-review", ruCopy.lesson.nextLesson, next.title);
-  // Capture the live announcement before Next opens the newly unlocked Lesson.
-  await status.evaluate((el) => {
-    window.lessonAnnouncements = [];
-    new MutationObserver(() => window.lessonAnnouncements.push(el.textContent)).observe(el, {
-      childList: true,
-      subtree: true,
-      characterData: true,
-    });
-  });
   await primary.click();
-  await page.waitForURL((url) => url.pathname + url.search === lessonPath(next.id));
-  assert.ok(
-    await page.evaluate(
-      (text) => window.lessonAnnouncements.some((message) => message.includes(text)),
-      unlocked,
-    ),
-  );
+  await modal.waitFor();
+  await modal.evaluate(async (el) => {
+    await Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
+  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, lessonPath(lesson.id));
+  const destination = modal.getByRole("link", { name: new RegExp(next.title) });
+  assert.equal(await destination.getAttribute("href"), lessonPath(next.id));
+  const exercise = modal.getByRole("link", { name: /Потерянная квитанция загрузки/ });
+  assert.equal(await exercise.getAttribute("href"), "/ru/exercises/" + released.id);
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    for (const [width, height] of [
+      [320, 568],
+      [390, 844],
+      [1280, 800],
+      [1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const rect = await modal.boundingBox();
+      assert.ok(
+        rect.x >= 0 &&
+          rect.x + rect.width <= width &&
+          rect.y >= 0 &&
+          rect.y + rect.height <= height,
+      );
+      const card = await destination.boundingBox();
+      const taskCard = await exercise.boundingBox();
+      assert.ok(card.height >= 44 && taskCard.height >= 44);
+      assert.ok(Math.abs(card.x - rect.x - (rect.x + rect.width - card.x - card.width)) < 2);
+      assert.equal(taskCard.x, card.x);
+      assert.equal(taskCard.width, card.width);
+      await shot(`lesson-completion-ru-${theme}-${width}`, { fullPage: false });
+    }
+  }
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.classList.contains("lesson-end__next"));
   await visit(lessonPath(lesson.id));
   await status
     .getByText(ruCopy.lesson.read + " · " + ruCopy.lesson.quizPending, { exact: true })
     .waitFor();
   assert.equal(await footer.getByRole("link", { name: reviewName }).getAttribute("href"), review);
   assert.equal(await nextLink.getAttribute("href"), lessonPath(next.id));
-  await captureState(lesson.id, "read", ruCopy.lesson.nextLesson, next.title);
+  await shot("lesson-end-read-ru", { locator: footer });
   for (const prefix of ["", "/ru"]) {
     const ru = !!prefix;
     const { mastery } = ru ? ruCopy : en;
@@ -1297,8 +1309,21 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   assert.equal(await go.getAttribute("href"), lessonPath(next.id));
   await shot("track-header-topic-unlocked", { fullPage: false });
   await go.click();
-  await captureState(next.id, "last", ruCopy.lesson.trackDestination, track.title);
+  await page.waitForURL((url) => url.pathname + url.search === lessonPath(next.id));
+  await primary.waitFor();
+  assert.equal(await nextLink.count(), 0);
+  await shot("lesson-end-last-unread-ru", { locator: footer });
   await primary.click();
+  await modal.waitFor();
+  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, lessonPath(next.id));
+  const programme = modal.getByRole("link", { name: new RegExp(track.title) });
+  assert.equal(
+    await programme.getByText(ruCopy.lesson.completionProgramme, { exact: true }).count(),
+    1,
+  );
+  assert.equal(await modal.getByText(ruCopy.lesson.completionTask).count(), 0);
+  await shot("lesson-completion-last-ru", { fullPage: false });
+  await programme.click();
   await page.waitForURL((url) => url.pathname === "/ru/tracks/" + track.slug);
   // Return to the completed Topic after passing its Quiz. Its Review is still due.
   await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 0], "ui");
@@ -1308,6 +1333,12 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     .waitFor();
   assert.equal(await footer.getByRole("link", { name: reviewName }).getAttribute("href"), review);
   assert.equal(await nextLink.getAttribute("href"), "/ru/tracks/" + track.slug);
+  await visit("/ru/tracks/" + track.slug);
+  // This fixture now has a genuine Exercise to unlock. Reading and practice
+  // finish separately; keep both programme states covered.
+  await page.getByText(ruCopy.track.allRead, { exact: true }).waitFor();
+  await page.getByRole("link", { name: ruCopy.track.openPractice, exact: true }).waitFor();
+  assert.equal((await owner.revealTrackExerciseSolution(released.id)).outcome, "solved-with-help");
   await visit("/ru/tracks/" + track.slug);
   await page.getByText("Трек пройден", { exact: true }).first().waitFor();
   await shot("track-header-finished", { fullPage: false });

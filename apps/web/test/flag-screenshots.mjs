@@ -78,7 +78,7 @@ export async function checkLessonFlags({
   const workspace = "/lessons/" + lesson.id + "?track=" + track.slug;
   await visit(workspace);
   const end = page.locator(".lesson__end");
-  const popover = end.getByRole("button", { name: "Flag Lesson", exact: true });
+  const popover = end.getByRole("button", { name: "Leave feedback for the author", exact: true });
   await popover.waitFor();
   const flags = page.locator(".s-comments-trigger");
   assert.equal(await flags.count(), 3);

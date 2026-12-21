@@ -3,86 +3,99 @@ import type { lessonEndAction } from "../../ui-types/lesson";
 
 const props = defineProps<{
   action: ReturnType<typeof lessonEndAction>;
-  unlocked?: string[];
-  failed?: boolean;
-  marking?: "next" | "review";
+  failed?: "save" | "verify" | boolean;
+  marking?: boolean;
 }>();
-const emit = defineEmits<{ advance: [target: "next" | "review"] }>();
+const emit = defineEmits<{ advance: [target: "next"] }>();
 const hintId = useId();
 const nav = useTemplateRef("nav");
-let retryTarget: "next" | "review" | undefined;
+const completion = useTemplateRef("completion");
+let retryFocused = false;
 
-function advance(target: "next" | "review", event: MouseEvent) {
+function mark(event: MouseEvent) {
   if (!props.action.marks || props.marking) return;
-  retryTarget = event.currentTarget === document.activeElement ? target : undefined;
-  emit("advance", target);
+  retryFocused = event.currentTarget === document.activeElement;
+  emit("advance", "next");
 }
+function focusContinuation() {
+  const target = nav.value?.querySelector<HTMLElement>(".lesson-end__next") ?? completion.value;
+  target?.focus({ preventScroll: true });
+}
+defineExpose({ focusContinuation });
 
+watch(
+  () => props.action.marks,
+  (marks) => {
+    if (!marks && retryFocused && document.activeElement === document.body) focusContinuation();
+  },
+  { flush: "post" },
+);
 watch(
   () => props.failed,
   (failed) => {
-    if (!failed || !retryTarget || document.activeElement !== document.body) return;
-    nav.value?.querySelector<HTMLElement>('button[data-advance="' + retryTarget + '"]')?.focus();
+    if (failed && retryFocused && document.activeElement === document.body)
+      nav.value?.querySelector<HTMLElement>("[data-mark-read]")?.focus({ preventScroll: true });
   },
   { flush: "post" },
 );
 </script>
 <template>
-  <UiNotice v-if="failed" tone="danger" :title="$t('lesson.readError')" />
   <nav ref="nav" class="lesson-end" :aria-label="$t('topic.lessons')">
-    <div class="lesson-end__completion" role="status">
-      <p v-if="action.status" class="lesson-end__status">
-        <UiIcon name="check" />
-        <span>{{ action.status }}</span>
-      </p>
-      <p v-for="(title, i) in unlocked" :key="i">{{ $t("lesson.unlocked", { title }) }}</p>
-    </div>
-    <UiButton
-      class="lesson-end__next"
-      variant="ghost"
-      block
-      data-advance="next"
-      :to="action.marks ? undefined : action.to"
-      :loading="marking === 'next'"
-      :disabled="!!marking"
-      :aria-describedby="action.marks ? hintId : undefined"
-      @click="advance('next', $event)"
-    >
-      <span class="s-eyebrow lesson-end__label">{{ action.label }}</span>
-      <span class="lesson-end__title">{{ action.title }}</span>
-      <span class="lesson-end__arrow" aria-hidden="true">
-        <UiPending v-if="marking === 'next'" />
-        <UiIcon v-else name="arrow-right" />
-      </span>
-    </UiButton>
-    <p v-if="action.marks" :id="hintId" class="lesson-end__hint">{{ $t("lesson.markHint") }}</p>
-    <div
-      v-if="action.review || action.marks || action.to !== action.back"
-      class="lesson-end__links"
-    >
-      <UiButton
-        v-if="action.review"
-        class="lesson-end__review"
-        variant="ghost"
-        icon="review"
-        data-advance="review"
-        :to="action.marks ? undefined : action.review.to"
-        :loading="marking === 'review'"
-        :disabled="!!marking"
-        :aria-describedby="action.marks ? hintId : undefined"
-        @click="advance('review', $event)"
-      >
-        {{ action.review.label }}
+    <template v-if="action.marks">
+      <p :id="hintId" class="lesson-end__hint">{{ $t("lesson.markHint") }}</p>
+      <div class="lesson-end__actions">
+        <UiButton
+          class="lesson-end__mark"
+          data-mark-read
+          variant="primary"
+          icon="check"
+          :aria-describedby="hintId"
+          :loading="marking"
+          :disabled="marking"
+          @click="mark"
+        >
+          {{ failed === "verify" ? $t("lesson.verifyRead") : $t("lesson.markRead") }}
+        </UiButton>
+        <slot name="feedback" />
+      </div>
+      <UiNotice
+        v-if="failed"
+        class="lesson-end__error"
+        tone="danger"
+        :title="failed === 'verify' ? $t('lesson.verifyReadError') : $t('lesson.readError')"
+      />
+    </template>
+    <template v-else>
+      <div ref="completion" class="lesson-end__completion" role="status" tabindex="-1">
+        <p v-if="action.status" class="lesson-end__status">
+          <UiIcon name="check" />
+          <span>{{ action.status }}</span>
+        </p>
+      </div>
+      <UiButton class="lesson-end__next" variant="ghost" block :to="action.to">
+        <span class="s-eyebrow lesson-end__label">{{ action.label }}</span>
+        <span class="lesson-end__title">{{ action.title }}</span>
+        <span class="lesson-end__arrow" aria-hidden="true">
+          <UiIcon name="arrow-right" />
+        </span>
       </UiButton>
-      <NuxtLinkLocale
-        v-if="action.marks || action.to !== action.back"
-        class="lesson-end__back"
-        :to="action.back"
-      >
-        <UiIcon name="arrow-left" />
-        {{ $t("lesson.toTopic") }}
-      </NuxtLinkLocale>
-    </div>
+      <div v-if="action.review || action.to !== action.back" class="lesson-end__links">
+        <UiButton
+          v-if="action.review?.to"
+          class="lesson-end__review"
+          variant="ghost"
+          icon="review"
+          :to="action.review.to"
+        >
+          {{ action.review.label }}
+        </UiButton>
+        <NuxtLinkLocale v-if="action.to !== action.back" class="lesson-end__back" :to="action.back">
+          <UiIcon name="arrow-left" />
+          {{ $t("lesson.toTopic") }}
+        </NuxtLinkLocale>
+      </div>
+      <div v-if="$slots.feedback" class="lesson-end__feedback"><slot name="feedback" /></div>
+    </template>
   </nav>
 </template>
 <style scoped>
@@ -120,9 +133,6 @@ watch(
 }
 .lesson-end__next :deep(.s-button__text) {
   text-wrap: initial;
-}
-.lesson-end__next :deep(.s-button__pending) {
-  display: none;
 }
 .lesson-end__label,
 .lesson-end__title {
@@ -163,12 +173,34 @@ watch(
 .lesson-end__next:hover:not(:disabled) .lesson-end__arrow {
   background: var(--s-copper-hover);
 }
-.lesson-end__next:not(.is-loading):disabled .lesson-end__arrow {
-  background: var(--s-well);
-  color: var(--s-muted);
-}
 .lesson-end__hint {
-  margin-block-start: var(--s-1);
+  margin: 0 0 var(--s-3);
+  font-size: 0.875rem;
+}
+.lesson-end__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s-1) var(--s-5);
+}
+.lesson-end__actions :deep(.s-comments-trigger),
+.lesson-end__actions :deep(.s-button.lesson-end__mark) {
+  min-height: 2.875rem;
+}
+.lesson-end__actions :deep(.s-comments-trigger),
+.lesson-end__feedback :deep(.s-comments-trigger) {
+  font-size: 0.875rem;
+}
+.lesson-end__feedback,
+.lesson-end__error {
+  margin-block-start: var(--s-2);
+}
+@container lesson-end (max-width: 24rem) {
+  .lesson-end__actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 .lesson-end__links {
   display: flex;

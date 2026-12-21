@@ -1,7 +1,6 @@
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
-import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
 export async function checkReadingSurfaces(page) {
@@ -265,10 +264,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
                     exact: true,
                   }),
                 ]
-              : [
-                  footer.getByRole("link", { name: (locale === "en" ? en : ru).lesson.toTopic }),
-                  footer.locator("button.lesson-end__next"),
-                ];
+              : [footer.locator("[data-mark-read]")];
           const bounds = await footer.boundingBox();
           for (const button of buttons) {
             const box = await button.boundingBox();
@@ -570,9 +566,15 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
     if (reader === "owner") {
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
-      await footer
-        .getByRole("button", { name: en.lesson.nextLesson + " " + next.title, exact: true })
-        .click();
+      await footer.getByRole("button", { name: en.lesson.markRead, exact: true }).click();
+      const completion = page.getByRole("dialog", { name: en.lesson.read, exact: true });
+      await completion.waitFor();
+      assert.equal(new URL(page.url()).pathname, "/lessons/" + lesson.id);
+      const destination = completion.getByRole("link", {
+        name: en.lesson.completionNext + " " + next.title,
+        exact: true,
+      });
+      await destination.click();
       await page.waitForURL((url) => url.pathname === "/lessons/" + next.id);
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const status = footer.getByRole("status");

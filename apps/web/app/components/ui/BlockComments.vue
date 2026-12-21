@@ -7,7 +7,12 @@ import {
   type LessonFeedback,
 } from "../../ui-types/comments";
 
-const props = defineProps<{ feedback: LessonFeedback; blockId?: string; blockLabel?: string }>();
+const props = defineProps<{
+  feedback: LessonFeedback;
+  blockId?: string;
+  blockLabel?: string;
+  triggerLabel?: string;
+}>();
 const { t } = useI18n();
 const { options } = useFlagKinds();
 const id = useId();
@@ -27,7 +32,7 @@ const selected = computed(() => mine.value.find((f) => f.kind === kind.value));
 const label = computed(() =>
   props.blockLabel
     ? t("comments.flagBlock", { block: props.blockLabel })
-    : t("comments.flagLesson"),
+    : (props.triggerLabel ?? t("comments.flagLesson")),
 );
 watch(open, (value) => {
   if (value) {

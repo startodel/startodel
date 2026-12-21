@@ -14,6 +14,8 @@ const props = defineProps<{
   study?: StudyOutline;
   mastery?: number;
   feedback?: LessonFeedback;
+  /** The workspace footer places the same Lesson Feedback control beside its actions. */
+  feedbackInEnd?: boolean;
   title: string;
   /** The study time a list already shows for this Lesson. Without it the Blocks are counted. */
   minutes?: number;
@@ -277,8 +279,8 @@ useStudyOutline(() => props.study);
       <template v-if="!lock && ($slots.end || feedback || publicUrl)" #end>
         <UiLessonClarity v-if="feedback" :key="lessonId" :feedback="feedback" />
         <slot name="end" />
-        <div v-if="feedback || publicUrl" class="s-cluster lesson__feedback">
-          <UiBlockComments v-if="feedback" :feedback="feedback" />
+        <div v-if="(feedback && !feedbackInEnd) || publicUrl" class="s-cluster lesson__feedback">
+          <UiBlockComments v-if="feedback && !feedbackInEnd" :feedback="feedback" />
           <UiReportLink v-if="publicUrl" :public-url="publicUrl" />
         </div>
       </template>

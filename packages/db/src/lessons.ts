@@ -16,6 +16,7 @@ import {
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
+import { firstReadExerciseCandidate } from "./track-exercise-practice.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
@@ -1334,10 +1335,34 @@ export function lessonsForUser(db: Connection, userId: string) {
         );
       });
     },
-    markLessonRead(lessonId: string) {
+    markLessonRead(lessonId: string, completion?: { trackId?: string }) {
       return db.transaction(async (tx) => {
         const topic = await lockLessonTopic(tx, userId, lessonId);
         if (!topic) return undefined;
+        // The learner's Topic anchor already serializes Lesson evidence writes.
+        // An existing row with no readAt does not count as a prior read.
+        const previous = completion
+          ? (
+              await tx
+                .select({ readAt: lessonProgress.readAt })
+                .from(lessonProgress)
+                .where(
+                  and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessonId)),
+                )
+            )[0]
+          : undefined;
+        const firstRead = !!completion && !previous?.readAt;
+        const trackId = completion?.trackId;
+        // This lookup is optional. A savepoint lets a failed reward lookup
+        // fall back to just reading without aborting progress or Mastery.
+        const candidate =
+          firstRead && trackId
+            ? await tx
+                .transaction((scope) =>
+                  firstReadExerciseCandidate(scope, userId, trackId, lessonId),
+                )
+                .catch(() => undefined)
+            : undefined;
         const now = new Date();
         const [progress] = await tx
           .insert(lessonProgress)
@@ -1355,6 +1380,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         return {
           ...progress!,
           mastery: await raiseMastery(tx, userId, topic.anchorId, topic.topicId),
+          ...(completion && { firstRead, candidate }),
         };
       });
     },
