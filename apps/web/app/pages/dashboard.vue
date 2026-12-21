@@ -14,14 +14,27 @@ const agentPromptDismissed = useCookie<boolean>(
   },
 );
 const firstPrompt = useFirstTrackPrompt();
-const { data: featured } = await useFeaturedTrack();
-const browseTo = computed(() => featured.value?.to ?? "/u/" + useAppConfig().featuredTrack.handle);
 useHead({ title: t("nav.dashboard") });
+const boardRequest = useDashboard();
+const progressRequest = useFetch("/api/progress");
+const reviewRequest = useReviewQueue();
+const { data, error, refresh } = await boardRequest;
+const step = computed(() => data.value?.nextStep);
 const [
-  { data, error, refresh },
+  { data: featured },
   { data: progress, error: progressError, refresh: retryProgress },
   { data: reviews, error: reviewsError, refresh: retryReviews },
-] = await Promise.all([useDashboard(), useFetch("/api/progress"), useReviewQueue()]);
+] = await Promise.all([
+  useFeaturedTrack(
+    () =>
+      step.value?.kind === "first-track" ||
+      (step.value?.kind === "complete" && !step.value.practice),
+  ),
+  progressRequest,
+  reviewRequest,
+]);
+const profileTo = "/u/" + useAppConfig().featuredTrack.handle;
+const browseTo = computed(() => featured.value?.track?.to ?? profileTo);
 refreshWhenTimeZoneArrives(() => retryProgress());
 useEmptyDashboardRefresh(
   () => data.value?.tracks.length,
@@ -34,7 +47,6 @@ useEmptyDashboardRefresh(
 const levels = computed(() =>
   trackLevels(progress.value?.perTopic ?? [], progress.value?.edges ?? []),
 );
-const step = computed(() => data.value?.nextStep);
 const reviewDate = computed(() => {
   if (reviewsError.value || !reviews.value) return;
   const upcoming = reviews.value.upcoming[0];

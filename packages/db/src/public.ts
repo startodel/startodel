@@ -346,6 +346,29 @@ export function publicReader(db: Connection) {
     linkTargets(ref: PublicLinkResource, locale?: "en" | "ru") {
       return db.transaction((tx) => publicLinkTargets(tx, ref, locale), publicSnapshot);
     },
+    async featuredTrack(login: string, slug: string) {
+      // The Landing offers the first Lesson of the first Topic, not the first non-empty Topic.
+      const firstTopic = db
+        .select({ id: topics.id })
+        .from(trackTopics)
+        .innerJoin(topics, eq(topics.id, trackTopics.topicId))
+        .where(eq(trackTopics.trackId, tracks.id))
+        .orderBy(trackTopics.position, topics.slug)
+        .limit(1);
+      const firstLesson = db
+        .select({ id: lessons.id })
+        .from(lessons)
+        .where(eq(lessons.topicId, firstTopic))
+        .orderBy(lessons.position, lessons.id)
+        .limit(1);
+      const [track] = await db
+        .select({ slug: tracks.slug, firstLessonId: sql<string | null>`${firstLesson}` })
+        .from(tracks)
+        .innerJoin(users, eq(users.id, tracks.userId))
+        .innerJoin(profiles, eq(profiles.userId, users.id))
+        .where(and(visible, eq(tracks.slug, slug), eq(users.handle, login)));
+      return track;
+    },
     async profile(login: string, urlLocale?: "en" | "ru"): Promise<PublicProfile | undefined> {
       return db.transaction(async (tx) => {
         const [user] = await tx
