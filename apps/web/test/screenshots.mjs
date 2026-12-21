@@ -1096,7 +1096,10 @@ async function exercise() {
     assert.deepEqual(errors, []);
     return;
   }
-  const dashboardRequest = (r) => r.url() === origin + "/api/dashboard";
+  const onboardingRequest = (r) => r.url() === origin + "/api/dashboard/onboarding";
+  const fullDashboardRequest = (r) =>
+    ["/api/dashboard", "/api/progress", "/api/reviews"].includes(new URL(r.url()).pathname);
+  const dashboardRequest = (r) => onboardingRequest(r) || fullDashboardRequest(r);
   const expectQuiet = () =>
     assert.rejects(page.waitForRequest(dashboardRequest, { timeout: 5500 }), {
       name: "TimeoutError",
@@ -1112,13 +1115,34 @@ async function exercise() {
       page.evaluate(() => window.dispatchEvent(new Event("focus"))),
     ]);
     await Promise.all([
-      page.waitForRequest(dashboardRequest, { timeout: 3000 }),
+      page.waitForResponse(onboardingRequest, { timeout: 3000 }),
       page.evaluate(() => {
         Reflect.deleteProperty(document, "visibilityState");
         document.dispatchEvent(new Event("visibilitychange"));
       }),
     ]);
   }
+  // An unchanged board stays usable after a failed probe, without reloading any full API.
+  const board = await (await request.get(origin + "/api/dashboard")).json();
+  assert.equal(board.tracks.length, 0);
+  const backgroundReads = [];
+  const countFullReads = (r) => {
+    if (fullDashboardRequest(r)) backgroundReads.push(r.url());
+  };
+  page.on("request", countFullReads);
+  await page.route("**/api/dashboard/onboarding", (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+  await page.waitForResponse(
+    (response) => onboardingRequest(response) && response.status() === 503,
+  );
+  const retryProbe = await page.waitForResponse(onboardingRequest);
+  assert.deepEqual(await retryProbe.json(), {
+    hasTrack: false,
+    hasConnectedAgent: board.hasConnectedAgent,
+  });
+  page.off("request", countFullReads);
+  assert.deepEqual(backgroundReads, []);
   const connection = await owner.mcpTokens.create("Second client");
   const ping = await request.post(origin + "/mcp", {
     headers: {

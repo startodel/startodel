@@ -38,7 +38,13 @@ const browseTo = computed(() => featured.value?.track?.to ?? profileTo);
 refreshWhenTimeZoneArrives(() => retryProgress());
 useEmptyDashboardRefresh(
   () => data.value?.tracks.length,
-  async () => {
+  async (signal) => {
+    const status = await $fetch("/api/dashboard/onboarding", { signal, retry: 0 }).catch(
+      () => null,
+    );
+    // Keep the last board on a transient probe failure. The next visible tick retries.
+    if (!status || signal.aborted) return;
+    if (!status.hasTrack && data.value?.hasConnectedAgent === status.hasConnectedAgent) return;
     // Read the board first so the other requests see at least the first Track it saw.
     await refresh();
     await Promise.all([retryProgress(), retryReviews()]);

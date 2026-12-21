@@ -4,7 +4,7 @@ import { catalogForUser, topicCompletedSql, trackStudyTopics } from "./catalog.t
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
-import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
 import { nextDueReview } from "./practice.ts";
 import { trackProgressSummary } from "./track-progress.ts";
@@ -12,6 +12,7 @@ import { quizAttemptColumns, type CatalogKey, type Transaction } from "./owned.t
 import { recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import {
+  enrollments,
   mcpTokens,
   tracks,
   trackTopics,
@@ -61,6 +62,9 @@ async function progressMetrics(tx: Transaction, userId: string) {
 }
 
 export function progressForUser(db: Connection, userId: string, timeZone = "UTC") {
+  const connectedAgent = sql`exists(select 1 from ${mcpTokens}
+    where ${mcpTokens.userId}=${userId} and ${mcpTokens.revokedAt} is null
+      and ${mcpTokens.lastUsedAt} is not null) or ${hasOAuthConnection(userId)}`;
   const dueBefore = (now: Date) => startOfNextLocalDay(now, timeZone);
   async function trackProgress(tx: Transaction) {
     const completed = topicCompletedSql(tx, userId, trackTopics.topicId);
@@ -171,6 +175,15 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
+    async getDashboardOnboarding() {
+      const { rows } = await db.execute<{ hasTrack: boolean; hasConnectedAgent: boolean }>(
+        sql`select (exists(select 1 from ${tracks} where ${tracks.userId}=${userId})
+          or exists(select 1 from ${enrollments} where ${enrollments.userId}=${userId}
+            and ${enrollments.leftAt} is null)) as "hasTrack",
+          (${connectedAgent}) as "hasConnectedAgent"`,
+      );
+      return rows[0]!;
+    },
     async getDashboard() {
       const now = new Date();
       await enrollLevelOneReviews(db, userId, now);
@@ -180,23 +193,17 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
           const before = dueBefore(now);
           const { activeTrackId, continueTrack, nextStep, secondaryReview, dueReviewsCount } =
             await learningNextStep(tx, userId, perTrack.length, before);
-          const usedTokens = await tx
-            .select({ id: mcpTokens.id })
-            .from(mcpTokens)
-            .where(
-              and(
-                eq(mcpTokens.userId, userId),
-                isNull(mcpTokens.revokedAt),
-                isNotNull(mcpTokens.lastUsedAt),
-              ),
-            )
-            .limit(1);
+          const {
+            rows: [connection],
+          } = await tx.execute<{ connected: boolean }>(
+            sql`select (${connectedAgent}) as connected`,
+          );
           return {
             activeTrackId,
             continueTrack,
             nextStep,
             secondaryReview,
-            hasConnectedAgent: usedTokens.length > 0 || (await hasOAuthConnection(tx, userId)),
+            hasConnectedAgent: connection!.connected,
             dueReviewsCount,
             tracks: perTrack.map((track) => ({
               ...track,

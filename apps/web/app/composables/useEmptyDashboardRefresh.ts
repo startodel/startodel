@@ -1,7 +1,7 @@
 /** Follow changes made by the learner's MCP client until their first Track arrives. */
 export function useEmptyDashboardRefresh(
   trackCount: () => number | undefined,
-  refresh: () => Promise<void>,
+  refresh: (signal: AbortSignal) => Promise<void>,
 ) {
   const empty = computed((previous: boolean = false) => {
     const count = trackCount();
@@ -13,12 +13,13 @@ export function useEmptyDashboardRefresh(
       empty,
       (waiting, _, onCleanup) => {
         if (!waiting) return;
+        const controller = new AbortController();
         let timer: number | undefined;
         async function refreshVisible() {
           if (document.visibilityState !== "visible" || pending) return;
           pending = true;
           try {
-            await refresh();
+            await refresh(controller.signal);
           } finally {
             pending = false;
           }
@@ -36,6 +37,7 @@ export function useEmptyDashboardRefresh(
         document.addEventListener("visibilitychange", visibilityChanged);
         window.addEventListener("focus", refreshVisible);
         onCleanup(() => {
+          controller.abort();
           window.clearInterval(timer);
           document.removeEventListener("visibilitychange", visibilityChanged);
           window.removeEventListener("focus", refreshVisible);
