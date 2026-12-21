@@ -385,6 +385,7 @@ export async function checkTrackWorkspace({
       const search = rail.getByRole("searchbox");
       await other.press("Space");
       assert.equal(await other.getAttribute("aria-expanded"), "false");
+      await rail.getByRole("button", { name: ru.nav.search, exact: true }).press("Enter");
       await search.fill(lessons[0].title);
       const match = rail.locator(".s-rail__lesson").filter({ hasText: lessons[0].title });
       assert.equal(
@@ -393,7 +394,7 @@ export async function checkTrackWorkspace({
       );
       await link.press("Enter");
       await other.and(page.locator('[aria-expanded="true"]')).waitFor({ timeout: 5000 });
-      await search.fill("");
+      await search.waitFor({ state: "hidden" });
     }
     await main.getByRole("button", { name: ru.track.graph }).click();
     await main.locator(".vue-flow__node").first().waitFor();
@@ -437,7 +438,10 @@ export async function checkTrackWorkspace({
     const address = page.url();
     const historyLength = await page.evaluate(() => history.length);
     const search = rail.getByRole("searchbox");
-    await search.waitFor();
+    const find = rail.getByRole("button", { name: ru.nav.search, exact: true });
+    await find.waitFor();
+    assert.equal(await search.count(), 0);
+    assert.equal(await rail.getByRole("link", { name: new RegExp(ru.nav.reviews) }).count(), 0);
     const fits = async () => {
       assert.deepEqual(
         await rail
@@ -457,23 +461,27 @@ export async function checkTrackWorkspace({
       await rail.locator(".s-rail__topic[aria-current]").getAttribute("title"),
       topics[2].title,
     );
+    await find.press("Enter");
+    await focused(search);
     await search.fill("missing lesson");
     await rail.getByText(ru.nav.noMatches).waitFor();
     await rail.getByRole("button", { name: ru.nav.clearSearch }).press("Enter");
     await focused(search);
+    await search.press("Escape");
+    await focused(find);
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     const all = rail.getByRole("button", { name: ru.nav.allTracks });
     await all.press("Enter");
-    await focused(all);
+    const back = rail.getByRole("button", { name: ru.track.backToProgramme });
+    await focused(back);
     const selected = rail.locator(".s-rail__item--track[aria-current]");
     assert.equal(await selected.getAttribute("href"), base);
     const another = rail.getByRole("link", { name: new RegExp(second.title) });
     assert.equal(await another.getAttribute("href"), "/ru/tracks/" + second.slug);
     await fits();
     await capture("sidebar-tracks-" + width + "-" + theme);
-    await page.keyboard.press("ArrowLeft");
-    await focused(rail.getByRole("button", { name: ru.track.programme, exact: true }));
-    await page.keyboard.press("Space");
+    await back.press("Space");
+    await focused(all);
     assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     assert.equal(page.url(), address);
     assert.equal(await page.evaluate(() => history.length), historyLength);
@@ -487,7 +495,7 @@ export async function checkTrackWorkspace({
     const opener = page.getByRole("button", { name: ru.nav.tracks, exact: true });
     const rail = page.locator(".s-programme:visible");
     const all = rail.getByRole("button", { name: ru.nav.allTracks });
-    const list = rail.locator("ol.s-programme__list");
+    const list = rail.locator(".s-programme__list");
     const title = rail.locator(".s-programme__track");
     const selected = rail.locator(".s-rail__item--track[aria-current]");
     const another = rail.getByRole("link", { name: new RegExp(second.title) });
@@ -506,8 +514,13 @@ export async function checkTrackWorkspace({
     const position = await list.evaluate((el) => el.scrollTop);
     await all.press("Enter");
     await selected.waitFor();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("Space");
+    await rail.getByRole("button", { name: ru.track.backToProgramme }).press("Space");
+    assert.equal(await list.evaluate((el) => el.scrollTop), position);
+    await rail.getByRole("button", { name: ru.nav.search, exact: true }).press("Space");
+    await rail.getByRole("searchbox").fill(topics[1].title);
+    assert.equal(await rail.locator(".s-programme__number").innerText(), "02");
+    await rail.getByRole("searchbox").press("Escape");
+    await rail.getByRole("searchbox").press("Escape");
     assert.equal(await list.evaluate((el) => el.scrollTop), position);
     assert.equal(page.url(), origin + deep);
     assert.equal(await page.evaluate(() => history.length), historyLength);

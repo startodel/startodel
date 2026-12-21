@@ -81,7 +81,6 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         :key="outline?.slug"
         :tracks="tracks"
         :current-track="currentTrack"
-        :review="items.find((item) => item.id === 'reviews')"
         @select-track="focusTrack = $event"
       />
     </div>

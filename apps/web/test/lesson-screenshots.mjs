@@ -619,7 +619,10 @@ async function checkRailToggle(page, search) {
   await reload();
   assert.deepEqual(await state(false), collapsed);
   await toggle.press("Space");
-  assert.ok(await search.isVisible());
+  assert.ok(
+    await programme.getByRole("button", { name: ruCopy.nav.search, exact: true }).isVisible(),
+  );
+  assert.equal(await search.count(), 0);
   assert.equal(await programme.evaluate((el) => el.getAnimations().length), 0);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await reload();
@@ -665,15 +668,26 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
   const railTrack = page.locator(".s-rail").getByRole("link", { name: new RegExp(track.title) });
   await railTrack.getByText("0%", { exact: true }).waitFor();
-  await page.locator('.s-rail__topic[aria-current="location"] .s-mastery[aria-label]').waitFor();
+  const rail = page.locator(".s-rail .s-programme");
+  const ordinal = rail.locator('.s-rail__topic[aria-current="location"] .s-programme__number');
+  await ordinal.waitFor();
+  assert.match(await ordinal.innerText(), /^0[1-9]$/);
+  assert.equal(await rail.locator(".s-mastery").count(), 0);
+  assert.equal(await page.locator('.s-rail__nav a[href="/ru/reviews"]').count(), 1);
   assert.equal(await page.locator(".s-rail__topic").count(), 9);
   const selected = page.locator('.s-rail__lesson[aria-current="page"]');
   assert.match(await selected.innerText(), /State/);
   const search = page.getByRole("searchbox", { name: ruCopy.nav.searchProgramme });
+  assert.equal(await search.count(), 0);
+  await rail.getByRole("button", { name: ruCopy.nav.search, exact: true }).press("Enter");
   await search.fill("hooks");
   assert.equal(await page.locator(".s-rail__topic").count(), 1);
   const link = page.locator(".s-rail__lesson");
   assert.match(await link.innerText(), /Hooks/);
+  assert.equal(await link.locator("mark").innerText(), "Hooks");
+  await search.press("ArrowDown");
+  assert.ok(await link.evaluate((el) => el === document.activeElement));
+  await search.focus();
   assert.ok((await link.getAttribute("href")).endsWith("?track=" + track.slug));
   await checkRailToggle(page, search);
   await checkAccount(page);
@@ -682,8 +696,13 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: ruCopy.nav.tracks, exact: true }).click();
   const panel = page.getByRole("dialog");
+  await panel.getByRole("button", { name: ruCopy.nav.search, exact: true }).press("Enter");
   await panel.getByRole("searchbox").fill("STATE");
   assert.ok(await panel.locator('.s-rail__lesson[aria-current="page"]').isVisible());
+  await panel.getByRole("searchbox").press("Escape");
+  assert.equal(await panel.getByRole("searchbox").inputValue(), "");
+  await panel.getByRole("searchbox").press("Escape");
+  await panel.getByRole("button", { name: ruCopy.nav.search, exact: true }).waitFor();
   await shot?.("lesson-programme-ru-390", { fullPage: false });
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });

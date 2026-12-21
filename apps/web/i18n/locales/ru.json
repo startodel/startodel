@@ -55,6 +55,10 @@
   },
   "nav": {
     "programme": "Программа трека",
+    "search": "Поиск",
+    "searchTrack": "Поиск по треку",
+    "topicsRead": "Прочитано {percent} тем",
+    "matchedTopics": "Найдено тем · {count}",
     "searchProgramme": "Найти тему или урок",
     "readingProgress": "{title} · прочитано {percent}% тем",
     "clearSearch": "Очистить поиск",
