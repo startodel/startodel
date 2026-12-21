@@ -132,6 +132,20 @@ async function topicTranslationRows(
     );
 }
 
+function lessonTranslationScope(userId: string, ids: string[], language: string, trackId?: string) {
+  return and(
+    readableTopicTranslation(
+      userId,
+      lessons.userId,
+      lessons.topicId,
+      lessonTranslations.language,
+      trackId,
+    ),
+    eq(lessonTranslations.language, languageTag(language)),
+    inArray(lessonTranslations.lessonId, ids),
+  );
+}
+
 async function lessonTranslationRows(
   db: Db,
   userId: string,
@@ -147,19 +161,27 @@ async function lessonTranslationRows(
     })
     .from(lessonTranslations)
     .innerJoin(lessons, eq(lessons.id, lessonTranslations.lessonId))
-    .where(
-      and(
-        readableTopicTranslation(
-          userId,
-          lessons.userId,
-          lessons.topicId,
-          lessonTranslations.language,
-          trackId,
-        ),
-        eq(lessonTranslations.language, languageTag(language)),
-        inArray(lessonTranslations.lessonId, ids),
-      ),
-    );
+    .where(lessonTranslationScope(userId, ids, language, trackId));
+}
+
+async function lessonTranslationSummaries(
+  db: Db,
+  userId: string,
+  ids: string[],
+  language: string,
+  trackId?: string,
+) {
+  if (!ids.length) return [];
+  return db
+    .select({
+      lessonId: lessonTranslations.lessonId,
+      title: lessonTranslations.title,
+      summary: lessonTranslations.summary,
+      sourceRevision: lessonTranslations.sourceRevision,
+    })
+    .from(lessonTranslations)
+    .innerJoin(lessons, eq(lessons.id, lessonTranslations.lessonId))
+    .where(lessonTranslationScope(userId, ids, language, trackId));
 }
 
 function withStatus<T extends { language: string; revision: number }>(
@@ -270,6 +292,16 @@ export async function presentLessons<T extends LessonText>(
   return rows.map((row) => presentLessonText(row, language, byId.get(row.id), []));
 }
 
+function presentLessonSummary<T extends LessonSummary>(
+  row: T,
+  language: string,
+  overlay?: Pick<LessonTranslationText, "title" | "summary" | "sourceRevision">,
+) {
+  const view = withStatus(row, language, overlay?.sourceRevision);
+  if (!overlay || view.translation === "original" || view.translation === "missing") return view;
+  return { ...view, title: overlay.title ?? row.title, summary: overlay.summary ?? row.summary };
+}
+
 function presentLessonText<T extends LessonText>(
   row: T,
   language: string,
@@ -277,29 +309,21 @@ function presentLessonText<T extends LessonText>(
   quizTranslationFallbacks?: QuizTranslationFallback[],
   languages?: ReadingLanguages,
 ) {
-  const status = translationStatus(
-    row.language,
-    language,
-    translation?.sourceRevision,
-    row.revision,
-  );
+  const view = presentLessonSummary(row, language, translation);
   const blocks = applyLessonTranslation(
     row.blocks,
-    status === "original" ? undefined : translation?.blocks,
+    view.translation === "original" ? undefined : translation?.blocks,
     translation?.sourceRevision === row.revision,
     quizTranslationFallbacks,
     languages,
   );
-  if (!translation || status === "original" || status === "missing")
-    return { ...row, blocks, translation: status };
+  if (!translation || view.translation === "original" || view.translation === "missing")
+    return { ...view, blocks };
   return {
-    ...row,
-    title: translation.title ?? row.title,
-    summary: translation.summary ?? row.summary,
+    ...view,
     terms: applyTermTranslation(row.terms, translation.terms),
     blocks,
     ...(quizTranslationFallbacks?.length && { quizTranslationFallbacks }),
-    translation: status,
   };
 }
 
@@ -342,14 +366,24 @@ export async function presentLessonSummaries<T extends LessonSummary>(
   language?: string,
   trackId?: string,
 ) {
-  const presented = await presentLessons(
+  const summaries = rows.map(
+    ({
+      blocks: _blocks,
+      terms: _terms,
+      ...row
+    }: T & Partial<Pick<LessonText, "blocks" | "terms">>) => row,
+  );
+  if (!language || !TranslationLanguage.safeParse(language).success)
+    return summaries.map((row) => withStatus(row, language, null));
+  const translated = await lessonTranslationSummaries(
     db,
     userId,
-    rows.map((row) => ({ ...row, blocks: [], terms: [] })),
+    summaries.filter((row) => row.language !== language).map((row) => row.id),
     language,
     trackId,
   );
-  return presented.map(({ blocks: _blocks, terms: _terms, ...row }) => row);
+  const byId = new Map(translated.map((row) => [row.lessonId, row]));
+  return summaries.map((row) => presentLessonSummary(row, language, byId.get(row.id)));
 }
 
 async function existingTrackTranslation(
