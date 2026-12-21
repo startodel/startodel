@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WorkspaceGraph } from "../../../composables/useTrackPages";
+import type { LearnerCounts } from "../../../ui-types/analytics";
 import type { InviteCodeRow, TrackPageLinks } from "../../../ui-types/track";
 const indexTag = useIndexTag();
 
@@ -7,8 +8,16 @@ definePageMeta({ layout: "app" });
 const props = defineProps<{
   graph: WorkspaceGraph;
   summary?: {
-    links: TrackPageLinks;
-    codes?: InviteCodeRow[];
+    view: {
+      links: TrackPageLinks;
+      codes?: InviteCodeRow[];
+      learners?: LearnerCounts;
+      audit: Awaited<ReturnType<typeof useTrackAudit>>["data"]["value"];
+      auditLoading: boolean;
+      analyticsLoading: boolean;
+      failed: boolean;
+    };
+    load: () => void;
   };
 }>();
 const data = toRef(props, "graph");
@@ -21,17 +30,6 @@ const progress = useLazyFetch(
     server: false,
   },
 );
-// Programme is keyed by Track, so an in-flight summary cannot supply another Track's counts.
-const trackId = props.graph.track.id;
-const deferred = { server: false, immediate: false, watch: false, retry: 0 } as const;
-const audit = useFetch(`/api/tracks/${trackId}/audit`, deferred);
-const analytics = useFetch(`/api/tracks/${trackId}/analytics`, deferred);
-function loadSummary() {
-  if (!props.summary || data.value.track.enrolled || data.value.track.id !== trackId) return;
-  for (const result of [audit, analytics])
-    if (result.status.value === "idle" || result.status.value === "error")
-      void result.execute({ dedupe: "defer" });
-}
 const topics = computed(
   () =>
     data.value?.topics.map(({ id, title, level, readCount, lessonCount, blocked }, i) => ({
@@ -96,16 +94,7 @@ const topicNotice = computed(() => {
       />
     </template>
     <template v-if="summary" #summary>
-      <UiTrackAuthorSummary
-        v-bind="summary"
-        :audit="audit.data.value"
-        :learners="analytics.data.value?.counts"
-        :audit-loading="audit.status.value !== 'success' && !audit.error.value"
-        :analytics-loading="analytics.status.value !== 'success' && !analytics.error.value"
-        :failed="!!(audit.error.value || analytics.error.value)"
-        @expand="loadSummary"
-        @retry="loadSummary"
-      />
+      <UiTrackAuthorSummary v-bind="summary.view" @expand="summary.load" @retry="summary.load" />
     </template>
   </UiTrackOverview>
 </template>

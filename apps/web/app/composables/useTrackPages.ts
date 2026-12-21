@@ -49,28 +49,42 @@ export function useTrackPages(
   return { ownerId, codes, links };
 }
 
-export function useTrackAudit(id: Ref<string | undefined>) {
+type AuthorReadOptions = { immediate?: boolean };
+
+export function useTrackAudit(id: Ref<string | undefined>, { immediate }: AuthorReadOptions = {}) {
   const request = useRequestFetch();
   return useAsyncData(
     () => "content-audit:" + id.value,
-    () => (id.value ? request(`/api/tracks/${id.value}/audit`) : Promise.resolve(null)),
+    (_, { signal }) =>
+      id.value
+        ? request(`/api/tracks/${id.value}/audit`, { signal, retry: 0 })
+        : Promise.resolve(null),
+    { immediate, dedupe: "defer" },
   );
 }
 
-export function useAuthorAnalytics(id: Ref<string | undefined>, learner?: Ref<string | undefined>) {
+export function useAuthorAnalytics(
+  id: Ref<string | undefined>,
+  { learner, immediate }: AuthorReadOptions & { learner?: Ref<string | undefined> } = {},
+) {
   const request = useRequestFetch();
   return useAsyncData(
     () => `author-analytics/${id.value}/${learner?.value ?? ""}`,
-    async () => {
+    async (_, { signal }) => {
       if (!id.value) return { overview: null, detail: null };
       if (learner?.value)
         return {
           overview: null,
           detail: await request(
             `/api/tracks/${id.value}/analytics/${encodeURIComponent(learner.value)}`,
+            { signal, retry: 0 },
           ),
         };
-      return { overview: await request(`/api/tracks/${id.value}/analytics`), detail: null };
+      return {
+        overview: await request(`/api/tracks/${id.value}/analytics`, { signal, retry: 0 }),
+        detail: null,
+      };
     },
+    { immediate, dedupe: "defer" },
   );
 }

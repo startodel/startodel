@@ -53,6 +53,32 @@ const track = computed(() => data.value?.track);
 const visitedProgramme = computed<boolean>((visited) => !!visited || !practice.value);
 const { ownerId, codes, links } = useTrackPages(track, visitedProgramme);
 await codes;
+// Keep the shared reads registered across author tabs, but fetch only on expansion or tab entry.
+const authorId = computed(() => authorTrack?.id ?? ownerId.value);
+const summaryAudit = useTrackAudit(authorId, { immediate: false });
+const summaryAnalytics = useAuthorAnalytics(authorId, { immediate: false });
+function loadAuthorSummary() {
+  if (!ownerId.value) return;
+  for (const result of [summaryAudit, summaryAnalytics])
+    if (result.status.value === "idle" || result.status.value === "error") void result.execute();
+}
+const summary = computed(() =>
+  ownerId.value
+    ? {
+        view: {
+          links: links.value,
+          codes: codes.data.value,
+          audit: summaryAudit.data.value,
+          learners: summaryAnalytics.data.value?.overview?.counts,
+          auditLoading: summaryAudit.status.value !== "success" && !summaryAudit.error.value,
+          analyticsLoading:
+            summaryAnalytics.status.value !== "success" && !summaryAnalytics.error.value,
+          failed: !!(summaryAudit.error.value || summaryAnalytics.error.value),
+        },
+        load: loadAuthorSummary,
+      }
+    : undefined,
+);
 const origin = usePublicOrigin();
 const publicLink = computed(() => {
   const link = data.value?.publicLink;
@@ -249,11 +275,6 @@ async function save() {
       @leave="leave"
     />
     <!-- Retain selection, filters and page-specific requests only within this Track. -->
-    <NuxtPage
-      v-if="data"
-      :keepalive="{ max: 2 }"
-      :graph="data"
-      :summary="ownerId ? { links, codes: codes.data.value } : undefined"
-    />
+    <NuxtPage v-if="data" :keepalive="{ max: 2 }" :graph="data" :summary="summary" />
   </UiTrackWorkspace>
 </template>

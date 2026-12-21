@@ -446,6 +446,24 @@ export function topicSelectionHttpTests(
         await summary.locator("summary").click();
         await summary.getByText("Green Blocks", { exact: true }).waitFor();
         expect([...requests].sort()).toEqual(["analytics", "audit", "invite-codes"]);
+        await summary.getByRole("link", { name: "Content audit", exact: true }).click();
+        await page.waitForURL(origin + path + "/audit");
+        await page.getByText("Track flow", { exact: true }).waitFor();
+        await page
+          .getByRole("navigation", { name: "Track pages" })
+          .getByRole("link", { name: "Analytics", exact: true })
+          .click();
+        await page.waitForURL(origin + path + "/analytics");
+        await page.getByRole("heading", { name: "Learners of the Track" }).waitFor();
+        expect(
+          requests.filter((entry) => entry === "audit" || entry === "analytics").sort(),
+        ).toEqual(["analytics", "audit"]);
+
+        // A direct, cold Audit entry still renders its data on the server.
+        const auditResponse = await page.goto(origin + path + "/audit");
+        expect((await auditResponse!.text()).split('<script type="application/json"')[0]).toContain(
+          "Track flow",
+        );
         requests.length = 0;
         const response = await page.goto(origin + path);
         const html = await response!.text();
@@ -453,7 +471,11 @@ export function topicSelectionHttpTests(
         const markup = html.split('<script type="application/json"')[0]!;
         expect(markup).toContain("First reading");
         expect(markup).not.toContain("Green Blocks");
-        expect(html).not.toContain("content-audit:" + track.id);
+        expect(
+          await page.evaluate(
+            "window.useNuxtApp().payload.data[" + JSON.stringify("content-audit:" + track.id) + "]",
+          ),
+        ).toBeUndefined();
         expect(requests).toEqual([]);
 
         // Retry only the failed request, leaving successful cards and the Programme usable.
