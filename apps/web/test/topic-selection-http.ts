@@ -567,12 +567,35 @@ export function topicSelectionHttpTests(
           await dialog.getByRole("checkbox").check();
           expect(await save.isEnabled()).toBe(false);
           expect(await dialog.getByText(/Before opening by invitation/).count()).toBe(0);
+          const aborted = page.waitForEvent("requestfailed", (req) => req.url() === endpoint);
+          await dialog.getByRole("button", { name: "Cancel" }).click();
+          await dialog.waitFor({ state: "hidden" });
+          release();
+          await aborted;
         } finally {
           release();
         }
-        await dialog.getByText(/Before opening by invitation/).waitFor();
-        expect(await save.isEnabled()).toBe(true);
         expect(auditRequests).toBe(4);
+
+        // A failed read-only audit must not prevent taking an already public Track private.
+        await owner.setTrackVisibility(track.id, "public", true);
+        await page.route(endpoint, (intercepted) => intercepted.fulfill({ status: 503 }), {
+          times: 1,
+        });
+        await page.goto(base + "?visibility=edit");
+        await dialog.getByRole("button", { name: "Retry" }).waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        const [unpublished] = await Promise.all([
+          page.waitForResponse(
+            (res) =>
+              res.url() === `${origin}/api/tracks/${track.id}/visibility` &&
+              res.request().method() === "PATCH",
+          ),
+          save.click(),
+        ]);
+        expect(unpublished.status()).toBe(200);
+        await dialog.waitFor({ state: "hidden" });
+        expect((await owner.getTrack(track.id))?.visibility).toBe("private");
       } finally {
         await browser.close();
       }

@@ -183,7 +183,8 @@ async function leave() {
   }
 }
 async function save() {
-  if (!data.value || !open.value || !audit.value || saving.value) return;
+  if (!data.value || !open.value || saving.value || (target.value === "invite" && !audit.value))
+    return;
   saving.value = true;
   saveError.value = false;
   publishIssues.value = [];
@@ -236,7 +237,7 @@ async function save() {
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
-      :issues="audit ? (saveError ? publishIssues : (termWarnings ?? [])).map(titled) : []"
+      :issues="(saveError ? publishIssues : (termWarnings ?? [])).map(titled)"
       @update:target="saveError = false"
       @retry-audit="loadPublicationAudit"
       @save="save"

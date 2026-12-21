@@ -20,8 +20,7 @@ const displayDate = useDisplayDate();
 const target = defineModel<TrackVisibility>("target", { default: "public" });
 const ready = computed(
   () =>
-    !props.auditLoading &&
-    !props.auditFailed &&
+    (target.value !== "invite" || (!props.auditLoading && !props.auditFailed)) &&
     target.value !== props.current &&
     (target.value === "private" || !!props.accepted || agree.value),
 );
