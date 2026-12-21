@@ -833,7 +833,7 @@ async function exercise() {
         { type: "theory", id: "next", markdown: "Each thread runs its own JavaScript." },
       ],
     });
-    const drawer = page.locator(".s-modal--side[role=dialog]");
+    const drawer = page.locator(".s-modal--code[role=dialog]");
     async function openCode(selector, name = en.run.tryIt) {
       await page.locator(selector).getByRole("button", { name, exact: true }).click();
       await drawer.waitFor();
@@ -891,10 +891,10 @@ async function exercise() {
             };
             assert.equal(await input.count(), 1);
             assert.equal(await input.getAttribute("maxlength"), "500");
-            assert.ok(await run.isDisabled());
+            assert.equal(await run.count(), 0);
             assert.ok(await skip.isEnabled());
             await input.fill("   \n");
-            assert.ok(await run.isDisabled());
+            assert.equal(await run.count(), 0);
             assert.equal(await lead.count(), 0);
             assert.equal(await notes.count(), 0);
             if (group) {
@@ -910,6 +910,7 @@ async function exercise() {
             const answer = group ? "sum 8\nready" : "timer\nnow";
             await input.fill(answer);
             assert.ok(await run.isEnabled());
+            assert.equal(await skip.count(), 0);
             const request = group && page.waitForRequest("**/code/predict/run");
             await run.press("Enter");
             if (request) {
@@ -922,22 +923,26 @@ async function exercise() {
             await output.waitFor();
             if (group) runner.result.stdout = "Worker ready\n";
             assert.equal(
-              await output.locator("pre").first().textContent(),
+              await output.locator(".s-output__streams pre").first().textContent(),
               group ? "ready\nsum 8\n" : "now\ntimer\n",
             );
             assert.equal(await input.count(), 0);
             assert.ok(await lead.isVisible());
-            assert.ok(await notes.isVisible());
+            assert.equal(await notes.isVisible(), group);
             assert.ok(await example.getByText("Your prediction", { exact: true }).isVisible());
             const prediction = example.locator(".s-program__prediction pre");
             assert.equal(await prediction.textContent(), answer);
             assert.ok(await example.locator('[role="status"]:focus').count());
             const left = await prediction.boundingBox();
-            const right = await output.boundingBox();
+            const right = await output.locator(".s-output__streams").boundingBox();
             assert.ok(
               width === 390 ? left.y + left.height <= right.y : left.x + left.width <= right.x,
             );
             await capture("after");
+            if (!group) {
+              await example.getByRole("button", { name: en.run.walkthrough }).click();
+              assert.ok(await notes.isVisible());
+            }
             await closeCode();
           }
           for (const id of name === "single"

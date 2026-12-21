@@ -15,6 +15,7 @@ import { trackReturnTo } from "../../../shared/return-to";
 const props = withDefaults(
   defineProps<{
     blockId?: string;
+    index?: number;
     code?: string;
     language?: string;
     title?: string;
@@ -32,6 +33,7 @@ const props = withDefaults(
   { language: "text", lineNumbers: true },
 );
 const { t } = useI18n();
+const indexTag = useIndexTag();
 const route = useRoute();
 const signInTo = computed(() => {
   const returnTo = trackReturnTo(route.path);
@@ -62,7 +64,36 @@ const answer = ref("");
 const stdin = ref("");
 const revealed = ref(false);
 const predicting = computed(() => canRun.value && !!prompt.value && !revealed.value);
-const needsAnswer = computed(() => predicting.value && !answer.value.trim());
+const skip = computed(() => predicting.value && !answer.value.trim());
+const inputOpen = ref(false);
+const notesOpen = ref(false);
+const hasInput = computed(() => canRun.value && effectiveMode.value !== "run-only");
+const trace = computed(
+  () => !props.files && canRun.value && !!prompt.value && !!props.notes?.length,
+);
+const inputId = useId();
+const viewerId = useId();
+const forecast = useTemplateRef("forecast");
+const input = useTemplateRef("input");
+async function toggleInput() {
+  inputOpen.value = !inputOpen.value;
+  await nextTick();
+  input.value?.$el.focus();
+}
+async function toggleNotes() {
+  notesOpen.value = !notesOpen.value;
+  await nextTick();
+  if (!notesOpen.value) return;
+  const viewer = document.getElementById(viewerId);
+  const body = viewer?.closest<HTMLElement>(".s-modal__body");
+  if (!viewer || !body) return;
+  body.scrollTop += viewer.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  viewer.querySelector<HTMLElement>(".s-code__notes button")?.focus();
+}
+function clearForecast() {
+  answer.value = "";
+  forecast.value?.$el.focus();
+}
 const status = useTemplateRef("status");
 const tabs = computed(() =>
   props.files?.map(({ path }, index) => ({
@@ -122,15 +153,17 @@ watch(
     editing.value = false;
     answer.value = "";
     stdin.value = "";
+    inputOpen.value = false;
+    notesOpen.value = false;
     revealed.value = false;
     resetAll();
     result.value = undefined;
     failure.value = undefined;
   },
 );
-async function run(skip = false) {
+async function run() {
   if (typeof props.runner !== "function" || pending.value || tooLong.value) return;
-  if (!skip && needsAnswer.value) return;
+  const skipped = skip.value;
   const runButton = document.activeElement;
   const submitted = version.value;
   pending.value = true;
@@ -143,7 +176,7 @@ async function run(skip = false) {
       stdin: stdin.value || undefined,
     });
     if (submitted !== version.value) return;
-    if (skip) answer.value = "";
+    if (skipped) answer.value = "";
     revealed.value = true;
     if (typeof response === "string") failure.value = response;
     else result.value = response;
@@ -152,8 +185,11 @@ async function run(skip = false) {
     const output = status.value;
     const body = output?.closest<HTMLElement>(".s-modal__body");
     if (!output || !body) return;
-    // Only the drawer should scroll, even when the output is nested below other controls.
-    body.scrollTop += output.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    // Reveal the result without moving the Lesson or hiding code that still fits.
+    const box = output.getBoundingClientRect();
+    const frame = body.getBoundingClientRect();
+    if (box.top < frame.top || box.bottom > frame.bottom)
+      body.scrollTop += Math.min(box.top - frame.top, box.bottom - frame.bottom);
     if (prompt.value) output.focus({ preventScroll: true });
   } finally {
     pending.value = false;
@@ -186,12 +222,21 @@ async function run(skip = false) {
     />
     <UiModal
       v-model:open="open"
-      size="side"
-      :title="title || entry || $t('block.code')"
+      size="code"
+      :title="$t('block.code')"
       :description="prompt || undefined"
     >
+      <template #title>
+        <span v-if="index" class="s-label s-program__ref" aria-hidden="true">{{
+          indexTag("block", index)
+        }}</span>
+        <UiIcon name="code" :size="18" />{{ $t("block.code") }}
+      </template>
       <div class="s-program__workspace" @keydown.esc.capture="onEditorEscape">
-        <UiProse v-if="lead && !predicting" :markdown="lead" size="sm" />
+        <strong v-if="files && title && title !== entry" class="s-program__title">{{
+          title
+        }}</strong>
+        <UiProse v-if="lead && !prompt" :markdown="lead" size="sm" />
         <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
           <template v-for="(file, i) in files" :key="i" #[String(i)]>
             <UiExerciseEditor
@@ -221,8 +266,10 @@ async function run(skip = false) {
         </UiTabs>
         <UiCodeViewer
           v-else-if="!editable || annotated"
+          :id="viewerId"
           :notes="notes"
-          :hide-notes="predicting"
+          :external-toggle="trace"
+          :hide-notes="predicting || (trace && !notesOpen)"
           :code="code!"
           :language="language"
           :title="title"
@@ -248,64 +295,36 @@ async function run(skip = false) {
             :title="annotated ? $t('run.copy') : title"
           />
         </UiExerciseEditor>
-        <div v-if="canRun && effectiveMode !== 'run-only'" class="s-columns s-program__inputs">
-          <UiField v-if="predicting" :label="$t('run.prediction')">
+        <div v-if="predicting" class="s-program__forecast">
+          <UiField :label="$t('run.forecast')">
             <UiTextarea
+              ref="forecast"
               v-model="answer"
-              class="s-program__answer"
               :rows="2"
+              :placeholder="$t('run.placeholder')"
               :maxlength="MAX_PREDICTION_LENGTH"
               :readonly="pending"
             />
           </UiField>
-          <UiField :label="$t('run.stdin')" optional>
-            <UiTextarea v-model="stdin" class="s-program__answer" :rows="2" :readonly="pending" />
-          </UiField>
-        </div>
-        <div v-if="canRun" class="s-cluster s-program__actions">
-          <UiButton
-            variant="primary"
-            icon="play"
-            :disabled="tooLong || needsAnswer"
-            :loading="pending"
-            @click="run()"
-            >{{
-              pending
-                ? $t("run.running")
-                : hasCodeNotes(props) && changed
-                  ? $t("run.runCopy")
-                  : $t("run.start")
-            }}</UiButton
-          >
-          <UiButton
-            v-if="predicting"
-            class="s-program__skip"
-            variant="ghost"
-            size="sm"
-            :disabled="tooLong"
-            :aria-disabled="pending"
-            @click="run(true)"
-            >{{ $t("run.skip") }}</UiButton
-          >
-          <UiButton
-            v-if="editable && annotated"
-            class="s-program__edit"
-            size="sm"
-            :aria-expanded="editing"
-            @click="editing = !editing"
-            >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
-          >
-          <UiButton
-            v-if="editable && files"
-            variant="ghost"
-            size="sm"
-            :disabled="!changed"
-            @click="resetAll"
-            >{{ $t("run.resetAll") }}</UiButton
-          >
+          <div class="s-program__hint s-label">
+            <template v-if="answer">
+              {{ $n(answer.length) }} / {{ $n(MAX_PREDICTION_LENGTH) }}
+              <UiButton
+                variant="ghost"
+                size="sm"
+                icon="x"
+                :label="$t('run.clear')"
+                :disabled="pending"
+                @click="clearForecast"
+              />
+            </template>
+            <span v-else>{{ $t("ui.optional") }}</span>
+          </div>
         </div>
         <div
-          v-if="runnable && runner"
+          v-if="
+            runnable && runner && (typeof runner !== 'function' || failure || result || tooLong)
+          "
           ref="status"
           role="status"
           tabindex="-1"
@@ -337,14 +356,89 @@ async function run(skip = false) {
                   : $t("run.invalid")
             }}
           </p>
-          <template v-else-if="result">
+          <UiRunOutput v-else-if="result" :result="result">
             <figure v-if="answer" class="s-program__prediction">
-              <figcaption class="s-eyebrow">{{ $t("run.prediction") }}</figcaption>
+              <figcaption class="s-eyebrow">{{ $t("run.forecast") }}</figcaption>
               <pre tabindex="0">{{ answer }}</pre>
             </figure>
-            <UiRunOutput :result="result" />
-          </template>
-          <p v-else class="s-label s-program__empty">{{ $t("run.output") }}</p>
+          </UiRunOutput>
+        </div>
+        <UiField v-if="hasInput && inputOpen" :label="$t('run.stdin')" :for="inputId" optional>
+          <UiTextarea
+            ref="input"
+            v-model="stdin"
+            class="s-program__stdin"
+            :rows="2"
+            :readonly="pending"
+          />
+        </UiField>
+        <div v-if="canRun" class="s-cluster s-program__actions">
+          <UiButton
+            v-if="hasInput"
+            variant="ghost"
+            size="sm"
+            class="s-program__input"
+            :icon="inputOpen ? 'chevron-up' : stdin ? 'check' : 'plus'"
+            :aria-controls="inputOpen ? inputId : undefined"
+            :aria-expanded="inputOpen"
+            @click="toggleInput"
+            >{{
+              inputOpen ? $t("run.hideInput") : stdin ? $t("run.hasInput") : $t("run.stdin")
+            }}</UiButton
+          >
+          <UiButton
+            v-if="editable && annotated"
+            class="s-program__edit"
+            size="sm"
+            :aria-expanded="editing"
+            @click="editing = !editing"
+            >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
+          >
+          <UiButton
+            v-if="editable && files"
+            variant="ghost"
+            size="sm"
+            :disabled="!changed"
+            @click="resetAll"
+            >{{ $t("run.resetAll") }}</UiButton
+          >
+          <UiButton
+            :variant="revealed ? 'secondary' : 'primary'"
+            :icon="revealed ? 'review' : 'play'"
+            :size="revealed ? 'sm' : 'md'"
+            class="s-program__run"
+            :disabled="tooLong"
+            :loading="pending"
+            @click="run"
+          >
+            <template v-if="revealed && prompt && !pending">
+              <span class="s-program__again">{{ $t("run.again") }}</span>
+              <span class="s-program__repeat">{{ $t("run.repeat") }}</span>
+            </template>
+            <template v-else>{{
+              pending
+                ? $t("run.running")
+                : skip
+                  ? $t("run.skip")
+                  : hasCodeNotes(props) && changed
+                    ? $t("run.runCopy")
+                    : $t("run.start")
+            }}</template></UiButton
+          >
+        </div>
+        <div v-if="prompt && !predicting && (lead || trace)" class="s-program__trace">
+          <UiProse v-if="lead" :markdown="lead" size="sm" />
+          <UiButton
+            v-if="trace"
+            variant="ghost"
+            size="sm"
+            icon="list"
+            :icon-right="notesOpen ? 'chevron-up' : 'chevron-down'"
+            :aria-controls="viewerId"
+            :aria-expanded="notesOpen"
+            @click="toggleNotes"
+            >{{ $t("run.walkthrough") }}</UiButton
+          >
         </div>
       </div>
     </UiModal>
@@ -357,16 +451,6 @@ async function run(skip = false) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
-}
-.s-program__inputs {
-  --s-gap: var(--s-3);
-}
-.s-program__status .s-program__empty {
-  justify-content: center;
-  min-height: var(--s-16);
-  padding: var(--s-4);
-  border-radius: var(--s-radius-sm);
-  background: var(--s-code-bg);
 }
 .s-program__intro {
   display: flex;
@@ -395,55 +479,187 @@ async function run(skip = false) {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.s-program__workspace .s-program__answer {
-  --_height: auto;
+.s-program__ref {
+  margin-right: var(--s-1);
+}
+.s-program__workspace {
+  gap: var(--s-4);
+  color: var(--s-ink);
+}
+.s-program__workspace :deep(.s-code__title) {
+  order: -1;
+}
+.s-program__workspace :deep(.s-code__pre) {
+  --_gutter: max(var(--s-10), var(--_digits) + var(--s-4));
+  max-height: min(20rem, 36dvh);
+  padding-block: var(--s-4);
+  overscroll-behavior: contain;
+}
+.s-program__workspace :deep(.s-code__row::before) {
+  font-size: var(--s-text-xs);
+}
+.s-program__workspace :deep(.s-code__lang) {
+  font-weight: 400;
+}
+.s-program__workspace :deep(.s-code__trace .s-code__pre) {
+  font-size: 0.875rem;
+}
+.s-program__workspace :deep(.s-editor .cm-scroller) {
+  max-height: min(24rem, 45dvh);
+}
+.s-program__forecast {
+  position: relative;
+}
+.s-program__forecast :deep(.s-field) {
+  gap: var(--s-2);
+}
+.s-program__forecast :deep(.s-field__label) {
+  font-size: var(--s-text-md);
+  min-height: var(--s-6);
+  align-items: center;
+}
+.s-program__forecast :deep(.s-textarea) {
+  --_height: var(--s-field-md);
+  line-height: 1.5;
+}
+.s-program__hint {
+  position: absolute;
+  inset: 0 0 auto auto;
+  height: var(--s-6);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 400;
+}
+.s-program__hint > span::first-letter {
+  text-transform: uppercase;
+}
+.s-program__hint .s-button {
+  margin-right: calc(-1 * var(--s-2));
+}
+.s-program__workspace .s-program__stdin {
+  --_height: var(--s-field-md);
   font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
 }
 .s-program__actions {
   gap: var(--s-2);
+  margin-top: calc(-1 * var(--s-1));
 }
-.s-program__edit {
-  margin-inline-start: auto;
+.s-program__actions .s-program__input,
+.s-program__trace .s-button {
+  margin-left: calc(-1 * var(--s-3));
 }
-@container (max-width: 32rem) {
-  .s-program__actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+.s-program__actions .s-program__input {
+  font-weight: 450;
+}
+.s-program__status + .s-program__actions {
+  margin-top: 0;
+}
+.s-program__actions .s-program__run {
+  margin-left: auto;
+}
+@media (min-width: 56.25rem) {
+  .s-program__repeat {
+    display: none;
   }
-  .s-program__actions:has(.s-program__skip) {
-    grid-template-columns: minmax(0, 1fr);
+}
+@media (width < 56.25rem) {
+  .s-program__again {
+    display: none;
   }
-  .s-program__edit {
-    margin-inline-start: 0;
-  }
+}
+.s-program__trace {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+  border-top: 1px solid var(--s-line);
+  padding-top: var(--s-3);
+}
+.s-program__trace :deep(.s-prose.s-prose--sm) {
+  font-weight: 460;
+  line-height: 1.55;
+}
+.s-program__trace :deep(.s-prose code) {
+  font-size: 0.87em;
+}
+.s-program__trace .s-button {
+  color: var(--s-stone);
 }
 .s-program__status:focus-visible {
   outline-offset: var(--s-1);
   border-radius: var(--s-radius-sm);
 }
-.s-program__status:has(figure) {
-  display: grid;
-  border-radius: var(--s-radius-sm);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  gap: var(--s-3);
-}
 .s-program__prediction {
   min-width: 0;
-  padding: var(--s-3) var(--s-4);
+  padding: var(--s-4);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
 }
 .s-program__prediction pre {
   margin-top: var(--s-3);
-  max-height: 16rem;
+  max-height: 8rem;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
+  font: 400 var(--s-text-md) / 1.55 var(--s-font-read);
 }
 .s-program__status > p {
   display: flex;
   align-items: center;
   gap: var(--s-2);
+}
+@container (max-width: 34rem) {
+  .s-program__status,
+  .s-program__status + .s-program__actions,
+  .s-program__trace {
+    margin-top: calc(-1 * var(--s-1));
+  }
+  .s-program__trace {
+    gap: var(--s-1);
+  }
+  .s-program__actions .s-program__run.s-button--primary {
+    width: 100%;
+  }
+  .s-program__prediction {
+    padding: var(--s-3);
+  }
+  .s-program__prediction pre {
+    margin-top: var(--s-2);
+  }
+}
+@container (max-width: 26rem) {
+  .s-program__workspace :deep(.s-code__pre) {
+    padding-block: var(--s-3);
+    --_gutter: max(var(--s-8), var(--_digits) + var(--s-3));
+  }
+  .s-program__workspace :deep(.s-code__file) {
+    gap: var(--s-2);
+  }
+  .s-program__workspace :deep(.s-code__row) {
+    padding-right: var(--s-2);
+  }
+  .s-program__workspace :deep(.s-code__source) {
+    margin-left: var(--s-2);
+  }
+  .s-program__forecast :deep(.s-field) {
+    gap: var(--s-3);
+    padding-top: var(--s-1);
+  }
+  .s-program__actions .s-program__input {
+    padding-inline: var(--s-2);
+    margin-left: calc(-1 * var(--s-2));
+  }
+  .s-program__hint {
+    top: var(--s-1);
+  }
+  .s-program__forecast + .s-program__actions {
+    margin-top: calc(-1 * var(--s-2));
+  }
+  .s-program__workspace :deep(.s-code__trace .s-code__pre) {
+    font-size: var(--s-text-xs);
+  }
+  .s-program__trace :deep(.s-prose.s-prose--sm) {
+    font-size: var(--s-text-md);
+  }
 }
 </style>
