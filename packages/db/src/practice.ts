@@ -24,7 +24,18 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, inArray, isNotNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  notInArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion, readableTopicTranslation } from "./translations.ts";
@@ -33,6 +44,7 @@ import { enrollLevelOneReviews, levelOneReviewTopics, recordReview } from "./mas
 import {
   lessonTranslations,
   lessons,
+  reviewResults,
   reviewItems,
   topicMastery,
   topics,
@@ -41,6 +53,20 @@ import {
 } from "./schema.ts";
 
 type Submission = { lessonId: string; blockId: string; answers: QuizAnswers; reasks?: QuizReasks };
+
+async function lockPracticeTopic(tx: Transaction, userId: string, topicId: string) {
+  await lockStudyTopics(
+    tx,
+    userId,
+    sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
+  );
+  const [topic] = await tx
+    .select({ id: topics.id })
+    .from(topics)
+    .where(ownedId(topics, userId, topicId))
+    .for("update");
+  return topic;
+}
 
 async function practiceContent(
   tx: Transaction,
@@ -51,19 +77,6 @@ async function practiceContent(
   trackId?: string,
   target?: Pick<Submission, "lessonId" | "blockId">,
 ) {
-  if (lock) {
-    await lockStudyTopics(
-      tx,
-      userId,
-      sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
-    );
-    const [topic] = await tx
-      .select({ id: topics.id })
-      .from(topics)
-      .where(ownedId(topics, userId, topicId))
-      .for("update");
-    if (!topic) return;
-  }
   const [item] = await tx
     .select({ title: topics.title, version: sql<string>`${reviewItems}.xmin::text` })
     .from(topics)
@@ -409,8 +422,78 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
       answers: Submission[],
       language?: string,
       trackId?: string,
+      delivery?: { id: string; locale?: string; trackRef?: string },
     ) {
       return db.transaction(async (tx) => {
+        if (!(await lockPracticeTopic(tx, userId, topicId))) return;
+        const signature =
+          delivery &&
+          createHash("sha256")
+            .update(
+              JSON.stringify([
+                revision,
+                language,
+                trackId,
+                delivery.locale,
+                delivery.trackRef,
+                answers,
+              ]),
+            )
+            .digest("hex");
+        if (delivery) {
+          const [saved] = await tx
+            .select({
+              receipt: reviewResults.receipt,
+              correct: reviewResults.practiceCorrect,
+              total: reviewResults.practiceTotal,
+              verdict: reviewResults.verdict,
+            })
+            .from(reviewResults)
+            .where(
+              and(
+                eq(reviewResults.userId, userId),
+                eq(reviewResults.topicId, topicId),
+                eq(reviewResults.submissionId, delivery.id),
+              ),
+            );
+          if (saved?.receipt) {
+            if (saved.receipt.signature !== signature) return "stale" as const;
+            // Do not return old feedback for lessons the learner can no longer read.
+            const ids = [...new Set(saved.receipt.results.map((r) => r.lessonId))];
+            const visible = await tx
+              .select({ id: lessons.id })
+              .from(lessons)
+              .where(
+                and(
+                  inArray(lessons.id, ids),
+                  saved.receipt.translatedLessons.length
+                    ? or(
+                        notInArray(lessons.id, saved.receipt.translatedLessons),
+                        readableTopicTranslation(
+                          userId,
+                          lessons.userId,
+                          lessons.topicId,
+                          sql`${language ?? ""}::text`,
+                          trackId,
+                        ),
+                      )
+                    : undefined,
+                  sql`${lessons.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
+                ),
+              );
+            if (visible.length !== ids.length) return;
+            const { results, box, dueAt, mastery } = saved.receipt;
+            return {
+              results,
+              box,
+              dueAt: new Date(dueAt),
+              mastery,
+              correct: saved.correct!,
+              total: saved.total!,
+              verdict: saved.verdict,
+            };
+          }
+        }
         const content = await practiceContent(tx, userId, topicId, true, language, trackId);
         if (!content) return;
         if (content.revision !== revision) return "stale" as const;
@@ -458,6 +541,18 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           correct,
           total,
           mastery,
+          delivery: delivery && {
+            id: delivery.id,
+            signature: signature!,
+            results,
+            translatedLessons: [
+              ...new Set(
+                content.quizzes
+                  .filter((q) => q.translation === "up_to_date" || q.translation === "stale")
+                  .map((q) => q.lessonId),
+              ),
+            ],
+          },
         });
         return {
           results,

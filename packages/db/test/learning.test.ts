@@ -3395,7 +3395,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       title: "Bicycles",
       blocks: [block],
     }))!;
-    const translate = (prompt: string) =>
+    const translate = (prompt: string, explanation = "У велосипеда два колеса.") =>
       alice.updateLesson(
         lesson.id,
         {
@@ -3407,7 +3407,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
                   ...question,
                   prompt: "Сколько колёс?",
                   options: [{ text: "Одно" }, { text: "Два" }],
-                  explanation: "У велосипеда два колеса.",
+                  explanation,
                   variants: [{ prompt }],
                 },
               ],
@@ -3439,7 +3439,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.submitPractice(topic.id, practice.revision, answers, "ru")).toBe("stale");
     expect((await alice.getProgress()).recentQuizAttempts).toEqual([]);
     const current = (await alice.getPractice(topic.id, "ru"))!;
-    expect(await alice.submitPractice(topic.id, current.revision, answers, "ru")).toMatchObject({
+    const delivery = { id: crypto.randomUUID() };
+    const submit = () =>
+      alice.submitPractice(topic.id, current.revision, answers, "ru", undefined, delivery);
+    const original = await submit();
+    expect(original).toMatchObject({
       correct: 1,
       results: [
         {
@@ -3448,6 +3452,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         },
       ],
     });
+    await translate("Посчитай колёса.", "Переднее и заднее колесо.");
+    expect(await submit()).toEqual(original);
+    expect(
+      await alice.submitPractice(topic.id, current.revision, answers, "en", undefined, delivery),
+    ).toBe("stale");
   });
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
