@@ -1,11 +1,6 @@
-import {
-  calendarDay,
-  isReviewDue,
-  startOfCalendarDay,
-  DEFAULT_TIME_ZONE,
-  REVIEW_INTERVAL_DAYS,
-} from "@startodel/core";
-import type { ReviewQueue } from "../ui-types/review";
+import { computed } from "vue";
+import { calendarDay, DEFAULT_TIME_ZONE, REVIEW_INTERVAL_DAYS } from "@startodel/core";
+import type { ReviewQueue, ReviewRow } from "../ui-types/review";
 
 export function useReviewInterval() {
   const { t, n } = useI18n();
@@ -31,19 +26,20 @@ export function useReviewSchedule(source: () => ReviewQueue | undefined) {
   const week = computed(() => {
     const weekday = new Intl.DateTimeFormat(locale.value, { weekday: "short", timeZone: "UTC" });
     const start = Date.parse(today.value + "T00:00:00Z");
+    const reviews = source();
+    const byDay = new Map<string, ReviewRow[]>();
+    // The server already includes every overdue Review in today's queue (ADR 0039).
+    byDay.set(today.value, [...(reviews?.due ?? [])]);
+    for (const item of reviews?.upcoming ?? []) {
+      const date = calendarDay(new Date(item.dueAt), timeZone.value);
+      const bucket = byDay.get(date);
+      if (bucket) bucket.push(item);
+      else byDay.set(date, [item]);
+    }
     return Array.from({ length: 7 }, (_, i) => {
       const day = new Date(start + i * 86400000);
       const date = day.toISOString().slice(0, 10);
-      // Today counts every due Review, including overdue ones (ADR 0039).
-      const scheduled = items.value.filter((item) =>
-        i === 0
-          ? isReviewDue(
-              new Date(item.dueAt),
-              startOfCalendarDay(date, timeZone.value),
-              timeZone.value,
-            )
-          : calendarDay(new Date(item.dueAt), timeZone.value) === date,
-      );
+      const scheduled = byDay.get(date) ?? [];
       return {
         label: weekday.format(day),
         date: String(day.getUTCDate()),
