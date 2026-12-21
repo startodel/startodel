@@ -15,7 +15,6 @@ import {
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
 const exercisePractice = useSampleExercisePractice();
 const end = useSampleLessonEnd();
-const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
 const lessonScreens = [
   {
@@ -36,9 +35,10 @@ const theoryMarkdown = blockOf("theory").markdown;
 const calloutMarkdown = blockOf("callout").markdown;
 const quizQuestions = quiz.questions;
 const lessonRead = ref(false);
-function advance(target: "next" | "review") {
+const completionOpen = ref(false);
+function advance() {
   lessonRead.value = true;
-  return navigateTo(localePath(screenPath(target === "review" ? "reviews" : "lesson")));
+  completionOpen.value = true;
 }
 const specimenAnswers = ref<QuizDraft[]>([]);
 const specimenComplete = ref(false);
@@ -243,10 +243,18 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-end"
       label="Lesson end"
-      note="Continue to the next Lesson or take the due Review. A finished Track, a pending Quiz and a failed read are shown below."
+      note="Mark the current Lesson, then continue when ready. A finished Track, a pending Quiz and a failed read are shown below."
       layout="stack"
     >
       <UiLessonEnd :action="end(lessonRead, true, 'review-due')" @advance="advance" />
+      <UiButton variant="ghost" @click="completionOpen = true">Show completion moment</UiButton>
+      <UiLessonCompletion
+        v-if="completionOpen"
+        :title="sampleLesson.title"
+        :next="end(true, true, 'review-due')"
+        quiz-pending
+        @dismiss="completionOpen = false"
+      />
       <UiLessonEnd :action="end(true, true)" />
       <UiLessonEnd :action="end(true, false, 'finished')" />
       <UiLessonEnd :action="end(false, false)" failed />

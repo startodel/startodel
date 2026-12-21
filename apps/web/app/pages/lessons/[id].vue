@@ -129,41 +129,114 @@ async function openAnyway() {
     opening.value = false;
   }
 }
-const marking = ref<"next" | "review">();
-const readError = ref(false);
-const localePath = useLocalePath();
-const unlocked = ref<string[]>([]);
-async function advance(target: "next" | "review") {
+const marking = ref(false);
+const readError = ref<"save" | "verify">();
+const footer = useTemplateRef("footer");
+const receipt = shallowRef<{
+  title: string;
+  next: { to: ReturnType<typeof lessonEndAction>["to"]; title: string; label: string };
+  exercise?: { id: string; title: string };
+  quizPending: boolean;
+}>();
+const readScope = computed(() => [route.params.id, trackRef.value, locale.value]);
+let readOperation = 0;
+watch(readScope, () => {
+  readOperation++;
+  marking.value = false;
+  readError.value = undefined;
+  receipt.value = undefined;
+});
+onBeforeUnmount(() => readOperation++);
+
+function closeReceipt() {
+  receipt.value = undefined;
+  void nextTick(() => footer.value?.focusContinuation());
+}
+
+// Preserve the visible Lesson if a background or reconciliation request fails.
+async function reconcileRead(operation: number) {
+  const view = await $fetch(url, { headers: headers.value, retry: 0 });
+  if (operation === readOperation)
+    data.value = {
+      ...view,
+      lesson: { ...view.lesson, blocks: view.lesson.blocks.map(publicBlock) },
+    };
+  return !!view.readAt;
+}
+
+async function markRead() {
   const details = data.value;
-  if (!details || marking.value || details.readAt) return;
-  marking.value = target;
-  readError.value = false;
-  try {
-    const before = graph.value;
-    await $fetch(`${url}/read`, { method: "POST" });
-    void refreshDashboard();
-    await refresh();
-    const after = graph.value;
-    if (error.value || !data.value?.readAt) throw new Error("Lesson progress was not refreshed");
-    if (before && after) {
-      const dependents = new Set(
-        before.edges.filter((e) => e.from === details.topic.id).map((e) => e.to),
-      );
-      const blocked = new Set(before.topics.filter((t) => t.blocked).map((t) => t.id));
-      unlocked.value = after.topics
-        .filter((t) => dependents.has(t.id) && blocked.has(t.id) && !t.blocked)
-        .map((t) => t.title);
-    }
-  } catch {
-    readError.value = true;
-  } finally {
-    marking.value = undefined;
-  }
   const action = endAction.value;
-  if (!readError.value && action && !action.marks)
-    await navigateTo(
-      localePath(target === "review" && action.review?.to ? action.review.to : action.to),
-    );
+  if (!details || !action || marking.value || details.readAt) return;
+  const operation = ++readOperation;
+  const verify = readError.value === "verify";
+  const member = track.value;
+  marking.value = true;
+  readError.value = undefined;
+  try {
+    if (verify) {
+      const read = await reconcileRead(operation);
+      if (operation === readOperation) {
+        if (read) void refreshDashboard();
+        else readError.value = "save";
+      }
+      return;
+    }
+    const saved = await $fetch(`${url}/read`, {
+      method: "POST",
+      headers: readingHeaders(locale.value, member?.id),
+      retry: 0,
+    });
+    if (operation !== readOperation) return;
+    const current = data.value;
+    if (!current || !saved.readAt) throw new Error("Missing Lesson read confirmation");
+    current.readAt = saved.readAt;
+    current.mastery = Math.max(current.mastery, saved.mastery);
+    if (saved.firstRead) {
+      // The unread view already computes Next Step with this Lesson's reading
+      // credit. A reachable next destination isn't evidence that it just opened.
+      const next = details.nextStep;
+      const hasNext = next.kind === "study" && next.lessonId !== lessonId;
+      const programme = member && !hasNext;
+      receipt.value = {
+        title: current.lesson.title,
+        next: {
+          to: action.to,
+          title: programme ? member.title : action.title,
+          label: programme
+            ? t("lesson.completionProgramme")
+            : hasNext
+              ? t("lesson.completionNext")
+              : action.label,
+        },
+        exercise: saved.exercise,
+        quizPending: current.lesson.blocks.some(
+          (block) => block.type === "quiz" && !done(block.id),
+        ),
+      };
+    }
+    void reconcileRead(operation).catch(() => undefined);
+    void refreshDashboard();
+  } catch {
+    // A lost response might have committed. Verify before permitting another
+    // write, and never replay the ceremony based on a later GET.
+    if (operation !== readOperation) return;
+    if (verify) {
+      readError.value = "verify";
+      return;
+    }
+    try {
+      const read = await reconcileRead(operation);
+      if (operation === readOperation) {
+        if (read) void refreshDashboard();
+        else readError.value = "save";
+      }
+    } catch {
+      if (operation === readOperation) readError.value = "verify";
+    }
+  } finally {
+    if (operation === readOperation) marking.value = false;
+  }
 }
 
 function draftsFromAttempt(attempt: {
@@ -292,6 +365,7 @@ const feedback = useLessonFeedback(
     :mastery="data.mastery"
     :study="study"
     :feedback="feedback"
+    feedback-in-end
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
     :crumbs="crumbs"
@@ -334,12 +408,17 @@ const feedback = useLessonFeedback(
     <template #end>
       <UiLessonEnd
         v-if="endAction"
+        ref="footer"
         :action="endAction"
-        :unlocked="unlocked"
         :failed="readError"
         :marking="marking"
-        @advance="advance"
-      />
+        @advance="markRead"
+      >
+        <template v-if="feedback" #feedback>
+          <UiBlockComments :feedback="feedback" :trigger-label="$t('lesson.completionFeedback')" />
+        </template>
+      </UiLessonEnd>
+      <UiLessonCompletion v-if="receipt" v-bind="receipt" @dismiss="closeReceipt" />
     </template>
   </UiLessonReader>
 </template>

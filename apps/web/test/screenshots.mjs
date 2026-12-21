@@ -1676,10 +1676,12 @@ async function exercise() {
     page.waitForResponse(
       (r) => r.url() === origin + lessonApi + "/read" && r.request().method() === "POST",
     ),
-    page.waitForURL((url) => url.pathname !== "/lessons/" + lesson.id),
-    page.locator(".lesson-end").locator("button.lesson-end__next").click(),
+    page.locator(".lesson-end").locator("[data-mark-read]").click(),
   ]);
   assert.ok(read.ok());
+  await page.getByRole("dialog", { name: en.lesson.read, exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, lessonPath);
   await visit(lessonPath);
   await page.locator(".lesson__end").getByRole("status").getByText(en.lesson.read).waitFor();
   await page.locator("figure pre code span").first().waitFor();

@@ -20,7 +20,7 @@ import {
 import { inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createDatabase, publicReader, signInWithGitHub } from "@startodel/db";
-import { users } from "@startodel/db/schema";
+import { lessonProgress, users } from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -80,6 +80,54 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     rubric: ["Names both events."],
     explanation: "Send before receive.",
   };
+
+  test("issues one first-read receipt across simultaneous requests and retries", async () => {
+    const topic = await alice.upsertTopic({ slug: "first-read", title: "First read" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Read once",
+      blocks: [{ type: "theory", markdown: "An ordinary lesson." }],
+    }))!;
+    const unauthorized = await bob.markLessonRead(lesson.id, {});
+    expect(unauthorized).toBeUndefined();
+
+    const results = await Promise.all([
+      alice.markLessonRead(lesson.id, {}),
+      alice.markLessonRead(lesson.id, {}),
+    ]);
+    expect(results.filter((result) => result?.firstRead === true)).toHaveLength(1);
+    expect(results.filter((result) => result?.firstRead === false)).toHaveLength(1);
+    expect(results[0]?.id).toBe(results[1]?.id);
+    expect(await alice.markLessonRead(lesson.id, {})).toMatchObject({
+      id: results[0]?.id,
+      readAt: expect.any(Date),
+      firstRead: false,
+    });
+  });
+
+  test("a blank read timestamp and an intentional reset allow a new reading receipt", async () => {
+    const track = await alice.createTrack("Read from the beginning");
+    const topic = await alice.upsertTopic({ slug: "read-again", title: "Read again" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "A Lesson",
+      blocks: [{ type: "theory", markdown: "An ordinary lesson." }],
+    }))!;
+    await db.insert(lessonProgress).values({
+      userId: owners[0]!,
+      lessonOwnerId: owners[0]!,
+      lessonId: lesson.id,
+      readAt: null,
+    });
+    expect(await alice.markLessonRead(lesson.id, {})).toMatchObject({ firstRead: true });
+    const preview = (await alice.previewTrackReset(track.id))!;
+    expect(preview.impact.status).toBe("ready");
+    expect(
+      await alice.resetTrackProgress(track.id, preview.snapshot, Date.now() + 10000),
+    ).toBeTruthy();
+    expect(await alice.markLessonRead(lesson.id, {})).toMatchObject({ firstRead: true });
+  });
 
   test("reset clears a learner's migrated Solve credit and source history without detaching the Exercise", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });

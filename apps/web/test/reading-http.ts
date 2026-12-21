@@ -1,5 +1,5 @@
 import { nextStep } from "../server/lib/next-step";
-import { referenceBody } from "../../../packages/db/test/exercise-lesson.ts";
+import { explanation, referenceBody } from "../../../packages/db/test/exercise-lesson.ts";
 import { randomUUID } from "node:crypto";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
@@ -670,7 +670,7 @@ export function readingHttpTests(
   });
 
   test.runIf(!!chromePath())(
-    "Next marks the only standalone Lesson read and returns to its Topic",
+    "an only standalone Lesson is marked in place and the named action returns to its Topic",
     async () => {
       const cookie = await signIn("standalone-reader", "ru");
       const { user } = await (await request("/api/me", cookie)).json();
@@ -691,9 +691,13 @@ export function readingHttpTests(
         await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
         await page.goto(origin + "/ru/lessons/" + lesson.id);
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-        const next = page.locator("footer").getByRole("button");
+        const footer = page.locator(".lesson-end");
+        await footer.getByRole("button", { name: ru.lesson.markRead, exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: ru.lesson.read, exact: true });
+        await dialog.waitFor();
+        expect(new URL(page.url()).pathname).toBe("/ru/lessons/" + lesson.id);
+        const next = dialog.getByRole("link", { name: new RegExp(topic.title) });
         await next.getByText(ru.lesson.topicDestination, { exact: true }).waitFor();
-        await next.getByText(topic.title, { exact: true }).waitFor();
         await next.click();
         await page.waitForURL((url) => !url.pathname.includes("/lessons/"));
         expect(new URL(page.url()).pathname).toBe("/ru/topics/" + topic.id);
@@ -710,7 +714,7 @@ export function readingHttpTests(
   );
 
   test.runIf(!!chromePath())(
-    "the first enrolled read can continue to a Review that has no href yet",
+    "the first enrolled read celebrates once in place without inventing access or quiz credit",
     async () => {
       const ownerCookie = await signIn("enroll-author");
       const learnerCookie = await signIn("enroll-learner");
@@ -721,6 +725,7 @@ export function readingHttpTests(
       const learnerData = forUser(db, learner.id);
       await learnerData.updateProfile({ onboardedAt: new Date() });
       const track = await authorData.createTrack("Review after the first read");
+      const other = await authorData.createTrack("Other track");
       const topic = await authorData.upsertTopic({
         slug: "first-enrolled-review",
         title: "Review after the first read",
@@ -730,47 +735,159 @@ export function readingHttpTests(
         title: "Reading before Practice",
         blocks: [quiz],
       }))!;
-      await authorData.attachTopics(track.id, [topic.slug]);
-      await authorData.setTrackVisibility(track.id, "public", true);
-      expect(await learnerData.enrollTrack(handle, track.slug)).toBeTruthy();
-      const view = await request("/api/lessons/" + lesson.id, learnerCookie);
+      const followup = await authorData.upsertTopic({
+        slug: "after-first-read",
+        title: "Next topic",
+      });
+      const last = (await authorData.createLesson({
+        topicId: followup.id,
+        title: "Next Lesson",
+        blocks: [theory("next", "Finish the programme.")],
+      }))!;
+      await authorData.attachTopics(track.id, [topic.slug, followup.slug]);
+      await authorData.attachTopics(other.id, [topic.slug]);
+      const open = (await authorData.createTrackExercise(track.id, {
+        unlockedBy: [lesson.id],
+        body: { ...explanation, title: "A named exercise" },
+      }))!;
+      const locked = (await authorData.createTrackExercise(track.id, {
+        unlockedBy: [lesson.id, last.id],
+        body: { ...explanation, title: "Not yet open" },
+      }))!;
+      await authorData.createTrackExercise(other.id, {
+        unlockedBy: [lesson.id],
+        body: { ...explanation, title: "Other track exercise" },
+      });
+      for (const trackToJoin of [track, other]) {
+        await authorData.setTrackVisibility(trackToJoin.id, "public", true);
+        expect(await learnerData.enrollTrack(handle, trackToJoin.slug)).toBeTruthy();
+      }
+      const path = "/api/lessons/" + lesson.id;
+      const view = await request(path, learnerCookie);
       expect(await view.json()).toMatchObject({
         readAt: null,
         secondaryReview: { title: topic.title, href: null },
       });
-      expect(await learnerData.getTopicBySlug(topic.slug)).toBeUndefined();
+      expect((await request("/api/exercises/" + open.id, learnerCookie)).status).toBe(404);
 
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
-        const page = await browser.newPage();
+        const context = await browser.newContext({ viewport: { width: 390, height: 720 } });
         const [name, value] = learnerCookie.split("=");
-        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
-        await page.goto(origin + "/lessons/" + lesson.id + "?track=" + track.slug);
-        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await context.addCookies([{ name: name!, value: value!, url: origin }]);
+        const page = await context.newPage();
+        const second = await context.newPage();
+        const href = origin + "/lessons/" + lesson.id + "?track=" + track.slug;
+        await Promise.all([page.goto(href), second.goto(href)]);
+        for (const tab of [page, second])
+          await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const footer = page.locator(".lesson-end");
-        const review = footer.getByRole("button", {
-          name: en.lesson.reviewDestination.replace("{title}", topic.title),
-          exact: true,
+        const mark = footer.getByRole("button", { name: en.lesson.markRead, exact: true });
+        expect(await footer.locator(".lesson-end__review").count()).toBe(0);
+        const firstPost = page.waitForResponse(
+          (response) =>
+            response.url() === origin + path + "/read" && response.request().method() === "POST",
+        );
+        await mark.press("Enter");
+        const confirmed = await firstPost;
+        expect(await confirmed.json()).toMatchObject({
+          firstRead: true,
+          exercise: { id: open.id, title: "A named exercise" },
         });
-        expect(await review.getAttribute("href")).toBeNull();
-        let writeSeen = false;
-        await page.route("**/api/lessons/" + lesson.id + "/read", async (route) => {
-          writeSeen = true;
-          expect(await review.isDisabled()).toBe(true);
-          expect(await review.getAttribute("aria-busy")).toBe("true");
-          expect(await footer.locator("button.lesson-end__next").isDisabled()).toBe(true);
-          await route.continue();
-        });
-        await review.click();
-        await page.waitForURL((url) => url.pathname.startsWith("/reviews/"));
-        expect(writeSeen).toBe(true);
+        expect(page.url()).toBe(href);
+        const modal = page.getByRole("dialog", { name: en.lesson.read, exact: true });
+        await modal.waitFor();
+        expect(await modal.getByText(en.lesson.quizPending, { exact: true }).isVisible()).toBe(
+          true,
+        );
+        expect(
+          await modal.getByRole("link", { name: new RegExp(last.title) }).getAttribute("href"),
+        ).toBe("/lessons/" + last.id + "?track=" + track.slug);
+        expect(
+          await modal.getByRole("link", { name: /A named exercise/ }).getAttribute("href"),
+        ).toBe("/exercises/" + open.id);
+        expect(await modal.getByText(/Not yet open|Other track exercise/).count()).toBe(0);
+        expect((await request("/api/exercises/" + locked.id, learnerCookie)).status).toBe(404);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const window = (await modal.boundingBox())!;
+        const card = (await modal
+          .getByRole("link", { name: new RegExp(last.title) })
+          .boundingBox())!;
+        const taskCard = (await modal
+          .getByRole("link", { name: /A named exercise/ })
+          .boundingBox())!;
+        expect(
+          Math.abs(card.x - window.x - (window.x + window.width - card.x - card.width)),
+        ).toBeLessThan(2);
+        expect(taskCard.x).toBe(card.x);
+        expect(taskCard.width).toBe(card.width);
+        expect(await modal.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+        expect(
+          await modal.locator(".orbit-draw").evaluate((el) => getComputedStyle(el).animationName),
+        ).toBe("none");
+        await page.keyboard.press("Tab");
+        const close = modal.getByRole("button", { name: en.lesson.completionDismiss, exact: true });
+        expect(await close.evaluate((el) => el === document.activeElement)).toBe(true);
+        expect(await close.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+        await page.keyboard.press("Escape");
+        await modal.waitFor({ state: "hidden" });
+        await page.waitForFunction(() =>
+          document.activeElement?.classList.contains("lesson-end__next"),
+        );
+        const again = second.waitForResponse(
+          (response) => response.url() === origin + path + "/read",
+        );
+        await second
+          .locator(".lesson-end")
+          .getByRole("button", { name: en.lesson.markRead })
+          .click();
+        expect(await (await again).json()).toMatchObject({ firstRead: false });
+        await second.locator(".lesson-end__status").waitFor();
+        expect(await second.getByRole("dialog", { name: en.lesson.read }).count()).toBe(0);
+
+        await page.reload();
+        expect(await modal.count()).toBe(0);
         const anchor = (await learnerData.getTopicBySlug(topic.slug))!;
-        expect(new URL(page.url()).pathname).toBe("/reviews/" + anchor.id + "/practice");
-        expect(new URL(page.url()).searchParams.get("track")).toBe(track.slug);
+        expect(
+          await footer
+            .getByRole("link", {
+              name: en.lesson.reviewDestination.replace("{title}", topic.title),
+              exact: true,
+            })
+            .getAttribute("href"),
+        ).toBe("/reviews/" + anchor.id + "/practice?track=" + track.slug);
+
+        // A dropped reply is not a second first read. If the following GET
+        // also fails, retry the status check rather than submitting again.
+        const lastHref = origin + "/lessons/" + last.id + "?track=" + track.slug;
+        await page.goto(lastHref);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        let posts = 0;
+        await page.route("**/api/lessons/" + last.id + "/read", async (route) => {
+          posts++;
+          expect((await route.fetch()).ok()).toBe(true);
+          await route.abort("connectionreset");
+        });
+        await page.route("**/api/lessons/" + last.id, (route) => route.abort("connectionreset"), {
+          times: 1,
+        });
+        await mark.click();
+        const verify = footer.getByRole("button", { name: en.lesson.verifyRead, exact: true });
+        await verify.waitFor();
+        expect(await modal.count()).toBe(0);
+        await verify.click();
+        await footer.locator(".lesson-end__status").waitFor();
+        expect(posts).toBe(1);
+        expect(page.url()).toBe(lastHref);
+        expect(await modal.count()).toBe(0);
       } finally {
         await browser.close();
       }
     },
+    45000,
   );
 
   test("Lesson Quiz checks disclose one answer to its Owner and only final submission records it", async () => {

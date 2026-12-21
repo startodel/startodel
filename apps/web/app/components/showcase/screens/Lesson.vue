@@ -17,7 +17,6 @@ import {
 } from "../sample";
 const { feedback } = useSampleFlags();
 const end = useSampleLessonEnd();
-const localePath = useLocalePath();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
 const topics = sampleBoardTopics(useIndexTag());
@@ -83,9 +82,10 @@ const study = computed(() => ({
 }));
 const done = (id: string) => (id === quiz.id ? quizPassed.value : undefined);
 const read = ref(props.state === "answered");
-function advance(target: "next" | "review") {
+const completionOpen = ref(false);
+function advance() {
   read.value = true;
-  return navigateTo(localePath(screenPath(target === "review" ? "reviews" : "track")));
+  completionOpen.value = true;
 }
 const dismissed = ref(false);
 const lock = computed(() =>
@@ -190,6 +190,13 @@ const lock = computed(() =>
       </template>
       <template #end>
         <UiLessonEnd :action="end(read, !done(quiz.id), 'finished')" @advance="advance" />
+        <UiLessonCompletion
+          v-if="completionOpen"
+          :title="lesson.title"
+          :next="end(true, !done(quiz.id), 'finished')"
+          :quiz-pending="!quizPassed"
+          @dismiss="completionOpen = false"
+        />
       </template>
     </UiLessonReader>
   </ShowcaseApp>

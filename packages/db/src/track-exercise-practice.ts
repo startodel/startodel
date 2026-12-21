@@ -58,6 +58,38 @@ function outcomeFor(userId: string) {
   return and(eq(outcomes.exerciseId, exercises.id), eq(outcomes.userId, userId));
 }
 
+type ReadExerciseCandidate = { id: string; revision: number; trackId: string };
+
+/** A single candidate whose only unmet prerequisite is the Lesson about to be marked. */
+export async function firstReadExerciseCandidate(
+  tx: Transaction,
+  userId: string,
+  trackId: string,
+  lessonId: string,
+) {
+  const [candidate] = await tx
+    .select({ id: exercises.id, revision: exercises.revision, trackId: exercises.trackId })
+    .from(exercises)
+    .innerJoin(tracks, eq(tracks.id, exercises.trackId))
+    .leftJoin(outcomes, outcomeFor(userId))
+    .where(
+      and(
+        eq(tracks.id, trackId),
+        readableTrack(userId),
+        isNull(outcomes.outcome),
+        sql`array(select r.lesson_id from track_exercise_lessons r
+          where r.user_id = ${exercises.userId} and r.exercise_id = ${exercises.id}
+            and r.kind = 'unlockedBy' and not exists (
+              select 1 from lesson_progress p where p.user_id = ${userId}
+                and p.lesson_id = r.lesson_id and p.read_at is not null
+            )) = array[${lessonId}::uuid]`,
+      ),
+    )
+    .orderBy(exercises.position, exercises.id)
+    .limit(1);
+  return candidate;
+}
+
 export async function trackExerciseList(
   db: Connection,
   userId: string,
@@ -318,6 +350,22 @@ export function trackExercisesForLearner(
   }
 
   return {
+    async readCompletionExercise(candidate: ReadExerciseCandidate, uiLocale?: string) {
+      // Reuse the actual Exercise access gate/localization, then reject edited,
+      // closed, relocked or out-of-scope candidates. This does not read Attempts.
+      const exercise = await unlocked(db, candidate.id, uiLocale);
+      if (
+        !exercise ||
+        exercise.revision !== candidate.revision ||
+        exercise.track.id !== candidate.trackId ||
+        exercise.outcome
+      )
+        return;
+      return {
+        id: exercise.id,
+        title: exercise.body.title ?? exercise.body.statement.goal,
+      };
+    },
     readTrackExercise(id: string, uiLocale?: string) {
       return db.transaction(
         async (tx) => {
