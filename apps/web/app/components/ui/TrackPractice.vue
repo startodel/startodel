@@ -198,7 +198,8 @@ async function clear() {
     <div class="s-practice-tools" :class="{ 'is-searching': searchOpen }">
       <UiMenu :items="menu" align="start" @select="select">
         <UiButton class="s-practice-filter" variant="ghost" size="sm" icon-right="chevron-down">
-          {{ current.label }} <span class="s-label">{{ $n(current.rows.length) }}</span>
+          <span>{{ current.label }}</span>
+          <span class="s-label">{{ $n(current.rows.length) }}</span>
         </UiButton>
       </UiMenu>
       <UiButton
@@ -312,8 +313,17 @@ async function clear() {
   padding-inline: 0 var(--s-1);
   font: 580 var(--s-text-xl) / 1.3 var(--s-font-read);
 }
+.s-practice-filter :deep(.s-button__text) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+.s-practice-filter :deep(.s-button__text) > span {
+  text-box: trim-both cap alphabetic;
+}
 .s-practice-filter .s-label {
-  margin-left: var(--s-2);
+  white-space: nowrap;
 }
 .s-practice-tools .s-practice-history {
   --_ink: var(--s-sage);
@@ -359,8 +369,8 @@ async function clear() {
     font-size: var(--s-text-lg);
     gap: var(--s-1);
   }
-  .s-practice-filter .s-label {
-    margin-left: var(--s-1);
+  .s-practice-filter :deep(.s-button__text) {
+    column-gap: var(--s-1);
   }
   .s-practice-tools .s-practice-history {
     padding-inline: var(--s-2);
