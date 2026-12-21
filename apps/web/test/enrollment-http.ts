@@ -213,7 +213,8 @@ export function enrollmentHttpTests(
       lessons: [{ blocks: [{ comment: audit.comment }] }],
     });
     await author.setTrackVisibility(track.id, "public", true);
-    for (const publicPath of [api, api + "/lessons/" + lesson.id]) {
+    const peek = api + "/lessons/" + lesson.id + "/peek";
+    for (const publicPath of [api, api + "/lessons/" + lesson.id, peek]) {
       const response = await request(publicPath);
       expect(response.status).toBe(200);
       const projection = await response.json();
@@ -228,6 +229,7 @@ export function enrollmentHttpTests(
         })
       ).status,
     ).toBe(200);
+    expect((await request(peek)).status).toBe(404);
     const issued = await call(0, "issue_invite_codes", { ...ref, ...batch });
     const [first, second] = issued.items;
     const listed = await call(0, "list_invite_codes", ref);
@@ -326,6 +328,12 @@ export function enrollmentHttpTests(
         topics: [{ title: topic.title }],
       });
       const preview = await (await request(api + "/lessons/" + lesson.id, cookie)).json();
+      expect(await (await request(peek, cookie)).json()).toEqual({
+        id: lesson.id,
+        title: preview.title,
+        lang: preview.shownLanguage,
+        blocks: preview.blocks,
+      });
       expect(preview.blocks[0].questions[0]).not.toHaveProperty("correctIndex");
       expect(JSON.stringify(preview)).not.toMatch(/Author audit sentinel|"audit"|"blockHash"/);
       expect((await request(path + "/lessons/" + lesson.id, cookie)).status).toBe(302);
@@ -334,6 +342,7 @@ export function enrollmentHttpTests(
       id: first.id,
     });
     expect((await request(api + "/lessons/" + lesson.id, b)).status).toBe(404);
+    expect((await request(peek, b)).status).toBe(404);
     const failed = await enroll(first.code);
     expect(failed.status).toBe(404);
     expect((await (await enroll("unknown")).json()).message).toBe((await failed.json()).message);

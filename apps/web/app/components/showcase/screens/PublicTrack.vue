@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lessonPeek } from "../../../../shared/lesson-peek";
 import type { PublicBlock } from "@startodel/core";
 import {
   sampleEdges,

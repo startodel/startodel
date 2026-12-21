@@ -2360,6 +2360,7 @@ export function publicHttpTests(
           if (suffix === path) {
             expect(main).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
             expect(main).toContain(messages.public.cover.audience);
+            expect(main).toContain("Pick one"); // The first Lesson's excerpt is in the server HTML.
             expect(main).toContain(track.audience);
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
@@ -2797,6 +2798,32 @@ export function publicHttpTests(
       }
     },
     45_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "a guest opening a cover from a profile fetches only the first Lesson excerpt",
+    async () => {
+      const { owner, track, lesson, origin, authorHandle } = await curriculum();
+      await owner.setTrackVisibility(track.id, "public", true);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const lessons: string[] = [];
+        const prefix = "/api/public/catalog/tracks/" + track.slug + "/lessons/";
+        page.on("request", (req) => {
+          const path = new URL(req.url()).pathname;
+          if (path.startsWith(prefix)) lessons.push(path);
+        });
+        await page.goto(origin + "/u/" + authorHandle);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await page.getByRole("link", { name: track.title, exact: true }).first().click();
+        await page.locator(".s-public-lesson__title").waitFor();
+        expect(await page.locator(".s-public-lesson__title").textContent()).toBe(lesson.title);
+        expect(lessons).toEqual([prefix + lesson.id + "/peek"]);
+      } finally {
+        await browser.close();
+      }
+    },
   );
 
   test.runIf(!!chromePath())(
