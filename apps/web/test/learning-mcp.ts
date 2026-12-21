@@ -3703,6 +3703,64 @@ export function learningMcpTests(
       expect((await q()).rowCount).toBe(0);
     }, 15000);
 
+    test("Track verification reports waiting while the Runner is rate limited or busy", async () => {
+      const { fake, call, ref } = await runnerFixture();
+      const pause = async (
+        status: 429 | 503,
+        reason: "runner_rate_limited" | "runner_busy",
+        maxWait: number,
+      ) => {
+        fake.statusAt.set(fake.requests.length + 1, status);
+        const started = await call("start_track_verification", { ...ref, recheck: true });
+        expect(started).toMatchObject({
+          status: expect.stringMatching(/queued|running/),
+          waiting: null,
+        });
+        await vi.waitFor(
+          async () => {
+            const mid = await call("get_track_verification", { jobId: started.jobId });
+            expect(mid).toMatchObject({
+              status: "running",
+              waiting: { reason, resumeAt: expect.any(String) },
+            });
+            expect(Number.isNaN(Date.parse(mid.waiting.resumeAt))).toBe(false);
+            const remaining = Math.max(
+              0,
+              Math.ceil((Date.parse(mid.waiting.resumeAt) - Date.now()) / 1000),
+            );
+            expect(Math.abs(mid.waiting.retryAfterSeconds - remaining)).toBeLessThanOrEqual(1);
+            expect(mid.waiting.retryAfterSeconds).toBeGreaterThan(0);
+            expect(mid.waiting.retryAfterSeconds).toBeLessThanOrEqual(maxWait);
+            expect(mid.summary).not.toHaveProperty("waiting");
+          },
+          { timeout: 5000 },
+        );
+        return started.jobId as string;
+      };
+      const limited = await pause(429, "runner_rate_limited", 7);
+      await vi.waitFor(
+        async () =>
+          expect(await call("get_track_verification", { jobId: limited })).toMatchObject({
+            status: "completed",
+            waiting: null,
+          }),
+        { timeout: 15000 },
+      );
+      fake.statusAt.clear();
+      const busy = await pause(503, "runner_busy", 2);
+      expect((await call("cancel_track_verification", { jobId: busy })).waiting).toBeNull();
+      fake.statusAt.clear();
+      const resumed = await call("start_track_verification", { ...ref, recheck: true });
+      await vi.waitFor(
+        async () =>
+          expect(await call("get_track_verification", { jobId: resumed.jobId })).toMatchObject({
+            status: "completed",
+            waiting: null,
+          }),
+        { timeout: 5000 },
+      );
+    }, 40000);
+
     test("Track verification persists each target, resumes after a busy Step and cancels without losing progress", async () => {
       const { fake, app, call, ref, id, author } = await runnerFixture();
       const other = await connect(undefined, app.origin);

@@ -1134,6 +1134,10 @@ export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancele
 export type JobTarget =
   | { kind: "code_block_output"; lessonId: string; blockId: string }
   | { kind: "track_exercise"; exerciseId: string; stepId?: string };
+export type JobWait = {
+  reason: "runner_rate_limited" | "runner_busy";
+  resumeAt: string;
+};
 export function emptyVerificationSummary() {
   return {
     codeBlocks: {
@@ -1155,6 +1159,9 @@ export function emptyVerificationSummary() {
     },
   };
 }
+export type VerificationSummary = ReturnType<typeof emptyVerificationSummary> & {
+  waiting?: JobWait;
+};
 export const exerciseStepCheckpoints = pgTable(
   "exercise_step_checkpoints",
   {
@@ -1195,7 +1202,7 @@ export const trackVerificationJobs = pgTable(
     completedExercises: integer("completed_exercises").default(0).notNull(),
     currentTarget: jsonb("current_target").$type<JobTarget>(),
     summary: jsonb("summary")
-      .$type<ReturnType<typeof emptyVerificationSummary>>()
+      .$type<VerificationSummary>()
       .notNull()
       .default(emptyVerificationSummary()),
     error: text("error"),
