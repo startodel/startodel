@@ -53,8 +53,14 @@ export async function capturePublishQuizWording({ db, userId, page, visit, shot,
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await visit((locale === "en" ? "" : "/ru") + "/tracks/" + track.slug + "?visibility=edit");
     const dialog = page.getByRole("dialog", { name: messages.visibility.title });
-    const notice = dialog.getByRole("status");
+    const notice = dialog
+      .getByRole("status")
+      .filter({ hasText: messages.visibility.wordingWarning });
     await notice.getByText(messages.visibility.wordingWarning, { exact: true }).waitFor();
+    await dialog
+      .getByRole("status")
+      .getByText(messages.ui.loading, { exact: true })
+      .waitFor({ state: "hidden" });
     const item = notice.getByRole("listitem");
     assert.equal(await item.count(), 1);
     const option = messages.visibility.termOption.replace("{term}", "TCP").replace("{option}", "2");
