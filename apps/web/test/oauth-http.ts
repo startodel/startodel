@@ -183,7 +183,12 @@ export function oauthHttpTests(
       expect((await post("/oauth/token", { ...exchange, resource: publicOrigin })).status).toBe(
         400,
       );
+      const agentConnected = async () =>
+        (await (await get("/api/dashboard/onboarding", { headers: { cookie: b } })).json())
+          .hasConnectedAgent;
+      expect(await agentConnected()).toBe(false); // Consent without a successful code exchange.
       const first = await tokens(exchange);
+      expect(await agentConnected()).toBe(true);
       expect(first).toMatchObject({ scope: "mcp", expires_in: 3600, token_type: "Bearer" });
       const headers = (access: string) => ({ cookie: a, authorization: "Bearer " + access });
       const call = (access: string) =>

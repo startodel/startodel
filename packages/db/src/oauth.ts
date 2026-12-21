@@ -254,13 +254,9 @@ export function refreshOAuthGrant(
   });
 }
 
-export async function hasOAuthConnection(db: Connection, userId: string) {
-  const [row] = await db
-    .select({ id: grants.id })
-    .from(grants)
-    .where(and(eq(grants.userId, userId), active, sql`${grants.exchangedAt} is not null`))
-    .limit(1);
-  return !!row;
+export function hasOAuthConnection(userId: string) {
+  return sql`exists(select 1 from ${grants} where ${grants.userId}=${userId}
+    and ${active} and ${grants.exchangedAt} is not null)`;
 }
 
 export type AccessGrant = { userId: string; grantId: string; clientId: string; resource: string };

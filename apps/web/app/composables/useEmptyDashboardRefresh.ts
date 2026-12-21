@@ -1,12 +1,15 @@
 /** Follow changes made by the learner's MCP client until their first Track arrives. */
 export function useEmptyDashboardRefresh(
   trackCount: () => number | undefined,
-  refresh: () => Promise<void>,
+  refresh: (signal: AbortSignal) => Promise<void>,
 ) {
   const empty = computed((previous: boolean = false) => {
     const count = trackCount();
     return count === undefined ? previous : count === 0;
   });
+  // This signal outlives the empty-state watcher: the first Track still needs its progress and reviews.
+  const lifetime = new AbortController();
+  onScopeDispose(() => lifetime.abort());
   onMounted(() => {
     let pending = false;
     watch(
@@ -18,7 +21,7 @@ export function useEmptyDashboardRefresh(
           if (document.visibilityState !== "visible" || pending) return;
           pending = true;
           try {
-            await refresh();
+            await refresh(lifetime.signal);
           } finally {
             pending = false;
           }

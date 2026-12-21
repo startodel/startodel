@@ -861,7 +861,15 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     async function connected() {
       const response = await request("/api/dashboard", cookie);
       expect(response.status).toBe(200);
-      return (await response.json()).hasConnectedAgent;
+      const board = await response.json();
+      const probe = await request("/api/dashboard/onboarding", cookie);
+      expect(probe.status).toBe(200);
+      expect(probe.headers.get("cache-control")).toBe("private, no-store");
+      expect(await probe.json()).toEqual({
+        hasTrack: board.tracks.length > 0,
+        hasConnectedAgent: board.hasConnectedAgent,
+      });
+      return board.hasConnectedAgent;
     }
 
     async function page(prefix: string, cookies = cookie) {
@@ -871,6 +879,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       return html.slice(html.indexOf("<body"), html.indexOf("</main>"));
     }
 
+    expect((await request("/api/dashboard/onboarding")).status).toBe(401);
     expect(await connected()).toBe(false);
     const foreign = await issueToken(await signIn("bob"));
     expect((await rpc("ping", {}, { authorization: "Bearer " + foreign.token })).status).toBe(200);
@@ -905,6 +914,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(html).not.toMatch(/class="s-empty|href="(?:\/ru)?\/settings\/connect"/);
     }
     await owner.mcpTokens.revoke(token.id);
+    expect(await connected()).toBe(false);
+    await owner.createTrack({ title: "First Track", slug: "first-dashboard-track" });
     expect(await connected()).toBe(false);
   });
 
