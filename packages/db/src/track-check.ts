@@ -8,7 +8,6 @@ import {
   type LessonTerms,
   type LanguageTranslationStatus,
   type TrackGraphEdge,
-  type TranslationReportInput,
 } from "@startodel/core";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -34,9 +33,9 @@ type LessonRow = {
   position: number;
 };
 
-export function trackChecks(db: Connection, userId: string) {
+export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref: CatalogKey) {
   const catalog = catalogForUser(db, userId);
-  async function load(ref: CatalogKey) {
+  async function load() {
     const graph = await catalog.getTrackGraph(ref);
     if (!graph) return;
     // An enrolled learner reads the author's Lessons and Translations of the Track.
@@ -127,28 +126,15 @@ export function trackChecks(db: Connection, userId: string) {
     return { graph, topics, trackRows };
   }
 
-  function reportInput(
-    loaded: NonNullable<Awaited<ReturnType<typeof load>>>,
-    language?: string,
-  ): TranslationReportInput {
-    return {
-      primaryLanguage: loaded.graph.track.language,
-      availableLanguages: loaded.graph.track.availableLanguages,
-      requestedLanguage: language,
-      revision: loaded.graph.track.revision,
-      trackTranslations: loaded.trackRows,
-      topics: loaded.topics,
-    };
-  }
+  const loaded = await load();
+  if (!loaded) return;
 
-  async function checkTrackWithContent(
-    ref: CatalogKey,
+  const checkTrackWithContent = async (
     proposedEdges?: readonly TrackGraphEdge[],
     checkWriteExercise?: boolean,
-  ) {
-    const loaded = await load(ref);
+  ) => {
     // Checks are an authoring tool: a learner never receives the author's report.
-    if (!loaded || loaded.graph.track.enrolled) return;
+    if (loaded.graph.track.enrolled) return;
     const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
     const exercises = await trackExercisesForCheck(db, userId, loaded.graph.track.id);
     const report = checkTrack({
@@ -190,7 +176,7 @@ export function trackChecks(db: Connection, userId: string) {
       track: loaded.graph.track,
       exercises,
     };
-  }
+  };
 
   async function exerciseStatuses(
     trackId: string,
@@ -240,15 +226,15 @@ export function trackChecks(db: Connection, userId: string) {
 
   return {
     checkTrackWithContent,
-    async checkTrack(...args: Parameters<typeof checkTrackWithContent>) {
-      return (await checkTrackWithContent(...args))?.report;
-    },
-    async getTranslationStatus(ref: CatalogKey, language?: string) {
-      const loaded = await load(ref);
-      if (!loaded) return;
+    async getTranslationStatus(language?: string) {
       const { id, slug, enrolled } = loaded.graph.track;
       const report = translationReport({
-        ...reportInput(loaded, language),
+        primaryLanguage: loaded.graph.track.language,
+        availableLanguages: loaded.graph.track.availableLanguages,
+        requestedLanguage: language,
+        revision: loaded.graph.track.revision,
+        trackTranslations: loaded.trackRows,
+        topics: loaded.topics,
         allowDraftLanguage: !enrolled,
       });
       return {
@@ -259,6 +245,29 @@ export function trackChecks(db: Connection, userId: string) {
           exercises: await exerciseStatuses(id, report.primaryLanguage, report.track.languages),
         }),
       };
+    },
+  };
+}
+
+// Standalone tools always read fresh content. Only a scorecard shares a loaded graph
+// between its structural check and language reports in the same read-only transaction.
+export function trackChecks(db: Connection, userId: string) {
+  async function checkTrackWithContent(
+    ref: CatalogKey,
+    proposedEdges?: readonly TrackGraphEdge[],
+    checkWriteExercise?: boolean,
+  ) {
+    const snapshot = await loadTrackCheckSnapshot(db, userId, ref);
+    return snapshot?.checkTrackWithContent(proposedEdges, checkWriteExercise);
+  }
+  return {
+    checkTrackWithContent,
+    async checkTrack(...args: Parameters<typeof checkTrackWithContent>) {
+      return (await checkTrackWithContent(...args))?.report;
+    },
+    async getTranslationStatus(ref: CatalogKey, language?: string) {
+      const snapshot = await loadTrackCheckSnapshot(db, userId, ref);
+      return snapshot?.getTranslationStatus(language);
     },
   };
 }
