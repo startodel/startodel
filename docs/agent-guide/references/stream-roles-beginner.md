@@ -162,8 +162,8 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     },
     {
       "type": "theory",
-      "title": "Check your result",
-      "markdown": "- The two printed pieces join to make the original row.\n- The copy contains the comma and the final newline.\n- The copy program finishes without printing a row to the console.\n\nIn the next Lesson you will change a chunk on its way to the copy."
+      "title": "Copy across a different cut",
+      "markdown": "A shorter chunk changes where the reader cuts the data, not which bytes belong in the copy. Pass every chunk to the writer in order, even when a chunk ends in the middle of a row."
     }
   ]
 }
@@ -304,11 +304,6 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "title": "Try it today",
       "variant": "tip",
       "markdown": "Send one chunk with punctuation through the middle step on its own. Compare the returned text character by character before adding the file destination."
-    },
-    {
-      "type": "theory",
-      "title": "Check your result",
-      "markdown": "- Sending `ok,` gives you `OK,` with the comma intact.\n- You can point to the single callback call that supplies that result.\n- You can trace the socket’s reply arrow without passing through the uppercase step.\n\nIn the next Lesson you will join the file reader, uppercase step and file writer."
     }
   ]
 }

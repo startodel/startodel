@@ -5780,8 +5780,10 @@ export function learningMcpTests(
         );
         expect(description, name).toContain("create_track_exercise");
         expect(description, name).toMatch(
-          /2 to 4 Quiz questions.*practical tip.*three checkable statements.*next Lesson/i,
+          /2 to 4 Quiz questions.*practical tip.*End at the tip.*rule for a different case/i,
         );
+        expect(description, name).toMatch(/next Lesson only if/i);
+        expect(description, name).not.toMatch(/three (?:checkable|recap) statements/i);
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
         );
@@ -5914,7 +5916,9 @@ export function learningMcpTests(
       expect(blocks[3]).toMatchObject({ id: "latency", variant: "production" });
       expect(blocks[3].markdown).toMatch(/Performance panel/);
       expect(blocks[3].markdown).not.toMatch(/which message|pick an order|predict/i);
-      expect(blocks.at(-1).markdown.match(/^- /gm)).toHaveLength(3);
+      expect(blocks.at(-1).markdown).toMatch(
+        /shorter timer delay cannot interrupt.*click handler/i,
+      );
       for (const block of blocks.filter((b: { type: string }) => b.type !== "quiz")) {
         expect(block.title).toMatch(/\S/);
         expect(block.title.length).toBeLessThanOrEqual(120);
