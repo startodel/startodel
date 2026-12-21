@@ -1210,6 +1210,49 @@ export function publicHttpTests(
       expect(await response.json()).toMatchObject({ id: lesson.id, login: authorHandle });
     }
   });
+  test("the signed Lesson API shares the requested public Track by ID or slug", async () => {
+    const { owner, track, topic, kept, lesson, a, b, enroll } = await curriculum();
+    const second = await owner.createTrack({
+      title: "Another public membership",
+      language: "en",
+      slug: fixtureIdentity("share-membership"),
+    });
+    await owner.attachTopics(second.id, [topic.slug]);
+    for (const { id } of [track, second]) {
+      await owner.updateTrack(id, {
+        availableLanguages: ["en", "ru"],
+        translation: { language: "ru", title: "Трек", description: "Описание трека" },
+      });
+      await owner.setTrackVisibility(id, "public", true);
+    }
+    await owner.updateTopic(topic.id, { language: "ru", title: "Тема" });
+    await owner.updateTopic(kept.id, { language: "ru", title: "Другая тема" });
+    await owner.updateLesson(lesson.id, { title: "Урок" }, "ru");
+    const path = "/api/lessons/" + lesson.id;
+    function shared(cookie: string, member: string, locale: "ru" | "en") {
+      return fetch(env().origin + path, {
+        headers: { cookie, "x-startodel-track": member, "x-startodel-locale": locale },
+      });
+    }
+    expect((await shared(b, track.id, "en")).status).toBe(404);
+    expect((await enroll(b)).status).toBe(201);
+    expect((await enroll(b, second.slug)).status).toBe(201);
+    for (const cookie of [a, b]) {
+      for (const { id, slug } of [track, second]) {
+        for (const member of [id, slug]) {
+          for (const locale of ["ru", "en"] as const) {
+            const response = await shared(cookie, member, locale);
+            expect(response.status).toBe(200);
+            expect((await response.json()).publicLink).toEqual({
+              to: (locale === "ru" ? "/ru" : "") + "/t/" + slug + "/lessons/" + lesson.id,
+              locale,
+              title: locale === "ru" ? "Урок" : lesson.title,
+            });
+          }
+        }
+      }
+    }
+  });
   test("the Lesson viewer resolves access to the published member Lesson for each Session", async () => {
     const { owner, track, lesson, privateLesson, a, b, enroll } = await curriculum();
     const viewer = (cookie: string, slug = track.slug, id = lesson.id) =>
