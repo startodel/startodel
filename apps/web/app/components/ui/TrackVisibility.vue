@@ -4,6 +4,8 @@ import { TrackVisibility } from "@startodel/core";
 const props = defineProps<{
   current: TrackVisibility;
   inviteReady?: boolean | null;
+  auditLoading?: boolean;
+  auditFailed?: boolean;
   /** When the Owner accepted the current terms, if they have. */
   accepted?: string | false | null;
   saving?: boolean;
@@ -11,13 +13,15 @@ const props = defineProps<{
   /** Advisory wording before publishing, or errors from a failed save. */
   issues?: PublishIssue[];
 }>();
-defineEmits<{ save: [] }>();
+defineEmits<{ save: []; retryAudit: [] }>();
 const open = defineModel<boolean>("open", { default: false });
 const agree = defineModel<boolean>("agree", { default: false });
 const displayDate = useDisplayDate();
 const target = defineModel<TrackVisibility>("target", { default: "public" });
 const ready = computed(
   () =>
+    !props.auditLoading &&
+    !props.auditFailed &&
     target.value !== props.current &&
     (target.value === "private" || !!props.accepted || agree.value),
 );
@@ -53,8 +57,14 @@ function issueParams(issue: PublishIssue) {
         }))
       "
     />
+    <p v-if="auditLoading" role="status">{{ $t("ui.loading") }}</p>
+    <UiNotice v-else-if="auditFailed" tone="danger" :title="$t('common.error')">
+      <template #actions>
+        <UiButton @click="$emit('retryAudit')">{{ $t("common.retry") }}</UiButton>
+      </template>
+    </UiNotice>
     <UiNotice
-      v-if="!failed && inviteReady != null && (target === 'invite' || current === 'invite')"
+      v-else-if="!failed && inviteReady != null && (target === 'invite' || current === 'invite')"
       :tone="inviteReady ? 'success' : 'info'"
     >
       {{

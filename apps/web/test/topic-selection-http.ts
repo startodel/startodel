@@ -386,6 +386,201 @@ export function topicSelectionHttpTests(
   );
 
   test.runIf(!!chromePath())(
+    "Programme does not wait on a closed Author summary",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Deferred author summary");
+      const topic = await owner.upsertTopic({ slug: "summary-timing", title: "Ready to study" });
+      await owner.attachTopics(track.id, [topic.slug]);
+      await owner.createLesson({ topicId: topic.id, title: "First reading" });
+      await owner.issueInviteCodes(track.id, { label: "Existing codes", count: 1 });
+      const path = "/tracks/" + track.slug;
+      const api = `/api/tracks/${track.id}/`;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page
+          .context()
+          .addCookies([
+            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+          ]);
+        await page.goto(origin + "/dashboard");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const requests: string[] = [];
+        page.on("request", (req) => {
+          const route = new URL(req.url()).pathname;
+          if (route.startsWith(api)) requests.push(route.slice(api.length));
+        });
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => (release = resolve));
+        await page.route(origin + api + "audit", async (intercepted) => {
+          await hold;
+          await intercepted.continue();
+        });
+        try {
+          await page.locator(`a[href="${path}"]`).first().click({ noWaitAfter: true });
+          await page.locator(".s-course").waitFor({ timeout: 5000 });
+          const summary = page.locator(".s-track-summary");
+          expect(await summary.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+          expect(requests).toEqual(["invite-codes"]);
+          const toggle = summary.locator("summary");
+          await toggle.click();
+          await toggle.click();
+          await toggle.click();
+          release();
+          await summary.getByText("Green Blocks", { exact: true }).waitFor();
+          await summary.getByText("Learners", { exact: true }).waitFor();
+          await summary.locator(`a[href="${path}/codes"]`).waitFor();
+          expect([...requests].sort()).toEqual(["analytics", "audit", "invite-codes"]);
+        } finally {
+          release();
+        }
+        const summary = page.locator(".s-track-summary");
+        await summary.locator("summary").click();
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        expect([...requests].sort()).toEqual(["analytics", "audit", "invite-codes"]);
+        requests.length = 0;
+        const response = await page.goto(origin + path);
+        const html = await response!.text();
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const markup = html.split('<script type="application/json"')[0]!;
+        expect(markup).toContain("First reading");
+        expect(markup).not.toContain("Green Blocks");
+        expect(html).not.toContain("content-audit:" + track.id);
+        expect(requests).toEqual([]);
+
+        // Retry only the failed request, leaving successful cards and the Programme usable.
+        await page.route(
+          origin + api + "analytics",
+          (intercepted) => intercepted.fulfill({ status: 503 }),
+          {
+            times: 1,
+          },
+        );
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        await summary.getByRole("button", { name: "Retry" }).click();
+        await summary.getByText("Learners", { exact: true }).waitFor();
+        expect([...requests].sort()).toEqual(["analytics", "analytics", "audit"]);
+
+        const other = await owner.createTrack("Different author summary");
+        await page.evaluate(
+          "window.useNuxtApp().$router.push(" + JSON.stringify("/tracks/" + other.slug) + ")",
+        );
+        await page.getByRole("heading", { name: other.title, exact: true }).waitFor();
+        expect(await summary.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        expect(await summary.locator('a[href$="/codes"]').count()).toBe(0);
+        expect([...requests].sort()).toEqual(["analytics", "analytics", "audit"]);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "the publication dialog on Exercises waits for fresh audit data and can retry",
+    async () => {
+      const cookie = await signIn("publisher");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Publication from Exercises");
+      const topic = await owner.upsertTopic({
+        slug: "publish-from-exercises",
+        title: "Publication checks",
+      });
+      await owner.attachTopics(track.id, [topic.slug]);
+      const lesson = (await owner.createLesson({
+        topicId: topic.id,
+        title: "Lesson with pending audit",
+        blocks: [{ id: "lesson-text", type: "theory", markdown: "An explanation to review." }],
+      }))!;
+      const { id: _id, ...body } = exerciseV2;
+      await owner.createTrackExercise(track.id, { body, unlockedBy: [lesson.id] });
+      const base = `${origin}/tracks/${track.slug}/exercises`;
+      const endpoint = `${origin}/api/tracks/${track.id}/audit`;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page
+          .context()
+          .addCookies([
+            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+          ]);
+        let auditRequests = 0;
+        page.on("request", (req) => {
+          if (req.url() === endpoint) auditRequests++;
+        });
+        await page.route(endpoint, (intercepted) => intercepted.fulfill({ status: 503 }), {
+          times: 1,
+        });
+        await page.goto(base + "?visibility=edit");
+        const dialog = page.getByRole("dialog", { name: "Track visibility" });
+        await dialog.getByText("By invite code", { exact: true }).click();
+        await dialog.getByRole("checkbox").check();
+        const save = dialog.getByRole("button", { name: "Save", exact: true });
+        const retry = dialog.getByRole("button", { name: "Retry" });
+        await retry.waitFor();
+        expect(await save.isEnabled()).toBe(false);
+        expect(auditRequests).toBe(1);
+
+        await retry.click();
+        await dialog.getByText(/Before opening by invitation/).waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        expect(auditRequests).toBe(2);
+
+        await save.click();
+        await dialog
+          .getByText("Lesson Lesson with pending audit, Block lesson-text: unchecked.")
+          .waitFor();
+        expect(auditRequests).toBe(3);
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => (release = resolve));
+        await page.route(
+          endpoint,
+          async (intercepted) => {
+            await hold;
+            await intercepted.continue();
+          },
+          { times: 1 },
+        );
+        try {
+          await page.getByRole("button", { name: "Track actions" }).click();
+          await Promise.all([
+            page.waitForRequest(endpoint),
+            page.getByRole("menuitem", { name: "Track visibility" }).click(),
+          ]);
+          await dialog.getByText("By invite code", { exact: true }).click();
+          await dialog.getByRole("checkbox").check();
+          expect(await save.isEnabled()).toBe(false);
+          expect(await dialog.getByText(/Before opening by invitation/).count()).toBe(0);
+        } finally {
+          release();
+        }
+        await dialog.getByText(/Before opening by invitation/).waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        expect(auditRequests).toBe(4);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
     "the Russian publishing dialog localizes blocking issues",
     async () => {
       const cookie = await signIn("topic-query");
