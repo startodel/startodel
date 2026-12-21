@@ -18,6 +18,8 @@ import {
   learnerQuizQuestion,
   practiceVerdict,
   shufflePractice,
+  type LessonBlocks,
+  type LessonTranslationBlocks,
   type MasteryLevel,
   type QuizAnswers,
   type QuizReasks,
@@ -47,6 +49,7 @@ async function practiceContent(
   lock: boolean,
   language?: string,
   trackId?: string,
+  target?: Pick<Submission, "lessonId" | "blockId">,
 ) {
   if (lock) {
     await lockStudyTopics(
@@ -67,14 +70,28 @@ async function practiceContent(
     .innerJoin(reviewItems, and(eq(reviewItems.userId, userId), eq(reviewItems.topicId, topics.id)))
     .where(ownedId(topics, userId, topicId));
   if (!item) return;
+  // Even a single-answer check needs every visible row version, but only the
+  // selected Quiz and its overlay need to cross the database boundary.
+  const scope = sql`${lessons.topicId} in (${studyTopicsForAnchor(userId, topicId)})`;
   const lessonQuery = tx
     .select({
       id: lessons.id,
       topicId: lessons.topicId,
-      blocks: lessons.blocks,
+      blocks: target
+        ? sql<LessonBlocks>`case when ${lessons.id} = ${target.lessonId} then
+            jsonb_path_query_array(${lessons.blocks}, '$[*] ? (@.type == "quiz" && @.id == $id)',
+              jsonb_build_object('id', ${target.blockId}::text))
+            else '[]'::jsonb end`
+        : lessons.blocks,
       language: lessons.language,
       revision: lessons.revision,
-      overlay: lessonTranslations.blocks,
+      overlay: target
+        ? sql<LessonTranslationBlocks | null>`case when ${lessons.id} = ${target.lessonId} then
+            (select jsonb_build_object(${target.blockId}::text, b)
+               from (select ${lessonTranslations.blocks} -> ${target.blockId}::text as b) overlay
+               where b->>'type' = 'quiz')
+            end`
+        : lessonTranslations.blocks,
       sourceRevision: lessonTranslations.sourceRevision,
       overlayVersion: sql<string | null>`${lessonTranslations}.xmin::text`,
       version: sql<string>`${lessons}.xmin::text`,
@@ -95,7 +112,7 @@ async function practiceContent(
         sql`${lessonTranslations.language} = ${language ?? ""} and ${lessonTranslations.language} <> ${lessons.language}`,
       ),
     )
-    .where(sql`${lessons.topicId} in (${studyTopicsForAnchor(userId, topicId)})`)
+    .where(scope)
     .orderBy(lessons.id);
   const rows = await (lock ? lessonQuery.for("share", { of: lessons }) : lessonQuery);
   const quizzes = rows.flatMap((lesson) => {
@@ -126,7 +143,16 @@ async function practiceContent(
         : [];
     });
   });
-  if (!quizzes.length) return;
+  if (!quizzes.length) {
+    if (!target) return;
+    // A missing target in a changed Quiz group is stale; an empty group is not found.
+    const [anyQuiz] = await tx
+      .select({ id: lessons.id })
+      .from(lessons)
+      .where(and(scope, sql`${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb`))
+      .limit(1);
+    if (!anyQuiz) return;
+  }
   const revision = createHash("sha256")
     .update(
       JSON.stringify([
@@ -349,7 +375,15 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
     ) {
       return db.transaction(
         async (tx) => {
-          const content = await practiceContent(tx, userId, topicId, false, language, trackId);
+          const content = await practiceContent(
+            tx,
+            userId,
+            topicId,
+            false,
+            language,
+            trackId,
+            input,
+          );
           if (!content) return;
           if (input.revision !== content.revision) return "stale" as const;
           const block = content.quizzes.find(
