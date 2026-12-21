@@ -332,6 +332,99 @@ export function readingHttpTests(
   });
 
   test.runIf(!!chromePath())(
+    "the Exercise page recovers a lost check response without recording a second Attempt",
+    async () => {
+      const { db, origin } = env();
+      const cookie = await signIn("exercise-retry");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Cities");
+      const topic = await owner.upsertTopic({ slug: "city-map", title: "City map" });
+      await owner.attachTopics(track.id, [topic.slug]);
+      const lesson = (await owner.createLesson({
+        topicId: topic.id,
+        title: "Greece",
+        blocks: [quiz],
+      }))!;
+      const exercise = (await owner.createTrackExercise(track.id, {
+        unlockedBy: [lesson.id],
+        body: {
+          type: "exercise",
+          kind: "answer",
+          mode: "text",
+          acceptedAnswers: ["Athens"],
+          difficulty: "easy",
+          capstone: false,
+          introduction: "Read the map.",
+          statement: {
+            goal: "Name the capital of Greece.",
+            estimatedMinutes: 3,
+            requirements: [],
+            examples: [],
+            constraints: [],
+          },
+          files: [],
+          checks: [],
+          hints: [],
+          explanation: "Athens is the capital.",
+        },
+      }))!;
+      await owner.markLessonRead(lesson.id);
+
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(7500);
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/exercises/" + exercise.id);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const form = page.locator("form.s-exercise-step");
+        const submit = form.locator('button[type="submit"]');
+        const ids: string[] = [];
+        let drop = false;
+        await page.route("**/api/exercises/" + exercise.id + "/check", async (route) => {
+          ids.push(route.request().postDataJSON().submissionId);
+          const response = await route.fetch();
+          // The real handler has committed before the browser loses the response.
+          if (drop) await route.abort("failed");
+          else await route.fulfill({ response });
+        });
+
+        for (const [answer, assessment] of [
+          ["Rome", "not-yet"],
+          ["Athens", "got-it"],
+        ] as const) {
+          await form.getByRole("textbox").fill(answer);
+          drop = true;
+          await submit.click();
+          await form.getByText(en.run.unavailable, { exact: true }).waitFor();
+          const saved = await owner.trackExerciseHistory(exercise.id);
+          expect(saved![0]).toMatchObject({ answer, assessment });
+          drop = false;
+          if (assessment === "got-it") {
+            // Recover the receipt even if reloading the now-closed Exercise fails.
+            await page.route("**/api/exercises/" + exercise.id, (route) =>
+              route.fulfill({ status: 503, body: "Temporary read failure" }),
+            );
+          }
+          await submit.click();
+          const message =
+            assessment === "got-it" ? en.exercisePractice.correct : en.exercisePractice.incorrect;
+          await form.getByText(message, { exact: true }).waitFor();
+          expect(await owner.trackExerciseHistory(exercise.id)).toEqual(saved);
+          expect(ids.at(-1)).toBe(ids.at(-2));
+        }
+        expect(new Set(ids).size).toBe(2);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
     "a migrated write saves a text answer before showing its reference and self-assessment",
     async () => {
       const cookie = await signIn("exercise-migrated");
