@@ -1806,7 +1806,7 @@ export function publicHttpTests(
     }
   });
   test("the Landing links only to the configured author’s Public Track and first Lesson", async () => {
-    const { owner, track, lesson } = await curriculum();
+    const { owner, track, lesson, recipient, b, topic } = await curriculum();
     const { slug, handle } = env().featured;
     await owner.updateTrack(track.id, { slug, title: "Featured curriculum" });
     async function closing(path: string) {
@@ -1816,10 +1816,28 @@ export function publicHttpTests(
       return html.match(/<section\b[^>]*\bid="start"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
     }
     const link = "/t/" + slug;
+    const entry = async () => {
+      const response = await request("/api/public/catalog/links/featured");
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    async function dashboard() {
+      const res = await requestPage("/ru/dashboard", b);
+      expect(res.status).toBe(200);
+      return (await res.text()).split("</main>")[0];
+    }
+    await recipient.updateProfile({ onboardedAt: new Date() });
+    expect(await entry()).toEqual({ track: null });
+    expect(await dashboard()).toContain('href="/ru/u/' + handle + '"');
     expect(await closing("/")).not.toContain(link);
     await owner.setTrackVisibility(track.id, "public", true);
     expect(await closing("/")).not.toContain(link);
+    expect(await entry()).toEqual({ track: null });
     await owner.updatePublicProfile({ handle });
+    expect(await entry()).toEqual({
+      track: { to: link, firstLesson: link + "/lessons/" + lesson.id },
+    });
+    expect(await dashboard()).toContain('href="/ru' + link + '"');
     for (const [prefix, copy] of [
       ["", en],
       ["/ru", ru],
@@ -1831,10 +1849,64 @@ export function publicHttpTests(
       expect(html).toContain('href="' + prefix + link + "/lessons/" + lesson.id + '"');
       expect(html).not.toContain("Featured curriculum");
     }
+    const empty = await owner.upsertTopic({ slug: "first-empty", title: "Empty first Topic" });
+    await owner.attachTopics(track.id, [empty.slug]);
+    expect(await entry()).toEqual({ track: { to: link } });
+    expect(await closing("/")).not.toContain(link + "/lessons/");
+    await owner.attachTopics(track.id, [topic.slug]);
+    await owner.detachTopicFromTrack(track.id, empty.id);
     await auditTrackGreen(owner, track.id);
     await owner.setTrackVisibility(track.id, "invite");
     expect(await closing("/")).not.toContain(link);
+    expect(await entry()).toEqual({ track: null });
   });
+  test.runIf(!!chromePath())(
+    "the study dashboard needs no featured Track lookup; completion keeps the browse fallback",
+    async () => {
+      const { b, recipient, origin } = await curriculum();
+      const own = await recipient.createTrack({
+        title: "Work in progress",
+        slug: fixtureIdentity("browse-work"),
+      });
+      const topic = await recipient.upsertTopic({ title: "Practice", slug: "practice" });
+      await recipient.attachTopics(own.id, [topic.slug]);
+      const lesson = (await recipient.createLesson({ topicId: topic.id, title: "Next Lesson" }))!;
+      expect((await recipient.getDashboard()).nextStep.kind).toBe("study");
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = b.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/settings");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const catalog: string[] = [];
+        page.on("request", (req) => {
+          const path = new URL(req.url()).pathname;
+          if (
+            path === "/api/public/catalog/links/featured" ||
+            path.startsWith("/api/public/catalog/tracks/")
+          )
+            catalog.push(path);
+        });
+        await page.evaluate("window.useNuxtApp().$router.push('/dashboard')");
+        await page
+          .locator('main a[href*="' + lesson.id + '"]')
+          .first()
+          .waitFor();
+        expect(catalog).toEqual([]);
+        await recipient.markLessonRead(lesson.id);
+        expect((await recipient.getDashboard()).nextStep).toEqual({
+          kind: "complete",
+          practice: null,
+        });
+        const html = await (await requestPage("/ru/dashboard", b)).text();
+        expect(html.split("</main>")[0]).toContain('href="/ru/u/' + env().featured.handle + '"');
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
   test.runIf(!!chromePath())(
     "a wide Public Track graph can be read through its last Topic",
     async () => {
