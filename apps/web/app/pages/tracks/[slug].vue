@@ -49,10 +49,36 @@ if (!authorTrack)
         : data.value?.track.title,
   });
 const track = computed(() => data.value?.track);
-// Keep the Owner's summary data once the Programme has been opened.
+// Keep the Codes link for an Owner with previously issued codes, even on a private Track.
 const visitedProgramme = computed<boolean>((visited) => !!visited || !practice.value);
 const { ownerId, codes, links } = useTrackPages(track, visitedProgramme);
-const summaryId = computed(() => (visitedProgramme.value ? ownerId.value : undefined));
+await codes;
+// Keep the shared reads registered across author tabs, but fetch only on expansion or tab entry.
+const authorId = computed(() => authorTrack?.id ?? ownerId.value);
+const summaryAudit = useTrackAudit(authorId, { immediate: false });
+const summaryAnalytics = useAuthorAnalytics(authorId, { immediate: false });
+function loadAuthorSummary() {
+  if (!ownerId.value) return;
+  for (const result of [summaryAudit, summaryAnalytics])
+    if (result.status.value === "idle" || result.status.value === "error") void result.execute();
+}
+const summary = computed(() =>
+  ownerId.value
+    ? {
+        view: {
+          links: links.value,
+          codes: codes.data.value,
+          audit: summaryAudit.data.value,
+          learners: summaryAnalytics.data.value?.overview?.counts,
+          auditLoading: summaryAudit.status.value !== "success" && !summaryAudit.error.value,
+          analyticsLoading:
+            summaryAnalytics.status.value !== "success" && !summaryAnalytics.error.value,
+          failed: !!(summaryAudit.error.value || summaryAnalytics.error.value),
+        },
+        load: loadAuthorSummary,
+      }
+    : undefined,
+);
 const origin = usePublicOrigin();
 const publicLink = computed(() => {
   const link = data.value?.publicLink;
@@ -60,15 +86,28 @@ const publicLink = computed(() => {
   return { ...link, url: origin.value + link.to };
 });
 const open = ref(route.query.visibility === "edit");
-// The publishing dialog can also need an audit on a direct visit to Exercises.
-const auditId = computed<string | undefined>((loaded) =>
-  loaded || open.value ? ownerId.value : summaryId.value,
+// The dialog needs a fresh audit even when opened directly on Exercises.
+const publicationAudit = useFetch(() => `/api/tracks/${ownerId.value}/audit`, {
+  server: false,
+  immediate: false,
+  watch: false,
+  retry: 0,
+});
+const audit = computed(() =>
+  publicationAudit.status.value === "success" ? publicationAudit.data.value : undefined,
 );
-const [{ data: audit, refresh: refreshAudit }, { data: analytics }] = await Promise.all([
-  useTrackAudit(auditId),
-  useAuthorAnalytics(summaryId),
-  codes,
-]);
+function loadPublicationAudit() {
+  if (open.value && ownerId.value) return publicationAudit.refresh({ dedupe: "defer" });
+}
+onMounted(loadPublicationAudit);
+watch(
+  [open, ownerId],
+  ([active]) => {
+    if (active) void loadPublicationAudit();
+    else publicationAudit.clear();
+  },
+  { flush: "sync" },
+);
 const target = ref<TrackVisibility>(track.value?.visibility === "public" ? "private" : "public");
 const { data: termWarnings } = await useAsyncData(
   () => "publish-warnings:" + data.value?.track.id,
@@ -170,7 +209,7 @@ async function leave() {
   }
 }
 async function save() {
-  if (!data.value || saving.value) return;
+  if (!data.value || !open.value || saving.value) return;
   saving.value = true;
   saveError.value = false;
   publishIssues.value = [];
@@ -186,7 +225,7 @@ async function save() {
     open.value = false;
   } catch (error) {
     publishIssues.value = issueList(error);
-    if (target.value === "invite") await refreshAudit();
+    if (target.value === "invite") await loadPublicationAudit();
     saveError.value = true;
   } finally {
     saving.value = false;
@@ -217,12 +256,15 @@ async function save() {
       v-model:agree="agree"
       :current="data.track.visibility"
       :invite-ready="audit?.inviteReady ?? null"
+      :audit-loading="!audit && publicationAudit.status.value !== 'error'"
+      :audit-failed="publicationAudit.status.value === 'error'"
       v-model:target="target"
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
       :issues="(saveError ? publishIssues : (termWarnings ?? [])).map(titled)"
       @update:target="saveError = false"
+      @retry-audit="loadPublicationAudit"
       @save="save"
     />
     <UiTrackLeave
@@ -233,15 +275,6 @@ async function save() {
       @leave="leave"
     />
     <!-- Retain selection, filters and page-specific requests only within this Track. -->
-    <NuxtPage
-      v-if="data"
-      :keepalive="{ max: 2 }"
-      :graph="data"
-      :summary="
-        summaryId
-          ? { links, audit, learners: analytics?.overview?.counts, codes: codes.data.value }
-          : undefined
-      "
-    />
+    <NuxtPage v-if="data" :keepalive="{ max: 2 }" :graph="data" :summary="summary" />
   </UiTrackWorkspace>
 </template>

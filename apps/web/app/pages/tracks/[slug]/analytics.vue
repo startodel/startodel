@@ -9,7 +9,7 @@ const learner = computed(() =>
   typeof route.query.learner === "string" ? route.query.learner : undefined,
 );
 const [{ data: analytics, error, refresh }] = await Promise.all([
-  useAuthorAnalytics(ownerId, learner),
+  useAuthorAnalytics(ownerId, { learner }),
   codes,
 ]);
 const analyticsTo = (learner?: string) => ({

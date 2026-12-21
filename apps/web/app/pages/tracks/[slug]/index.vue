@@ -8,10 +8,16 @@ definePageMeta({ layout: "app" });
 const props = defineProps<{
   graph: WorkspaceGraph;
   summary?: {
-    links: TrackPageLinks;
-    learners?: LearnerCounts;
-    audit: Awaited<ReturnType<typeof useTrackAudit>>["data"]["value"];
-    codes?: InviteCodeRow[];
+    view: {
+      links: TrackPageLinks;
+      codes?: InviteCodeRow[];
+      learners?: LearnerCounts;
+      audit: Awaited<ReturnType<typeof useTrackAudit>>["data"]["value"];
+      auditLoading: boolean;
+      analyticsLoading: boolean;
+      failed: boolean;
+    };
+    load: () => void;
   };
 }>();
 const data = toRef(props, "graph");
@@ -88,7 +94,7 @@ const topicNotice = computed(() => {
       />
     </template>
     <template v-if="summary" #summary>
-      <UiTrackAuthorSummary v-bind="summary" />
+      <UiTrackAuthorSummary v-bind="summary.view" @expand="summary.load" @retry="summary.load" />
     </template>
   </UiTrackOverview>
 </template>

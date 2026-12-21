@@ -12,7 +12,15 @@ const props = defineProps<{
   } | null;
   learners?: LearnerCounts;
   codes?: InviteCodeRow[];
+  auditLoading?: boolean;
+  analyticsLoading?: boolean;
+  failed?: boolean;
 }>();
+const emit = defineEmits<{ expand: []; retry: [] }>();
+const details = useTemplateRef("details");
+function toggle() {
+  if (details.value?.open) emit("expand");
+}
 const { t, n } = useI18n();
 const cards = computed(() => {
   const { audit, learners, codes, links } = props;
@@ -25,6 +33,7 @@ const cards = computed(() => {
   return [
     {
       title: t("audit.title"),
+      loading: props.auditLoading,
       to: links.audit,
       icon: "check" as const,
       stat: audit && { label: t("audit.greenBlocks"), value: n(levels.green) + " / " + n(total) },
@@ -46,6 +55,7 @@ const cards = computed(() => {
     },
     {
       title: t("analytics.title"),
+      loading: props.analyticsLoading,
       to: links.analytics,
       icon: "progress" as const,
       stat: learners && { label: t("analytics.totalLearners"), value: n(learners.learners) },
@@ -60,6 +70,7 @@ const cards = computed(() => {
     },
     {
       title: t("invite.title"),
+      loading: false,
       to: links.codes,
       icon: "key" as const,
       stat: codes && { label: t("invite.issued"), value: n(codes.length) },
@@ -74,7 +85,7 @@ const cards = computed(() => {
 });
 </script>
 <template>
-  <details class="s-track-summary">
+  <details ref="details" class="s-track-summary" @toggle="toggle">
     <summary class="s-label">{{ t("track.authorSummary") }}</summary>
     <div class="s-columns">
       <UiCard v-for="card in cards" :key="card.title" :to="card.to" :aria-label="card.title">
@@ -93,6 +104,7 @@ const cards = computed(() => {
             <dd>{{ n(value) }}</dd>
           </div>
         </dl>
+        <p v-else-if="card.loading" role="status">{{ t("ui.loading") }}</p>
         <p v-else>{{ t("common.error") }}</p>
         <UiBadge
           v-if="card.ready !== undefined"
@@ -104,6 +116,7 @@ const cards = computed(() => {
         </UiBadge>
       </UiCard>
     </div>
+    <UiButton v-if="failed" @click="emit('retry')">{{ t("common.retry") }}</UiButton>
   </details>
 </template>
 <style scoped>

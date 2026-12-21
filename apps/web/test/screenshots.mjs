@@ -2254,16 +2254,26 @@ async function exercise() {
     await visit("/tracks/" + track.slug);
     const actions = page.getByRole("button", { name: "Track actions" });
     await actions.click();
-    const [preview] = await Promise.all([
+    const trackApi = origin + "/api/tracks/" + track.id;
+    const [preview, audit] = await Promise.all([
       page.waitForResponse(
         (response) =>
-          response.url().endsWith("/visibility") && response.request().method() === "GET",
+          response.url() === trackApi + "/visibility" && response.request().method() === "GET",
+      ),
+      page.waitForResponse(
+        (response) =>
+          response.url() === trackApi + "/audit" && response.request().method() === "GET",
       ),
       page.getByRole("menuitem", { name: "Track visibility" }).click(),
     ]);
     assert.deepEqual(await preview.json(), []);
+    assert.ok(audit.ok(), "Load the visibility audit: " + audit.status());
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
+    await dialog
+      .getByRole("status")
+      .getByText(en.ui.loading, { exact: true })
+      .waitFor({ state: "hidden" });
     assert.equal(await dialog.getByRole("status").count(), 0);
     await shot("pr11-publish-dialog");
     const terms = page.getByRole("dialog").getByRole("checkbox");

@@ -1,3 +1,4 @@
+import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { exerciseV2 } from "./exercise-v2";
 import { chromePath, chromium } from "./browser";
 import { forUser, type Database } from "@startodel/db";
@@ -378,6 +379,264 @@ export function topicSelectionHttpTests(
           .waitFor({ timeout: 5000 });
         expect(new URL(page.url()).searchParams.has("language")).toBe(false);
         expect((await data.getTrack(track.id))?.readingLanguage).toBe("ru");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "Programme does not wait on a closed Author summary",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Deferred author summary");
+      const topic = await owner.upsertTopic({ slug: "summary-timing", title: "Ready to study" });
+      await owner.attachTopics(track.id, [topic.slug]);
+      await owner.createLesson({ topicId: topic.id, title: "First reading" });
+      await owner.issueInviteCodes(track.id, { label: "Existing codes", count: 1 });
+      const path = "/tracks/" + track.slug;
+      const api = `/api/tracks/${track.id}/`;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page
+          .context()
+          .addCookies([
+            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+          ]);
+        await page.goto(origin + "/dashboard");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const requests: string[] = [];
+        page.on("request", (req) => {
+          const route = new URL(req.url()).pathname;
+          if (route.startsWith(api)) requests.push(route.slice(api.length));
+        });
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => (release = resolve));
+        await page.route(origin + api + "audit", async (intercepted) => {
+          await hold;
+          await intercepted.continue();
+        });
+        try {
+          await page.locator(`a[href="${path}"]`).first().click({ noWaitAfter: true });
+          await page.locator(".s-course").waitFor({ timeout: 5000 });
+          const summary = page.locator(".s-track-summary");
+          expect(await summary.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+          expect(requests).toEqual(["invite-codes"]);
+          const toggle = summary.locator("summary");
+          await toggle.click();
+          await toggle.click();
+          await toggle.click();
+          release();
+          await summary.getByText("Green Blocks", { exact: true }).waitFor();
+          await summary.getByText("Learners", { exact: true }).waitFor();
+          await summary.locator(`a[href="${path}/codes"]`).waitFor();
+          expect([...requests].sort()).toEqual(["analytics", "audit", "invite-codes"]);
+        } finally {
+          release();
+        }
+        const summary = page.locator(".s-track-summary");
+        await summary.locator("summary").click();
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        expect([...requests].sort()).toEqual(["analytics", "audit", "invite-codes"]);
+        await summary.getByRole("link", { name: "Content audit", exact: true }).click();
+        await page.waitForURL(origin + path + "/audit");
+        await page.getByText("Track flow", { exact: true }).waitFor();
+        await page
+          .getByRole("navigation", { name: "Track pages" })
+          .getByRole("link", { name: "Analytics", exact: true })
+          .click();
+        await page.waitForURL(origin + path + "/analytics");
+        await page.getByRole("heading", { name: "Learners of the Track" }).waitFor();
+        expect(
+          requests.filter((entry) => entry === "audit" || entry === "analytics").sort(),
+        ).toEqual(["analytics", "audit"]);
+
+        // A direct, cold Audit entry still renders its data on the server.
+        const auditResponse = await page.goto(origin + path + "/audit");
+        expect((await auditResponse!.text()).split('<script type="application/json"')[0]).toContain(
+          "Track flow",
+        );
+        requests.length = 0;
+        const response = await page.goto(origin + path);
+        const html = await response!.text();
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const markup = html.split('<script type="application/json"')[0]!;
+        expect(markup).toContain("First reading");
+        expect(markup).not.toContain("Green Blocks");
+        expect(
+          await page.evaluate(
+            "window.useNuxtApp().payload.data[" + JSON.stringify("content-audit:" + track.id) + "]",
+          ),
+        ).toBeUndefined();
+        expect(requests).toEqual([]);
+
+        // Retry only the failed request, leaving successful cards and the Programme usable.
+        await page.route(
+          origin + api + "analytics",
+          (intercepted) => intercepted.fulfill({ status: 503 }),
+          {
+            times: 1,
+          },
+        );
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        await summary.getByRole("button", { name: "Retry" }).click();
+        await summary.getByText("Learners", { exact: true }).waitFor();
+        expect([...requests].sort()).toEqual(["analytics", "analytics", "audit"]);
+
+        const other = await owner.createTrack("Different author summary");
+        await page.evaluate(
+          "window.useNuxtApp().$router.push(" + JSON.stringify("/tracks/" + other.slug) + ")",
+        );
+        await page.getByRole("heading", { name: other.title, exact: true }).waitFor();
+        expect(await summary.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+        await summary.locator("summary").click();
+        await summary.getByText("Green Blocks", { exact: true }).waitFor();
+        expect(await summary.locator('a[href$="/codes"]').count()).toBe(0);
+        expect([...requests].sort()).toEqual(["analytics", "analytics", "audit"]);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "the publication dialog on Exercises waits for fresh audit data and can retry",
+    async () => {
+      const cookie = await signIn("visibility-audit-owner");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const track = await owner.createTrack("Publication from Exercises");
+      const topic = await owner.upsertTopic({
+        slug: "publish-from-exercises",
+        title: "Publication checks",
+      });
+      await owner.attachTopics(track.id, [topic.slug]);
+      const lesson = (await owner.createLesson({
+        topicId: topic.id,
+        title: "Lesson with pending audit",
+        blocks: [{ id: "lesson-text", type: "theory", markdown: "An explanation to review." }],
+      }))!;
+      const { id: _id, ...body } = exerciseV2;
+      await owner.createTrackExercise(track.id, { body, unlockedBy: [lesson.id] });
+      const base = `${origin}/tracks/${track.slug}/exercises`;
+      const endpoint = `${origin}/api/tracks/${track.id}/audit`;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page
+          .context()
+          .addCookies([
+            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+          ]);
+        let auditRequests = 0;
+        page.on("request", (req) => {
+          if (req.url() === endpoint) auditRequests++;
+        });
+        await page.route(endpoint, (intercepted) => intercepted.fulfill({ status: 503 }), {
+          times: 1,
+        });
+        await page.goto(base + "?visibility=edit");
+        const dialog = page.getByRole("dialog", { name: "Track visibility" });
+        await dialog.getByText("By invite code", { exact: true }).click();
+        await dialog.getByRole("checkbox").check();
+        const save = dialog.getByRole("button", { name: "Save", exact: true });
+        const retry = dialog.getByRole("button", { name: "Retry" });
+        const visibilityWrite = (id = track.id) =>
+          page.waitForResponse(
+            (res) =>
+              res.url() === `${origin}/api/tracks/${id}/visibility` &&
+              res.request().method() === "PATCH",
+          );
+        await retry.waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        expect(auditRequests).toBe(1);
+
+        await retry.click();
+        await dialog.getByText(/Before opening by invitation/).waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        expect(auditRequests).toBe(2);
+
+        const [rejected] = await Promise.all([visibilityWrite(), save.click()]);
+        expect(rejected.status()).toBe(409);
+        await dialog
+          .getByText("Lesson Lesson with pending audit, Block lesson-text: unchecked.")
+          .waitFor();
+        expect(auditRequests).toBe(3);
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => (release = resolve));
+        await page.route(
+          endpoint,
+          async (intercepted) => {
+            await hold;
+            await intercepted.continue();
+          },
+          { times: 1 },
+        );
+        try {
+          await page.getByRole("button", { name: "Track actions" }).click();
+          await Promise.all([
+            page.waitForRequest(endpoint),
+            page.getByRole("menuitem", { name: "Track visibility" }).click(),
+          ]);
+          await dialog.getByText("By invite code", { exact: true }).click();
+          await dialog.getByRole("checkbox").check();
+          expect(await save.isEnabled()).toBe(true);
+          expect(await dialog.getByText(/Before opening by invitation/).count()).toBe(0);
+          const aborted = page.waitForEvent("requestfailed", (req) => req.url() === endpoint);
+          await dialog.getByRole("button", { name: "Cancel" }).click();
+          await dialog.waitFor({ state: "hidden" });
+          release();
+          await aborted;
+        } finally {
+          release();
+        }
+        expect(auditRequests).toBe(4);
+
+        // A failed read-only audit must not prevent taking an already public Track private.
+        await owner.setTrackVisibility(track.id, "public", true);
+        await page.route(endpoint, (intercepted) => intercepted.fulfill({ status: 503 }), {
+          times: 1,
+        });
+        await page.goto(base + "?visibility=edit");
+        await dialog.getByRole("button", { name: "Retry" }).waitFor();
+        expect(await save.isEnabled()).toBe(true);
+        const [unpublished] = await Promise.all([visibilityWrite(), save.click()]);
+        expect(unpublished.status()).toBe(200);
+        await dialog.waitFor({ state: "hidden" });
+        expect((await owner.getTrack(track.id))?.visibility).toBe("private");
+
+        // A ready Track can open by invitation even though the dialog's report request fails.
+        const ready = await owner.createTrack("Ready for invitations");
+        await owner.attachTopics(ready.id, [topic.slug]);
+        await auditTrackGreen(owner, ready.id);
+        expect((await owner.getTrackAudit(ready.id))?.inviteReady).toBe(true);
+        await page.route(
+          `${origin}/api/tracks/${ready.id}/audit`,
+          (intercepted) => intercepted.fulfill({ status: 503 }),
+          { times: 1 },
+        );
+        await page.goto(`${origin}/tracks/${ready.slug}?visibility=edit`);
+        await dialog.getByText("By invite code", { exact: true }).click();
+        await retry.waitFor();
+        const [openedByInvite] = await Promise.all([visibilityWrite(ready.id), save.click()]);
+        expect(openedByInvite.status()).toBe(200);
+        await dialog.waitFor({ state: "hidden" });
+        expect((await owner.getTrack(ready.id))?.visibility).toBe("invite");
       } finally {
         await browser.close();
       }
