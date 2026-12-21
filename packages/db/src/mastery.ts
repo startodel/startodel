@@ -8,7 +8,13 @@ import {
 } from "./enrollment.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
-import { topics, topicMastery, reviewItems, reviewResults } from "./schema.ts";
+import {
+  topics,
+  topicMastery,
+  reviewItems,
+  reviewResults,
+  type PracticeReceipt,
+} from "./schema.ts";
 
 // ReviewItem fields returned by the agent-facing operations.
 export const reviewItemFields = {
@@ -80,7 +86,14 @@ export async function recordReview(
   userId: string,
   topicId: string,
   verdict: Verdict,
-  note?: string | { correct: number; total: number; mastery: MasteryLevel },
+  note?:
+    | string
+    | {
+        correct: number;
+        total: number;
+        mastery: MasteryLevel;
+        delivery?: { id: string } & Pick<PracticeReceipt, "signature" | "results">;
+      },
   origin: "review" | "grill" = "review",
   at?: Date,
 ) {
@@ -122,6 +135,17 @@ export async function recordReview(
       verdict: result,
       practiceCorrect: values.practiceCorrect,
       practiceTotal: values.practiceTotal,
+      ...(typeof note === "object" &&
+        note.delivery && {
+          submissionId: note.delivery.id,
+          receipt: {
+            signature: note.delivery.signature,
+            results: note.delivery.results,
+            box: values.box,
+            dueAt: values.dueAt.toISOString(),
+            mastery: note.mastery,
+          },
+        }),
     });
   return (
     await tx

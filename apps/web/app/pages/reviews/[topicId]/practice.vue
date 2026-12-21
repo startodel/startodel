@@ -57,13 +57,17 @@ async function check(q: PracticeQuestion, response: QuizResponse) {
     failed(error);
   }
 }
+let pending: { signature: string; id: string } | undefined;
 async function send(quiz: NonNullable<typeof data.value>, repeats: PracticeRepeat[]) {
+  const body = {
+    revision: quiz.revision,
+    answers: practiceSubmissions(quiz.questions, answers.value, repeats),
+  };
+  const signature = JSON.stringify([locale.value, trackRef, body]);
+  if (pending?.signature !== signature) pending = { signature, id: crypto.randomUUID() };
   return $fetch(url, {
     method: "POST",
-    body: {
-      revision: quiz.revision,
-      answers: practiceSubmissions(quiz.questions, answers.value, repeats),
-    },
+    body: { ...body, submissionId: pending.id },
     headers: readingHeaders(locale.value, trackRef),
   });
 }
@@ -74,6 +78,7 @@ async function submit(repeats: PracticeRepeat[]) {
   message.value = "";
   try {
     result.value = await send(data.value, repeats);
+    pending = undefined;
     await Promise.all([refreshSchedule(), refreshDashboard()]);
   } catch (error) {
     failed(error);
@@ -86,6 +91,7 @@ async function reload() {
   reloading.value = true;
   try {
     await refresh();
+    pending = undefined;
     result.value = undefined;
     answers.value = [];
     message.value = "";

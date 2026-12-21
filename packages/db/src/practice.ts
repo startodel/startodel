@@ -24,7 +24,19 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, inArray, isNotNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  inArray,
+  notInArray,
+  isNotNull,
+  lt,
+  or,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion, readableTopicTranslation } from "./translations.ts";
@@ -33,14 +45,31 @@ import { enrollLevelOneReviews, levelOneReviewTopics, recordReview } from "./mas
 import {
   lessonTranslations,
   lessons,
+  quizAttempts,
+  reviewResults,
   reviewItems,
   topicMastery,
   topics,
   tracks,
   trackTopics,
+  type PracticeReceipt,
 } from "./schema.ts";
 
 type Submission = { lessonId: string; blockId: string; answers: QuizAnswers; reasks?: QuizReasks };
+
+async function lockPracticeTopic(tx: Transaction, userId: string, topicId: string) {
+  await lockStudyTopics(
+    tx,
+    userId,
+    sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
+  );
+  const [topic] = await tx
+    .select({ id: topics.id })
+    .from(topics)
+    .where(ownedId(topics, userId, topicId))
+    .for("update");
+  return topic;
+}
 
 async function practiceContent(
   tx: Transaction,
@@ -51,19 +80,6 @@ async function practiceContent(
   trackId?: string,
   target?: Pick<Submission, "lessonId" | "blockId">,
 ) {
-  if (lock) {
-    await lockStudyTopics(
-      tx,
-      userId,
-      sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
-    );
-    const [topic] = await tx
-      .select({ id: topics.id })
-      .from(topics)
-      .where(ownedId(topics, userId, topicId))
-      .for("update");
-    if (!topic) return;
-  }
   const [item] = await tx
     .select({ title: topics.title, version: sql<string>`${reviewItems}.xmin::text` })
     .from(topics)
@@ -132,6 +148,7 @@ async function practiceContent(
               sourceTopicId: lesson.topicId,
               quiz,
               shown,
+              translated: lesson.overlay?.[quiz.id]?.type === "quiz",
               translation: translationStatus(
                 lesson.language,
                 language,
@@ -409,8 +426,107 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
       answers: Submission[],
       language?: string,
       trackId?: string,
+      delivery?: { id: string; locale?: string; trackRef?: string },
     ) {
       return db.transaction(async (tx) => {
+        if (!(await lockPracticeTopic(tx, userId, topicId))) return;
+        const signature =
+          delivery &&
+          createHash("sha256")
+            .update(
+              JSON.stringify([
+                revision,
+                language,
+                trackId,
+                delivery.locale,
+                delivery.trackRef,
+                answers,
+              ]),
+            )
+            .digest("hex");
+        if (delivery) {
+          const [saved] = await tx
+            .select({
+              receipt: reviewResults.receipt,
+              correct: reviewResults.practiceCorrect,
+              total: reviewResults.practiceTotal,
+              verdict: reviewResults.verdict,
+            })
+            .from(reviewResults)
+            .where(
+              and(
+                eq(reviewResults.userId, userId),
+                eq(reviewResults.topicId, topicId),
+                eq(reviewResults.submissionId, delivery.id),
+              ),
+            );
+          if (saved?.receipt) {
+            if (saved.receipt.signature !== signature) return "stale" as const;
+            // Reuse the immutable attempt snapshots instead of retaining a second copy
+            // of every question and choice. Withdrawn Lessons/translations are not replayable.
+            const { results: parts, box, dueAt, mastery } = saved.receipt;
+            const translated = parts.filter((p) => p.translated).map((p) => p.attemptId);
+            const rows = await tx
+              .select({
+                attemptId: quizAttempts.id,
+                lessonId: quizAttempts.lessonId,
+                blockId: quizAttempts.blockId,
+                questionResults: quizAttempts.questionResults,
+              })
+              .from(quizAttempts)
+              .innerJoin(lessons, eq(lessons.id, quizAttempts.lessonId))
+              .where(
+                and(
+                  eq(quizAttempts.userId, userId),
+                  eq(quizAttempts.context, "practice"),
+                  inArray(
+                    quizAttempts.id,
+                    parts.map((p) => p.attemptId),
+                  ),
+                  sql`${lessons.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
+                  translated.length
+                    ? or(
+                        notInArray(quizAttempts.id, translated),
+                        exists(
+                          tx
+                            .select({ id: lessonTranslations.lessonId })
+                            .from(lessonTranslations)
+                            .where(
+                              and(
+                                eq(lessonTranslations.lessonId, lessons.id),
+                                sql`${lessonTranslations.language} = ${language ?? ""}::text`,
+                                sql`${lessonTranslations.blocks} ? ${quizAttempts.blockId}`,
+                                readableTopicTranslation(
+                                  userId,
+                                  lessons.userId,
+                                  lessons.topicId,
+                                  lessonTranslations.language,
+                                  trackId,
+                                ),
+                              ),
+                            ),
+                        ),
+                      )
+                    : undefined,
+                ),
+              );
+            if (rows.length !== parts.length) return;
+            const attempts = new Map(rows.map((r) => [r.attemptId, r]));
+            const results = parts.map(({ attemptId, feedback, perQuestion, reasks }) => {
+              const { lessonId, blockId, questionResults } = attempts.get(attemptId)!;
+              return { lessonId, blockId, questionResults, feedback, perQuestion, reasks };
+            });
+            return {
+              results,
+              box,
+              dueAt: new Date(dueAt),
+              mastery,
+              correct: saved.correct!,
+              total: saved.total!,
+              verdict: saved.verdict,
+            };
+          }
+        }
         const content = await practiceContent(tx, userId, topicId, true, language, trackId);
         if (!content) return;
         if (content.revision !== revision) return "stale" as const;
@@ -422,10 +538,11 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         if (answers.length !== content.quizzes.length || submitted.size !== answers.length)
           throw new RangeError("Expected one submission per Quiz");
         const results = [];
+        const receiptResults: PracticeReceipt["results"] = [];
         let correct = 0,
           total = 0,
           unknown = 0;
-        for (const { lessonId, quiz, shown } of content.quizzes) {
+        for (const { lessonId, quiz, shown, translated } of content.quizzes) {
           const submission = submitted.get(lessonId + "/" + quiz.id)!;
           const attempt = await recordQuizAttempt(
             tx,
@@ -440,14 +557,23 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           correct += attempt.correct;
           total += attempt.total;
           unknown += attempt.answers.filter((choice) => choice === null).length;
-          results.push({
-            lessonId,
-            blockId: quiz.id,
+          const detail = {
             reasks: attempt.reasks,
             perQuestion: attempt.perQuestion,
             feedback: shown.questions.map((q, i) => quizAnswerFeedback(q, attempt.answers[i]!)),
+          };
+          results.push({
+            lessonId,
+            blockId: quiz.id,
+            ...detail,
             questionResults: attempt.questionResults,
           });
+          if (delivery)
+            receiptResults.push({
+              attemptId: attempt.id,
+              ...(translated && { translated: true }),
+              ...detail,
+            });
         }
         let mastery: MasteryLevel = 0;
         for (const sourceTopicId of new Set(content.quizzes.map((q) => q.sourceTopicId))) {
@@ -458,6 +584,11 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           correct,
           total,
           mastery,
+          delivery: delivery && {
+            id: delivery.id,
+            signature: signature!,
+            results: receiptResults,
+          },
         });
         return {
           results,

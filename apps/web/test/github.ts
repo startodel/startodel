@@ -50,6 +50,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "vera",
       "tim",
       "practice-reask",
+      "practice-delivery",
       "reader-next-step",
       "saved-quiz",
       "choice-feedback",

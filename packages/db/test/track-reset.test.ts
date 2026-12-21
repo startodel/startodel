@@ -36,6 +36,117 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       await db.$client.end();
     }
   });
+  test("a confirmed reset forgets the Practice receipt and its feedback, even after re-enrollment in Practice", async () => {
+    const { track, lesson, topic } = fixture;
+    await learner.enrollTrack(members[0]!.handle, track.slug);
+    await learner.markLessonRead(lesson.id);
+    const anchor = (await learner.getMastery(topic.id))!.topicId;
+    const { revision } = (await learner.getPractice(anchor))!;
+    const answers = [{ lessonId: lesson.id, blockId: "buffer", answers: [1] }];
+    const delivery = { id: randomUUID() };
+    const submit = () =>
+      learner.submitPractice(anchor, revision, answers, "en", track.id, delivery);
+    const original = await submit();
+    expect(original).toMatchObject({ total: 1, correct: 1 });
+    expect(await submit()).toEqual(original);
+    const plan = await preview(learner);
+    expect(plan.impact.counts.reviewResults).toBe(1);
+    expect(await commit(plan.snapshot, learner)).toMatchObject({ id: track.id });
+    expect(await submit()).toBeUndefined();
+    expect((await preview(learner)).impact.status).toBe("empty");
+    expect(await learner.getMastery(topic.id)).toBeUndefined();
+    await learner.markLessonRead(lesson.id);
+    expect(await submit()).toBe("stale");
+    expect((await preview(learner)).impact.counts).toMatchObject({
+      practiceQuizzes: 0,
+      reviewResults: 0,
+    });
+  });
+
+  test("a receipt does not expose a source Lesson after leaving its Track", async () => {
+    const { track, lesson, topic } = fixture;
+    await learner.enrollTrack(members[0]!.handle, track.slug);
+    await learner.markLessonRead(lesson.id);
+    const anchor = (await learner.getMastery(topic.id))!.topicId;
+    const { revision } = (await learner.getPractice(anchor))!;
+    const delivery = { id: randomUUID() };
+    const submit = () =>
+      learner.submitPractice(
+        anchor,
+        revision,
+        [{ lessonId: lesson.id, blockId: "buffer", answers: [1] }],
+        "en",
+        track.id,
+        delivery,
+      );
+    expect(await submit()).toMatchObject({ total: 1 });
+    await learner.leaveTrack(track.id);
+    expect(await submit()).toBeUndefined();
+  });
+
+  test.each(["locale", "lesson translation", "quiz translation"] as const)(
+    "withdrawing the %s also withdraws access to its replay",
+    async (removed) => {
+      const { track, lesson, topic } = fixture;
+      await db.$client.query("update tracks set available_languages=array['en','ru'] where id=$1", [
+        track.id,
+      ]);
+      await author.updateLesson(
+        lesson.id,
+        {
+          blocks: [
+            {
+              type: "quiz",
+              id: "buffer",
+              questions: [
+                {
+                  prompt: "Когда продолжить?",
+                  options: [{ text: "На close" }, { text: "На drain" }],
+                  correctIndex: 1,
+                  explanation: "Продолжай после drain.",
+                },
+              ],
+            },
+          ],
+        },
+        "ru",
+      );
+      await learner.enrollTrack(members[0]!.handle, track.slug);
+      await learner.markLessonRead(lesson.id);
+      const anchor = (await learner.getMastery(topic.id))!.topicId;
+      const { revision } = (await learner.getPractice(anchor, "ru", track.id))!;
+      const delivery = { id: randomUUID() };
+      const submit = () =>
+        learner.submitPractice(
+          anchor,
+          revision,
+          [{ lessonId: lesson.id, blockId: "buffer", answers: [1] }],
+          "ru",
+          track.id,
+          delivery,
+        );
+      expect(await submit()).toMatchObject({
+        results: [{ feedback: [{ explanation: "Продолжай после drain." }] }],
+      });
+      if (removed === "locale") {
+        await db.$client.query("update tracks set available_languages=array['en'] where id=$1", [
+          track.id,
+        ]);
+      } else if (removed === "lesson translation") {
+        await db.$client.query(
+          "delete from lesson_translations where lesson_id=$1 and language='ru'",
+          [lesson.id],
+        );
+      } else {
+        await db.$client.query(
+          "update lesson_translations set blocks=blocks - 'buffer', title='Буфер' where lesson_id=$1 and language='ru'",
+          [lesson.id],
+        );
+      }
+      expect(await submit()).toBeUndefined();
+    },
+  );
+
   test("a private note from another reader stays invisible", async () => {
     const { lesson, track } = fixture;
     await learner.enrollTrack(members[0]!.handle, track.slug);

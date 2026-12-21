@@ -5,6 +5,7 @@ import { userData } from "../../../lib/database";
 import { requestTrackRef, requestUiLocale, practiceReading } from "../../../lib/reading";
 import { found, rowId } from "../../../utils/input";
 const submission = z.strictObject({
+  submissionId: z.uuid().optional(),
   revision: z.string().regex(/^[a-f0-9]{64}$/),
   answers: z
     .array(
@@ -28,8 +29,10 @@ export default defineHandler(async (event) => {
         "Expected a Practice Quiz revision and a submission for every Quiz. " + quizAnswersMessage,
     });
   try {
+    const trackRef = requestTrackRef(event);
+    const locale = requestUiLocale(event);
     const { readingLanguage, track } = found(
-      await practiceReading(data, topicId, requestTrackRef(event), requestUiLocale(event)),
+      await practiceReading(data, topicId, trackRef, locale),
     );
     const result = found(
       await data.submitPractice(
@@ -38,6 +41,7 @@ export default defineHandler(async (event) => {
         input.data.answers,
         readingLanguage,
         track?.id,
+        input.data.submissionId ? { id: input.data.submissionId, locale, trackRef } : undefined,
       ),
     );
     if (result === "stale")

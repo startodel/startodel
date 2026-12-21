@@ -1063,6 +1063,82 @@ export function practiceHttpTests(
       await setServerTime(null);
     }
   });
+  test.runIf(!!chromePath())(
+    "Practice recovers a committed result after the browser loses the response",
+    async () => {
+      const { cookie, data, id } = await owner("practice-delivery");
+      await data.updateProfile({ onboardedAt: new Date() });
+      const topic = await data.upsertTopic({ slug: "receipt", title: "Switching" });
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Signal",
+        blocks: [
+          {
+            type: "quiz",
+            id: "q",
+            questions: [
+              {
+                prompt: "Which setting enables it?",
+                options: [{ text: "Off" }, { text: "On", feedback: "The switch is closed." }],
+                correctIndex: 1,
+                explanation: "A closed switch conducts.",
+              },
+            ],
+          },
+        ],
+      }))!;
+      await data.markLessonRead(lesson.id);
+      const url = "/api/reviews/" + topic.id + "/practice";
+      const { origin, db } = env();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        const deliveries: { body: unknown; status: number; response: unknown }[] = [];
+        await page.route("**" + url, async (route) => {
+          if (route.request().method() !== "POST") return route.continue();
+          const response = await route.fetch();
+          deliveries.push({
+            body: route.request().postDataJSON(),
+            status: response.status(),
+            response: await response.json(),
+          });
+          if (deliveries.length === 1) return route.abort("connectionreset");
+          await route.fulfill({ response });
+        });
+        await page.goto(origin + "/reviews/" + topic.id + "/practice");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await page.locator(".s-quiz__option").filter({ hasText: "On" }).first().click();
+        await page.getByRole("button", { name: en.quiz.submitSure, exact: true }).click();
+        const finish = page.getByRole("button", { name: en.review.submit, exact: true });
+        await finish.click();
+        await page.getByText(en.review.saveError, { exact: true }).waitFor();
+        const state = async () =>
+          (
+            await db.$client.query(
+              `select
+        (select count(*)::int from quiz_attempts where user_id=$1) as attempts,
+        (select count(*)::int from review_results where user_id=$1) as results,
+        (select xmin::text from review_items where user_id=$1 and topic_id=$2) as review_version,
+        (select xmin::text from topic_mastery where user_id=$1 and topic_id=$2) as mastery_version`,
+              [id, topic.id],
+            )
+          ).rows[0];
+        const saved = await state();
+        expect(saved).toMatchObject({ attempts: 1, results: 1 });
+        await finish.click();
+        await expect.poll(() => deliveries.map((x) => x.status)).toEqual([200, 200]);
+        expect(deliveries[1]).toEqual(deliveries[0]);
+        await page.getByRole("link", { name: en.review.return }).waitFor();
+        expect(await state()).toEqual(saved);
+      } finally {
+        await browser.close();
+      }
+    },
+    45000,
+  );
+
   test("Practice checks a single answer without writing and validates Re-asks on final submission", async () => {
     const { data, cookie } = await owner("practice-reask");
     const topic = await data.upsertTopic({ slug: "practice-reasks", title: "Loops" });
@@ -1146,6 +1222,83 @@ export function practiceHttpTests(
     });
     expect((await request(url + "/check", cookie, "POST", answer)).status).toBe(409);
   });
+  test("keyed Practice retries replay only the same submission, locale and Track", async () => {
+    const { data, cookie } = await owner("practice-reask");
+    const topic = await data.upsertTopic({ slug: "receipts", title: "Receipts", language: "en" });
+    const q = {
+      prompt: "How many?",
+      options: [{ text: "One", feedback: "Only one." }, { text: "Two" }],
+      correctIndex: 1,
+      explanation: "Count both.",
+      variants: [{ prompt: "Try counting again." }],
+    };
+    const block = { type: "quiz", id: "q", questions: [q] };
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Counting",
+      blocks: [block],
+    }))!;
+    const track = await data.createTrack("Practice receipts");
+    await data.attachTopics(track.id, [topic.slug]);
+    await data.markLessonRead(lesson.id);
+    const path = "/api/reviews/" + topic.id + "/practice";
+    const { revision } = await (await request(path, cookie)).json();
+    const body = {
+      revision,
+      submissionId: crypto.randomUUID(),
+      answers: [
+        {
+          lessonId: lesson.id,
+          blockId: "q",
+          answers: [0],
+          reasks: [{ questionIndex: 0, variant: 0, response: { choice: 1 } }],
+        },
+      ],
+    };
+    const [a, b] = await Promise.all([
+      request(path, cookie, "POST", body),
+      request(path, cookie, "POST", body),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const original = await a.json();
+    expect(await b.json()).toEqual(original);
+    expect(original).toMatchObject({
+      total: 1,
+      correct: 0,
+      results: [
+        {
+          perQuestion: [false],
+          reasks: [{ correct: true }],
+          feedback: [{ optionFeedback: "Only one.", explanation: "Count both." }],
+        },
+      ],
+    });
+    await data.updateLesson(lesson.id, {
+      blocks: [{ ...block, questions: [{ ...q, explanation: "New explanation." }] }],
+    });
+    expect(await (await request(path, cookie, "POST", body)).json()).toEqual(original);
+    for (const changed of [
+      { submissionId: crypto.randomUUID() },
+      { revision: "0".repeat(64) },
+      { answers: [{ ...body.answers[0], answers: [1] }] },
+      { answers: [{ ...body.answers[0], reasks: [] }] },
+    ])
+      expect((await request(path, cookie, "POST", { ...body, ...changed })).status).toBe(409);
+    for (const different of [
+      { "x-startodel-locale": "ru" },
+      { "x-startodel-track": track.slug },
+    ] as Record<string, string>[]) {
+      const other = await fetch(env().origin + path, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", ...different },
+        body: JSON.stringify(body),
+      });
+      expect(other.status).toBe(409);
+    }
+    expect((await request(path, "", "POST", body)).status).toBe(401);
+    expect((await request(path, (await owner("reader")).cookie, "POST", body)).status).toBe(404);
+  });
+
   test("every practice route requires a Session and isolates GrillSessions, answers, ReviewItems, practice, solutions and Activity", async () => {
     const a = await owner("reader"),
       b = await owner("practice");

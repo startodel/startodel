@@ -818,12 +818,29 @@ export const reviewItems = pgTable(
   ],
 );
 
+// Saved on the Review result so the same reset that erases the result erases its feedback.
+type QuizAttempt = typeof quizAttempts.$inferSelect;
+type QuizDelivery = NonNullable<QuizAttempt["submissionResult"]>;
+export type PracticeReceipt = {
+  signature: string;
+  results: (Pick<QuizDelivery, "feedback" | "reasks"> & {
+    attemptId: string;
+    translated?: true;
+    perQuestion: (boolean | null)[];
+  })[];
+  box: number;
+  dueAt: string;
+  mastery: MasteryLevel;
+};
+
 // Keep the due time that applied before this result rescheduled the ReviewItem.
 export const reviewResults = pgTable(
   "review_results",
   {
     ...ownedColumns(),
     topicId: uuid("topic_id").notNull(),
+    submissionId: uuid("submission_id"),
+    receipt: jsonb("receipt").$type<PracticeReceipt>(),
     practiceCorrect: integer("practice_correct"),
     practiceTotal: integer("practice_total"),
     scheduledFor: time("scheduled_for"),
@@ -837,6 +854,9 @@ export const reviewResults = pgTable(
       (${t.practiceCorrect} is not null and ${t.practiceTotal} is not null and ${t.practiceTotal}>0 and ${t.practiceCorrect} between 0 and ${t.practiceTotal})`,
     ),
     validVerdict("review_results_verdict_check", t.verdict),
+    uniqueIndex("review_results_delivery_idx")
+      .on(t.userId, t.topicId, t.submissionId)
+      .where(sql`${t.submissionId} is not null`),
     index("review_results_owner_time_idx").on(t.userId, t.createdAt),
   ],
 );
