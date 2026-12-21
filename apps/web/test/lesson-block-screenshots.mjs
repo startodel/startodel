@@ -267,10 +267,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
                 ]
               : [
                   footer.getByRole("link", { name: (locale === "en" ? en : ru).lesson.toTopic }),
-                  footer.getByRole("button", {
-                    name: (locale === "en" ? en : ru).lesson.next,
-                    exact: true,
-                  }),
+                  footer.locator("button.lesson-end__next"),
                 ];
           const bounds = await footer.boundingBox();
           for (const button of buttons) {
@@ -573,13 +570,18 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
     if (reader === "owner") {
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
-      await footer.getByRole("button", { name: en.lesson.next, exact: true }).click();
+      await footer
+        .getByRole("button", { name: en.lesson.nextLesson + " " + next.title, exact: true })
+        .click();
       await page.waitForURL((url) => url.pathname === "/lessons/" + next.id);
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const status = footer.getByRole("status");
       await status.getByText(en.lesson.read).waitFor();
       assert.equal(await footer.getByRole("button").count(), 0);
-      const forward = footer.getByRole("link", { name: en.lesson.next, exact: true });
+      const forward = footer.getByRole("link", {
+        name: en.lesson.nextLesson + " " + next.title,
+        exact: true,
+      });
       assert.equal(
         await forward.getAttribute("href"),
         "/lessons/" + next.id + "?track=" + track.slug,
@@ -593,16 +595,9 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         for (const box of [back, primary, read]) {
           assert.ok(box.x >= bounds.x - 1 && box.x + box.width <= bounds.x + bounds.width + 1);
         }
-        if (width === 390) {
-          assert.ok(read.y + read.height <= primary.y);
-          assert.ok(primary.width < bounds.width);
-        }
-        assert.ok(
-          width === 390
-            ? primary.y + primary.height <= back.y
-            : primary.x + primary.width <= back.x,
-          "Next and Back to Topic share a row on desktop and stack on mobile",
-        );
+        assert.ok(read.y + read.height <= primary.y);
+        assert.ok(Math.abs(primary.width - bounds.width) <= 1);
+        assert.ok(primary.y + primary.height <= back.y, "Back to Topic stays below Next");
         await shot("lesson-footer-read-" + width, { locator: footer });
       }
     }

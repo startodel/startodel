@@ -1677,7 +1677,7 @@ async function exercise() {
       (r) => r.url() === origin + lessonApi + "/read" && r.request().method() === "POST",
     ),
     page.waitForURL((url) => url.pathname !== "/lessons/" + lesson.id),
-    page.locator(".lesson-end").getByRole("button", { name: en.lesson.next, exact: true }).click(),
+    page.locator(".lesson-end").locator("button.lesson-end__next").click(),
   ]);
   assert.ok(read.ok());
   await visit(lessonPath);

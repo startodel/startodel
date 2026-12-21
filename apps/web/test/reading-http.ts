@@ -692,7 +692,8 @@ export function readingHttpTests(
         await page.goto(origin + "/ru/lessons/" + lesson.id);
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const next = page.locator("footer").getByRole("button");
-        expect(await next.innerText()).toBe(ru.lesson.next);
+        await next.getByText(ru.lesson.topicDestination, { exact: true }).waitFor();
+        await next.getByText(topic.title, { exact: true }).waitFor();
         await next.click();
         await page.waitForURL((url) => !url.pathname.includes("/lessons/"));
         expect(new URL(page.url()).pathname).toBe("/ru/topics/" + topic.id);
@@ -702,6 +703,70 @@ export function readingHttpTests(
         expect((await (await request("/api/dashboard", cookie)).json()).nextStep.kind).toBe(
           "first-track",
         );
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+
+  test.runIf(!!chromePath())(
+    "the first enrolled read can continue to a Review that has no href yet",
+    async () => {
+      const ownerCookie = await signIn("enroll-author");
+      const learnerCookie = await signIn("enroll-learner");
+      const { user, handle } = await (await request("/api/me", ownerCookie)).json();
+      const { user: learner } = await (await request("/api/me", learnerCookie)).json();
+      const { db, origin } = env();
+      const authorData = forUser(db, user.id);
+      const learnerData = forUser(db, learner.id);
+      await learnerData.updateProfile({ onboardedAt: new Date() });
+      const track = await authorData.createTrack("Review after the first read");
+      const topic = await authorData.upsertTopic({
+        slug: "first-enrolled-review",
+        title: "Review after the first read",
+      });
+      const lesson = (await authorData.createLesson({
+        topicId: topic.id,
+        title: "Reading before Practice",
+        blocks: [quiz],
+      }))!;
+      await authorData.attachTopics(track.id, [topic.slug]);
+      await authorData.setTrackVisibility(track.id, "public", true);
+      expect(await learnerData.enrollTrack(handle, track.slug)).toBeTruthy();
+      const view = await request("/api/lessons/" + lesson.id, learnerCookie);
+      expect(await view.json()).toMatchObject({
+        readAt: null,
+        secondaryReview: { title: topic.title, href: null },
+      });
+      expect(await learnerData.getTopicBySlug(topic.slug)).toBeUndefined();
+
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = learnerCookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/lessons/" + lesson.id + "?track=" + track.slug);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const footer = page.locator(".lesson-end");
+        const review = footer.getByRole("button", {
+          name: en.lesson.reviewDestination.replace("{title}", topic.title),
+          exact: true,
+        });
+        expect(await review.getAttribute("href")).toBeNull();
+        let writeSeen = false;
+        await page.route("**/api/lessons/" + lesson.id + "/read", async (route) => {
+          writeSeen = true;
+          expect(await review.isDisabled()).toBe(true);
+          expect(await review.getAttribute("aria-busy")).toBe("true");
+          expect(await footer.locator("button.lesson-end__next").isDisabled()).toBe(true);
+          await route.continue();
+        });
+        await review.click();
+        await page.waitForURL((url) => url.pathname.startsWith("/reviews/"));
+        expect(writeSeen).toBe(true);
+        const anchor = (await learnerData.getTopicBySlug(topic.slug))!;
+        expect(new URL(page.url()).pathname).toBe("/reviews/" + anchor.id + "/practice");
+        expect(new URL(page.url()).searchParams.get("track")).toBe(track.slug);
       } finally {
         await browser.close();
       }
