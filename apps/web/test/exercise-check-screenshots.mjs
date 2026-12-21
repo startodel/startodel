@@ -420,6 +420,16 @@ export async function checkTrackExercisePage({
   await selectFilter(copy.trackPractice.every);
   assert.equal(await catalogRows.count(), 10);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  // A long outcome must not compete with the title for space on a phone.
+  const headers = catalogRows.locator(".s-practice-row");
+  assert.ok(
+    await headers.evaluateAll((rows) =>
+      rows.every((row) => {
+        const [, title, status] = Array.from(row.children, (el) => el.getBoundingClientRect());
+        return status.top >= title.bottom && Math.abs(status.left - title.left) < 1;
+      }),
+    ),
+  );
   await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
   assert.equal(await catalogRows.count(), 3);
   assert.equal(await catalogRows.first().getAttribute("value"), "11");
@@ -431,6 +441,9 @@ export async function checkTrackExercisePage({
   for (let i = 1; i < surfaces.length; i++) {
     assert.ok(surfaces[i].top - surfaces[i - 1].bottom > 1, "Leave space between rounded rows");
   }
+  const title = await headers.last().locator("span").nth(1).boundingBox();
+  const remaining = await list.locator("details[open] .s-muted").boundingBox();
+  assert.ok(Math.abs(title.x - remaining.x) < 1, "Remaining Lessons align with the title");
   const lastPageTask = catalogRows.locator(".s-practice-rows__link").first();
   await lastPageTask.scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => scrollY);
