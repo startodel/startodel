@@ -66,10 +66,14 @@ const countArgs = useCountArgs();
 <style scoped>
 .s-practice-rows {
   list-style: none;
-  border-bottom: 1px solid var(--s-line);
 }
-.s-practice-rows li {
+.s-practice-rows li + li {
   border-top: 1px solid var(--s-line);
+}
+.s-practice-rows li:has(.is-available, details[open]) + li,
+.s-practice-rows li + li:has(.is-available, details[open]) {
+  border-top: 0;
+  padding-top: var(--s-2);
 }
 .s-practice-row {
   position: relative;

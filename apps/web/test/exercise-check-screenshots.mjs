@@ -423,6 +423,14 @@ export async function checkTrackExercisePage({
   await list.getByRole("button", { name: copy.ui.pageNext }).press("Enter");
   assert.equal(await catalogRows.count(), 3);
   assert.equal(await catalogRows.first().getAttribute("value"), "11");
+  // Two available Exercises precede the expanded list of remaining Lessons.
+  const surfaces = await list
+    .locator(".is-available, details[open]")
+    .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().toJSON()));
+  assert.equal(surfaces.length, 3);
+  for (let i = 1; i < surfaces.length; i++) {
+    assert.ok(surfaces[i].top - surfaces[i - 1].bottom > 1, "Leave space between rounded rows");
+  }
   const lastPageTask = catalogRows.locator(".s-practice-rows__link").first();
   await lastPageTask.scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => scrollY);
