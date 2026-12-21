@@ -183,8 +183,7 @@ async function leave() {
   }
 }
 async function save() {
-  if (!data.value || !open.value || saving.value || (target.value === "invite" && !audit.value))
-    return;
+  if (!data.value || !open.value || saving.value) return;
   saving.value = true;
   saveError.value = false;
   publishIssues.value = [];

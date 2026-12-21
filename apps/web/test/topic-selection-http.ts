@@ -1,3 +1,4 @@
+import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { exerciseV2 } from "./exercise-v2";
 import { chromePath, chromium } from "./browser";
 import { forUser, type Database } from "@startodel/db";
@@ -489,7 +490,7 @@ export function topicSelectionHttpTests(
   test.runIf(!!chromePath())(
     "the publication dialog on Exercises waits for fresh audit data and can retry",
     async () => {
-      const cookie = await signIn("publisher");
+      const cookie = await signIn("visibility-audit-owner");
       const { user } = await (await request("/api/me", cookie)).json();
       const { db, origin } = env();
       const owner = forUser(db, user.id);
@@ -531,8 +532,14 @@ export function topicSelectionHttpTests(
         await dialog.getByRole("checkbox").check();
         const save = dialog.getByRole("button", { name: "Save", exact: true });
         const retry = dialog.getByRole("button", { name: "Retry" });
+        const visibilityWrite = (id = track.id) =>
+          page.waitForResponse(
+            (res) =>
+              res.url() === `${origin}/api/tracks/${id}/visibility` &&
+              res.request().method() === "PATCH",
+          );
         await retry.waitFor();
-        expect(await save.isEnabled()).toBe(false);
+        expect(await save.isEnabled()).toBe(true);
         expect(auditRequests).toBe(1);
 
         await retry.click();
@@ -540,7 +547,8 @@ export function topicSelectionHttpTests(
         expect(await save.isEnabled()).toBe(true);
         expect(auditRequests).toBe(2);
 
-        await save.click();
+        const [rejected] = await Promise.all([visibilityWrite(), save.click()]);
+        expect(rejected.status()).toBe(409);
         await dialog
           .getByText("Lesson Lesson with pending audit, Block lesson-text: unchecked.")
           .waitFor();
@@ -565,7 +573,7 @@ export function topicSelectionHttpTests(
           ]);
           await dialog.getByText("By invite code", { exact: true }).click();
           await dialog.getByRole("checkbox").check();
-          expect(await save.isEnabled()).toBe(false);
+          expect(await save.isEnabled()).toBe(true);
           expect(await dialog.getByText(/Before opening by invitation/).count()).toBe(0);
           const aborted = page.waitForEvent("requestfailed", (req) => req.url() === endpoint);
           await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -585,17 +593,28 @@ export function topicSelectionHttpTests(
         await page.goto(base + "?visibility=edit");
         await dialog.getByRole("button", { name: "Retry" }).waitFor();
         expect(await save.isEnabled()).toBe(true);
-        const [unpublished] = await Promise.all([
-          page.waitForResponse(
-            (res) =>
-              res.url() === `${origin}/api/tracks/${track.id}/visibility` &&
-              res.request().method() === "PATCH",
-          ),
-          save.click(),
-        ]);
+        const [unpublished] = await Promise.all([visibilityWrite(), save.click()]);
         expect(unpublished.status()).toBe(200);
         await dialog.waitFor({ state: "hidden" });
         expect((await owner.getTrack(track.id))?.visibility).toBe("private");
+
+        // A ready Track can open by invitation even though the dialog's report request fails.
+        const ready = await owner.createTrack("Ready for invitations");
+        await owner.attachTopics(ready.id, [topic.slug]);
+        await auditTrackGreen(owner, ready.id);
+        expect((await owner.getTrackAudit(ready.id))?.inviteReady).toBe(true);
+        await page.route(
+          `${origin}/api/tracks/${ready.id}/audit`,
+          (intercepted) => intercepted.fulfill({ status: 503 }),
+          { times: 1 },
+        );
+        await page.goto(`${origin}/tracks/${ready.slug}?visibility=edit`);
+        await dialog.getByText("By invite code", { exact: true }).click();
+        await retry.waitFor();
+        const [openedByInvite] = await Promise.all([visibilityWrite(ready.id), save.click()]);
+        expect(openedByInvite.status()).toBe(200);
+        await dialog.waitFor({ state: "hidden" });
+        expect((await owner.getTrack(ready.id))?.visibility).toBe("invite");
       } finally {
         await browser.close();
       }
