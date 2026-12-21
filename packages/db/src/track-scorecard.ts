@@ -5,7 +5,7 @@ import {
   type LanguageTranslationStatus,
   type VerificationItem,
 } from "@startodel/core";
-import { trackChecks } from "./track-check.ts";
+import { loadTrackCheckSnapshot, type trackChecks } from "./track-check.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { runnerVerificationsForOwner } from "./runner-verifications.ts";
 import type { ExerciseAuditHash } from "./track-exercise-audits.ts";
@@ -120,8 +120,9 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
             verified.push(item),
           );
           if (!proof) return;
-          const checks = trackChecks(tx, ownerId);
-          const checked = await checks.checkTrackWithContent(trackId);
+          const snapshot = await loadTrackCheckSnapshot(tx, ownerId, trackId);
+          if (!snapshot) return;
+          const checked = await snapshot.checkTrackWithContent();
           if (!checked) return;
           const { track, topics, exercises, report } = checked;
           const available = new Set([track.language, ...track.availableLanguages]);
@@ -133,11 +134,10 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
             throw new RangeError("Language is not an Available Language of this Track");
           const unpublishedLanguages = targetLanguages.filter((tag) => !available.has(tag));
           const audit = await auditsForOwner(tx, ownerId, auditHash).getTrackAudit(trackId, report);
-          let translations = await checks.getTranslationStatus(trackId);
-          if (!audit || !translations) return;
+          if (!audit) return;
+          let translations = await snapshot.getTranslationStatus();
           for (const language of unpublishedLanguages) {
-            const draft = await checks.getTranslationStatus(trackId, language);
-            if (!draft) return;
+            const draft = await snapshot.getTranslationStatus(language);
             translations = mergeDraftTranslations(translations, draft);
           }
           return scoreTrack({
