@@ -187,7 +187,9 @@ export async function checkTrackOutput(
   const verified = matched + mismatched;
   return {
     ...report,
-    lessonStructure: lessonStructure(topics),
+    ...(topics.some((topic) => topic.lessons.length) && {
+      lessonStructure: lessonStructure(topics),
+    }),
     runnerBudget: authorRunnerBudget(userId),
     ...((total || outputCursor) && {
       outputChecks: {
