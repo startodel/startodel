@@ -5,6 +5,7 @@ Start with the moment the viewer should remember. Pick a format, make one visual
 | Deliverable       | Start here                                      | Hand off                                                           |
 | ----------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
 | YouTube thumbnail | [Hook and artwork](#thumbnails)                 | 1280×720 PNG and short video title                                 |
+| Shorts thumbnail  | [Vertical cover](#shorts-thumbnail)             | Separate 2160×3840 PNG or a frame from the cut                     |
 | Horizontal video  | [Opening frame and chapters](#horizontal-video) | 1920×1080 title still, screen and camera cut                       |
 | Short             | [Vertical cut](#shorts-and-end-cards)           | 1080×1920 MP4 with the existing animated captions and one end card |
 | Boosty            | [Post templates and audiences](#boosty-posts)   | 1280×720 cover, copy, link and access level                        |
@@ -56,7 +57,7 @@ Use `|` for an intentional line break. Keep one or two lines, with the last in c
 Keep original portraits, intermediate files, composites and proofs **outside this public MIT repository**, including its ignored directories. The CLI checks real paths for custom inputs and their output directory. Never include these images in issues, PRs or fixtures.
 
 1. Choose an original transparent portrait with an expression that fits the question. If the right expression is missing, request another photo. Never submit the portrait to a generator, reconstruct the person, retouch, mirror, crop, recolour or redraw it.
-2. Generate any supporting graphic **separately**. Example brief for a timer episode — one mechanical stopwatch in flat ink and copper, transparent background, no text, logo, people, lighting effects or shadows. Leave space where the portrait will sit. Reject extra subjects. Use the original illustration alone if the two compete.
+2. Generate any supporting graphic **separately**. For example, ask for a single mechanical stopwatch in flat ink and copper on a transparent background. Exclude text, logos, people, lighting effects and shadows. Leave space where the portrait will sit. Reject extra subjects. Use the original illustration alone if the two compete.
 3. Supply a transparent PNG with both clear and visible pixels, at least 544px on the long edge. Aim for 1088×1088 artwork and a tightly framed 1088×1328 portrait or larger. The renderer keeps the complete original, scales uniformly and anchors the portrait at the bottom of x = 672–1216, y = 56–720. It draws the portrait last. Keep only the torso in the duration area.
 
 With the supplied files in a private sibling directory, replace the example paths as needed. Omit `--art` to use only the portrait or `--portrait` to use only the artwork.
@@ -81,6 +82,8 @@ pnpm exec youtube-brand chapter --layout 1920x1080 --label Глава --ordinal 
 
 ## Shorts and end cards
 
+Prioritise retention in the first second. Start on movement and the spoken hook, for example a running timer and the question `Почему таймер ждёт?`. Avoid any static opening card or pause for the cover. Watch the first second muted and with audio before spending time on the thumbnail.
+
 Use the [vertical crop](YOUTUBE.md#vertical-video) and [word timing rules](YOUTUBE.md#animated-captions). Camera above the screen, split at y = 808. Keep the caption group centred at y = 690, up to 900px wide. Correct the timed transcript against the edited audio. The [3.5s end card](YOUTUBE.md#end-card) keeps 112px left, 128px right, 168px top and 268px bottom clear.
 
 For a prepared vertical body and word timings in a private episode folder, use one [approved CTA](YOUTUBE.md#copy). The `boosty` preset names Инсайдер and suits development streams only. Use the custom card below for a full Lesson stream.
@@ -94,6 +97,19 @@ pnpm exec youtube-brand endcard --line1 'Запись урока' --line2 'Ур�
 ```
 
 Review the still, then replace `--still` and its path with `--out "$cut/lesson-card.mp4"` to encode that card. Point `append` at the chosen MP4. Follow the [final video checks](YOUTUBE.md#final-video-checks) on the joined file.
+
+### Shorts thumbnail
+
+<a href="../../packages/youtube-brand/assets/boards/timer-short-thumbnail.png"><img alt="9:16 illustration variant · Таймер врёт?" width="360" src="../../packages/youtube-brand/assets/boards/timer-short-thumbnail-360.png"></a>
+
+The 9:16 cover is a separate still. Use a two to four word hook across at most two lines. Choose one large [unchanged portrait](#private-layers) with a single copper disc behind it, or one illustration for the public example. Aim for a transparent 2016×2400 portrait or larger. At 2160×3840 the logo starts at (192, 256), the hook stays within x = 192–1904 and y = 528–1360, and the full portrait fits 2016×2400 at (72, 1440), bottom aligned. Check the face and hook at 360×640.
+
+```sh
+pnpm media short-thumbnail --lines 'Таймер|врёт?' --art timer --out "$d/timer-short-thumbnail.png"
+pnpm media short-thumbnail --lines 'Таймер|врёт?' --portrait ../episode/portrait.png --out ../episode/timer-short-thumbnail.png
+```
+
+[YouTube desktop help](https://support.google.com/youtube/answer/72431?co=GENIE.Platform%3DDesktop&hl=en) describes a 9:16 custom thumbnail. Before using it, confirm that the actual channel offers **Upload file** under **Content → Shorts → Thumbnail** for the intended Short. If unavailable, [select a frame from the moving clip in the YouTube mobile app](https://support.google.com/youtube/answer/10343433?hl=en). Record the frame time in the handoff. Do not edit an existing Short to test availability.
 
 ## Boosty posts
 

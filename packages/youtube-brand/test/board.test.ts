@@ -102,6 +102,26 @@ test("a tall portrait scales uniformly to the bottom, above the entire art layer
   ]);
 });
 
+test("the 9:16 Short cover keeps one subject and a two to four word hook", async () => {
+  const copy: BoardCopy = { kind: "short-thumbnail", lines: ["Таймер", "врёт?"] };
+  const { png, phone } = await renderBoard(copy, "timer");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2160, 3840]);
+  expect([phone.readUInt32BE(16), phone.readUInt32BE(20)]).toEqual([360, 640]);
+  const pen = createPen(1080, 1920);
+  const logo = await loadImage(official);
+  const portrait = createPen(840, 1000).image();
+  const draw = vi.spyOn(pen, "drawImage");
+  drawBoard(pen, copy, { logo, portrait });
+  expect(draw.mock.calls).toEqual([
+    [logo, 96, 128, (189 * 72) / 32, 72],
+    [portrait, 36, 720, 1008, 1200],
+  ]);
+  expect(countPixels(pen.getImageData(0, 720, 1080, 1200).data, 0xb34312)).toBeGreaterThan(700000);
+  expect(() => drawBoard(pen, copy, { logo, art: logo, portrait })).toThrow("one subject");
+  for (const lines of [["Сразу?"], ["Почему он", "всё ещё ждёт?"]])
+    expect(() => drawBoard(pen, { ...copy, lines }, { logo, portrait })).toThrow("2–4");
+});
+
 test("the CLI places an external cutout intact over separate artwork and protects both files", async () => {
   const dir = mkdtempSync(join(tmpdir(), "board-"));
   const file = (name: string) => join(dir, name + ".png");

@@ -42,8 +42,12 @@ export function phoneProof(source: PenImage) {
 
 export async function renderBoard(copy: BoardCopy, art?: string, portrait?: string) {
   ensureFonts();
-  const opener = copy.kind === "opener";
-  const pen = opener ? createPen(1920, 1080) : createPen(1280, 720);
+  const pen =
+    copy.kind === "short-thumbnail"
+      ? createPen(2160, 3840)
+      : copy.kind === "opener"
+        ? createPen(1920, 1080)
+        : createPen(1280, 720);
   pen.ctx.imageSmoothingQuality = "high";
   const illustration =
     art && builtInArt(art)

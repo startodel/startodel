@@ -8,8 +8,9 @@ import { builtInArt, renderBoard } from "./node/board.ts";
 
 const help = `pnpm media <format> --lines "First|Second" --art timer --out board.png
 
-Formats: thumbnail, opener (add --label), ${Object.keys(POST_LABELS).join(", ")}.
+Formats: thumbnail, short-thumbnail, opener (add --label), ${Object.keys(POST_LABELS).join(", ")}.
 Use --art timer, --art worker, --art layer.png and/or --portrait cutout.png.
+For a Short use a 2–4 word hook and only one of --portrait or --art.
 Keep external PNGs and their outputs outside this repository.
 Writes a native PNG and a -360.png proof. See docs/design/MEDIA.md.`;
 
@@ -19,8 +20,8 @@ function copy(kind: string, lines: string[], label?: string): BoardCopy {
     return { kind, lines, label };
   }
   if (label !== undefined) throw new Error("--label applies only to openers.");
-  if (kind === "thumbnail" || Object.hasOwn(POST_LABELS, kind))
-    return { kind: kind as "thumbnail" | keyof typeof POST_LABELS, lines };
+  if (kind === "thumbnail" || kind === "short-thumbnail") return { kind, lines };
+  if (Object.hasOwn(POST_LABELS, kind)) return { kind: kind as keyof typeof POST_LABELS, lines };
   throw new Error("Unknown format. No Shorts on Boosty. Run pnpm media --help.");
 }
 
