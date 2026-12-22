@@ -850,7 +850,12 @@ test("agents agree on Available Languages, write Translations, and refresh them 
   expect(lesson).toMatch(/Translate Comparison side titles and both passages .* for text/);
   expect(lesson).toMatch(/For a recognized code language keep both snippets unchanged/);
   expect(lesson).toMatch(/omit `labels`.*`beforeTitle` and `afterTitle`/);
-  expect(lesson).toMatch(/Those gaps are not warnings from `check_track`/);
+  expect(lesson).toMatch(
+    /source revision matches.*`missingFields`.*`patchPath`.*`blockId` or `stepId`/,
+  );
+  expect(lesson).toMatch(
+    /`check_track` warns about missing fields on current Translations in Available Languages/,
+  );
 });
 
 test("free-text assessment uses the learner's level, quoted evidence and the Mastery rubric", () => {

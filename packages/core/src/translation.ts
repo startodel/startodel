@@ -1,3 +1,4 @@
+import { visitBlockFields } from "./lesson-limits.ts";
 import { isCodeLanguage } from "./code-language.ts";
 import { blockHash } from "./content-audit.ts";
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
@@ -429,32 +430,48 @@ function codeTranslation(
   if (original.prediction || hasCodeNotes(original)) translated.sourceHash = blockHash(original);
 }
 
-export function applyCodeTranslation(original: CodeBlock, translated: TranslatedBlock): CodeBlock {
-  const titled =
-    translated.title === undefined ? original : { ...original, title: translated.title };
-  if (translated.sourceHash && translated.sourceHash !== blockHash(original)) return titled;
-  const result = {
-    ...titled,
+// Keep coverage and presentation aligned when a program, file or note anchor changes.
+function codeOverlay(
+  original: CodeBlock,
+  translated: TranslatedBlock,
+): Pick<CodeBlock, "title" | "explanation" | "prediction" | "notes"> & {
+  files?: { notes?: CodeNote[] }[];
+} {
+  const title = translated.title === undefined ? {} : { title: translated.title };
+  if (translated.sourceHash && translated.sourceHash !== blockHash(original)) return title;
+  const text = {
+    ...title,
     ...(translated.explanation !== undefined && { explanation: translated.explanation }),
-    ...(translated.sourceHash &&
-      translated.prediction !== undefined && { prediction: translated.prediction }),
   };
-  if (!translated.sourceHash) return result;
-  function overlay<T extends { notes?: CodeNote[] }>(file: T, notes?: CodeNote[]) {
+  if (!translated.sourceHash) return text;
+  function overlay(file: { notes?: CodeNote[] }, notes?: CodeNote[]) {
     if (
       !notes ||
       notes.length !== file.notes?.length ||
       !file.notes.every((n, i) => sameAnchor(n, notes[i]!))
     )
-      return file;
-    return { ...file, notes: file.notes.map((note, i) => ({ ...note, text: notes[i]!.text })) };
+      return {};
+    return { notes: file.notes.map((note, i) => ({ ...note, text: notes[i]!.text })) };
   }
-  if (!result.files) return overlay(result, translated.notes);
   return {
-    ...result,
-    files: result.files.map((file) =>
-      overlay(file, translated.files?.find((f) => f.path === file.path)?.notes),
-    ),
+    ...text,
+    ...(translated.prediction !== undefined && { prediction: translated.prediction }),
+    ...(original.files
+      ? {
+          files: original.files.map((file) =>
+            overlay(file, translated.files?.find((f) => f.path === file.path)?.notes),
+          ),
+        }
+      : overlay(original, translated.notes)),
+  };
+}
+
+export function applyCodeTranslation(original: CodeBlock, translated: TranslatedBlock): CodeBlock {
+  const { files, ...text } = codeOverlay(original, translated);
+  return {
+    ...original,
+    ...text,
+    ...(files && { files: original.files!.map((file, i) => ({ ...file, ...files[i] })) }),
   };
 }
 
@@ -827,74 +844,93 @@ export interface TrackTextTranslation {
   sourceRevision: number;
   title: string | null;
   description: string | null;
+  audience?: string | null;
 }
 
 export interface TopicTextTranslation {
   language: string;
   sourceRevision: number;
   title: string | null;
+  summary?: string | null;
+  objectives?: readonly string[] | null;
 }
 
 export interface LessonTextTranslation {
   language: string;
   sourceRevision: number;
+  title?: string | null;
+  summary?: string | null;
   blocks: LessonTranslationBlocks;
   terms?: LessonTranslationTerms;
 }
 
-const translatedTextKeys = [
-  "prediction",
-  "notes",
-  "files",
-  "title",
-  "markdown",
-  "explanation",
-  "beforeTitle",
-  "afterTitle",
-  "before",
-  "after",
-  "caption",
-  "source",
-  "note",
-  "questions",
-] as const;
+export interface MissingTranslationField {
+  patchPath: string;
+  blockId?: string;
+  stepId?: string;
+}
 
-function hasTranslatedText(blockType: string, translated: TranslatedBlock | undefined) {
-  if (!translated || translated.type !== blockType) return false;
-  for (const key of translatedTextKeys) {
-    const value = translated[key];
-    if (typeof value === "string" && value.length > 0) return true;
-    if (Array.isArray(value) && value.length > 0) return true;
+// Compare field presence, never wording. Identical translated terms can be intentional.
+function blockCoverage(
+  blocks: readonly unknown[],
+  translated: LessonTranslationBlocks | null | undefined,
+  status: TranslationStatus,
+  missingFields: MissingTranslationField[],
+) {
+  const ids: string[] = [];
+  if (status === "original") return ids;
+  for (const block of blocks) {
+    if (!block || typeof block !== "object" || !("id" in block) || typeof block.id !== "string")
+      continue;
+    const blockId = block.id;
+    const fields = new Set<string>();
+    visitBlockFields(block, (path, value, group) => {
+      if (group === "text" && value.trim()) fields.add(path);
+    });
+    if (!fields.size) continue;
+    const originalCount = fields.size;
+    const overlay = translated?.[blockId];
+    if (overlay && status !== "missing") {
+      const original = ReadableBlock.safeParse(block);
+      if (original.success && original.data.type === overlay.type) {
+        const fallbacks: QuizTranslationFallback[] = [];
+        const merged = applyBlockTranslation(
+          original.data,
+          overlay,
+          status === "up_to_date",
+          fallbacks,
+        );
+        if (ReadableBlock.safeParse(merged).success) {
+          const text =
+            original.data.type === "code"
+              ? { type: "code", ...codeOverlay(original.data, overlay) }
+              : overlay;
+          const ignored = fallbacks.map(
+            ({ questionIndex, variantIndex }) =>
+              `questions[${questionIndex}].` +
+              (variantIndex === undefined ? "" : `variants[${variantIndex}].`),
+          );
+          visitBlockFields(text, (path, value) => {
+            if (value.trim() && !ignored.some((prefix) => path.startsWith(prefix)))
+              fields.delete(path);
+          });
+        }
+      }
+    }
+    if (fields.size === originalCount) ids.push(blockId);
+    if (status !== "missing")
+      for (const patchPath of fields) missingFields.push({ blockId, patchPath });
   }
-  return false;
+  return ids;
 }
 
-function blockIdentity(block: unknown) {
-  if (!block || typeof block !== "object") return;
-  const id = "id" in block && typeof block.id === "string" ? block.id : "";
-  const type = "type" in block && typeof block.type === "string" ? block.type : "";
-  if (!id) return;
-  return { id, type };
-}
-
-/** Block ids whose Translation has no text. The original language has none. A missing Translation lists every Block. */
+/** Blocks with learner-facing text but no usable Translation. Shared code needs no overlay. */
 export function untranslatedBlockIds(
   blocks: readonly unknown[],
   translated: LessonTranslationBlocks | null | undefined,
   status: TranslationStatus,
 ): string[] {
-  const ids: string[] = [];
-  for (const block of blocks) {
-    const identity = blockIdentity(block);
-    if (identity) ids.push(identity.id);
-  }
-  if (status === "original") return [];
-  if (status === "missing" || !translated) return ids;
-  return ids.filter((id) => {
-    const block = blocks.find((item) => blockIdentity(item)?.id === id);
-    const identity = blockIdentity(block);
-    return !identity || !hasTranslatedText(identity.type, translated[id]);
-  });
+  return blockCoverage(blocks, translated, status, []);
 }
 
 export interface VisibleLanguageInput {
@@ -939,6 +975,8 @@ export function visibleLanguages(input: VisibleLanguageInput): string[] {
 export interface LanguageTranslationStatus {
   language: string;
   status: TranslationStatus;
+  /** Omitted for original, wholly missing or complete text. Independent of revision freshness. */
+  missingFields?: MissingTranslationField[];
 }
 
 export interface LessonLanguageStatus extends LanguageTranslationStatus {
@@ -952,6 +990,7 @@ export interface TranslationReport {
   visibleLanguages: string[];
   language?: string;
   track: { languages: LanguageTranslationStatus[] };
+  exercises?: readonly { exerciseId: string; languages: LanguageTranslationStatus[] }[];
   topics: { id: string; slug: string; languages: LanguageTranslationStatus[] }[];
   lessons: { id: string; topicId: string; languages: LessonLanguageStatus[] }[];
 }
@@ -961,10 +1000,13 @@ export interface TranslationReportTopic {
   slug: string;
   language: string;
   revision: number;
+  summary?: string | null;
+  objectives?: readonly string[];
   translations: readonly TopicTextTranslation[];
   lessons: readonly {
     id: string;
     title?: string;
+    summary?: string | null;
     language: string;
     revision: number;
     blocks: readonly unknown[];
@@ -976,6 +1018,8 @@ export interface TranslationReportTopic {
 export interface TranslationReportInput {
   primaryLanguage: string;
   availableLanguages: readonly string[];
+  description?: string | null;
+  audience?: string | null;
   requestedLanguage?: string;
   allowDraftLanguage?: boolean;
   revision: number;
@@ -1002,18 +1046,24 @@ function listedLanguages(
   return { available, reported: requested !== undefined ? [requested] : available };
 }
 
-function statusFor(
-  originalLanguage: string,
-  revision: number,
-  rows: readonly { language: string; sourceRevision: number }[],
+type TextPresence = string | null | undefined | boolean;
+function hasText(value: TextPresence) {
+  return typeof value === "string" ? !!value.trim() : !!value;
+}
+
+function textStatus(
   language: string,
-): TranslationStatus {
-  return translationStatus(
-    originalLanguage,
-    language,
-    rows.find((row) => row.language === language)?.sourceRevision,
-    revision,
-  );
+  original: string,
+  revision: number,
+  row: { sourceRevision: number } | undefined,
+  fields: Record<string, [TextPresence, TextPresence]>,
+): LanguageTranslationStatus {
+  const status = translationStatus(original, language, row?.sourceRevision, revision);
+  if (!row || status === "original") return { language, status };
+  const missingFields = Object.entries(fields)
+    .filter(([, [source, target]]) => hasText(source) && !hasText(target))
+    .map(([patchPath]) => ({ patchPath }));
+  return { language, status, ...(missingFields.length && { missingFields }) };
 }
 
 export function translationReport(input: TranslationReportInput): TranslationReport {
@@ -1022,17 +1072,25 @@ export function translationReport(input: TranslationReportInput): TranslationRep
     input.requestedLanguage,
     input.allowDraftLanguage === true,
   );
-  const trackStatuses = reported.map((language) => ({
-    language,
-    status: statusFor(input.primaryLanguage, input.revision, input.trackTranslations, language),
-  }));
+  const trackStatuses = reported.map((language) => {
+    const row = input.trackTranslations.find((item) => item.language === language);
+    return textStatus(language, input.primaryLanguage, input.revision, row, {
+      title: [true, row?.title],
+      description: [input.description, row?.description],
+      audience: [input.audience, row?.audience],
+    });
+  });
   const topics = input.topics.map((topic) => ({
     id: topic.id,
     slug: topic.slug,
-    languages: reported.map((language) => ({
-      language,
-      status: statusFor(topic.language, topic.revision, topic.translations, language),
-    })),
+    languages: reported.map((language) => {
+      const row = topic.translations.find((item) => item.language === language);
+      return textStatus(language, topic.language, topic.revision, row, {
+        title: [true, row?.title],
+        summary: [topic.summary, row?.summary],
+        objectives: [!!topic.objectives?.length, !!row?.objectives?.length],
+      });
+    }),
   }));
   const lessons = input.topics.flatMap((topic) =>
     topic.lessons.map((lesson) => ({
@@ -1040,19 +1098,25 @@ export function translationReport(input: TranslationReportInput): TranslationRep
       topicId: topic.id,
       languages: reported.map((language) => {
         const row = lesson.translations.find((item) => item.language === language);
-        const status = translationStatus(
-          lesson.language,
+        const { status, missingFields = [] } = textStatus(
           language,
-          row?.sourceRevision,
+          lesson.language,
           lesson.revision,
+          row,
+          {
+            title: [lesson.title, row?.title],
+            summary: [lesson.summary, row?.summary],
+          },
         );
+        const ids = blockCoverage(lesson.blocks, row?.blocks, status, missingFields);
         return {
           language,
           status,
+          ...(missingFields.length && { missingFields }),
           ...(lesson.terms?.length
             ? { untranslatedTermIds: untranslatedTermIds(lesson.terms, row?.terms, status) }
             : {}),
-          untranslatedBlockIds: untranslatedBlockIds(lesson.blocks, row?.blocks, status),
+          untranslatedBlockIds: ids,
         };
       }),
     })),

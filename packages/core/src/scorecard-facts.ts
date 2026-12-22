@@ -12,6 +12,7 @@ import {
   type Cap,
 } from "./scorecard-model.ts";
 import { lessonTermCoverage } from "./term-coverage.ts";
+import type { LessonLanguageStatus } from "./translation.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
 export const scorecardExerciseKinds = [
@@ -399,30 +400,60 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
   ];
   s.add("targetLanguageCount", languages.length);
   if (input.singleLanguageRequested) s.add("singleTarget");
+  const available = (language: string) =>
+    translations.availableLanguages.includes(language) &&
+    !input.unpublishedLanguages?.includes(language);
+  const visible = (language: string) =>
+    available(language) && translations.visibleLanguages.includes(language);
   function gapsFor(language: string) {
     return entities.flatMap((e) => {
-      const status = e.languages.find((l) => l.language === language);
+      const status: Partial<LessonLanguageStatus> | undefined = e.languages.find(
+        (l) => l.language === language,
+      );
       const partial =
-        status &&
-        "untranslatedBlockIds" in status &&
-        ((Array.isArray(status.untranslatedBlockIds) && status.untranslatedBlockIds.length) ||
-          ("untranslatedTermIds" in status &&
-            Array.isArray(status.untranslatedTermIds) &&
-            status.untranslatedTermIds.length));
+        status?.missingFields?.length ||
+        status?.untranslatedBlockIds?.length ||
+        status?.untranslatedTermIds?.length;
       const missing =
         !status || status.status === "missing" || (status.status === "up_to_date" && partial);
       const stale = status?.status === "stale";
-      return missing || stale ? [{ e, reason: stale ? "stale" : "missing" }] : [];
+      if (!missing && !stale) return [];
+      const field = status?.missingFields?.[0];
+      const path = field
+        ? [field.blockId, field.stepId, field.patchPath].filter(Boolean).join(" / ")
+        : (status?.untranslatedTermIds?.[0] ?? status?.untranslatedBlockIds?.[0]);
+      return [{ e, reason: stale ? "stale" : "missing", path }];
     });
   }
+  let readyDrafts = 0;
   for (const language of languages) {
     const gaps = gapsFor(language);
     if (language !== translations.primaryLanguage) {
       s.add("entitiesUpToDatePctTotal", entities.length);
       s.add("entitiesUpToDatePct", entities.length - gaps.length);
     }
-    if (!gaps.length) s.add("synced");
-    for (const { e, reason } of gaps) {
+    if (!gaps.length) {
+      if (visible(language)) s.add("synced");
+      else if (!available(language)) readyDrafts++;
+      else {
+        // Visibility can require a catalog description even when the original has none.
+        s.add("notVisible");
+        s.gap(
+          {
+            dimension: "multilingual",
+            targetKind: "track",
+            targetId: track.id,
+            language,
+            code: "language_not_visible",
+            message: `Check the ${language} Track title and description and every Topic title for visibility.`,
+            suggestedTool: T.translate,
+          },
+          { notVisible: -1, synced: 1 },
+          ["flagship_needs_second_language"],
+        );
+      }
+    }
+    for (const { e, reason, path } of gaps) {
       s.add(reason);
       s.gap(
         {
@@ -431,13 +462,13 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
           targetId: e.id,
           language,
           code: "translation_" + reason,
-          message: "Refresh the " + language + " " + e.kind + " Translation.",
+          message: `Refresh the ${language} ${e.kind} Translation${path ? " at " + path : ""}.`,
           suggestedTool: T.translate,
         },
         {
           [reason]: -1,
           entitiesUpToDatePct: Number(language !== translations.primaryLanguage),
-          synced: Number(gaps.length === 1),
+          synced: Number(gaps.length === 1 && available(language)),
         },
         ["flagship_needs_second_language"],
       );
@@ -454,7 +485,7 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
         const gaps = gapsFor(candidate);
         Object.assign(delta, {
           targetLanguageCount: 1,
-          synced: Number(!gaps.length),
+          synced: Number(!gaps.length && visible(candidate)),
           entitiesUpToDatePctTotal: entities.length,
           entitiesUpToDatePct: entities.length - gaps.length,
           missing: gaps.filter((g) => g.reason === "missing").length,
@@ -492,7 +523,7 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
         message: "Enable " + unpublished.join(", ") + " with update_track.",
         suggestedTool: T.track,
       },
-      { unpublished: -unpublished.length },
+      { unpublished: -unpublished.length, synced: readyDrafts },
       ["language_not_available"],
     );
   return languages;
@@ -546,14 +577,18 @@ function collectIssues(
       .filter(Boolean)
       .join(" / ");
     const message = issue.message + (location ? " (" + location + ")" : "");
+    // A single Translation write can repair several paths in one entity.
+    const translation = issue.code === "translation_missing" || issue.code === "translation_stale";
+    const repairId = translation ? (issue.lessonId ?? targetId) : targetId;
     const match =
       !err &&
-      !issue.patchPath &&
-      concrete.get([issue.code, targetId, issue.language ?? ""].join("/"));
+      (translation || !issue.patchPath) &&
+      concrete.get([issue.code, repairId, issue.language ?? ""].join("/"));
     if (match) {
       for (const [k, v] of Object.entries(delta)) match.delta[k] = (match.delta[k] ?? 0) + v!;
       // Multiple diagnostics can share a target. Choose the same representative regardless of input order.
-      match.action.message = [match.action.message, message].sort(compareText)[0]!;
+      if (!translation)
+        match.action.message = [match.action.message, message].sort(compareText)[0]!;
     } else
       s.gap(
         {

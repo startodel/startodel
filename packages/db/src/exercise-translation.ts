@@ -4,6 +4,8 @@ import {
   itemsInOrder,
   TrackExerciseInput,
   type ExerciseTranslation,
+  type LanguageTranslationStatus,
+  type MissingTranslationField,
   type StoredExercise,
   type TranslationLanguage,
 } from "@startodel/core";
@@ -209,4 +211,67 @@ export function localizedExercise(
     if (single.acceptedAnswers) fields.acceptedAnswers = single.acceptedAnswers;
   }
   return next;
+}
+
+// Use the same overlay units as localizedExercise. Files and answer keys are shared
+// or private. Only Hidden Checks present their onFail clue to the learner.
+export function exerciseTranslationStatus(
+  body: StoredExercise,
+  original: string,
+  language: string,
+  row?: { status: "current" | "stale"; exercise: ExerciseTranslation },
+): LanguageTranslationStatus {
+  if (language === original) return { language, status: "original" };
+  if (!row) return { language, status: "missing" };
+  const missingFields: MissingTranslationField[] = [];
+  const text = row.exercise;
+  function check(
+    patchPath: string,
+    value: string | undefined,
+    translated: string | undefined,
+    stepId?: string,
+  ) {
+    if (value?.trim() && !translated?.trim())
+      missingFields.push({ patchPath, ...(stepId && { stepId }) });
+  }
+  check("title", body.title, text.title);
+  check("introduction", body.introduction, text.introduction);
+  check("statement.goal", body.statement.goal, text.statement?.goal);
+  for (const key of ["requirements", "constraints"] as const)
+    for (const [i, value] of body.statement[key].entries())
+      check(`statement.${key}[${i}]`, value, text.statement?.[key]?.[i]);
+  for (const [i, example] of body.statement.examples.entries())
+    for (const key of ["input", "output"] as const)
+      check(`statement.examples[${i}].${key}`, example[key], text.statement?.examples?.[i]?.[key]);
+
+  for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
+    const stepId = "steps" in body ? body.steps[i]!.id : undefined;
+    const overlay = stepId ? text.steps?.find((step) => step.id === stepId) : text;
+    const field = (path: string, value: string | undefined, translated: string | undefined) =>
+      check(stepId ? `steps[${i}].${path}` : path, value, translated, stepId);
+    if ("instructions" in task) field("instructions", task.instructions, overlay?.instructions);
+    field("explanation", task.explanation, overlay?.explanation);
+    for (const [j, hint] of task.hints.entries())
+      field(`hints[${j}].text`, hint.text, overlay?.hints?.find((h) => h.tier === hint.tier)?.text);
+    for (const [j, item] of task.checks.entries()) {
+      const match = overlay?.checks?.find((c) => c.id === item.id);
+      field(`checks[${j}].title`, item.title, match?.title);
+      if (item.visibility === "hidden") field(`checks[${j}].onFail`, item.onFail, match?.onFail);
+    }
+    if (task.kind === "explain" && task.rubric)
+      for (const [j, criterion] of task.rubric.entries())
+        field(`rubric[${j}]`, criterion, overlay?.rubric?.[j]);
+    if (task.kind === "order")
+      for (const [j, item] of task.items.entries())
+        field(
+          `items[${j}].text`,
+          item.text,
+          overlay?.items?.find((entry) => entry.id === item.id)?.text,
+        );
+  }
+  return {
+    language,
+    status: row.status === "current" ? "up_to_date" : "stale",
+    ...(missingFields.length && { missingFields }),
+  };
 }

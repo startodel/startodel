@@ -139,9 +139,9 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
             checked.external,
           );
           if (!audit) return;
-          let translations = await snapshot.getTranslationStatus();
+          let translations = snapshot.getTranslationStatus();
           for (const language of unpublishedLanguages) {
-            const draft = await snapshot.getTranslationStatus(language);
+            const draft = snapshot.getTranslationStatus(language);
             translations = mergeDraftTranslations(translations, draft);
           }
           return scoreTrack({
