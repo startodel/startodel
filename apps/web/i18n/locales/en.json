@@ -1697,6 +1697,25 @@
     "revokedCount": "Revoked"
   },
   "audit": {
+    "editorial": "Editorial assessment of Lessons",
+    "coverage": "{current} current · {missing} ungraded · {stale} outdated",
+    "gradeHelp": "Scores cover the original Lessons only. Translations need separate review. Learner Flags appear separately. Practice covers understanding checks within the Lesson, independent of Track Exercises.",
+    "rationale": "Why these scores",
+    "weakest": "Lowest scores below 4",
+    "score": "{score}/5",
+    "current": "Current assessment",
+    "stale": "Outdated · reassess",
+    "missing": "Ungraded",
+    "correction": "Suggested edit",
+    "changedCase": "Changed case",
+    "learnerFlags": "Open learner Flags · unclear {unclear} · too hard {tooHard}",
+    "axes": {
+      "accuracy": "Accuracy",
+      "clarity": "Clarity",
+      "practice": "Lesson practice",
+      "pacing": "Pacing",
+      "style": "Style"
+    },
     "trackExercises": "Track Exercises",
     "exerciseSummary": "{green} of {total} Exercises green",
     "trackAndTopics": "Track and Topics",

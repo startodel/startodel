@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import type { BlockAudit } from "@startodel/core";
+import {
+  rubricAxes,
+  type BlockAudit,
+  type LessonRubricResult,
+  type LessonRubricSummary,
+} from "@startodel/core";
 import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
 type Level = BlockAudit["level"] | "unchecked";
@@ -16,9 +21,12 @@ const props = defineProps<{
   lessons: {
     id: string;
     title: string;
+    rubric?: LessonRubricResult;
+    learnerFlags?: { unclear: number; tooHard: number };
     blocks: (Finding & { blockId: string })[];
     answers: { blockId: string; questionIndex: number; count: number }[];
   }[];
+  lessonRubrics?: LessonRubricSummary;
   exercises?: (Finding & { exerciseId: string; title: string })[];
   subjects?: {
     track: (Subject & { trackId: string }) | null;
@@ -76,6 +84,8 @@ const groups = computed(() => {
       id: lesson.id,
       title: lesson.title,
       rows,
+      rubric: lesson.rubric,
+      flags: lesson.learnerFlags,
       answers: lesson.answers,
       summary: t("audit.summary", {
         green: lesson.blocks.filter((b) => b.level === "green").length,
@@ -99,6 +109,8 @@ const groups = computed(() => {
       id: "track-and-topics",
       title: t("audit.trackAndTopics"),
       summary: "",
+      rubric: undefined,
+      flags: undefined,
       answers: [],
       rows,
     });
@@ -111,6 +123,8 @@ const groups = computed(() => {
         green: props.exercises.filter((e) => e.level === "green").length,
         total: props.exercises.length,
       }),
+      rubric: undefined,
+      flags: undefined,
       answers: [],
       rows: props.exercises
         .filter((e) => e.level !== "green")
@@ -119,6 +133,17 @@ const groups = computed(() => {
   }
   return groups;
 });
+const weakest = computed(() =>
+  props.lessonRubrics?.weakest.map(({ lessonId, minimum, axes }) => ({
+    lessonId,
+    title: props.lessons.find((lesson) => lesson.id === lessonId)?.title,
+    minimum,
+    labels: axes.map((axis) => t(`audit.axes.${axis}`)).join(", "),
+  })),
+);
+function citation({ blockId, nextBlockId }: { blockId: string; nextBlockId?: string }) {
+  return nextBlockId ? blockId + " → " + nextBlockId : blockId;
+}
 const columns = computed<TableColumn<Row>[]>(() => [
   {
     key: "label",
@@ -160,8 +185,86 @@ const when = (iso: string) => date.value.format(new Date(iso));
       compact
       :title="$t('visibility.issues.invite_needs_lesson')"
     />
-    <section v-for="group in groups" :key="group.id" class="s-content-audit__group">
+    <section v-if="lessons.length && lessonRubrics" class="s-content-audit__group">
+      <UiSectionHeading
+        :level="headingLevel"
+        :title="$t('audit.editorial')"
+        :summary="$t('audit.coverage', lessonRubrics.counts)"
+      />
+      <p class="s-content-audit__meta">{{ $t("audit.gradeHelp") }}</p>
+      <template v-if="weakest?.length">
+        <p class="s-eyebrow">{{ $t("audit.weakest") }}</p>
+        <ul class="s-content-audit__list">
+          <li v-for="item in weakest" :key="item.lessonId">
+            <a class="s-link" :href="'#audit-' + item.lessonId">{{ item.title }}</a>
+            <span class="s-label"
+              >{{ item.labels }} {{ $t("audit.score", { score: item.minimum }) }}</span
+            >
+          </li>
+        </ul>
+      </template>
+    </section>
+    <section
+      v-for="group in groups"
+      :id="'audit-' + group.id"
+      :key="group.id"
+      class="s-content-audit__group"
+    >
       <UiSectionHeading :level="headingLevel" :title="group.title" :summary="group.summary" />
+      <div v-if="group.rubric" class="s-content-audit__rubric">
+        <template v-if="group.rubric.status === 'current'">
+          <div class="s-content-audit__scores">
+            <UiBadge icon="check" tone="stone">{{ $t("audit.current") }}</UiBadge>
+            <UiBadge
+              v-for="axis in rubricAxes"
+              :key="axis"
+              :icon="group.rubric[axis] < 4 ? 'alert' : undefined"
+              :tone="group.rubric[axis] < 4 ? 'ochre' : 'neutral'"
+            >
+              {{ $t(`audit.axes.${axis}`) }} {{ $t("audit.score", { score: group.rubric[axis] }) }}
+            </UiBadge>
+          </div>
+          <p>
+            <code class="s-content-audit__id">{{ citation(group.rubric.evidence) }}</code>
+            {{ group.rubric.evidence.distinction }}
+          </p>
+          <p>
+            <span class="s-eyebrow">{{ $t("audit.changedCase") }}</span>
+            {{ group.rubric.evidence.changedCase }}
+          </p>
+          <template v-for="(finding, axis) in group.rubric.findings" :key="axis">
+            <div v-if="finding.correction">
+              <p>
+                <b>{{ $t(`audit.axes.${axis}`) }}</b>
+                <code class="s-content-audit__id">{{ citation(finding) }}</code>
+                {{ finding.comment }}
+              </p>
+              <p>
+                <span class="s-eyebrow">{{ $t("audit.correction") }}</span> {{ finding.correction }}
+              </p>
+            </div>
+          </template>
+          <details
+            v-if="Object.values(group.rubric.findings).some((finding) => !finding.correction)"
+          >
+            <summary class="s-label">{{ $t("audit.rationale") }}</summary>
+            <template v-for="(finding, axis) in group.rubric.findings" :key="axis">
+              <p v-if="!finding.correction">
+                <b>{{ $t(`audit.axes.${axis}`) }}</b>
+                <code class="s-content-audit__id">{{ citation(finding) }}</code>
+                {{ finding.comment }}
+              </p>
+            </template>
+          </details>
+        </template>
+        <UiBadge v-else-if="group.rubric.status === 'stale'" icon="alert" tone="ochre">{{
+          $t("audit.stale")
+        }}</UiBadge>
+        <UiBadge v-else icon="clock">{{ $t("audit.missing") }}</UiBadge>
+        <p v-if="group.flags && (group.flags.unclear || group.flags.tooHard)" class="s-label">
+          {{ $t("audit.learnerFlags", group.flags) }}
+        </p>
+      </div>
       <UiTable
         v-if="group.rows.length"
         :columns="columns"
@@ -236,6 +339,46 @@ const when = (iso: string) => date.value.format(new Date(iso));
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
   gap: var(--s-3);
+}
+.s-content-audit__list,
+.s-content-audit__rubric {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+}
+.s-content-audit__rubric {
+  border-inline-start: 2px solid var(--s-line-strong);
+  padding-inline-start: var(--s-3);
+}
+.s-content-audit__rubric summary {
+  cursor: pointer;
+  color: var(--s-ink);
+}
+.s-content-audit__rubric details p {
+  margin-block-start: var(--s-2);
+}
+.s-content-audit__rubric .s-eyebrow {
+  margin-inline-end: var(--s-1);
+}
+.s-content-audit__rubric .s-content-audit__id {
+  background: var(--s-well);
+  padding: 0 var(--s-1);
+  border-radius: var(--s-radius-xs);
+  margin-inline-end: var(--s-1);
+}
+.s-content-audit__rubric b + code {
+  margin-inline-start: var(--s-2);
+}
+.s-content-audit__list li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
+}
+.s-content-audit__scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
 }
 .s-content-audit__id {
   font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);

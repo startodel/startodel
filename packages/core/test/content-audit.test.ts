@@ -5,6 +5,10 @@ import {
   EXERCISE_VALIDATOR_VERSION,
   type StoredExercise,
   AuditRubric,
+  LessonRubric,
+  LessonRubricBatch,
+  rubricAxes,
+  summarizeLessonRubrics,
   BlockAudit,
   SubjectAudit,
   blockHash,
@@ -26,6 +30,100 @@ test("a whole-Track rubric accepts five integer scores and an optional bounded c
   for (const extra of [{ mood: 5 }, { comment: 2 }, { comment: "x".repeat(2001) }]) {
     expect(AuditRubric.safeParse({ ...valid, ...extra }).success).toBe(false);
   }
+});
+
+const evidence = {
+  blockId: "scan",
+  distinction: "Cost estimates work, not time.",
+  changedCase: "Doubling cost does not imply twice the elapsed time.",
+};
+const findings = {
+  accuracy: { blockId: "scan", comment: "The units match planner estimates." },
+  clarity: { blockId: "scan", comment: "A timing counterexample separates the units." },
+  practice: { blockId: "scan", comment: "The learner predicts the effect of caching." },
+  pacing: { blockId: "scan", comment: "Timing comes after the estimate." },
+  style: { blockId: "scan", comment: "Cost keeps one name throughout." },
+};
+const strong = { accuracy: 5, clarity: 5, practice: 5, pacing: 5, style: 5, evidence, findings };
+test("every grade needs a bounded cited transfer check, and each low axis needs a finding", () => {
+  const valid = (input: unknown) => LessonRubric.safeParse(input).success;
+  expect(valid(strong)).toBe(true);
+  for (const bad of [
+    undefined,
+    {},
+    { ...evidence, blockId: "" },
+    { ...evidence, distinction: "  " },
+    { ...evidence, changedCase: "" },
+    { ...evidence, changedCase: "x".repeat(501) },
+  ]) {
+    expect(valid({ ...strong, evidence: bad })).toBe(false);
+  }
+  for (const axis of rubricAxes) {
+    for (const value of [undefined, 0, 6, 4.5, "4", 3])
+      expect(valid({ ...strong, [axis]: value })).toBe(false);
+    for (const invalid of [
+      undefined,
+      { blockId: "scan", comment: " " },
+      { blockId: "scan", comment: "x".repeat(241) },
+    ]) {
+      expect(valid({ ...strong, [axis]: 4, findings: { ...findings, [axis]: invalid } })).toBe(
+        false,
+      );
+    }
+    const low = { ...strong, [axis]: 1 };
+    const finding = {
+      blockId: "scan",
+      comment: "Unit is missing.",
+      correction: "Explain the unit.",
+    };
+    expect(valid({ ...low, findings: { ...findings, [axis]: finding } })).toBe(true);
+    for (const comment of ["", "  ", "x".repeat(501)]) {
+      expect(valid({ ...low, findings: { ...findings, [axis]: { ...finding, comment } } })).toBe(
+        false,
+      );
+    }
+  }
+  expect(valid({ ...strong, findings: { ...findings, style: findings.clarity } })).toBe(false);
+  const entry = {
+    lessonId: crypto.randomUUID(),
+    revision: 1,
+    hash: "a".repeat(64),
+    rubric: strong,
+  };
+  expect(LessonRubricBatch.safeParse(Array(25).fill(entry)).success).toBe(true);
+  for (const batch of [
+    [],
+    Array(26).fill(entry),
+    [{ ...entry, ownerId: "invalid" }],
+    [{ ...entry, revision: 0 }],
+  ])
+    expect(LessonRubricBatch.safeParse(batch).success).toBe(false);
+});
+
+test("only current scores contribute to summaries and the five weakest Lessons", () => {
+  const inspected = {
+    runId: "run",
+    recordedAt: "date",
+    currentHash: "now",
+    hash: "now",
+    revision: 1,
+  };
+  const summary = summarizeLessonRubrics([
+    { id: "missing", rubric: { status: "missing", currentHash: "now" } },
+    { id: "old", rubric: { ...inspected, hash: "old", status: "stale" } },
+    ...[5, 3, 3, 3, 3, 3, 1].map((clarity, i) => ({
+      id: String(i),
+      rubric: { ...inspected, ...strong, clarity, weakAxes: [], status: "current" as const },
+    })),
+  ]);
+  expect(summary.counts).toEqual({ current: 7, missing: 1, stale: 1 });
+  expect(summary.axes).toContainEqual({ axis: "clarity", minimum: 1, mean: 3, belowFour: 6 });
+  expect(summary.weakest.map((row) => row.lessonId)).toEqual(["6", "1", "2", "3", "4"]);
+  expect(summarizeLessonRubrics([]).axes[0]).toMatchObject({
+    minimum: null,
+    mean: null,
+    belowFour: 0,
+  });
 });
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {

@@ -181,7 +181,46 @@ export async function checkAuthorAnalytics({
       comment: correction,
     },
   ]);
+  const evidence = {
+    blockId: "cost",
+    nextBlockId: "cost-factors",
+    distinction: "Cost estimates work, not elapsed time.",
+    changedCase: "If cost halves, predict less work without promising half the time.",
+  };
+  const comment = "Explain relative work before asking learners to compare plans.";
+  const entry = (lesson, evidence) => ({
+    lessonId: lesson.id,
+    revision: lesson.revision,
+    hash: lesson.rubric.currentHash,
+    rubric: {
+      accuracy: 4,
+      clarity: 3,
+      practice: 4,
+      pacing: 4,
+      style: 5,
+      evidence,
+      findings: {
+        accuracy: {
+          blockId: evidence.nextBlockId ?? evidence.blockId,
+          comment: "The planner compares estimated work.",
+        },
+        practice: { blockId: evidence.blockId, comment: "The Quiz separates work from time." },
+        pacing: { blockId: evidence.blockId, comment: "The first question introduces one unit." },
+        style: { blockId: evidence.blockId, comment: "The prompt names the plan directly." },
+        clarity: {
+          blockId: evidence.blockId,
+          comment: "Cost is undefined at this point.",
+          correction: comment,
+        },
+      },
+    },
+  });
+  await author.recordLessonRubrics(run.id, [
+    entry(audit.lessons[0], evidence),
+    entry(audit.lessons[1], { ...evidence, blockId: "read", nextBlockId: undefined }),
+  ]);
   await author.finishAuditRun(run.id);
+  await author.updateLesson(audit.lessons[1].id, { title: "Read the row estimate" });
   if (deterministic) {
     await db.$client.query(
       "update audit_runs set created_at='2026-12-01 10:00Z', finished_at='2026-12-01 10:12Z' where id=$1",
@@ -255,6 +294,33 @@ export async function checkAuthorAnalytics({
             await page.evaluate(() => scrollTo(0, 0));
           }
           if (section === "audit") {
+            await page.getByText(messages.audit.editorial, { exact: true }).waitFor();
+            const rubric = page.locator("#audit-" + lessonId);
+            await rubric.getByText(messages.audit.current, { exact: true }).waitFor();
+            for (const [axis, score] of Object.entries({
+              accuracy: 4,
+              clarity: 3,
+              practice: 4,
+              pacing: 4,
+              style: 5,
+            })) {
+              await rubric
+                .getByText(messages.audit.axes[axis] + " " + score + "/5", { exact: true })
+                .waitFor();
+            }
+            await rubric.getByText("cost → cost-factors").waitFor();
+            for (const text of [comment, evidence.distinction, evidence.changedCase])
+              assert.ok((await rubric.innerText()).includes(text));
+            assert.equal(await page.getByText(comment, { exact: false }).count(), 1);
+            await page.getByText(messages.audit.gradeHelp, { exact: true }).waitFor();
+            const why = rubric.getByText(messages.audit.rationale, { exact: true });
+            await why.click();
+            for (const finding of Object.values(entry(audit.lessons[0], evidence).rubric.findings))
+              assert.ok((await rubric.innerText()).includes(finding.comment));
+            await page.evaluate(() => scrollTo(0, 0));
+            await page.getByText(messages.audit.stale, { exact: true }).waitFor();
+            await page.getByText(messages.audit.missing, { exact: true }).waitFor();
+            assert.ok(await rubric.evaluate((el) => el.scrollWidth <= el.clientWidth));
             const termRow = page
               .getByRole("row")
               .filter({ hasText: messages.audit.term.replace("{term}", "Cost") });

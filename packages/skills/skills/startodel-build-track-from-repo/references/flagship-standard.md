@@ -16,7 +16,7 @@ Read the scorecard’s `blockers` before interpreting its total. Check errors ca
 
 ## Grade the finished read-through
 
-Read the Track in teaching order as its stated audience. For each row pick the highest level supported by the content; in the optional comment name a Lesson or Exercise that explains the weakest score. Pass these five integers and optional comment under `rubric` to `finish_audit_run`. Use `list_audit_runs` for history and `get_track_audit` for the latest rubric; an ungraded run is not a zero. If latestRubric.stale is true, the current audits are no longer fully green: run a fresh audit and grade again.
+Read the Track in teaching order as its stated audience. Grade each Lesson with `record_lesson_rubrics` using the evidence contract in `read_guide` with `name: "content-audit"`. Judge practice from the Lesson’s own check for understanding. A changed example, Quiz or experiment can demonstrate transfer without a Track Exercise. Cite a Block and justify each axis in one short observation, even for a 5. Look for counterexamples throughout the Lesson. A good opening cannot excuse a jump in the middle. The optional whole-Track assessment in `finish_audit_run.rubric` uses these same five integers and an optional comment naming the weakest Lesson or Exercise. Read `list_audit_runs` for history. In `get_track_audit`, a stale whole-Track grade needs a fresh review even if a partial recheck has turned all findings green.
 
 | Dimension | 1: broken                                       | 2: needs repair                                        | 3: usable                                           | 4: strong                                                      | 5: reference                                                                               |
 | --------- | ----------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -25,6 +25,53 @@ Read the Track in teaching order as its stated audience. For each row pick the h
 | practice  | Tasks reward a wrong answer or unrelated skill. | Guesses, giveaways or misleading hints suffice.        | Tasks test the taught case; transfer is thin.       | A changed case tests the skill; hints guide without revealing. | Plausible misconceptions have distinct feedback and fair checks across the Track.          |
 | pacing    | A prerequisite is taught after it is required.  | Several new ideas arrive together without preparation. | The sequence works apart from an uneven transition. | Each step adds one idea and uses prior knowledge.              | Difficulty builds from recognition to independent use without a leap or redundant detour.  |
 | style     | Wording hides or reverses the intended meaning. | Filler and shifting terminology obscure instructions.  | Mostly direct; a few passages repeat themselves.    | Concrete verbs and consistent terms keep the reader moving.    | Each example, sentence and label earns its place; removing one would lose useful guidance. |
+
+Example entry in `record_lesson_rubrics.rubrics` for one Lesson
+
+```json
+{
+  "lessonId": "11111111-1111-4111-8111-111111111111",
+  "revision": 3,
+  "hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "rubric": {
+    "accuracy": 5,
+    "clarity": 3,
+    "practice": 4,
+    "pacing": 4,
+    "style": 4,
+    "evidence": {
+      "blockId": "scan",
+      "distinction": "Plan cost ranks estimated work. Elapsed time measures an actual run.",
+      "changedCase": "Run the same plan with cached pages. Elapsed time can fall even if estimated cost stays fixed."
+    },
+    "findings": {
+      "accuracy": {
+        "blockId": "scan",
+        "comment": "Cost is measured in planner units, and the timings come from actual runs."
+      },
+      "practice": {
+        "blockId": "compare",
+        "comment": "The Quiz changes cache state and asks which measurement can move."
+      },
+      "pacing": {
+        "blockId": "scan",
+        "nextBlockId": "compare",
+        "comment": "The second run changes one condition while the plan stays fixed."
+      },
+      "style": {
+        "blockId": "scan",
+        "comment": "The same labels identify cost and elapsed time across both runs."
+      },
+      "clarity": {
+        "blockId": "scan",
+        "nextBlockId": "compare",
+        "comment": "The Quiz asks about milliseconds before the learner knows the cost unit.",
+        "correction": "Show two timings for one plan, then ask which estimate stays fixed."
+      }
+    }
+  }
+}
+```
 
 For a Track whose checks pass but whose first Exercise assumes a prerequisite taught later:
 

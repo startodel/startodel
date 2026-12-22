@@ -191,6 +191,47 @@ export function enrollmentHttpTests(
       ],
     };
     expect(await call(0, "record_subject_audits", subjectSubmission)).toEqual({ recorded: 2 });
+    const inspected = updated.topics[0].lessons[0];
+    const finding = {
+      blockId: current.id,
+      comment: "The Quiz asks for a scan without explaining it.",
+      correction: "Trace a scan before asking for the operation.",
+    };
+    const grade = {
+      accuracy: 4,
+      clarity: 2,
+      practice: 4,
+      pacing: 4,
+      style: 5,
+      evidence: {
+        blockId: current.id,
+        distinction: "A scan visits rows to find matches.",
+        changedCase: "With no matching rows a full scan still visits the table.",
+      },
+      findings: {
+        clarity: finding,
+        accuracy: { blockId: current.id, comment: "The key identifies a scan." },
+        practice: { blockId: current.id, comment: "The Quiz contrasts two operations." },
+        pacing: { blockId: current.id, comment: "The heading prepares the choice." },
+        style: { blockId: current.id, comment: "The prompt uses a short direct question." },
+      },
+    };
+    const lessonSubmission = {
+      runId: run.id,
+      rubrics: [
+        {
+          lessonId: lesson.id,
+          revision: inspected.revision,
+          hash: inspected.rubricHash,
+          rubric: grade,
+        },
+      ],
+    };
+    expect(await call(1, "record_lesson_rubrics", lessonSubmission)).toEqual({
+      error: "Not found",
+    });
+    expect(await call(0, "record_lesson_rubrics", lessonSubmission)).toEqual({ recorded: 1 });
+    expect((await call(0, "record_lesson_rubrics", lessonSubmission)).error).toMatch(/only once/);
     const rubric = { accuracy: 3, clarity: 4, practice: 5, pacing: 3, style: 4 };
     const finished = await call(0, "finish_audit_run", { runId: run.id, rubric });
     expect(finished.finishedAt).toEqual(expect.any(String));
@@ -198,7 +239,8 @@ export function enrollmentHttpTests(
     expect(ownerAudit.status).toBe(200);
     expect(await ownerAudit.json()).toMatchObject({
       latestRubric: { runId: run.id, finishedAt: finished.finishedAt, ...rubric },
-      runs: [{ id: run.id, rubric }],
+      runs: [{ id: run.id, rubric, lessonRubricCount: 1 }],
+      lessons: [{ id: lesson.id, rubric: { ...grade, status: "current", weakAxes: ["clarity"] } }],
     });
     expect((await call(0, "record_block_audits", submission)).error).toMatch(/finished/);
     expect((await call(0, "get_track_content", ref)).topics[0].lessons[0].blocks[0].audit).toBe(
@@ -210,7 +252,16 @@ export function enrollmentHttpTests(
     expect(await call(0, "get_track_audit", ref)).toMatchObject({
       inviteReady: true,
       subjects: { trackFlow: { checked: true, level: "red" }, counts: { red: 2, unchecked: 5 } },
-      lessons: [{ blocks: [{ comment: audit.comment }] }],
+      lessons: [
+        {
+          blocks: [{ comment: audit.comment }],
+          rubric: { ...grade, runId: run.id, status: "current" },
+        },
+      ],
+      lessonRubrics: {
+        counts: { current: 1, missing: 0, stale: 0 },
+        weakest: [{ lessonId: lesson.id, minimum: 2, axes: ["clarity"] }],
+      },
     });
     await author.setTrackVisibility(track.id, "public", true);
     const peek = api + "/lessons/" + lesson.id + "/peek";
@@ -218,7 +269,9 @@ export function enrollmentHttpTests(
       const response = await request(publicPath);
       expect(response.status).toBe(200);
       const projection = await response.json();
-      expect(JSON.stringify(projection)).not.toMatch(/Author audit sentinel|"audit"|"auditRuns"/);
+      expect(JSON.stringify(projection)).not.toMatch(
+        /Author audit sentinel|"audit"|"auditRuns"|rubric|Trace a scan/,
+      );
       for (const block of projection.blocks ?? []) expect(block).not.toHaveProperty("hash");
     }
     expect(
@@ -308,13 +361,14 @@ export function enrollmentHttpTests(
       ["list_audit_runs", ref],
       ["record_block_audits", submission],
       ["record_subject_audits", subjectSubmission],
+      ["record_lesson_rubrics", lessonSubmission],
       ["finish_audit_run", { runId: run.id }],
     ] as const)
       expect(await call(1, name, args)).toEqual({ error: "Not found" });
     expect((await request("/api/tracks/" + track.id + "/audit", b)).status).toBe(404);
     const shared = await call(1, "get_track_content", ref);
     expect(JSON.stringify(shared)).not.toMatch(
-      /"(?:textHash|textAudit|summaryHash|summaryAudit|flowHash|flowAudit|hash|audit)"/,
+      /"(?:textHash|textAudit|summaryHash|summaryAudit|flowHash|flowAudit|rubricHash|rubric|hash|audit)"/,
     );
     const sharedMarkdown = await call(1, "get_track_content", { ...ref, format: "markdown" });
     expect(sharedMarkdown.topics[0].lessons[0].markdown).not.toMatch(

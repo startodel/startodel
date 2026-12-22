@@ -6681,8 +6681,8 @@ export function learningMcpTests(
       expect(await call("get_track_scorecard", ref)).toEqual(score);
     });
 
-    test("latestRubric.stale is false on fully green audits and true after an audited edit", async () => {
-      const { call, user } = await connect();
+    test("a green partial re-audit cannot revive a previous Track or Lesson grade", async () => {
+      const { call, user, client } = await connect();
       const { track, target } = await createFlagSource(environment().db, user.id);
       const trackId = track.id;
       const { lessonId } = target;
@@ -6709,8 +6709,54 @@ export function learningMcpTests(
         ],
       });
       const rubric = { accuracy: 5, clarity: 4, practice: 5, pacing: 4, style: 5 };
+      const entry = {
+        lessonId,
+        revision: lesson.revision,
+        hash: lesson.rubricHash,
+        rubric: {
+          ...rubric,
+          findings: {
+            accuracy: { blockId: "cost", comment: "Estimated cost is labeled as an estimate." },
+            clarity: { blockId: "cost", comment: "The heading identifies the plan." },
+            practice: { blockId: "cost", comment: "The test case compares two scans." },
+            pacing: {
+              blockId: "cost",
+              comment: "The title introduces the estimate before the plan.",
+            },
+            style: { blockId: "cost", comment: "Cost keeps one name." },
+          },
+          evidence: {
+            blockId: lesson.blocks[0].id,
+            distinction: "Relative work differs from elapsed time.",
+            changedCase: "A cached scan can run faster at the same estimated cost.",
+          },
+        },
+      };
+      for (const invalid of [
+        { ...entry, rubric },
+        { ...entry, rubric: { ...entry.rubric, findings: {} } },
+        { ...entry, rubric: { ...entry.rubric, style: 2 } },
+        { ...entry, userId: user.id },
+      ]) {
+        expect(
+          (
+            await client.callTool({
+              name: "record_lesson_rubrics",
+              arguments: { runId, rubrics: [invalid] },
+            })
+          ).isError,
+        ).toBe(true);
+      }
+      expect(await call("record_lesson_rubrics", { runId, rubrics: [entry] })).toEqual({
+        recorded: 1,
+      });
       await call("finish_audit_run", { runId, rubric });
-      expect((await call("get_track_audit", { trackId })).latestRubric).toMatchObject({
+      const recorded = await call("get_track_audit", { trackId });
+      expect(recorded.rubricScope).toBe("original");
+      const requested = recorded.lessons[0].originalLanguage === "ru" ? "en" : "ru";
+      const localized = await call("get_track_content", { trackId, language: requested });
+      expect(localized.topics[0].lessons[0]).not.toHaveProperty("rubricHash");
+      expect(recorded.latestRubric).toMatchObject({
         runId,
         ...rubric,
         stale: false,
@@ -6726,6 +6772,49 @@ export function learningMcpTests(
         stale: true,
         staleReason: "content_changed",
       });
+      const next = await call("start_audit_run", { trackId });
+      const fresh = await call("get_track_content", { trackId });
+      const revised = fresh.topics[0].lessons[0];
+      expect(
+        (await call("record_lesson_rubrics", { runId: next.id, rubrics: [entry] }, true)).error,
+      ).toMatch(/revision|hash/);
+      await call("record_block_audits", {
+        runId: next.id,
+        audits: [
+          { lessonId, blockId: revised.blocks[0].id, hash: revised.blocks[0].hash, level: "green" },
+        ],
+      });
+      await call("record_subject_audits", {
+        runId: next.id,
+        audits: [
+          { kind: "track_flow", trackId, hash: fresh.flowHash, level: "green" },
+          { kind: "topic_flow", topicId: topic.id, hash: fresh.topics[0].flowHash, level: "green" },
+          { kind: "lesson_flow", lessonId, hash: revised.flowHash, level: "green" },
+        ],
+      });
+      await call("finish_audit_run", { runId: next.id });
+      const audit = await call("get_track_audit", { trackId });
+      expect(audit).toMatchObject({
+        latestRubric: { runId, stale: true },
+        subjects: { counts: { unchecked: 0, yellow: 0, red: 0 } },
+        lessonRubrics: { counts: { current: 0, stale: 1, missing: 0 }, weakest: [] },
+        lessons: [
+          {
+            id: lessonId,
+            revision: revised.revision,
+            rubric: {
+              status: "stale",
+              runId,
+              hash: entry.hash,
+              currentHash: revised.rubricHash,
+            },
+          },
+        ],
+      });
+      expect(audit.lessons[0].blocks.every((b: { level: string }) => b.level === "green")).toBe(
+        true,
+      );
+      expect(audit.lessons[0].rubric).not.toHaveProperty("clarity");
     });
 
     test("get_guide in author mode recommends a stale Subject Audit until the content matches again", async () => {
@@ -11614,6 +11703,7 @@ export function learningMcpTests(
                 revision: gammaLesson.revision,
                 updatedAt: gammaLesson.updatedAt,
                 ...uncheckedFlow,
+                rubricHash: unchecked.hash,
                 title: "Prediction",
                 position: 0,
                 textChars: 26,
@@ -11639,6 +11729,7 @@ export function learningMcpTests(
                 revision: first.revision,
                 updatedAt: first.updatedAt,
                 ...uncheckedFlow,
+                rubricHash: unchecked.hash,
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
@@ -11652,6 +11743,7 @@ export function learningMcpTests(
                 revision: second.revision,
                 updatedAt: second.updatedAt,
                 ...uncheckedFlow,
+                rubricHash: unchecked.hash,
                 title: "Follow-up",
                 position: 1,
                 textChars: 29,
@@ -11684,6 +11776,7 @@ export function learningMcpTests(
                 revision: betaLesson.revision,
                 updatedAt: betaLesson.updatedAt,
                 ...uncheckedFlow,
+                rubricHash: unchecked.hash,
                 title: "Notes",
                 position: 0,
                 textChars: 17,
@@ -11739,6 +11832,7 @@ export function learningMcpTests(
           summary: "Timer versus the current task.",
           ...uncheckedSummary,
           flowHash: full.topics[1].lessons[0].flowHash,
+          rubricHash: full.topics[1].lessons[0].rubricHash,
           flowAudit: "unchecked",
           ...orderCounts,
           terms: [],
@@ -11764,6 +11858,7 @@ export function learningMcpTests(
       });
       expect(middle.topics.map((topic: { slug: string }) => topic.slug)).toEqual(["alpha"]);
       expect(middle.nextCursor).toBe(ids.beta);
+      expect(middle.topics[0].lessons[0].rubricHash).toBe(full.topics[1].lessons[0].rubricHash);
       const last = await call("get_track_content", {
         track: track.slug,
         cursor: middle.nextCursor,
@@ -11803,6 +11898,9 @@ export function learningMcpTests(
         cursor: prerequisite.nextCursor,
       });
       expect(dependent.topics[0].slug).toBe("gamma");
+      expect(dependent.topics[0].lessons[0].rubricHash).not.toBe(
+        full.topics[0].lessons[0].rubricHash,
+      );
       expect(dependent).not.toHaveProperty("nextCursor");
     });
   });

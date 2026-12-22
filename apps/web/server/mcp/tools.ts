@@ -6,6 +6,9 @@ import {
   TrackPublishError,
   InviteAuditError,
   AuditRubric,
+  LessonRubricBatch,
+  LessonRubricResult,
+  LessonRubricSummary,
   BlockAudit,
   SubjectAudit,
   TrackVisibility,
@@ -251,7 +254,7 @@ export function createToolServer(
   const auditTrack = z.strictObject({ trackId: id });
   register(
     "start_audit_run",
-    "Start a Content Audit of your Track before recording Block Audits and Subject Audits.",
+    "Start a Content Audit of your Track before recording Block Audits, Subject Audits and Lesson rubrics. This pins the original Track version for a whole-Track grade.",
     auditTrack,
     ({ trackId }) => data.startAuditRun(trackId, connectionId),
   );
@@ -270,21 +273,42 @@ export function createToolServer(
     ({ runId, audits }) => data.recordSubjectAudits(runId, audits),
   );
   register(
+    "record_lesson_rubrics",
+    "Record editorial assessments for 1–25 original Lessons on your Track, once per Lesson per open Audit Run. Copy lessonId, revision and rubricHash (as hash) from get_track_content. In rubric score accuracy, clarity, practice, pacing and style from 1 to 5. Practice concerns the Lesson’s own example, Quiz or experiment, independent of Track Exercises. Even for a 5, cite a Block in evidence.blockId, name the transferable distinction and give a changedCase with expected reasoning. For every axis including 4 and 5 give findings[axis] with blockId and a distinct comment justifying that score (240 characters max). Below 4 name the gap and supply correction. Citations may repeat. To cite a transition add its adjacent nextBlockId. Use learnerFlags in get_track_audit as additional context. Any invalid or stale entry rejects the batch.",
+    z.strictObject({ runId: id, rubrics: LessonRubricBatch }),
+    ({ runId, rubrics }) => data.recordLessonRubrics(runId, rubrics),
+    { readOnlyHint: false },
+    z.strictObject({ recorded: z.int().positive() }),
+  );
+  register(
     "finish_audit_run",
-    "Close an Audit Run after recording its results. Optionally grade the whole Track with rubric; read_guide with name flagship-standard defines all five scores.",
+    "Close an Audit Run after recording its results. Optionally grade the whole Track with rubric. Use record_lesson_rubrics for individual Lessons before closing. read_guide with name flagship-standard defines all five scores.",
     z.strictObject({ runId: id, rubric: AuditRubric.optional() }),
     ({ runId, rubric }) => data.finishAuditRun(runId, rubric),
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. The exercises array lists Track Exercises by position, with Exercise ID, title, opaque server-keyed digest of the stored body and latest findings. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects. latestRubric contains the newest finished graded run’s rubric, runId and finishedAt; null if none. latestRubric.stale is true with staleReason content_changed when any current block, exercise or subject audit is red, yellow or unchecked, including a hash mismatch after an edit. Treat a stale rubric as needing a fresh audit run.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. The exercises array lists Track Exercises by position, with Exercise ID, title, opaque server-keyed digest of the stored body and latest findings. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects. Each lessons[].rubric has status current, missing or stale and currentHash. rubricScope is original for all grades. See each Lesson’s originalLanguage. Translated prose is ungraded. An earlier Lesson revision in the same Topic or a prerequisite Topic invalidates dependent grades. Only current results include five editorial scores, weakAxes below 4, evidence and cited findings for all five axes. lessonRubrics summarizes counts and current scores by axis, with up to five weakest Lessons below 4. latestRubric is the newest finished whole-Track grade, or null. It is stale if the run lacks a matching content snapshot or any current audit is not green.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },
+    z.looseObject({
+      rubricScope: z.literal("original"),
+      lessons: z.array(
+        z.looseObject({
+          id,
+          topicId: id,
+          originalLanguage: z.string(),
+          revision: z.int().positive(),
+          rubric: LessonRubricResult,
+        }),
+      ),
+      lessonRubrics: LessonRubricSummary,
+    }),
   );
   register(
     "list_audit_runs",
-    "Read the history of Content Audits on your Track, newest first, with subjectAuditCount and the whole-Track rubric (null if not graded) for each run.",
+    "Read the history of Content Audits on your Track, newest first, with lessonRubricCount, subjectAuditCount and the whole-Track rubric (null if not graded) for each run.",
     auditTrack,
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },

@@ -1,8 +1,15 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
+import { studyOrder } from "./study-order.ts";
 import type { Lesson, Topic, TopicEdge, Track } from "./index.ts";
-import { LessonTerm, type Block, type ExerciseV2Input, type MigratedExercise } from "./content.ts";
+import {
+  BlockId,
+  LessonTerm,
+  type Block,
+  type ExerciseV2Input,
+  type MigratedExercise,
+} from "./content.ts";
 
 export function canonicalHash(content: object) {
   const json = JSON.stringify(content, (_key, value: unknown) =>
@@ -109,16 +116,236 @@ export const subjectHash = {
     canonicalHash({ term, aliases: aliases?.toSorted(), definition }),
 };
 
+/** All Topics and edges are in membership / endpoint order, including for a paged read. */
+export function lessonRubricContext(
+  track: Pick<
+    Track,
+    "id" | "revision" | "language" | "title" | "description" | "audience" | "sources"
+  >,
+  topics: readonly (Pick<
+    Topic,
+    "id" | "slug" | "title" | "revision" | "language" | "summary" | "objectives"
+  > & { position: number })[],
+  edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+  versions: readonly Pick<Lesson, "id" | "topicId" | "position" | "revision">[],
+) {
+  // Each prefix covers the original revisions taught before this Lesson, even
+  // when its prerequisites are on other pages. Independent branches stay separate.
+  const byTopic = Map.groupBy(versions, (row) => row.topicId);
+  const incoming = Map.groupBy(edges, (edge) => edge.toTopicId);
+  const taught = new Map<string, string>();
+  const before = new Map<string, string>();
+  const order = studyOrder(
+    topics,
+    edges.map((edge) => ({ from: edge.fromTopicId, to: edge.toTopicId })),
+  );
+  for (const topic of order) {
+    const parents = incoming.get(topic.id) ?? [];
+    let prefix = canonicalHash(parents.map((edge) => taught.get(edge.fromTopicId)));
+    const members = byTopic.get(topic.id) ?? [];
+    members.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+    for (const { id, position, revision } of members) {
+      before.set(id, prefix);
+      prefix = canonicalHash({ prefix, id, position, revision });
+    }
+    taught.set(topic.id, prefix);
+  }
+  const context = canonicalHash({
+    trackId: track.id,
+    revision: track.revision,
+    language: track.language,
+    text: subjectHash.track(track),
+    sources: track.sources,
+    topics: topics.map(
+      ({ id, slug, position, revision, language, title, summary, objectives }) => ({
+        id,
+        slug,
+        position,
+        revision,
+        language,
+        title,
+        summary,
+        objectives,
+      }),
+    ),
+    edges: edges.map(({ fromTopicId, toTopicId }) => [fromTopicId, toTopicId]),
+  });
+  return {
+    context,
+    // Flow omits IDs and Terms. Include both and the revision so an edit followed
+    // by a revert cannot silently attach a grade to a different inspection.
+    hash(lesson: Omit<Lesson, "userId">) {
+      return canonicalHash({
+        context,
+        lessonId: lesson.id,
+        prerequisites: before.get(lesson.id),
+        revision: lesson.revision,
+        topicId: lesson.topicId,
+        position: lesson.position,
+        language: lesson.language,
+        title: lesson.title,
+        summary: lesson.summary,
+        terms: lesson.terms,
+        flow: subjectHash.flow(lesson),
+        blockIds: lesson.blocks.map((block) => block.id),
+      });
+    },
+  };
+}
+
 const rubricScore = z.int().min(1).max(5);
-export const AuditRubric = z.strictObject({
+const rubricScores = z.strictObject({
   accuracy: rubricScore,
   clarity: rubricScore,
   practice: rubricScore,
   pacing: rubricScore,
   style: rubricScore,
+});
+export const AuditRubric = rubricScores.extend({
   comment: z.string().max(2000).optional(),
 });
 export type AuditRubric = z.infer<typeof AuditRubric>;
+
+export const rubricAxes = rubricScores.keyof().options;
+export type RubricAxis = (typeof rubricAxes)[number];
+const evidenceText = z.string().trim().min(1).max(500);
+const citation = z.strictObject({
+  blockId: BlockId,
+  nextBlockId: BlockId.optional(),
+});
+const finding = citation.extend({
+  comment: z
+    .string()
+    .trim()
+    .min(1)
+    .max(240)
+    .describe("One observation at this Block or transition that justifies this axis score."),
+  correction: evidenceText
+    .optional()
+    .describe("Required below 4. The concrete edit needed to close the gap."),
+});
+export const LessonRubric = rubricScores
+  .extend({
+    evidence: citation.extend({
+      distinction: evidenceText.describe(
+        "The distinction the learner should be able to apply, or the missing bridge.",
+      ),
+      changedCase: evidenceText.describe(
+        "A changed case and the reasoning or result the learner should reach.",
+      ),
+    }),
+    findings: z.strictObject({
+      accuracy: finding,
+      clarity: finding,
+      practice: finding,
+      pacing: finding,
+      style: finding,
+    }),
+  })
+  .superRefine((rubric, ctx) => {
+    const reasons = new Set<string>();
+    for (const axis of rubricAxes) {
+      const { comment, correction } = rubric.findings[axis];
+      const reason = comment.toLowerCase().replace(/\s+/g, " ");
+      if (reasons.has(reason))
+        ctx.addIssue({
+          code: "custom",
+          path: ["findings", axis, "comment"],
+          message: "Give a distinct justification for this axis.",
+        });
+      reasons.add(reason);
+      if (rubric[axis] < 4 && !correction)
+        ctx.addIssue({
+          code: "custom",
+          path: ["findings", axis, "correction"],
+          message: "Scores below 4 require a concrete correction.",
+        });
+    }
+  });
+export type LessonRubric = z.infer<typeof LessonRubric>;
+const rubricHash = z.string().regex(/^[0-9a-f]{64}$/);
+export const LessonRubricEntry = z.strictObject({
+  lessonId: z.guid().toLowerCase(),
+  revision: z.int().positive(),
+  hash: rubricHash,
+  rubric: LessonRubric,
+});
+export type LessonRubricEntry = z.infer<typeof LessonRubricEntry>;
+export const LessonRubricBatch = z.array(LessonRubricEntry).min(1).max(25);
+
+const inspected = z.strictObject({
+  runId: z.guid(),
+  recordedAt: z.string(),
+  revision: z.int().positive(),
+  hash: rubricHash,
+});
+// Only a current inspection carries scores. A stale inspection is provenance, never a fallback.
+export const LessonRubricResult = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("missing"), currentHash: rubricHash }),
+  inspected.extend({ status: z.literal("stale"), currentHash: rubricHash }),
+  LessonRubric.safeExtend({
+    ...inspected.shape,
+    status: z.literal("current"),
+    currentHash: rubricHash,
+    weakAxes: z.array(rubricScores.keyof()),
+  }),
+]);
+export type LessonRubricResult = z.infer<typeof LessonRubricResult>;
+
+const count = z.int().nonnegative();
+export const LessonRubricSummary = z.strictObject({
+  counts: z.strictObject({ current: count, missing: count, stale: count }),
+  axes: z.array(
+    z.strictObject({
+      axis: rubricScores.keyof(),
+      minimum: rubricScore.nullable(),
+      mean: z.number().nullable(),
+      belowFour: count,
+    }),
+  ),
+  weakest: z
+    .array(
+      z.strictObject({
+        lessonId: z.guid(),
+        minimum: rubricScore,
+        axes: z.array(rubricScores.keyof()),
+      }),
+    )
+    .max(5),
+});
+export type LessonRubricSummary = z.infer<typeof LessonRubricSummary>;
+
+export function summarizeLessonRubrics(
+  lessons: { id: string; rubric: LessonRubricResult }[],
+): LessonRubricSummary {
+  const counts = { current: 0, missing: 0, stale: 0 };
+  const current = lessons.flatMap(({ id, rubric }) => {
+    counts[rubric.status]++;
+    if (rubric.status !== "current") return [];
+    const scores = rubricAxes.map((axis) => rubric[axis]);
+    const minimum = Math.min(...scores);
+    return [{ lessonId: id, minimum, scores: rubric, total: scores.reduce((a, b) => a + b, 0) }];
+  });
+  const axes = rubricAxes.map((axis) => {
+    const scores = current.map((row) => row.scores[axis]);
+    return {
+      axis,
+      minimum: scores.length ? Math.min(...scores) : null,
+      mean: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+      belowFour: scores.filter((score) => score < 4).length,
+    };
+  });
+  const weakest = current
+    .filter((row) => row.minimum < 4)
+    .sort((a, b) => a.minimum - b.minimum || a.total - b.total)
+    .slice(0, 5)
+    .map(({ lessonId, minimum, scores }) => ({
+      lessonId,
+      minimum,
+      axes: rubricAxes.filter((axis) => scores[axis] === minimum),
+    }));
+  return { counts, axes, weakest };
+}
 
 const category = z.enum(["facts", "code", "fluff", "gaps", "clarity"]);
 const comment = z.string().trim().min(1);

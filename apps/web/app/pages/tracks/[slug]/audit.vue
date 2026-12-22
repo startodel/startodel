@@ -15,6 +15,7 @@ useHead({ title: () => t("audit.title") + " · " + track.title });
     <UiContentAudit
       v-else-if="audit"
       :lessons="audit.lessons"
+      :lesson-rubrics="audit.lessonRubrics"
       :exercises="audit.exercises"
       :subjects="audit.subjects"
       :runs="audit.runs"

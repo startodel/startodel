@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
   AuditRubric,
+  LessonRubric,
   BlockAudit,
   SubjectAudit,
   QuizConfidence,
@@ -995,6 +996,7 @@ export const auditRuns = pgTable(
     createdAt: time("created_at").defaultNow().notNull(),
     finishedAt: time("finished_at"),
     rubric: jsonb("rubric").$type<AuditRubric>(),
+    snapshotHash: text("snapshot_hash"),
   },
   (t) => [
     check(
@@ -1002,9 +1004,57 @@ export const auditRuns = pgTable(
       sql`${t.rubric} is null or jsonb_typeof(${t.rubric}) = 'object'`,
     ),
     unique().on(t.ownerId, t.id),
+    unique().on(t.ownerId, t.trackId, t.id),
     parentKey(t.ownerId, t.trackId, tracks),
     parentKey(t.ownerId, t.connectionId, oauthConnections),
     index("audit_runs_track_idx").on(t.ownerId, t.trackId),
+  ],
+);
+
+export const lessonRubrics = pgTable(
+  "lesson_rubrics",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    ownerId: uuid("owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    revision: integer("revision").notNull(),
+    contentHash: text("content_hash").notNull(),
+    rubric: jsonb("rubric").$type<LessonRubric>().notNull(),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    parentKey(t.ownerId, t.lessonId, lessons),
+    foreignKey({
+      name: "lesson_rubrics_run_fk",
+      columns: [t.ownerId, t.trackId, t.runId],
+      foreignColumns: [auditRuns.ownerId, auditRuns.trackId, auditRuns.id],
+    }).onDelete("cascade"),
+    unique().on(t.runId, t.lessonId),
+    index("lesson_rubrics_latest_idx").on(
+      t.ownerId,
+      t.trackId,
+      t.lessonId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check("lesson_rubrics_revision", sql`${t.revision} >= 1`),
+    check("lesson_rubrics_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "lesson_rubrics_scores",
+      sql`jsonb_typeof(${t.rubric}) = 'object'
+      and ${t.rubric} ?& array['accuracy','clarity','practice','pacing','style']
+      and ${t.rubric}->'accuracy' in ('1','2','3','4','5')
+      and ${t.rubric}->'clarity' in ('1','2','3','4','5')
+      and ${t.rubric}->'practice' in ('1','2','3','4','5')
+      and ${t.rubric}->'pacing' in ('1','2','3','4','5')
+      and ${t.rubric}->'style' in ('1','2','3','4','5')`,
+    ),
   ],
 );
 
