@@ -2,7 +2,7 @@
 
 The same two lines can answer different questions. Choose the explanation and the check that fit this Track Audience. Keep the reason visible outside the code dialog. Track Source [Node.js 26, scheduling a timer](https://nodejs.org/docs/latest-v26.x/api/timers.html#settimeoutcallback-delay-args).
 
-**For a beginner who can read a JavaScript function.** You asked for a reminder with a delay of zero. Can the reminder interrupt the message you are printing now? Use the Prediction below if both orders seem plausible. The timer receives a function to call later, called a **callback**. Your program finishes its current work first, so you see `now` before `reminder`. What if you print one more line immediately after `now`? It belongs to the same work, so it too appears before the reminder. The Quiz checks this distinction.
+**For a beginner who can read a JavaScript function.** You asked for a reminder with a delay of zero. Can the reminder interrupt the message you are printing now? Use the Prediction below if both orders seem plausible. Follow it with the beginner explanation in the Lesson feed so the reader can reason about another message without opening the code dialog.
 
 **For a senior developer investigating a late reminder.** Use the same source with `mode: "run-only"` and omit `prediction`. The two labels show order. Can they tell you whether the timer was late? Node uses a one-millisecond delay for the requested zero. The callback still waits for the current work to release the event loop. Compare timestamps for scheduling, the end of synchronous work and the callback. If that work lasts twenty milliseconds, the late log alone cannot establish a timer fault. Use this diagnosis in place of a Quiz on basic order.
 
@@ -33,6 +33,16 @@ The same two lines can answer different questions. Choose the explanation and th
 }
 ```
 
+## Beginner Theory Block
+
+```json
+{
+  "type": "theory",
+  "title": "Can the reminder interrupt?",
+  "markdown": "The function you pass to `setTimeout` is a **callback**, a function the timer calls later. Even with a delay of zero, the current code finishes first. That’s why `now` appears before `reminder`.\n\nSuppose you add a line that prints `ready` immediately after `now`. Could the reminder come between them? Explain why.\n\nBoth messages belong to the same stretch of code. The timer has to wait for both, so the reminder still comes last."
+}
+```
+
 ## Beginner Quiz Block
 
 ```json
@@ -52,7 +62,12 @@ The same two lines can answer different questions. Choose the explanation and th
         }
       ],
       "correctIndex": 1,
-      "explanation": "The timer cannot interrupt the current code."
+      "explanation": "The timer cannot interrupt the current code.",
+      "variants": [
+        {
+          "prompt": "A function schedules a zero-delay reminder. Just before returning it prints one last message. Which appears first?"
+        }
+      ]
     },
     {
       "prompt": "Where should you put a message that must print when the reminder runs?",
@@ -67,7 +82,12 @@ The same two lines can answer different questions. Choose the explanation and th
         }
       ],
       "correctIndex": 0,
-      "explanation": "Scheduling the reminder and running it are separate steps."
+      "explanation": "Scheduling the reminder and running it are separate steps.",
+      "variants": [
+        {
+          "prompt": "A reminder prints a message when its timer fires. Where should a second message go if it must wait for that same timer?"
+        }
+      ]
     }
   ]
 }
@@ -75,23 +95,28 @@ The same two lines can answer different questions. Choose the explanation and th
 
 ## Optional Track Exercise
 
-Pass this `body` to `create_track_exercise` with the saved Lesson id in `unlockedBy`. For learners who can edit a function, change the reminder from printing a label to saving a count. The visible test checks the value before and after the timer fires.
+For learners who can edit a function and pass functions as arguments, try a parcel counter. Pass this `body`, the Track id and the saved Lesson id in `unlockedBy` to `create_track_exercise`. Call `validate_exercise` with the returned `exerciseId`.
+
+The visible test controls the timer. It records both calls, so counting immediately and saving later fails even if the printed number looks right. The Hidden Test changes the total while the timer waits. A fixed answer of one would miss those arrivals.
 
 ```json
 {
   "type": "exercise",
-  "title": "Save the reminder count",
-  "introduction": "A timer increments the reminder count, but the saved value is stale.",
+  "title": "Count a parcel on arrival",
+  "introduction": "A warehouse counts a parcel when its timer fires. The starter saves zero before the parcel arrives. The supplied `increment()` adds one to the current total and returns the new count. `save(n)` records that number. The example starts at zero and prints the saved count.",
   "statement": {
-    "goal": "Save the updated count when the timer fires.",
-    "requirements": ["Call save once with the new count."],
+    "goal": "Fix `saveLater(increment, save)` in `main.cjs` so it records the count at arrival.",
+    "requirements": [
+      "Wait for the timer before calling either function.",
+      "Call `increment()` once, then call `save` once with the number it returns."
+    ],
     "examples": [
       {
         "input": "",
         "output": "1\n"
       }
     ],
-    "constraints": ["Keep the update inside the timer."],
+    "constraints": ["Other parcels can arrive while the timer waits."],
     "estimatedMinutes": 5
   },
   "difficulty": "easy",
@@ -103,41 +128,52 @@ Pass this `body` to `create_track_exercise` with the saved Lesson id in `unlocke
     {
       "path": "main.cjs",
       "role": "starter",
-      "content": "function saveLater(save) {\n  let count = 0;\n  setTimeout(() => { count += 1; }, 0);\n  save(count);\n}\nmodule.exports = saveLater;\nif (require.main === module) saveLater(console.log);"
+      "content": "function saveLater(increment, save) {\n  let count = 0;\n  setTimeout(() => {\n    count = increment();\n  }, 0);\n  save(count);\n}\nmodule.exports = saveLater;\nif (require.main === module) {\n  let total = 0;\n  function addParcel() {\n    total += 1;\n    return total;\n  }\n  saveLater(addParcel, console.log);\n}"
     },
     {
       "path": "save.test.mjs",
       "role": "test",
-      "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport saveLater from './main.cjs';\ntest('updated', t => {\n  t.mock.timers.enable({ apis: ['setTimeout'] });\n  const saved = [];\n  saveLater(n => saved.push(n));\n  assert.deepEqual(saved, []);\n  t.mock.timers.runAll();\n  assert.deepEqual(saved, [1]);\n});"
+      "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport saveLater from './main.cjs';\ntest('updated', t => {\n  t.mock.timers.enable({ apis: ['setTimeout'] });\n  const calls = [];\n  function increment() {\n    calls.push('increment');\n    return 1;\n  }\n  saveLater(increment, n => calls.push(n));\n  assert.deepEqual(calls, []);\n  t.mock.timers.runAll();\n  assert.deepEqual(calls, ['increment', 1]);\n});"
+    },
+    {
+      "path": "parcels.test.mjs",
+      "role": "hiddenTest",
+      "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport saveLater from './main.cjs';\ntest('arrivals', t => {\n  const timers = t.mock.timers;\n  timers.enable({ apis: ['setTimeout'] });\n  let total = 4;\n  const saved = [];\n  saveLater(() => ++total, n => saved.push(n));\n  total += 2;\n  timers.runAll();\n  assert.equal(total, 7);\n  assert.deepEqual(saved, [7]);\n});"
     },
     {
       "path": "answer.cjs",
       "role": "solution",
-      "content": "function saveLater(save) {\n  let count = 0;\n  setTimeout(() => {\n    count += 1;\n    save(count);\n  }, 0);\n}\nmodule.exports = saveLater;\nif (require.main === module) saveLater(console.log);"
+      "content": "function saveLater(increment, save) {\n  setTimeout(() => {\n    const count = increment();\n    save(count);\n  }, 0);\n}\nmodule.exports = saveLater;\nif (require.main === module) {\n  let total = 0;\n  function addParcel() {\n    total += 1;\n    return total;\n  }\n  saveLater(addParcel, console.log);\n}"
     }
   ],
   "checks": [
     {
       "id": "updated",
-      "title": "Save the updated value",
+      "title": "Wait for the timer, then increment and save once",
       "visibility": "visible",
-      "onFail": "Check when the timer callback gets a turn."
+      "onFail": "Which calls have already happened when saveLater returns?"
+    },
+    {
+      "id": "arrivals",
+      "title": "Use the current count",
+      "visibility": "hidden",
+      "onFail": "The total may have changed since the timer was set."
     }
   ],
   "hints": [
     {
       "tier": "nudge",
-      "text": "What value does save receive now?"
+      "text": "Scheduling a timer lets the current function continue. Even a zero delay leaves the callback for later."
     },
     {
       "tier": "concept",
-      "text": "The current task finishes before the timer callback runs."
+      "text": "Trace the two calls in `saveLater`. Which one runs while the timer is still waiting?"
     },
     {
       "tier": "near-solution",
-      "text": "Move save(count) just below the increment inside the callback."
+      "text": "Start your trace with `count = 0`. Mark the first point where that zero can change. Which value does the starter save?"
     }
   ],
-  "explanation": "The timer callback is the first place the new value is available. Saving immediately after the increment records 1."
+  "explanation": "The starter saves its initial zero before the timer calls `increment`. Moving the increment earlier would count a parcel before it arrives. In the callback, `increment()` reads the current total and adds one. Passing its return value to `save` records that arrival even if other parcels got there first."
 }
 ```
