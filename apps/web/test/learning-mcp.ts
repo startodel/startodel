@@ -7352,12 +7352,13 @@ export function learningMcpTests(
           tools: expect.arrayContaining(["get_track_content", "record_subject_audits"]),
         }),
       );
-      expect(guide.nextSteps).toContainEqual(
-        expect.objectContaining({
-          flagId: flag.id,
-          lessonId: target.lessonId,
-          tools: expect.arrayContaining(["list_flags", "resolve_flag"]),
-        }),
+      expect(guide.nextSteps[1]).toMatchObject({
+        flagId: flag.id,
+        lessonId: target.lessonId,
+        tools: expect.arrayContaining(["list_flags", "resolve_flag"]),
+      });
+      expect(guide.nextSteps).not.toContainEqual(
+        expect.objectContaining({ kind: "editorial_readiness" }),
       );
       expect(guide.nextSteps.at(-1)).toMatchObject({ trackId: track.id, tools: ["check_track"] });
       await call("resolve_flag", { id: flag.id });
@@ -7600,6 +7601,7 @@ export function learningMcpTests(
           tools,
         },
         { id: "content-audit", kind: "track_flow", trackId, tools },
+        { kind: "editorial_readiness", trackId },
         { trackId, tools: ["check_track"] },
       ]);
       const next = await call("start_audit_run", { trackId });
@@ -7611,7 +7613,10 @@ export function learningMcpTests(
         ],
       });
       await call("finish_audit_run", { runId: next.id });
-      expect((await guide()).nextSteps).toMatchObject([{ trackId, tools: ["check_track"] }]);
+      expect((await guide()).nextSteps).toMatchObject([
+        { kind: "editorial_readiness", trackId },
+        { trackId, tools: ["check_track"] },
+      ]);
     });
 
     test("get_guide in author mode points to yellow and red findings until green audits replace them", async () => {
@@ -7646,6 +7651,7 @@ export function learningMcpTests(
       await call("finish_audit_run", { runId });
       const check = { trackId, tools: ["check_track"] };
       const issue = { id: "content-audit", kind: "unresolved_findings", trackId };
+      const editorial = { kind: "editorial_readiness", trackId };
       const start = ["get_track_audit", "get_track_content", "start_audit_run"];
       expect((await guide()).nextSteps).toMatchObject([
         {
@@ -7654,6 +7660,7 @@ export function learningMcpTests(
           blockIssues: 1,
           tools: [...start, "record_subject_audits", "record_block_audits", "finish_audit_run"],
         },
+        editorial,
         { ...check, why: expect.stringMatching(/audit.*first/i) },
       ]);
       expect(learn.nextSteps).toMatchObject([
@@ -7673,6 +7680,7 @@ export function learningMcpTests(
           blockIssues: 1,
           tools: [...start, "record_block_audits", "finish_audit_run"],
         },
+        editorial,
         check,
       ]);
       await call("record_block_audits", {
@@ -7680,7 +7688,7 @@ export function learningMcpTests(
         audits: [{ ...targetBlock, level: "green" }],
       });
       await call("finish_audit_run", { runId: next.id });
-      expect((await guide()).nextSteps).toMatchObject([check]);
+      expect((await guide()).nextSteps).toMatchObject([editorial, check]);
     });
 
     test("get_guide drops stale flows and changed or removed Blocks from current findings", async () => {
