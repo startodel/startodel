@@ -1,3 +1,4 @@
+import type { AuditRubric, LessonRubricResult, RubricAxis } from "./content-audit.ts";
 import type { LessonBlocks, LessonTerms, StoredExercise } from "./content.ts";
 import type { TrackCheckReport } from "./track-check.ts";
 import type { TranslationReport, LanguageTranslationStatus } from "./translation.ts";
@@ -15,6 +16,7 @@ export type DimensionKey = keyof typeof SCORECARD_WEIGHTS;
 export const SCORECARD_RULES = {
   pass: 90,
   flagship: 95,
+  minimumRubricScore: 4,
   kinds: 4,
   languages: 2,
   actionLimit: 20,
@@ -32,6 +34,7 @@ export const SCORECARD_CAPS = {
   execution_incomplete: 89,
   flagship_needs_second_language: 94,
   language_not_available: 94,
+  flagship_needs_rubrics: 94,
 } as const;
 export type Cap = keyof typeof SCORECARD_CAPS;
 export const targetKinds = [
@@ -75,7 +78,13 @@ export type TrackScorecardInput = {
     relatedLessons: readonly string[];
   }[];
   verifications: readonly VerificationItem[];
-  audit: { inviteReady: boolean; items: readonly AuditItem[] };
+  edges?: readonly { fromTopicId: string; toTopicId: string }[];
+  audit: {
+    inviteReady: boolean;
+    items: readonly AuditItem[];
+    lessons?: readonly { id: string; rubric: LessonRubricResult }[];
+    latestRubric?: (AuditRubric & { stale: boolean }) | null;
+  };
   translations: TranslationReport & {
     exercises?: readonly { exerciseId: string; languages: LanguageTranslationStatus[] }[];
   };
@@ -83,7 +92,18 @@ export type TrackScorecardInput = {
   unpublishedLanguages?: readonly string[];
   singleLanguageRequested?: boolean;
 };
-export interface NextAction {
+export interface EditorialIssue {
+  code: string;
+  lessonId?: string;
+  axis: RubricAxis | "all";
+  score?: number;
+  blockId?: string;
+  nextBlockId?: string;
+  comment?: string;
+  correction?: string;
+  suggestedTool: string;
+}
+export interface NextAction extends Partial<EditorialIssue> {
   priority: number;
   dimension: DimensionKey;
   code: string;
@@ -111,6 +131,13 @@ export type TrackScorecard = {
     applicable: boolean;
     metrics: Record<string, number | null>;
   }[];
+  editorial: {
+    rubricScope: "original";
+    minimum: number;
+    lessonCounts: { current: number; missing: number; stale: number; weak: number };
+    trackStatus: "missing" | "stale" | "current";
+    issues: EditorialIssue[];
+  };
   nextActions: NextAction[];
   totalActionCount: number;
 };
@@ -149,6 +176,8 @@ export const SCORECARD_TOOLS = {
   exercise: "update_track_exercise",
   create: "create_track_exercise",
   audit: "get_track_audit",
+  gradeLesson: "record_lesson_rubrics",
+  gradeTrack: "finish_audit_run",
   translate: "get_translation_status",
   track: "update_track",
 } as const;

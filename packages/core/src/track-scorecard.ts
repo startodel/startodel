@@ -1,3 +1,4 @@
+import { collectEditorial } from "./scorecard-editorial.ts";
 import { collectFacts } from "./scorecard-facts.ts";
 import {
   compareText,
@@ -48,6 +49,8 @@ const messages: Record<Cap, string> = {
   execution_incomplete: "Verify all current executable content.",
   flagship_needs_second_language: "Flagship needs two fully synced target languages.",
   language_not_available: "Enable unpublished target languages with update_track.",
+  flagship_needs_rubrics:
+    "Every original Lesson and the whole Track need a current assessment of at least 4/5 on every axis. See editorial.issues.",
 };
 function unpublishedMessage(languages: readonly string[]) {
   return "Enable " + languages.join(", ") + " with update_track.";
@@ -183,6 +186,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     execution_incomplete: n("unproven") > 0,
     flagship_needs_second_language: n("synced") < rules.languages || !!n("singleTarget"),
     language_not_available: n("unpublished") > 0,
+    flagship_needs_rubrics: n("rubricGaps") > 0,
   };
   const blockers = (Object.keys(caps) as Cap[])
     .filter((key) => reasons[key])
@@ -198,6 +202,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
   const ready = invite && !errors && !failed;
   const flagship =
     ready &&
+    !!n("hasLessons") &&
     overallScore >= rules.flagship &&
     parts.every((d) => !d.applicable || d.passed) &&
     !warnings &&
@@ -214,11 +219,12 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
 }
 export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
   const unpublishedLanguages = [...(input.unpublishedLanguages ?? [])];
-  const { s, languages } = collectFacts(input),
-    result = evaluate(s, {}, unpublishedLanguages);
+  const { s, languages } = collectFacts(input);
+  const editorial = collectEditorial(s, input);
+  const result = evaluate(s, {}, unpublishedLanguages);
   const ceiling = Math.min(...result.blockers.map((b) => b.cap));
   const active = result.blockers.filter((b) => b.cap === ceiling);
-  const ranked = s.gaps.map(({ action, delta, caps: fixes }) => ({
+  const ranked = s.gaps.map(({ action, delta, caps: fixes }, index) => ({
     action: {
       ...action,
       estimatedGain: Math.max(
@@ -227,12 +233,18 @@ export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
       ),
     },
     first: active.some((b) => fixes.includes(b.code)),
+    // Preserve prerequisite order within editorial repairs. Regrade the
+    // whole Track only after the individual inspections and current audits.
+    editorialOrder: action.axis ? index + 1 : 0,
+    wholeTrack: !!action.axis && !action.lessonId,
   }));
   ranked.sort(
     (a, b) =>
+      Number(a.wholeTrack) - Number(b.wholeTrack) ||
       Number(b.first) - Number(a.first) ||
       b.action.estimatedGain - a.action.estimatedGain ||
       order.indexOf(a.action.dimension) - order.indexOf(b.action.dimension) ||
+      a.editorialOrder - b.editorialOrder ||
       targetKinds.indexOf(a.action.targetKind) - targetKinds.indexOf(b.action.targetKind) ||
       compareText(a.action.targetId ?? "", b.action.targetId ?? "") ||
       compareText(a.action.code, b.action.code) ||
@@ -243,6 +255,7 @@ export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
     trackId: input.track.id,
     scorecardVersion: 1,
     ...result,
+    editorial,
     targetLanguages: languages,
     unpublishedLanguages,
     totalActionCount: ranked.length,
