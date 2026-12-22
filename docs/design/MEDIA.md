@@ -21,7 +21,7 @@ These are 360px renders. Select one to open its native PNG.
 
 ## Shared assets
 
-- [Light logo](../../apps/web/public/brand/logo.svg) · Use the entire 189×32 export with its tile, trace, gap and outlined wordmark. The new boards read it directly. Never trace, type or generate a substitute. The existing lower third uses its bundled legacy icon.
+- [Light logo](../../apps/web/public/brand/logo.svg) · Use the entire 189×32 export with its tile, trace, gap and outlined wordmark. The new boards read it directly. Never trace, type or generate a substitute. The standalone OBS lower third embeds the same SVG. When updating the product logo, copy the complete export into the overlay and run the media tests.
 - [Media tokens](../../packages/youtube-brand/src/tokens.ts) · Board `#f3f0e8`, ink `#141413` and copper `#B34312`. Ink and copper come from the light [product tokens](../../apps/web/app/assets/design/tokens.css). Keep the board flat.
 - [Bundled fonts](../../packages/youtube-brand/assets/fonts) · Montserrat Black for thumbnail hooks and captions, Onest ExtraBold for titles and Martian Mono Condensed Bold for series and audience labels. Keep [caption and end-card typography](YOUTUBE.md#typography) intact.
 - [Artwork](../../packages/youtube-brand/assets/art) · `timer` and `worker` are original SVG illustrations. The [board renderer](../../packages/youtube-brand/src/draw-board.ts) places one subject on the right. [External layers](#private-layers) use transparent PNGs.
@@ -133,7 +133,7 @@ pnpm media dev-stream --lines 'Что тормозит|редактор?' --art 
 
 Use the [layout](../../packages/youtube-brand/assets/overlays/layout.html) as a 1920×1080 Browser Source below the live sources. Place the screen at (24, 24), 1416×860, the camera at (1460, 24), 436×320 and chat at (1460, 364), 436×520. Reserve the bottom row for the current Topic, Track and GitHub.
 
-Use the [lower third](../../packages/youtube-brand/assets/overlays/lower-third.html) above a separate full-screen scene. It covers the bottom 150px. Keep the original directory structure for fonts and icon. For a custom lesson, serve just the assets locally and set the Browser Source URL to `http://127.0.0.1:8765/overlays/lower-third.html?lesson=Event%20loop`. The dark product capture at `/overlay` follows [ADR 0022](../adr/0022-stream-overlay-layout.md).
+Use the [lower third](../../packages/youtube-brand/assets/overlays/lower-third.html) above a separate full-screen scene. It covers the bottom 150px. The full light logo is inline. Keep the original directory structure for the local fonts. For a custom lesson, serve just the assets locally and set the Browser Source URL to `http://127.0.0.1:8765/overlays/lower-third.html?lesson=Event%20loop`. The dark product capture at `/overlay` follows [ADR 0022](../adr/0022-stream-overlay-layout.md).
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1 --directory packages/youtube-brand/assets

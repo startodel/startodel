@@ -53,7 +53,7 @@ try {
   // Serve only the bundled overlay resources in memory. No server or file:// access.
   await page.route("**/*", (route) => {
     const { pathname } = new URL(route.request().url());
-    if (!/^\/(overlays|fonts|brand)\/[\w-]+\.(html|ttf|png)$/.test(pathname)) return route.abort();
+    if (!/^\/(overlays|fonts)\/[\w-]+\.(html|ttf)$/.test(pathname)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL("../assets" + pathname, import.meta.url)) });
   });
   for (const name of ["layout", "lower-third"]) {
@@ -66,7 +66,7 @@ try {
     );
     if (name === "lower-third") {
       assert.equal(await page.locator("#lesson").textContent(), "Почему таймер ждёт");
-      assert.ok(await page.locator(".logo").evaluate((img) => img.naturalWidth > 0));
+      assert.ok(await page.locator(".bar > svg").isVisible());
     }
     await proof(name, await page.screenshot({ omitBackground: true }));
   }
