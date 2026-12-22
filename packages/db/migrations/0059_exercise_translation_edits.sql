@@ -1,0 +1,2 @@
+ALTER TABLE "track_exercises" ADD COLUMN "translation_edits" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "track_exercises" ADD CONSTRAINT "track_exercises_translation_edits" CHECK ("track_exercises"."translation_edits" >= 0 and "track_exercises"."translation_edits" < "track_exercises"."revision");

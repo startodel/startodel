@@ -3319,6 +3319,84 @@ export function learningMcpTests(
       };
     }
 
+    test("an Exercise Translation preserves original Track grades and optimistic concurrency", async () => {
+      const client = await runnerClient();
+      const { call } = client;
+      const { verify, inspect, grade, score, audit } = await flagshipTrack(client, {
+        initiallyRepaired: true,
+      });
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: flagship.strong });
+      const perfect = await score();
+      expect(perfect).toMatchObject({ tier: "flagship", overallScore: 100 });
+      const before = await audit();
+      const target = { exerciseId: before.exercises[2]!.exerciseId };
+      const read = () => call("get_track_exercise", target);
+      const original = await read();
+      expect(original).toMatchObject({ revision: 1, translations: [{ language: "ru" }] });
+      const translation = {
+        language: "ru",
+        exercise: {
+          ...original.translations[0].exercise,
+          title: "Объясните выбор настройки профиля",
+        },
+      };
+      const edit = { ...target, expectedRevision: original.revision, translation };
+      const updated = await call("update_track_exercise", edit);
+      expect(updated.revision).toBe(2);
+      expect(updated).not.toHaveProperty("translationEdits");
+      const after = await read();
+      expect(after).toMatchObject({
+        revision: 2,
+        audit: "green",
+        auditHash: original.auditHash,
+        translations: [{ ...translation, status: "current" }],
+      });
+      expect(after).not.toHaveProperty("translationEdits");
+      expect((await audit()).subjects.trackFlow).toEqual(before.subjects.trackFlow);
+      expect(await score()).toEqual(perfect);
+
+      const stale = { ...target, expectedRevision: 1 };
+      for (const patch of [{ translation }, { body: original.body }, { position: 0 }]) {
+        expect((await call("update_track_exercise", { ...stale, ...patch }, true)).error).toContain(
+          "at revision 2",
+        );
+      }
+      expect((await call("delete_track_exercise", stale, true)).error).toContain("at revision 2");
+
+      // Editing the source alongside its Translation still invalidates the
+      // Track grade, even when both original hashes return to their old values.
+      await call("update_track_exercise", {
+        ...target,
+        expectedRevision: 2,
+        body: { ...original.body, introduction: "Explain the missing field." },
+        translation,
+      });
+      expect((await read()).audit).toBe("unchecked");
+      await call("update_track_exercise", {
+        ...target,
+        expectedRevision: 3,
+        body: original.body,
+        translation,
+      });
+      expect(await read()).toMatchObject({
+        revision: 4,
+        auditHash: original.auditHash,
+        audit: "green",
+      });
+      expect((await audit()).subjects.trackFlow).toEqual(before.subjects.trackFlow);
+      expect(await score()).toMatchObject({
+        overallScore: 94,
+        editorial: { lessonCounts: { current: 4 }, trackStatus: "stale" },
+        nextActions: [{ code: "track_rubric_stale" }],
+      });
+      const fresh = await inspect();
+      await call("finish_audit_run", { runId: fresh, rubric: flagship.strong });
+      expect(await score()).toEqual(perfect);
+    }, 30000);
+
     test("external prerequisites affect owned study and flagship readiness without changing Enrollment", async () => {
       const client = await runnerClient();
       const { call, author, app, appSecret } = client;
@@ -3686,9 +3764,8 @@ export function learningMcpTests(
             exercise: { ...exercise, acceptedAnswers: task.acceptedAnswers },
           },
         });
-        // An Exercise revision also changes the existing whole-Track rubric snapshot.
-        const { id: runId } = await call("start_audit_run", ref);
-        await call("finish_audit_run", { runId, rubric: strong });
+        // Translation coverage changes independently of the original assessment.
+        expect((await audit()).latestRubric).toMatchObject({ runId, stale: false });
       };
       await write({ title: translated });
       expect(await read()).toMatchObject({

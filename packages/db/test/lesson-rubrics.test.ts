@@ -430,6 +430,64 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     expect((await report()).lessonRubrics.counts).toMatchObject({ stale: 4, current: 1 });
   });
 
+  test("Exercise Translation edits preserve the Track grade through an open Audit Run", async () => {
+    const { track, start, report, first, second } = await fixture();
+    const links = [first.lessonId, second.lessonId];
+    const input = { body: explanation, unlockedBy: links, relatedLessons: links };
+    const exercise = (await author.createTrackExercise(track.id, input))!;
+    const language: "en" | "ru" = track.language === "ru" ? "en" : "ru";
+    const translation = { language, exercise: { title: "Events" } };
+    const change = async (patch: Parameters<typeof author.updateTrackExercise>[1]) => {
+      const { revision } = (await author.getTrackExercise(exercise.id))!;
+      return author.updateTrackExercise(exercise.id, { ...patch, translation }, revision);
+    };
+    const grade = async () => {
+      const run = await start();
+      await markGreen(track.id, run);
+      await author.finishAuditRun(run, scores);
+      expect((await report()).latestRubric?.stale).toBe(false);
+    };
+    const run = await start();
+    await markGreen(track.id, run);
+    const { exerciseId, hash } = (await report()).exercises[0]!;
+    await author.recordBlockAudits(run, [{ exerciseId, hash, level: "green" }]);
+    await change({});
+    await change({ ...input, position: 0 });
+    await author.finishAuditRun(run, scores);
+    expect((await report()).latestRubric?.stale).toBe(false);
+
+    // Restore each ordered link list. The flow is green again, but the original
+    // was edited, even though a Translation was saved in the same write.
+    for (const key of ["unlockedBy", "relatedLessons"] as const) {
+      await change({ [key]: links.toReversed() });
+      await change({ [key]: links });
+      expect((await report()).subjects.trackFlow.checked).toBe(true);
+      expect((await report()).latestRubric?.stale).toBe(true);
+      await grade();
+    }
+
+    // Discard the temporary sibling after restoring the sequence. This
+    // isolates the revision of the Exercise moved alongside its Translation.
+    const last = (await author.createTrackExercise(track.id, input))!;
+    await change({ position: 1 });
+    await change({ position: 0 });
+    await author.deleteTrackExercise(last.id);
+    expect((await report()).subjects.trackFlow.checked).toBe(true);
+    expect((await report()).latestRubric?.stale).toBe(true);
+    await grade();
+
+    // Now only the insertion and deletion shift the surviving Exercise.
+    const { revision } = (await author.getTrackExercise(exercise.id))!;
+    const sibling = (await author.createTrackExercise(track.id, { ...input, position: 0 }))!;
+    await author.deleteTrackExercise(sibling.id);
+    expect(await author.getTrackExercise(exercise.id)).toMatchObject({
+      position: 0,
+      revision: revision + 2,
+    });
+    expect((await report()).subjects.trackFlow.checked).toBe(true);
+    expect((await report()).latestRubric?.stale).toBe(true);
+  });
+
   test("editing a Translation does not change or inherit the original assessment", async () => {
     const { report, start, first } = await fixture();
     const run = await start();
