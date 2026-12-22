@@ -23,6 +23,7 @@ import {
   auditSnapshot,
   loadRubricContent,
   readLessonRubrics,
+  rubricVersions,
   recordLessonRubrics,
 } from "./lesson-rubrics.ts";
 import { trackTopicOrder } from "./track-order.ts";
@@ -123,6 +124,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
     lessonBlockAudits,
     subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
       subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds, exerciseAuditHash),
+    lessonRubricVersions: (trackId: string) => rubricVersions(db, ownerId, trackId),
     recordLessonRubrics: (runId: string, input: LessonRubricEntry[]) =>
       recordLessonRubrics(db, ownerId, runId, input),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
@@ -320,6 +322,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
       const summary = (await lessonBlockAudits(rows)).map((lesson, i) => ({
         ...lesson,
         topicId: rows[i]!.topicId,
+        originalLanguage: rows[i]!.language,
         revision: rows[i]!.revision,
         rubric: rubrics[i]!,
       }));
@@ -358,6 +361,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
         counts.red === 0 &&
         counts.unchecked === 0;
       return {
+        rubricScope: "original" as const,
         lessonRubrics: summarizeLessonRubrics(summary),
         latestRubric:
           graded?.finishedAt && graded.rubric

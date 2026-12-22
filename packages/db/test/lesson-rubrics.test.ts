@@ -12,7 +12,18 @@ const evidence = {
   distinction: "Cost compares work rather than elapsed seconds.",
   changedCase: "Double the estimated cost. Runtime need not double.",
 };
-const rubric = { ...scores, evidence };
+const findings = {
+  accuracy: { blockId: "compare", comment: "Cost ranks work in planner units." },
+  clarity: { blockId: "compare", comment: "Two observations distinguish time from work." },
+  practice: { blockId: "predict", comment: "The prediction uses a second plan." },
+  pacing: {
+    blockId: "compare",
+    nextBlockId: "predict",
+    comment: "The comparison prepares the prediction.",
+  },
+  style: { blockId: "compare", comment: "The contrast uses concrete verbs." },
+};
+const rubric = { ...scores, evidence, findings };
 function entry(lesson: { id: string; revision: number; rubric: { currentHash: string } }) {
   return {
     lessonId: lesson.id,
@@ -85,6 +96,20 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     for (const invalid of [
       foreign.first,
       { ...second, revision: 9 },
+      {
+        ...second,
+        rubric: {
+          ...rubric,
+          findings: { ...findings, style: { ...findings.style, blockId: "unknown" } },
+        },
+      },
+      {
+        ...second,
+        rubric: {
+          ...rubric,
+          findings: { ...findings, pacing: { ...findings.pacing, nextBlockId: "compare" } },
+        },
+      },
       { ...second, hash: "0".repeat(64) },
       { ...second, rubric: { ...rubric, evidence: { ...evidence, blockId: "absent" } } },
       { ...second, rubric: { ...rubric, evidence: { ...evidence, nextBlockId: "compare" } } },
@@ -94,6 +119,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
           ...rubric,
           clarity: 3,
           findings: {
+            ...findings,
             clarity: { blockId: "absent", comment: "Missing unit.", correction: "Clarify." },
           },
         },
@@ -185,28 +211,26 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
       { terms: [{ id: "work", term: "Cost", definition: "Estimated work." }] },
       { title: "Read cost" },
     ]) {
-      await author.updateLesson(first.lessonId, patch);
+      await author.updateLesson(second.lessonId, patch);
       const changed = await report();
       expect(changed.lessonRubrics.counts).toEqual({ current: 1, missing: 0, stale: 1 });
-      expect(changed.lessons[0]!.rubric).not.toHaveProperty("clarity");
+      expect(changed.lessons[1]!.rubric).not.toHaveProperty("clarity");
       const next = await start();
-      await author.recordLessonRubrics(next, [entry(changed.lessons[0]!)]);
+      await author.recordLessonRubrics(next, [entry(changed.lessons[1]!)]);
       await author.finishAuditRun(next);
-      expect((await report()).lessons[0]!.rubric).toMatchObject({ status: "current", runId: next });
+      expect((await report()).lessons[1]!.rubric).toMatchObject({ status: "current", runId: next });
     }
-    await author.deleteLessonBlock(first.lessonId, "predict");
-    expect((await report()).lessons[0]!.rubric.status).toBe("stale");
+    await author.deleteLessonBlock(second.lessonId, "predict");
+    expect((await report()).lessons[1]!.rubric.status).toBe("stale");
   });
 
-  test("legacy whole-Track grades without a snapshot stay historical even on fully green content", async () => {
-    const { track, start, report } = await fixture();
-    const run = await start();
-    const { subjects, lessons } = await report();
+  async function markGreen(trackId: string, run: string) {
+    const { subjects, lessons } = (await author.getTrackAudit(trackId))!;
     await author.recordSubjectAudits(run, [
-      { kind: "track_text", trackId: track.id, hash: subjects.track!.currentHash, level: "green" },
+      { kind: "track_text", trackId, hash: subjects.track!.currentHash, level: "green" },
       {
         kind: "track_flow",
-        trackId: track.id,
+        trackId,
         hash: subjects.trackFlow.currentHash,
         level: "green",
       },
@@ -234,6 +258,83 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
         })),
       ),
     );
+  }
+
+  test("rechecking every flow after removing a prerequisite cannot revive downstream scores", async () => {
+    const { track, start, report, first } = await fixture();
+    for (const slug of ["indexes", "planning", "isolation"]) {
+      const topic = await author.upsertTopic({ slug, title: slug });
+      await author.attachTopics(track.id, [slug]);
+      await author.createLesson({
+        topicId: topic.id,
+        title: slug,
+        blocks: [
+          { type: "theory", id: "compare", markdown: "Compare two scans." },
+          { type: "theory", id: "predict", markdown: "Predict the cheaper plan." },
+        ],
+      });
+    }
+    await author.addEdges([
+      { from: "cost", to: "indexes" },
+      { from: "indexes", to: "planning" },
+    ]);
+    const run = await start();
+    const original = await report();
+    await markGreen(track.id, run);
+    await author.recordLessonRubrics(run, original.lessons.map(entry));
+    await author.finishAuditRun(run, scores);
+    expect((await report()).latestRubric?.stale).toBe(false);
+    await author.updateLessonBlock(first.lessonId, "compare", {
+      type: "theory",
+      markdown: "Read the table name.",
+    });
+    const next = await start();
+    await markGreen(track.id, next);
+    const downstream = original.lessons.find((l) => l.title === "planning")!;
+    await expect(author.recordLessonRubrics(next, [entry(downstream)])).rejects.toThrow(/hash/);
+    await author.recordLessonRubrics(next, [
+      entry((await report()).lessons.find((l) => l.id === first.lessonId)!),
+    ]);
+    await author.finishAuditRun(next);
+    const current = await report();
+    expect(current.subjects.counts).toMatchObject({ unchecked: 0, yellow: 0, red: 0 });
+    expect(current.latestRubric?.stale).toBe(true);
+    expect(current.lessons.map((l) => [l.title, l.rubric.status])).toEqual(
+      expect.arrayContaining([
+        ["Plan cost", "current"],
+        ["Plan choice", "stale"],
+        ["indexes", "stale"],
+        ["planning", "stale"],
+        ["isolation", "current"],
+      ]),
+    );
+    const later = current.lessons.find((l) => l.id === downstream.id)!;
+    expect(later.revision).toBe(downstream.revision);
+    expect(later.rubric).not.toHaveProperty("clarity");
+  });
+
+  test("editing a Translation does not change or inherit the original assessment", async () => {
+    const { report, start, first } = await fixture();
+    const run = await start();
+    await author.recordLessonRubrics(run, [first]);
+    await author.finishAuditRun(run);
+    const original = await report();
+    const language = original.lessons[0]!.originalLanguage;
+    await author.updateLesson(
+      first.lessonId,
+      { title: "Translated plan" },
+      language === "ru" ? "en" : "ru",
+    );
+    expect(await report()).toMatchObject({
+      rubricScope: "original",
+      lessons: original.lessons,
+    });
+  });
+
+  test("legacy whole-Track grades without a snapshot stay historical even on fully green content", async () => {
+    const { track, start, report } = await fixture();
+    const run = await start();
+    await markGreen(track.id, run);
     await author.finishAuditRun(run, scores);
     expect((await report()).latestRubric?.stale).toBe(false);
     await db.update(auditRuns).set({ snapshotHash: null }).where(eq(auditRuns.id, run));

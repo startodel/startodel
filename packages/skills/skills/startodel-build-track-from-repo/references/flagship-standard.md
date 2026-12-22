@@ -16,7 +16,7 @@ Read the scorecard’s `blockers` before interpreting its total. Check errors ca
 
 ## Grade the finished read-through
 
-Read the Track in teaching order as its stated audience. Grade each Lesson with `record_lesson_rubrics` using the evidence contract in `read_guide` with `name: "content-audit"`. Judge practice from the Lesson’s own check for understanding. A changed example, Quiz or experiment can demonstrate transfer without a Track Exercise. Reserve high scores for evidence you can point to in the Lesson. The optional whole-Track assessment in `finish_audit_run.rubric` uses these same five integers and an optional comment naming the weakest Lesson or Exercise. Read `list_audit_runs` for history. In `get_track_audit`, a stale whole-Track grade needs a fresh review even if a partial recheck has turned all findings green.
+Read the Track in teaching order as its stated audience. Grade each Lesson with `record_lesson_rubrics` using the evidence contract in `read_guide` with `name: "content-audit"`. Judge practice from the Lesson’s own check for understanding. A changed example, Quiz or experiment can demonstrate transfer without a Track Exercise. Cite a Block and justify each axis in one short observation, even for a 5. Look for counterexamples throughout the Lesson. A good opening cannot excuse a jump in the middle. The optional whole-Track assessment in `finish_audit_run.rubric` uses these same five integers and an optional comment naming the weakest Lesson or Exercise. Read `list_audit_runs` for history. In `get_track_audit`, a stale whole-Track grade needs a fresh review even if a partial recheck has turned all findings green.
 
 | Dimension | 1: broken                                       | 2: needs repair                                        | 3: usable                                           | 4: strong                                                      | 5: reference                                                                               |
 | --------- | ----------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -45,6 +45,23 @@ Example entry in `record_lesson_rubrics.rubrics` for one Lesson
       "changedCase": "Run the same plan with cached pages. Elapsed time can fall even if estimated cost stays fixed."
     },
     "findings": {
+      "accuracy": {
+        "blockId": "scan",
+        "comment": "Cost is measured in planner units, and the timings come from actual runs."
+      },
+      "practice": {
+        "blockId": "compare",
+        "comment": "The Quiz changes cache state and asks which measurement can move."
+      },
+      "pacing": {
+        "blockId": "scan",
+        "nextBlockId": "compare",
+        "comment": "The second run changes one condition while the plan stays fixed."
+      },
+      "style": {
+        "blockId": "scan",
+        "comment": "The same labels identify cost and elapsed time across both runs."
+      },
       "clarity": {
         "blockId": "scan",
         "nextBlockId": "compare",

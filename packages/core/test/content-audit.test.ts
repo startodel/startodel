@@ -37,7 +37,14 @@ const evidence = {
   distinction: "Cost estimates work, not time.",
   changedCase: "Doubling cost does not imply twice the elapsed time.",
 };
-const strong = { accuracy: 5, clarity: 5, practice: 5, pacing: 5, style: 5, evidence };
+const findings = {
+  accuracy: { blockId: "scan", comment: "The units match planner estimates." },
+  clarity: { blockId: "scan", comment: "A timing counterexample separates the units." },
+  practice: { blockId: "scan", comment: "The learner predicts the effect of caching." },
+  pacing: { blockId: "scan", comment: "Timing comes after the estimate." },
+  style: { blockId: "scan", comment: "Cost keeps one name throughout." },
+};
+const strong = { accuracy: 5, clarity: 5, practice: 5, pacing: 5, style: 5, evidence, findings };
 test("every grade needs a bounded cited transfer check, and each low axis needs a finding", () => {
   const valid = (input: unknown) => LessonRubric.safeParse(input).success;
   expect(valid(strong)).toBe(true);
@@ -54,17 +61,29 @@ test("every grade needs a bounded cited transfer check, and each low axis needs 
   for (const axis of rubricAxes) {
     for (const value of [undefined, 0, 6, 4.5, "4", 3])
       expect(valid({ ...strong, [axis]: value })).toBe(false);
+    for (const invalid of [
+      undefined,
+      { blockId: "scan", comment: " " },
+      { blockId: "scan", comment: "x".repeat(241) },
+    ]) {
+      expect(valid({ ...strong, [axis]: 4, findings: { ...findings, [axis]: invalid } })).toBe(
+        false,
+      );
+    }
     const low = { ...strong, [axis]: 1 };
     const finding = {
       blockId: "scan",
       comment: "Unit is missing.",
       correction: "Explain the unit.",
     };
-    expect(valid({ ...low, findings: { [axis]: finding } })).toBe(true);
+    expect(valid({ ...low, findings: { ...findings, [axis]: finding } })).toBe(true);
     for (const comment of ["", "  ", "x".repeat(501)]) {
-      expect(valid({ ...low, findings: { [axis]: { ...finding, comment } } })).toBe(false);
+      expect(valid({ ...low, findings: { ...findings, [axis]: { ...finding, comment } } })).toBe(
+        false,
+      );
     }
   }
+  expect(valid({ ...strong, findings: { ...findings, style: findings.clarity } })).toBe(false);
   const entry = {
     lessonId: crypto.randomUUID(),
     revision: 1,

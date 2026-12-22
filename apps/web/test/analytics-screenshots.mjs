@@ -200,6 +200,13 @@ export async function checkAuthorAnalytics({
       style: 5,
       evidence,
       findings: {
+        accuracy: {
+          blockId: evidence.nextBlockId ?? evidence.blockId,
+          comment: "The planner compares estimated work.",
+        },
+        practice: { blockId: evidence.blockId, comment: "The Quiz separates work from time." },
+        pacing: { blockId: evidence.blockId, comment: "The first question introduces one unit." },
+        style: { blockId: evidence.blockId, comment: "The prompt names the plan directly." },
         clarity: {
           blockId: evidence.blockId,
           comment: "Cost is undefined at this point.",
@@ -305,6 +312,13 @@ export async function checkAuthorAnalytics({
             for (const text of [comment, evidence.distinction, evidence.changedCase])
               assert.ok((await rubric.innerText()).includes(text));
             assert.equal(await page.getByText(comment, { exact: false }).count(), 1);
+            await page.getByText(messages.audit.gradeHelp, { exact: true }).waitFor();
+            const why = rubric.getByText(messages.audit.rationale, { exact: true });
+            await why.click();
+            for (const finding of Object.values(entry(audit.lessons[0], evidence).rubric.findings))
+              assert.ok((await rubric.innerText()).includes(finding.comment));
+            assert.ok(await rubric.evaluate((el) => el.scrollWidth <= el.clientWidth));
+            await why.click();
             await page.getByText(messages.audit.stale, { exact: true }).waitFor();
             await page.getByText(messages.audit.missing, { exact: true }).waitFor();
             assert.ok(await rubric.evaluate((el) => el.scrollWidth <= el.clientWidth));

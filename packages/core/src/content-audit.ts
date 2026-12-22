@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
+import { studyOrder } from "./study-order.ts";
 import type { Lesson, Topic, TopicEdge, Track } from "./index.ts";
 import {
   BlockId,
@@ -126,7 +127,29 @@ export function lessonRubricContext(
     "id" | "slug" | "title" | "revision" | "language" | "summary" | "objectives"
   > & { position: number })[],
   edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+  versions: readonly Pick<Lesson, "id" | "topicId" | "position" | "revision">[],
 ) {
+  // Each prefix covers the original revisions taught before this Lesson, even
+  // when its prerequisites are on other pages. Independent branches stay separate.
+  const byTopic = Map.groupBy(versions, (row) => row.topicId);
+  const incoming = Map.groupBy(edges, (edge) => edge.toTopicId);
+  const taught = new Map<string, string>();
+  const before = new Map<string, string>();
+  const order = studyOrder(
+    topics,
+    edges.map((edge) => ({ from: edge.fromTopicId, to: edge.toTopicId })),
+  );
+  for (const topic of order) {
+    const parents = incoming.get(topic.id) ?? [];
+    let prefix = canonicalHash(parents.map((edge) => taught.get(edge.fromTopicId)));
+    const members = byTopic.get(topic.id) ?? [];
+    members.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+    for (const { id, position, revision } of members) {
+      before.set(id, prefix);
+      prefix = canonicalHash({ prefix, id, position, revision });
+    }
+    taught.set(topic.id, prefix);
+  }
   const context = canonicalHash({
     trackId: track.id,
     revision: track.revision,
@@ -155,6 +178,7 @@ export function lessonRubricContext(
       return canonicalHash({
         context,
         lessonId: lesson.id,
+        prerequisites: before.get(lesson.id),
         revision: lesson.revision,
         topicId: lesson.topicId,
         position: lesson.position,
@@ -190,8 +214,15 @@ const citation = z.strictObject({
   nextBlockId: BlockId.optional(),
 });
 const finding = citation.extend({
-  comment: evidenceText.describe("The specific gap at this Block or transition."),
-  correction: evidenceText.describe("The concrete edit needed to close the gap."),
+  comment: z
+    .string()
+    .trim()
+    .min(1)
+    .max(240)
+    .describe("One observation at this Block or transition that justifies this axis score."),
+  correction: evidenceText
+    .optional()
+    .describe("Required below 4. The concrete edit needed to close the gap."),
 });
 export const LessonRubric = rubricScores
   .extend({
@@ -203,23 +234,31 @@ export const LessonRubric = rubricScores
         "A changed case and the reasoning or result the learner should reach.",
       ),
     }),
-    findings: z
-      .strictObject({
-        accuracy: finding.optional(),
-        clarity: finding.optional(),
-        practice: finding.optional(),
-        pacing: finding.optional(),
-        style: finding.optional(),
-      })
-      .optional(),
+    findings: z.strictObject({
+      accuracy: finding,
+      clarity: finding,
+      practice: finding,
+      pacing: finding,
+      style: finding,
+    }),
   })
   .superRefine((rubric, ctx) => {
+    const reasons = new Set<string>();
     for (const axis of rubricAxes) {
-      if (rubric[axis] < 4 && !rubric.findings?.[axis])
+      const { comment, correction } = rubric.findings[axis];
+      const reason = comment.toLowerCase().replace(/\s+/g, " ");
+      if (reasons.has(reason))
         ctx.addIssue({
           code: "custom",
-          path: ["findings", axis],
-          message: "Scores below 4 require a Block citation, comment and correction.",
+          path: ["findings", axis, "comment"],
+          message: "Give a distinct justification for this axis.",
+        });
+      reasons.add(reason);
+      if (rubric[axis] < 4 && !correction)
+        ctx.addIssue({
+          code: "custom",
+          path: ["findings", axis, "correction"],
+          message: "Scores below 4 require a concrete correction.",
         });
     }
   });

@@ -274,7 +274,7 @@ export function createToolServer(
   );
   register(
     "record_lesson_rubrics",
-    "Record editorial assessments for 1–25 original Lessons on your Track, once per Lesson per open Audit Run. Copy lessonId, revision and rubricHash (as hash) from get_track_content. In rubric score accuracy, clarity, practice, pacing and style from 1 to 5. Practice concerns the Lesson’s own example, Quiz or experiment, independent of Track Exercises. Even for a 5, cite a Block in evidence.blockId, name the transferable distinction and give a changedCase with expected reasoning. For each score below 4 include findings[axis] with blockId, a comment on the gap and a concrete correction. To cite a transition add its adjacent nextBlockId. Use learnerFlags in get_track_audit as additional context. Any invalid or stale entry rejects the batch.",
+    "Record editorial assessments for 1–25 original Lessons on your Track, once per Lesson per open Audit Run. Copy lessonId, revision and rubricHash (as hash) from get_track_content. In rubric score accuracy, clarity, practice, pacing and style from 1 to 5. Practice concerns the Lesson’s own example, Quiz or experiment, independent of Track Exercises. Even for a 5, cite a Block in evidence.blockId, name the transferable distinction and give a changedCase with expected reasoning. For every axis including 4 and 5 give findings[axis] with blockId and a distinct comment justifying that score (240 characters max). Below 4 name the gap and supply correction. Citations may repeat. To cite a transition add its adjacent nextBlockId. Use learnerFlags in get_track_audit as additional context. Any invalid or stale entry rejects the batch.",
     z.strictObject({ runId: id, rubrics: LessonRubricBatch }),
     ({ runId, rubrics }) => data.recordLessonRubrics(runId, rubrics),
     { readOnlyHint: false },
@@ -288,15 +288,17 @@ export function createToolServer(
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. The exercises array lists Track Exercises by position, with Exercise ID, title, opaque server-keyed digest of the stored body and latest findings. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects. Each lessons[].rubric has status current, missing or stale and currentHash. Only current results include five editorial scores, weakAxes below 4, evidence and any corrective findings. lessonRubrics summarizes counts and current scores by axis, with up to five weakest Lessons below 4. latestRubric is the newest finished whole-Track grade, or null. It is stale if the run lacks a matching content snapshot or any current audit is not green.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. The exercises array lists Track Exercises by position, with Exercise ID, title, opaque server-keyed digest of the stored body and latest findings. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects. Each lessons[].rubric has status current, missing or stale and currentHash. rubricScope is original for all grades. See each Lesson’s originalLanguage. Translated prose is ungraded. An earlier Lesson revision in the same Topic or a prerequisite Topic invalidates dependent grades. Only current results include five editorial scores, weakAxes below 4, evidence and cited findings for all five axes. lessonRubrics summarizes counts and current scores by axis, with up to five weakest Lessons below 4. latestRubric is the newest finished whole-Track grade, or null. It is stale if the run lacks a matching content snapshot or any current audit is not green.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },
     z.looseObject({
+      rubricScope: z.literal("original"),
       lessons: z.array(
         z.looseObject({
           id,
           topicId: id,
+          originalLanguage: z.string(),
           revision: z.int().positive(),
           rubric: LessonRubricResult,
         }),

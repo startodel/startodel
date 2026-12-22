@@ -233,7 +233,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
             {{ group.rubric.evidence.changedCase }}
           </p>
           <template v-for="(finding, axis) in group.rubric.findings" :key="axis">
-            <div v-if="finding">
+            <div v-if="finding.correction">
               <p>
                 <b>{{ $t(`audit.axes.${axis}`) }}</b>
                 <code class="s-content-audit__id">{{ citation(finding) }}</code>
@@ -244,6 +244,18 @@ const when = (iso: string) => date.value.format(new Date(iso));
               </p>
             </div>
           </template>
+          <details
+            v-if="Object.values(group.rubric.findings).some((finding) => !finding.correction)"
+          >
+            <summary class="s-label">{{ $t("audit.rationale") }}</summary>
+            <template v-for="(finding, axis) in group.rubric.findings" :key="axis">
+              <p v-if="!finding.correction">
+                <b>{{ $t(`audit.axes.${axis}`) }}</b>
+                <code class="s-content-audit__id">{{ citation(finding) }}</code>
+                {{ finding.comment }}
+              </p>
+            </template>
+          </details>
         </template>
         <UiBadge v-else-if="group.rubric.status === 'stale'" icon="alert" tone="ochre">{{
           $t("audit.stale")
@@ -337,6 +349,13 @@ const when = (iso: string) => date.value.format(new Date(iso));
 .s-content-audit__rubric {
   border-inline-start: 2px solid var(--s-line-strong);
   padding-inline-start: var(--s-3);
+}
+.s-content-audit__rubric summary {
+  cursor: pointer;
+  color: var(--s-ink);
+}
+.s-content-audit__rubric details p {
+  margin-block-start: var(--s-2);
 }
 .s-content-audit__rubric .s-eyebrow {
   margin-inline-end: var(--s-1);

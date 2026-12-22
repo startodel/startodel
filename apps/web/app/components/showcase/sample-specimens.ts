@@ -295,6 +295,17 @@ export const sampleContentAudit = {
           changedCase: "Add C behind A and B. A still leaves first.",
         },
         findings: {
+          accuracy: { blockId: "example", comment: "A leaves first after C joins the queue." },
+          practice: {
+            blockId: "quiz",
+            comment: "A third item tests whether arrival order still holds.",
+          },
+          pacing: {
+            blockId: "example",
+            nextBlockId: "quiz",
+            comment: "Enqueue precedes the removal question.",
+          },
+          style: { blockId: "example", comment: "The three items keep the same names." },
           clarity: {
             blockId: "example",
             nextBlockId: "quiz",

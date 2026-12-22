@@ -1699,7 +1699,8 @@
   "audit": {
     "editorial": "Editorial assessment of Lessons",
     "coverage": "{current} current · {missing} ungraded · {stale} outdated",
-    "gradeHelp": "Scores reflect an editorial review. Learner Flags appear separately. Practice covers understanding checks within the Lesson, independent of Track Exercises.",
+    "gradeHelp": "Scores cover the original Lessons only. Translations need separate review. Learner Flags appear separately. Practice covers understanding checks within the Lesson, independent of Track Exercises.",
+    "rationale": "Why these scores",
     "weakest": "Lowest scores below 4",
     "score": "{score}/5",
     "current": "Current assessment",

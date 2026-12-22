@@ -177,7 +177,12 @@ export function registerTrackContent(register: Register, data: UserData) {
         ]),
       );
       const rubricContext = auditOriginal
-        ? lessonRubricContext(graph.track, graph.topics, graph.edges)
+        ? lessonRubricContext(
+            graph.track,
+            graph.topics,
+            graph.edges,
+            complete ? lessonRows : await data.lessonRubricVersions(track.id),
+          )
         : undefined;
       const types = args.blockTypes;
       const topics = topicRows.flatMap((topic) => {

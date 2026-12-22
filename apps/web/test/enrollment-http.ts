@@ -208,7 +208,13 @@ export function enrollmentHttpTests(
         distinction: "A scan visits rows to find matches.",
         changedCase: "With no matching rows a full scan still visits the table.",
       },
-      findings: { clarity: finding },
+      findings: {
+        clarity: finding,
+        accuracy: { blockId: current.id, comment: "The key identifies a scan." },
+        practice: { blockId: current.id, comment: "The Quiz contrasts two operations." },
+        pacing: { blockId: current.id, comment: "The heading prepares the choice." },
+        style: { blockId: current.id, comment: "The prompt uses a short direct question." },
+      },
     };
     const lessonSubmission = {
       runId: run.id,

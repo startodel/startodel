@@ -6715,6 +6715,16 @@ export function learningMcpTests(
         hash: lesson.rubricHash,
         rubric: {
           ...rubric,
+          findings: {
+            accuracy: { blockId: "cost", comment: "Estimated cost is labeled as an estimate." },
+            clarity: { blockId: "cost", comment: "The heading identifies the plan." },
+            practice: { blockId: "cost", comment: "The test case compares two scans." },
+            pacing: {
+              blockId: "cost",
+              comment: "The title introduces the estimate before the plan.",
+            },
+            style: { blockId: "cost", comment: "Cost keeps one name." },
+          },
           evidence: {
             blockId: lesson.blocks[0].id,
             distinction: "Relative work differs from elapsed time.",
@@ -6724,6 +6734,7 @@ export function learningMcpTests(
       };
       for (const invalid of [
         { ...entry, rubric },
+        { ...entry, rubric: { ...entry.rubric, findings: {} } },
         { ...entry, rubric: { ...entry.rubric, style: 2 } },
         { ...entry, userId: user.id },
       ]) {
@@ -6740,7 +6751,12 @@ export function learningMcpTests(
         recorded: 1,
       });
       await call("finish_audit_run", { runId, rubric });
-      expect((await call("get_track_audit", { trackId })).latestRubric).toMatchObject({
+      const recorded = await call("get_track_audit", { trackId });
+      expect(recorded.rubricScope).toBe("original");
+      const requested = recorded.lessons[0].originalLanguage === "ru" ? "en" : "ru";
+      const localized = await call("get_track_content", { trackId, language: requested });
+      expect(localized.topics[0].lessons[0]).not.toHaveProperty("rubricHash");
+      expect(recorded.latestRubric).toMatchObject({
         runId,
         ...rubric,
         stale: false,

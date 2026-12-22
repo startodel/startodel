@@ -34,6 +34,21 @@ export async function auditSnapshot(
   return canonicalHash({ context, lessons: hashes, exercises });
 }
 
+// A paged inspection needs the sequence without loading other pages' Blocks.
+export function rubricVersions(db: Connection, ownerId: string, trackId: string) {
+  return db
+    .select({
+      id: lessons.id,
+      revision: lessons.revision,
+      topicId: lessons.topicId,
+      position: lessons.position,
+    })
+    .from(trackTopics)
+    .innerJoin(lessons, and(eq(lessons.userId, ownerId), eq(lessons.topicId, trackTopics.topicId)))
+    .where(and(eq(trackTopics.userId, ownerId), eq(trackTopics.trackId, trackId)))
+    .orderBy(lessons.id);
+}
+
 export async function loadRubricContent(db: Connection, ownerId: string, trackId: string) {
   const [track] = await auditTrackText(db, ownerId, trackId);
   if (!track) return;
@@ -48,7 +63,7 @@ export async function loadRubricContent(db: Connection, ownerId: string, trackId
     lessons.position,
     lessons.id,
   );
-  const versions = lessonRubricContext(track, topicRows, edges);
+  const versions = lessonRubricContext(track, topicRows, edges, rows);
   const hashes = rows.map((row) => versions.hash(row));
   return { track, topicRows, edges, rows, hashes, context: versions.context };
 }
@@ -122,15 +137,14 @@ export function recordLessonRubrics(
       ownerId,
       topicRows.map((t) => t.id),
     ).for("share");
-    const versions = lessonRubricContext(track, topicRows, edges);
+    const sequence = await rubricVersions(tx, ownerId, trackId).for("share", { of: lessons });
+    const versions = lessonRubricContext(track, topicRows, edges, sequence);
     const rows = await memberLessons(
       tx,
       ownerId,
       trackId,
       entries.map((e) => e.lessonId),
-    )
-      .orderBy(lessons.id)
-      .for("share");
+    );
     const byLesson = new Map(rows.map((row) => [row.id, row]));
     for (const [index, entry] of entries.entries()) {
       const lesson = byLesson.get(entry.lessonId);
