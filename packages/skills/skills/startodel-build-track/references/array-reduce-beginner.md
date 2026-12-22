@@ -4,7 +4,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
 
 ```json
 {
-  "title": "Total a two-item receipt",
+  "title": "What does the checkout remember?",
   "terms": [
     {
       "term": "accumulator",
@@ -15,19 +15,18 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Print the receipt total",
-      "markdown": "You can already list the prices on a receipt. The checkout needs one number to print underneath them. Your two items cost 3 and 5 coins. Imagine scanning them one at a time. By the time you scan the second item, how can the checkout still account for the first?"
+      "markdown": "You scan a loaf for 3 coins, then a bag of apples for 5. The checkout shows 3, then 8. Now you scan a carton of milk. Should the checkout add its price to 5 or to 8? Explain which number still includes the loaf."
     },
     {
       "type": "code",
       "runnable": true,
-      "mode": "predict-output",
+      "mode": "edit-code",
       "runtime": "node-26",
       "title": "receipt.mjs",
       "expectedOutput": "3\n8\n",
       "language": "js",
-      "prediction": "What running amount prints after each item? List the amounts in order.",
       "code": "const itemPrices = [3, 5];\nitemPrices.reduce((soFar, price) => {\n  const total = soFar + price;\n  console.log(total);\n  return total;\n}, 0);",
-      "explanation": "Follow the amount the cashier carries between items.",
+      "explanation": "Run the receipt as written. Add milk for 2 coins by changing `[3, 5]` to `[3, 5, 2]` and run it again.",
       "notes": [
         {
           "line": 1,
@@ -48,53 +47,54 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Name the carried value",
-      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Each new price changes the total, so you only need one number to remember what came before."
+      "markdown": "Adding 2 to 5 gives 7. That would leave the loaf off your bill. Adding 2 to 8 gives 10 and counts all three items.\n\nThe **accumulator** is the value carried from one item to the next. Here it starts at the zero on the last line. Each time `reduce` takes a price, it passes the previous sum into the function as `soFar`. The function returns the new sum, ready for the next price. Printing the sum lets you watch. Returning it is what carries it forward."
     },
     {
       "type": "quiz",
       "questions": [
         {
-          "prompt": "The receipt lists prices of 3 and 5 coins. Starting from zero, what amount carries into the second addition?",
+          "prompt": "A checkout starts at zero and scans items priced 4, 6 and 3. What amount does the accumulator carry into the third addition?",
           "options": [
             {
-              "text": "3 coins",
-              "feedback": "Yes. The first addition has already counted the 3 coins."
+              "text": "10 coins"
             },
             {
-              "text": "5 coins",
-              "feedback": "That is the next price to add to the carried amount."
+              "text": "6 coins",
+              "feedback": "That is the second price. The carried sum also includes the first price."
+            },
+            {
+              "text": "13 coins",
+              "feedback": "That includes the third price already. The question asks what you have before adding it."
             }
           ],
           "correctIndex": 0,
-          "explanation": "After the first item the running amount is 3."
+          "explanation": "The first two prices add up to 10. That sum becomes the next starting amount.",
+          "variants": [
+            {
+              "prompt": "A checkout starts at zero. Two items cost 4 and 6. The scanner is about to add a third item for 3. What is the sum so far?"
+            }
+          ]
         },
         {
-          "prompt": "After both receipt items have been counted, which value is the receipt total?",
+          "prompt": "A checkout prints the new sum for each item. It starts at zero and now returns just the latest price instead of the sum. When can the printed amounts first go wrong for prices 3, 5 and 2?",
           "options": [
             {
-              "text": "The last item price, 5",
-              "feedback": "That leaves out the first item."
+              "text": "At the second item",
+              "feedback": "The first price and the first sum both equal 3. Adding 5 still gives 8."
             },
             {
-              "text": "The last sum, 8",
-              "feedback": "Yes. The sum includes both prices."
+              "text": "At the third item"
             }
           ],
           "correctIndex": 1,
-          "explanation": "The value from the final addition is the result."
+          "explanation": "After printing 8 the checkout carries only 5. The third amount is 7, leaving out the first item.",
+          "variants": [
+            {
+              "prompt": "For prices 3, 5 and 2, the display shows each new sum. Starting at zero, the checkout carries forward only the last price. When will the first incorrect amount appear?"
+            }
+          ]
         }
       ]
-    },
-    {
-      "type": "callout",
-      "title": "Try it today",
-      "variant": "tip",
-      "markdown": "Write a row per item with three columns: amount before, item price and amount after. A mistake in the total first shows up in one of those rows."
-    },
-    {
-      "type": "theory",
-      "title": "One more item",
-      "markdown": "If a third item goes on the receipt, add its price to the total so far, not to the price of the second item. What total would you carry if there were no items at all?"
     }
   ]
 }

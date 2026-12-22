@@ -83,7 +83,7 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("Build skills install all references; rebuild and audit share editorial and Exercise references", async () => {
+test("Build skills install all references and both audit and rebuild include worked cases and grading", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
@@ -99,7 +99,8 @@ test("Build skills install all references; rebuild and audit share editorial and
         ? [
             "references/editorial-standard.md",
             "references/exercise-quality.md",
-            ...(name === "startodel-content-audit" ? ["references/flagship-standard.md"] : []),
+            "references/flagship-standard.md",
+            "references/lesson-design.md",
           ]
         : [];
     expect([...new Set(references)].sort()).toEqual(expected);

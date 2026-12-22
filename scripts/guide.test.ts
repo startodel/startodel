@@ -30,6 +30,7 @@ test("the first 512 characters of MCP instructions carry the complete authoring 
   expect(prefix).toMatch(
     /get_guide.*create_track.*upsert_topics.*add_edges.*attach_topics_to_track.*create_lesson.*every Topic.*check_track/i,
   );
+  expect(prefix).toContain("one observable outcome per Lesson");
   expect(prefix).toMatch(/how many Topics.*ready-to-paste/i);
 });
 
@@ -127,12 +128,7 @@ test("the published queue example prints the two lines shown in the editorial st
   const program = /^```js\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
   const output = /^```text\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
   if (!program || !output) throw new Error("Missing queue program or expected output");
-  const actual = execFileSync(process.execPath, ["--permission", "--input-type=module"], {
-    input: program,
-    env: {},
-    encoding: "utf8",
-    timeout: 2000,
-  });
+  const actual = exampleOutput(program);
   expect(actual.trimEnd()).toBe(output);
   expect(output.split("\n")).toEqual(["true 6", "false 12"]);
 });
@@ -212,9 +208,9 @@ test("every Exercise quality example is a warning-free Track Exercise body", () 
 
 test("every worked reference payload passes its content write schema", () => {
   for (const { id, body } of guide.filter((document) => document.id.startsWith("references/"))) {
-    const fences = [...body.matchAll(/^```json\n([\s\S]*?)\n```$/gm)];
+    const fences = [...body.matchAll(/^(`{3,})json\n([\s\S]*?)\n\1$/gm)];
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
-    for (const [, json] of fences) {
+    for (const [, , json] of fences) {
       const payload = JSON.parse(json);
       if (id === "references/flagship-standard") {
         const schema = "lessonId" in payload ? LessonRubricEntry : AuditRubric;
@@ -247,9 +243,8 @@ test("every worked reference payload passes its content write schema", () => {
         for (const file of block.files ?? [block])
           expect(file.notes?.length, id).toBeGreaterThan(0);
       }
-      const last = blocks.at(-1);
-      const tip = last?.type === "theory" ? blocks.at(-2) : last;
-      expect(tip, id).toMatchObject({ type: "callout", variant: "tip" });
+      expect(blocks.length, id).toBeGreaterThan(0);
+      expect(blocks, id).not.toContainEqual(expect.objectContaining({ type: "exercise" }));
     }
   }
 });
@@ -478,18 +473,19 @@ test("Track modes lead to different demonstrations of understanding", () => {
   expect(workflow("build-track-from-repo")).toMatch(/comparison mode.*deep-dive mode/i);
 });
 
-test("a complete Lesson explains, demonstrates, cautions, cites and tests transfer", () => {
+test("Lesson guidance covers evidence and transfer without assigning a closing sequence", () => {
   const lesson = workflow("lessons-and-blocks");
   for (const criterion of [
     /mechanism/i,
     /minimal runnable or traceable example/i,
-    /practical `tip` Callout/,
+    /No required Theory opening/,
     /`production`/,
     /`gotcha`/,
     /`tip`/,
     /primary source/i,
-    /Quiz questions about what this Lesson taught/i,
-    /transfer Exercise/i,
+    /without answer choices/i,
+    /A Lesson stands alone without an Exercise/,
+    /independent, optional task in a fresh context/,
     /stable IDs/i,
     /read the Lesson back/i,
   ])
@@ -507,33 +503,97 @@ test("Track workflows continue through every Topic and explain how to resume", (
   expect(plan).toMatch(/finish.*run `check_track` and `get_track_graph`.*fix every error/i);
   expect(plan).toContain("N of M Topics still have no Lessons");
   expect(plan).toContain(
-    "Continue building the Track <slug> with get_guide. Write Lessons for the remaining Topics: <slugs>, then run check_track.",
+    "Continue building the Track <slug> with get_guide. Write Lessons for the remaining Topics: <slugs>. Reconcile the full outcome map, audit and repair the sequence, then run check_track.",
   );
 });
 
-test("the Lesson contract teaches the idea and example before assessing it", () => {
+test("authors and reviewers use one outcome and a visible explanation without a Block template", () => {
+  for (const id of ["platform", "rules", "lessons-and-blocks"]) {
+    const body = workflow(id);
+    expect(body, id).toContain("one observable outcome");
+    expect(body, id).toContain("Lesson feed");
+    expect(body, id).toContain("without answer choices");
+    expect(body, id).not.toMatch(/2 to 4 Quiz questions|one practical tip|follow the Quiz with/i);
+    for (const mode of ["run-only", "edit-code", "predict-output"])
+      expect(body, id).toContain(mode);
+  }
   const lesson = workflow("lessons-and-blocks");
-  const contract = lesson.split("## Lesson contract")[1].split("## Lesson Terms")[0];
-  expect([...contract.matchAll(/^\d+\. \*\*(.*?)\.\*\*/gm)].map((match) => match[1])).toEqual([
-    "Problem",
-    "Predict",
-    "Smallest example",
-    "Trace",
-    "Name the idea",
-    "Practice",
-  ]);
-  expect(contract).toMatch(/previous Lesson.*Track’s goal/);
-  expect(contract).toMatch(/at most three things.*Trace each one/);
-  expect(contract).toMatch(/inside the Code Block.*`explanation`.*`notes`/);
-  expect(contract).toMatch(/2 to 4 Quiz questions.*scenario.*practical `tip`/);
-  expect(contract).toMatch(/If the tip already.*different case, stop there/);
-  expect(contract).toMatch(/next Lesson only if/i);
-  expect(workflow("content-audit")).toMatch(/Hide the worked example.*nearby case/);
-  expect(workflow("content-audit")).toMatch(
-    /list of filenames, outputs or labels.*`yellow`.*not `green`/,
-  );
+  for (const form of [
+    "Walkthrough",
+    "Visual model",
+    "Comparison",
+    "Debug or experiment",
+    "Practice first",
+  ])
+    expect(lesson).toContain(form);
+  expect(lesson).toContain("Only `predict-output` needs a Prediction");
   expect(lesson).toMatch(/Explain every unfamiliar operation and connect it to its effect/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);
+});
+
+test("whole-Track review challenges every Lesson and revisits downstream effects", () => {
+  for (const id of ["build-track-technology", "rebuild-track"]) {
+    expect(workflow(id), id).toContain("outcome-to-evidence map");
+    expect(workflow(id), id).toContain("startodel://guide/references/lesson-design");
+  }
+  const rebuild = workflow("rebuild-track");
+  expect(rebuild).toContain("expectedRevision");
+  expect(rebuild).toContain("Repeat the repair cycle");
+  const audit = workflow("content-audit");
+  expect(audit).toContain('exclude: ["solutions"]');
+  expect(audit).toMatch(/still returns options, Code Notes/);
+  expect(audit).toMatch(/Without answer choices.*condition.*reason/);
+  expect(audit).toMatch(/first confusing phrase or Block transition/);
+  for (const chapter of ["build-track-technology", "rules", "rebuild-track", "content-audit"])
+    expect(workflow(chapter), chapter).toContain("record_lesson_rubrics");
+  expect(audit).toMatch(/five ratings.*including 4 and 5.*distinct .*comment/);
+  expect(audit).toContain("`rubricHash` to `hash`");
+  expect(audit).toContain("`rubricScope` is `original`");
+  expect(audit).toMatch(/Below 4.*correction/);
+  expect(audit).toMatch(/later Lessons.*indirect dependent Topics/);
+  expect(audit).toMatch(/matching snapshot.*green Block, Exercise and subject audits/);
+  expect(audit).toContain("lessonStructure");
+  expect(audit).not.toMatch(/lesson_flow.*include the five ratings/);
+  expect(audit).toContain("editorial judgment, not measured comprehension");
+  expect(audit).not.toMatch(/six beats/);
+  const rubric = workflow("references/flagship-standard");
+  for (const axis of ["accuracy", "clarity", "practice", "pacing", "style"])
+    expect(rubric).toContain("| " + axis);
+  expect(rubric).toContain("Never average away weak clarity or pacing");
+  expect(rubric).toContain("Never choose 5 to reach a tier");
+});
+
+test("the guide separates the flagship rubric gate, action preview and verification", () => {
+  for (const id of ["content-audit", "references/flagship-standard"]) {
+    const body = workflow(id);
+    for (const field of [
+      "flagship_needs_rubrics",
+      "editorial.lessonCounts",
+      "editorial.trackStatus",
+      "editorial.issues",
+      "nextActions",
+      "totalActionCount",
+    ])
+      expect(body, id).toContain(field);
+    expect(body, id).toMatch(/flagship_needs_rubrics.*94/);
+    expect(body, id).toMatch(/weak.*subset of .*current/);
+    expect(body, id).toMatch(/nextActions.*20.*totalActionCount/);
+  }
+  const rubric = workflow("references/flagship-standard");
+  expect(rubric).toMatch(/Every axis at both scopes.*4 .*strong/);
+  expect(rubric).toMatch(/A 5 gives no bonus/);
+  for (const id of [
+    "rules",
+    "content-audit",
+    "lessons-and-blocks",
+    "references/flagship-standard",
+  ]) {
+    const body = workflow(id);
+    expect(body, id).toContain("start_track_verification");
+    expect(body, id).toContain("get_track_verification");
+    expect(body, id).toContain("starts no verification");
+    expect(body, id).not.toMatch(/Only the Owner’s `check_track` call verifies/);
+  }
 });
 
 test("a Lesson teaches one concept inside the recommended size", () => {
@@ -541,12 +601,10 @@ test("a Lesson teaches one concept inside the recommended size", () => {
     const body = workflow(id);
     expect(body).toMatch(/one concept per Lesson/i);
     expect(body).toMatch(/5–10 minutes/);
-    expect(body).toMatch(/2 to 4 Quiz questions/);
     expect(body).toMatch(/2–6 Lessons/);
     expect(body).toMatch(
       /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,
     );
-    expect(body).toMatch(/at most one new idea and one new term per Block/i);
     expect(body).toMatch(/one-line stubs/i);
   }
   expect(workflow("lessons-and-blocks")).toMatch(/schema still accepts up to 200 Blocks/i);
@@ -556,25 +614,46 @@ test("a Lesson teaches one concept inside the recommended size", () => {
   );
 });
 
-test("the beginner receipt Lesson asks about the running amounts on the visible program", () => {
+function exampleOutput(source: string) {
+  return execFileSync(process.execPath, ["--permission", "--input-type=module"], {
+    input: source,
+    env: {},
+    encoding: "utf8",
+    timeout: 2000,
+  });
+}
+
+test("the editable receipt example works before and after the suggested change", () => {
   const example = workflow("references/array-reduce-beginner");
   const { blocks } = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(example)![1]);
-  expect(blocks.map((block: { type: string }) => block.type)).toEqual([
-    "theory",
-    "code",
-    "theory",
-    "quiz",
-    "callout",
-    "theory",
-  ]);
-  expect(blocks[1].prediction).toContain("after each item");
-  expect(blocks[1].notes).toMatchObject([
+  const receipt = blocks.find((block: { type: string }) => block.type === "code");
+  expect(receipt.mode).toBe("edit-code");
+  expect(receipt.prediction).toBeUndefined();
+  expect(exampleOutput(receipt.code)).toBe(receipt.expectedOutput);
+  expect(exampleOutput(receipt.code.replace("[3, 5]", "[3, 5, 2]"))).toBe("3\n8\n10\n");
+  expect(receipt.notes).toMatchObject([
     { line: 1 },
     { from: 2, to: 3, text: expect.stringMatching(/3.*5.*8/) },
     { from: 4, to: 5, text: expect.stringContaining("`8`") },
   ]);
   expect(blocks[2].markdown).toContain("accumulator");
-  expect(blocks[4].variant).toBe("tip");
+});
+
+test("the club demonstration isolates equality and the separate task checks reasoning", () => {
+  const cases = workflow("references/lesson-design");
+  const [signs, admission, task] = [...cases.matchAll(/^(`{3,})json\n([\s\S]*?)\n\1$/gm)].map(
+    ([, , json]) => JSON.parse(json),
+  );
+  expect(signs.blocks[0]).toMatchObject({ type: "comparison", language: "text" });
+  const demo = admission.blocks[0];
+  expect(demo).toMatchObject({ type: "code", mode: "run-only" });
+  expect(demo.prediction).toBeUndefined();
+  expect(exampleOutput(demo.code)).toBe(demo.expectedOutput);
+  expect(exampleOutput(demo.code.replace("age = 12", "age = 13"))).toBe("true\ntrue\n");
+  expect(exampleOutput(demo.code.replace("age = 12", "age = 11"))).toBe("false\nfalse\n");
+  expect(admission.blocks[1].markdown).toContain("greater than or equal to");
+  expect(task).toMatchObject({ kind: "explain", rubric: expect.any(Array) });
+  expect(exerciseV2Issues(TrackExerciseInput.shape.body.parse(task))).toEqual([]);
 });
 
 test("the program is visible before a prediction and caveats match the Track Audience", () => {
@@ -593,7 +672,7 @@ test("the program is visible before a prediction and caveats match the Track Aud
   expect(lesson).toMatch(
     /deeper internals.*`production` or `gotcha` Callouts.*Track Audience naming intermediate or senior learners/,
   );
-  expect(lesson).toContain("Beginners get `tip` Callouts");
+  expect(lesson).toContain("Use a `tip` only for a useful action");
   expect(lesson).toMatch(/non-obvious condition.*detect or address/i);
   expect(lesson).toMatch(
     /never put prediction questions, Quiz prompts or Exercise prompts in a Callout/i,
