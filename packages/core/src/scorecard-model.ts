@@ -53,6 +53,8 @@ export type VerificationItem = {
   id: string;
   lessonId?: string;
   status: "verified" | "failed" | "unverified";
+  /** A current stdout match whose process exited unsuccessfully. */
+  nonzeroExitCode?: number;
 };
 export type AuditItem = {
   group: "blocks" | "exercises" | "subjects";
