@@ -1,7 +1,10 @@
+import { loadImage } from "@napi-rs/canvas";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "../../../apps/web/test/browser.ts";
 import { overlayFile } from "../src/index.ts";
+import { createPen } from "../src/node/pen.ts";
+import { countPixels } from "./pixels.ts";
 import { COPPER, INK } from "../src/tokens.ts";
 
 test("both OBS overlays use the renderer's ink and copper", () => {
@@ -38,6 +41,49 @@ test.runIf(!!chromePath())(
       expect(logo.y + logo.height / 2).toBeCloseTo(1006.5, 1);
       const copy = await page.locator(".copy").boundingBox();
       expect(copy?.x).toBeCloseTo(335.2, 1);
+    } finally {
+      await browser.close();
+    }
+  },
+  30_000,
+);
+
+test.runIf(!!chromePath())(
+  "the OBS guide fills both canvases with content, widget and camera only",
+  async () => {
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    try {
+      const page = await browser.newPage();
+      await page.route("**/*", (route) =>
+        route.request().resourceType() === "document"
+          ? route.fulfill({ path: overlayFile("layout.html") })
+          : route.abort(),
+      );
+      for (const [width, height, split, top] of [
+        [1280, 720, 936, 464],
+        [1920, 1080, 1404, 696],
+      ]) {
+        await page.setViewportSize({ width, height });
+        const url = "http://127.0.0.1/overlays/layout.html";
+        await page.goto(url);
+        const regions = [
+          [".screen", 0, 0, split, height, 0xf3f0e8],
+          [".widget", split, 0, width - split, top, 0x141413],
+          [".camera", split, top, width - split, height - top, 0xb34312],
+        ] as const;
+        expect(await page.locator("section").count()).toBe(3);
+        for (const [selector, x, y, w, h] of regions) {
+          const slot = page.locator(selector);
+          expect(await slot.boundingBox()).toEqual({ x, y, width: w, height: h });
+          await slot.getByText(w + " × " + h, { exact: true }).waitFor({ timeout: 2000 });
+        }
+        await page.goto(url + "#live");
+        const frame = createPen(width, height);
+        frame.drawImage(await loadImage(await page.screenshot({ omitBackground: true })), 0, 0);
+        for (const [, x, y, w, h, rgb] of regions) {
+          expect(countPixels(frame.getImageData(x, y, w, h).data, rgb)).toBe(w * h);
+        }
+      }
     } finally {
       await browser.close();
     }

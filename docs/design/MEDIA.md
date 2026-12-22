@@ -1,15 +1,15 @@
 # Startodel media kit
 
-Start with the moment the viewer should remember. Pick a format, make one visual promise and check it against the cut. Use the same [product brand](CONCEPT.md#motion-and-brand) across the thumbnail, video and post.
+Start with the [recording and transcript](#from-stream-to-cuts). Choose a format, check the cut and prepare a [release plan](#schedule-and-handoff). Use the same [product brand](CONCEPT.md#motion-and-brand) across the thumbnail, video and post.
 
-| Deliverable       | Start here                                      | Hand off                                                           |
-| ----------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
-| YouTube thumbnail | [Hook and artwork](#thumbnails)                 | 1280×720 PNG and short video title                                 |
-| Shorts thumbnail  | [Vertical cover](#shorts-thumbnail)             | Separate 2160×3840 PNG or a frame from the cut                     |
-| Horizontal video  | [Opening frame and chapters](#horizontal-video) | 1920×1080 title still, screen and camera cut                       |
-| Short             | [Vertical cut](#shorts-and-end-cards)           | 1080×1920 MP4 with the existing animated captions and one end card |
-| Boosty            | [Post templates and audiences](#boosty-posts)   | 1280×720 cover, copy, link and access level                        |
-| OBS               | [Browser sources](#obs)                         | 1920×1080 layout or transparent lower third                        |
+| Deliverable       | Start here                                      | Hand off                                                            |
+| ----------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| YouTube thumbnail | [Hook and artwork](#thumbnails)                 | 1280×720 PNG and short video title                                  |
+| Shorts thumbnail  | [Vertical cover](#shorts-thumbnail)             | Separate 2160×3840 PNG or a frame from the cut                      |
+| Horizontal video  | [Opening frame and chapters](#horizontal-video) | 16:9 screen and camera cut with chapters, optional opener           |
+| Short             | [Vertical cut](#shorts-and-end-cards)           | 1080×1920 MP4 with the existing animated captions and one end card  |
+| Boosty            | [Post templates and audiences](#boosty-posts)   | 1280×720 cover, copy, link and access level                         |
+| OBS               | [Browser sources](#obs)                         | Content on the left, Startodel widget above the camera on the right |
 
 These are 360px renders. Select one to open its native PNG.
 
@@ -18,6 +18,19 @@ These are 360px renders. Select one to open its native PNG.
   <a href="../../packages/youtube-brand/assets/boards/timeout-opener.png"><img alt="Opener · Как работает setTimeout" width="360" src="../../packages/youtube-brand/assets/boards/timeout-opener-360.png"></a>
   <a href="../../packages/youtube-brand/assets/boards/worker-lesson.png"><img alt="Lesson stream · Когда нужен Worker?" width="360" src="../../packages/youtube-brand/assets/boards/worker-lesson-360.png"></a>
 </p>
+
+## From stream to cuts
+
+1. **Source** · Start with an authorised local recording or an authorised download of the stream. Keep the original, transcript and working cuts together in a private episode directory outside Git. Note the source URL, language, duration, resolution, frame rate and audio tracks. Check frames at the start, middle and end against the [scene map](#obs). Record any layout changes.
+2. **Transcript** · Use YouTube’s Russian automatic transcript with timestamps if it tracks the recording well. Spot-check the voice against technical terms, code, names, numbers and transitions. Correct only what needs correction. Transcribe missing or unreliable passages from the authorised audio. For captions, align the selected words to the finished cut and reset times to its first frame. Never guess word times from paragraph timestamps.
+3. **Horizontal cuts** · Look for two distinct, useful explanations. One might demonstrate what Startodel does today, another might work through a Node.js Lesson and explain the result. Each needs its own question, demonstration and conclusion. Keep enough context to follow it without the stream. Deliver fewer if a second idea would repeat the first or lack a payoff. Leave subtitles off the picture.
+4. **Shorts** · Select only moments that work alone in about 25–45 seconds including the end card. Start with the question or surprising result, show the evidence and finish the thought. Skip context-dependent fragments and near duplicates. The material determines how many to cut.
+5. **Edit list** · For each candidate record source in/out times, the opening line, what must stay visible, the payoff and intended destination. Check these against playback. Cut on natural speech boundaries. Remove dead air and private material. Keep a mapping from source times to edited times for every join. Save it in `<slug>-cuts.md` beside the private source.
+
+```sh
+cut=../episode
+ffprobe -v error -show_entries format=duration:stream=index,codec_type,width,height,avg_frame_rate,sample_rate,channels,start_time,duration -of json "$cut/source.mp4"
+```
 
 ## Shared assets
 
@@ -36,7 +49,9 @@ d=.screenshots/media/v1
 
 ## Thumbnails
 
-Write a short title that names the topic. Let the hook ask the question the picture sets up. Try two or three variations and compare them at phone size. Only promise what the video demonstrates.
+Write a short, accurate title that names the topic. The hook should add a question or consequence the video resolves. Give each horizontal video a distinct visual concept. A stalled stopwatch can suggest delay, a chip carrying a message can suggest the cost of moving work. Treat the supplied layouts as starting points. Avoid reusing the same composition across releases.
+
+Make two or three generator attempts for the supporting illustration or background alone. Vary the metaphor, framing or scale, keep the light board and reserve space for the hook and face. Judge them at 360px. Discard misleading details, extra accents and weak silhouettes. Finish the chosen composition locally with the original transparent portrait, then the exact light SVG. Keep both out of the generator. A full-frame background belongs in the editor. The CLI accepts transparent subject layers on its flat board.
 
 | Video title                   | Thumbnail hook  | Short title     |
 | ----------------------------- | --------------- | --------------- |
@@ -68,7 +83,7 @@ pnpm media thumbnail --lines 'Таймер|врёт?' --art ../episode/timer.png
 
 ## Horizontal video
 
-Use an optional full-frame opener with a short series label and up to three lines of sentence-case type. Return to the recorded screen and camera for the explanation. Keep the horizontal excerpt clear of vertical captions.
+Lead with the point of the excerpt. Use an optional full-frame opener with a short series label and up to three lines. For the explanation retain the screen at left and webcam at bottom right. Replace only the live widget at top right with the chapter. Leave the horizontal cut free of burned-in subtitles. Preview every transition and compare the screen and camera against the source.
 
 ```sh
 pnpm media opener --lines 'Как работает|setTimeout' --art timer --label Node.js --out "$d/timeout-opener.png"
@@ -102,7 +117,7 @@ Review the still, then replace `--still` and its path with `--out "$cut/lesson-c
 
 <a href="../../packages/youtube-brand/assets/boards/timer-short-thumbnail.png"><img alt="9:16 illustration variant · Таймер врёт?" width="360" src="../../packages/youtube-brand/assets/boards/timer-short-thumbnail-360.png"></a>
 
-The 9:16 cover is a separate still. Use a two to four word hook across at most two lines. Choose one large [unchanged portrait](#private-layers) with a single copper disc behind it, or one illustration for the public example. Aim for a transparent 2016×2400 portrait or larger. At 2160×3840 the logo starts at (192, 256), the hook stays within x = 192–1904 and y = 528–1360, and the full portrait fits 2016×2400 at (72, 1440), bottom aligned. Check the face and hook at 360×640.
+The 9:16 cover is a separate still. Use a hook of two to four words across at most two lines. Choose one large [unchanged portrait](#private-layers) with a single copper disc behind it, or one illustration for the public example. Aim for a transparent 2016×2400 portrait or larger. At 2160×3840 the logo starts at (192, 256), the hook stays within x = 192–1904 and y = 528–1360, and the full portrait fits 2016×2400 at (72, 1440), bottom aligned. Check the face and hook at 360×640.
 
 ```sh
 pnpm media short-thumbnail --lines 'Таймер|врёт?' --art timer --out "$d/timer-short-thumbnail.png"
@@ -113,7 +128,7 @@ pnpm media short-thumbnail --lines 'Таймер|врёт?' --portrait ../episod
 
 ## Boosty posts
 
-Choose the source first. A cover label does not set permissions. Verify the audience in Boosty and the link against the source before handoff. **No Shorts on Boosty.**
+Choose the source first. Use the access levels below unless the channel owner has explicitly revised them. A cover label does not set permissions. Verify the audience in Boosty and the link against the source before handoff. **No Shorts on Boosty.**
 
 | Source                  | Audience and timing                                                                                                         | Suggested post body                                                                                                |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -131,23 +146,39 @@ pnpm media dev-stream --lines 'Что тормозит|редактор?' --art 
 
 ## OBS
 
-Use the [layout](../../packages/youtube-brand/assets/overlays/layout.html) as a 1920×1080 Browser Source below the live sources. Place the screen at (24, 24), 1416×860, the camera at (1460, 24), 436×320 and chat at (1460, 364), 436×520. Reserve the bottom row for the current Topic, Track and GitHub.
+The [alignment guide](../../packages/youtube-brand/assets/overlays/layout.html) marks three edge-to-edge slots. The right column contains the real [Startodel study widget](../adr/0022-stream-overlay-layout.md#update-live-study-widget-550) above the webcam. No chat, footer or lower third in the default scene. These are the chapter template dimensions. Confirm them on the actual recording before editing.
 
-Use the [lower third](../../packages/youtube-brand/assets/overlays/lower-third.html) above a separate full-screen scene. It covers the bottom 150px. The full light logo is inline. Keep the original directory structure for the local fonts. For a custom lesson, serve just the assets locally and set the Browser Source URL to `http://127.0.0.1:8765/overlays/lower-third.html?lesson=Event%20loop`. The dark product capture at `/overlay` follows [ADR 0022](../adr/0022-stream-overlay-layout.md).
+| Canvas    | Content at (0, 0) | Widget, then chapter | Webcam                 |
+| --------- | ----------------- | -------------------- | ---------------------- |
+| 1280×720  | 936×720           | 344×464 at (936, 0)  | 344×256 at (936, 464)  |
+| 1920×1080 | 1404×1080         | 516×696 at (1404, 0) | 516×384 at (1404, 696) |
+
+1. Serve the assets locally with the command below. Add `http://127.0.0.1:8765/overlays/layout.html` as a bottom Browser Source at the full canvas size. The guide labels each slot. It loads no viewer data. Add the screen capture and camera as separate sources above it. Use top-left alignment and the table coordinates. Crop the source to fit without stretching.
+2. For the widget, add a separate Browser Source with `https://startodel.com/ru/overlay?demo=1` (English `/overlay?demo=1`). Set its browser viewport to **387×522**, then scale uniformly to the widget slot, **8/9** at 720p or **4/3** at 1080p. Both are 43:58. A 344×464 browser viewport clips the header. The generic 380×720 capture in ADR 0022 has different proportions.
+3. Change the guide URL to `http://127.0.0.1:8765/overlays/layout.html#live` to hide all labels behind the transparent widget. Check its header, activity and lower edge above the camera. During an authorised live setup remove `?demo=1` from the **widget** URL. Confirm the live state and updates, and keep the guide server running. Never broadcast demo data as live activity.
+4. For an optional lower third on a **separate full-screen scene**, use `http://127.0.0.1:8765/overlays/lower-third.html?lesson=Event%20loop` at 1920×1080. It occupies the bottom 150px and embeds the full light logo. Keep the local fonts beside the overlays.
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1 --directory packages/youtube-brand/assets
 ```
 
-## Review and handoff
+## Final review
 
-Run the [local example](../../packages/youtube-brand/examples/media.mjs) with Chromium installed. It renders a neutral camera and code frame with the actual caption at 0.7s, the Node.js end card and both OBS files, including the lesson query. Compare `short`, `endcard`, `layout` and `lower-third` in `.screenshots/media/` with their 360px counterparts. Use `ffmpeg` and `ffprobe` for MP4s.
+Run the [local example](../../packages/youtube-brand/examples/media.mjs) with Chromium, a [local lab database](../../CONTRIBUTING.md#development-machine) and a production build. It uses the actual Lesson showcase and `/ru/overlay?demo=1` with a neutral camera. Compare `layout`, `layout-720`, the `-guide` frames, `lower-third`, `short` and `endcard` in `.screenshots/media/` with their 360px counterparts.
 
 ```sh
+pnpm build
 node packages/youtube-brand/examples/media.mjs
 pnpm exec vp test run packages/youtube-brand
 ```
 
 - **Native** · Check the complete logo against the product SVG, original layers against the source and the screen crop against the recording. Check accents, descenders, edges and alpha. Inspect the OBS bar over real footage.
 - **360px** · Read the hook once at actual size. Recognise the subject, see the whole face and read the access label without zooming. Keep controls clear. Shorten text or change the artwork if the eye has to search. OBS operator labels can be small, so keep essential viewer copy in the video itself.
-- **Handoff** · Include source timecodes, title, thumbnail, finished cut, matched post if eligible, and both proof sizes. Record anything still unverified. Keep private media private. Rendering does not authorise publishing or privacy changes.
+- **Playback** · Watch the exported file from the first frame through the last with headphones and on a phone. Check the opening motion and hook, every crop, readable code, unobstructed face, word sync, audio transitions and complete ending. Check `ffprobe` for dimensions, frame rate, audio, start times and durations. Apply the [join and loudness checks](YOUTUBE.md#final-video-checks). Fix clipping, drift or silence before handoff.
+
+## Schedule and handoff
+
+- **Metadata** · Prepare a short accurate title, complementary hook, description with a verified destination, relevant tags, language and audience settings, thumbnail or frame time, and a suggested pinned comment. For a horizontal clip include useful chapter times relative to the cut. Keep private recording links out of public copy.
+- **Calendar** · Inspect existing scheduled and public releases in the channel’s time zone. Count existing slots first. At most **three Shorts and two horizontal videos per day**. Leave slots empty when appropriate. Prefer evenings, give the strongest piece to Saturday and use Sunday last. These are Nick’s observations about this channel. Check current performance before proposing changes.
+- **Approval** · Deliver the source timecodes, final files and checks, metadata, intended visibility, proposed local times and any eligible Boosty post. Record unresolved issues. Preparing the kit authorises no upload, publication or visibility change. Keep existing scheduled and published videos untouched unless explicitly instructed.
+- **Release** · Only with authorisation, verify the actual channel, available controls, processing state, date, time zone and visibility before and after scheduling. Once the watch page is public, verify the public link and pin the approved comment if enabled. Only then share an eligible horizontal excerpt with everyone on Boosty. If a control is missing or a release is delayed, record that and hold the dependent step.

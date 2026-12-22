@@ -33,7 +33,7 @@ The Landing is a story of numbered chapters. Add an idea to it as a `UiChapter` 
 
 Interface for roadmap features is built ahead of them and shown at `/design/planned`. Build such a feature from those components. [The planned components](docs/design/PLANNED.md) lists them by issue.
 
-Start with the [media kit](docs/design/MEDIA.md) for YouTube, Boosty and OBS. Choose the format and audience, render with `packages/youtube-brand` and inspect the native and 360px outputs. Keep personal portraits and their composites outside the repository. Follow [YouTube content](docs/design/YOUTUBE.md) for the existing captions and end cards.
+Start with the [media kit](docs/design/MEDIA.md) for YouTube, Boosty and OBS. Follow the [production workflow](docs/design/MEDIA.md#from-stream-to-cuts) from an authorised recording to selected cuts, then [review the schedule and handoff](docs/design/MEDIA.md#schedule-and-handoff). Render with `packages/youtube-brand` and inspect native and 360px outputs. Never publish or reschedule without authorisation. Keep personal portraits and their composites outside the repository. Follow [YouTube content](docs/design/YOUTUBE.md) for the existing captions and end cards.
 
 ## Commands
 
