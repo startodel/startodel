@@ -50,15 +50,15 @@ pnpm media thumbnail --lines 'Worker|быстрее?' --art worker --out "$d/wor
 
 Use `|` for an intentional line break. Keep one or two lines, with the last in copper. Leave identifiers intact. The renderer measures the bundled type and rejects lines that would need less than 72px (about 20px at 360px).
 
-**Safe areas** in 1280×720 coordinates, from the top left. The logo starts at (64, 56) at 56px high. Text occupies x = 64–648. Artwork fits a 544px square at (672, 80). Keep the bottom-right 256×96 clear of meaningful detail for the player duration. The opener scales this layout by 1.5.
+**Safe areas** in 1280×720 coordinates, from the top left. The logo starts at (64, 56) at 56px high. Text occupies x = 64–648. A single illustration fits a 544px square at (672, 80). Keep the bottom-right 256×96 clear of meaningful detail for the player duration. The opener scales this layout by 1.5.
 
 ### Private layers
 
 Keep original portraits, intermediate files, composites and proofs **outside this public MIT repository**, including its ignored directories. The CLI checks real paths for custom inputs and their output directory. Never include these images in issues, PRs or fixtures.
 
 1. Choose an original transparent portrait with an expression that fits the question. If the right expression is missing, request another photo. Never submit the portrait to a generator, reconstruct the person, retouch, mirror, crop, recolour or redraw it.
-2. Generate any supporting graphic **separately**. For example, ask for a single mechanical stopwatch in flat ink and copper on a transparent background. Exclude text, logos, people, lighting effects and shadows. Leave space where the portrait will sit. Reject extra subjects. Use the original illustration alone if the two compete.
-3. Supply a transparent PNG with both clear and visible pixels, at least 544px on the long edge. Aim for 1088×1088 artwork and a tightly framed 1088×1328 portrait or larger. The renderer keeps the complete original, scales uniformly and anchors the portrait at the bottom of x = 672–1216, y = 56–720. It draws the portrait last. Keep only the torso in the duration area.
+2. Generate any supporting graphic **separately**. For example, ask for a single mechanical stopwatch in flat ink and copper on a transparent background. Exclude text, logos, people, lighting effects and shadows. Keep the key detail on the left, clear of the portrait. Reject extra subjects. Use the original illustration alone if the two compete.
+3. Supply a transparent PNG with both clear and visible pixels, at least 544px on the long edge. Aim for 1088×1088 artwork and a tightly framed 1088×1328 portrait or larger. The renderer keeps the complete original and scales it uniformly. A solo portrait fits x = 672–1216, y = 56–720. With both layers, the illustration fits a 320px square at (672, 64) and the portrait fits x = 824–1264, y = 176–720. The portrait always sits at the bottom, drawn last. Keep only the torso in the duration area.
 
 With the supplied files in a private sibling directory, replace the example paths as needed. Omit `--art` to use only the portrait or `--portrait` to use only the artwork.
 

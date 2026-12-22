@@ -88,18 +88,20 @@ test("bad copy, overflow and missing layers stop the render", async () => {
   ).rejects.toThrow("--label");
 });
 
-test("a tall portrait scales uniformly to the bottom, above the entire art layer", async () => {
+test("a tall portrait scales uniformly and leaves the supporting graphic visible", async () => {
   ensureFonts();
   const pen = createPen(1280, 720);
   const draw = vi.spyOn(pen, "drawImage");
   const logo = await loadImage(official);
-  const portrait = createPen(800, 1328).image();
+  const portrait = createPen(800, 1088).image();
   const art = createPen(1088, 544).image();
   drawBoard(pen, thumbnail, { logo, art, portrait });
   expect(draw.mock.calls.slice(1)).toEqual([
-    [art, 672, 216, 544, 272],
-    [portrait, 744, 56, 400, 664],
+    [art, 672, 144, 320, 160],
+    [portrait, 844, 176, 400, 544],
   ]);
+  drawBoard(pen, thumbnail, { logo, portrait: createPen(800, 1328).image() });
+  expect(draw.mock.calls.at(-1)?.slice(1)).toEqual([744, 56, 400, 664]);
 });
 
 test("the 9:16 Short cover keeps one subject and a two to four word hook", async () => {
@@ -133,9 +135,9 @@ test("the CLI places an external cutout intact over separate artwork and protect
       { stdio: "pipe" },
     );
   try {
-    const sample = createPen(544, 664);
+    const sample = createPen(880, 1088);
     sample.fillStyle = "#316891";
-    sample.fillRect(40, 100, 464, 564);
+    sample.fillRect(40, 100, 800, 988);
     sample.clearRect(100, 200, 320, 320);
     const original = sample.png();
     writeFileSync(file("portrait"), original);
@@ -154,7 +156,12 @@ test("the CLI places an external cutout intact over separate artwork and protect
       0,
       0,
     );
-    expected.drawImage(sample.image(), 672, 56);
+    expected.ctx.imageSmoothingQuality = "high";
+    expected.fillStyle = BOARD;
+    expected.fillRect(672, 80, 544, 544);
+    const art = await loadImage(readFileSync(new URL("../assets/art/worker.svg", import.meta.url)));
+    expected.drawImage(art, 672, 64, 320, 320);
+    expected.drawImage(sample.image(), 824, 176, 440, 544);
     expect(actual.rgba().equals(expected.rgba())).toBe(true);
     expect(() => run("thumbnail", file("portrait"), ...args)).toThrow("EEXIST");
     expect(readFileSync(file("portrait")).equals(original)).toBe(true);

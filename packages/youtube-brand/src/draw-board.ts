@@ -140,8 +140,12 @@ export function drawBoard(pen: Pen, copy: BoardCopy, { logo, art, portrait }: Bo
     if (copy.kind === "opener") byline(pen, copy.label);
     else if (copy.kind !== "thumbnail" && copy.kind !== "short-thumbnail")
       byline(pen, POST_LABELS[copy.kind]);
-    if (art) contain(pen, art, 672, 80, 544, 544);
-    if (portrait) contain(pen, portrait, 672, 56, 544, 664, true);
+    if (art && portrait) {
+      // Keep the subject of the illustration beside the face, behind the original portrait.
+      contain(pen, art, 672, 64, 320, 320);
+      contain(pen, portrait, 824, 176, 440, 544, true);
+    } else if (art) contain(pen, art, 672, 80, 544, 544);
+    else if (portrait) contain(pen, portrait, 672, 56, 544, 664, true);
   } finally {
     pen.restore();
   }
