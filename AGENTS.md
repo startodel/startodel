@@ -33,7 +33,7 @@ The Landing is a story of numbered chapters. Add an idea to it as a `UiChapter` 
 
 Interface for roadmap features is built ahead of them and shown at `/design/planned`. Build such a feature from those components. [The planned components](docs/design/PLANNED.md) lists them by issue.
 
-Follow [YouTube content](docs/design/YOUTUBE.md) for captions, end cards, thumbnails and OBS overlays. Render captions and end cards with `@startodel/youtube-brand` in `packages/youtube-brand`.
+Start with the [media kit](docs/design/MEDIA.md) for YouTube, Boosty and OBS. Choose the format and audience, render with `packages/youtube-brand` and inspect the native and 360px outputs. Keep personal portraits and their composites outside the repository. Follow [YouTube content](docs/design/YOUTUBE.md) for the existing captions and end cards.
 
 ## Commands
 
@@ -56,6 +56,7 @@ Screenshots are local review artifacts. Write them under the gitignored `.screen
 - `pnpm test` runs unit tests and, with `DATABASE_URL_TEST` set, builds the app and runs the database and HTTP suites. `pnpm shots` also uses `DATABASE_URL_TEST` and needs a production build.
 - `pnpm exec vp test run apps/runner apps/web/test/runner.test.ts` runs the Runner and server client tests. The sandbox suites skip unless you set `RUNNER_TEST_ENGINE` on a dedicated test host. See [Runner deployment and tests](docs/deploy.md#runner).
 - `pnpm exec youtube-brand --help` lists the caption, end card and video join commands.
+- `pnpm media --help` lists the thumbnail, video opener and post templates.
 - `pnpm build` builds the web app for production.
 - `docker build -t startodel:local .` builds the production image.
 

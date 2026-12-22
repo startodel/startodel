@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 600 600">
+  <title>Code running on a separate processor</title>
+  <g stroke="#141413" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <g stroke-width="10">
+      <path d="M86 82v54l77 77M24 226h58l110 110M32 343h60l96 96v95M39 430h61l41-41h80M189 139V34M325 66v67M465 19v55l-65 65M416 286l157-157M410 416l120 120M340 450v48l67 67M260 466v107"/>
+      <path d="M132 273H74l-45 45M261 23v70M416 173l84-84h72M448 358h73l49 49M158 463l-62 62H42M356 414l92 92h25" stroke="#b34312"/>
+      <g fill="#f3f0e8">
+        <circle cx="86" cy="82" r="14"/><circle cx="189" cy="34" r="14"/>
+        <circle cx="325" cy="66" r="14"/><circle cx="465" cy="19" r="12"/>
+        <circle cx="32" cy="343" r="14"/><circle cx="188" cy="534" r="14"/>
+        <circle cx="407" cy="565" r="14"/><circle cx="530" cy="536" r="14"/>
+        <circle cx="573" cy="129" r="14"/>
+      </g>
+      <g fill="#b34312" stroke="none">
+        <circle cx="261" cy="23" r="17"/><circle cx="572" cy="89" r="17"/>
+        <circle cx="570" cy="407" r="17"/><circle cx="42" cy="525" r="17"/>
+      </g>
+    </g>
+    <g transform="rotate(-12 302 290)" stroke-width="11">
+      <rect x="118" y="132" width="352" height="352" rx="34" fill="#141413"/>
+      <rect x="132" y="114" width="352" height="352" rx="34" fill="#f3f0e8"/>
+      <path d="M176 142h264M176 438h264M160 163v254M456 163v254" stroke-width="19" stroke-dasharray="8 24" stroke-linecap="butt"/>
+      <rect x="184" y="166" width="248" height="248" rx="13" fill="#b34312"/>
+      <path d="M260 249l-45 41 45 41M356 249l45 41-45 41M326 214l-36 152" stroke="#ffffff" stroke-width="22"/>
+    </g>
+  </g>
+</svg>
