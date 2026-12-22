@@ -2,7 +2,7 @@
 
 Use the light board for captions, end cards, thumbnails and OBS overlays. Keep the palette flat and avoid purple, gradients, glow and glass effects.
 
-The TypeScript kit in `packages/youtube-brand` renders captions and end cards. It draws on a Canvas2D surface (`Pen`) and uses `ffmpeg` and `ffprobe` for video.
+The TypeScript kit in `packages/youtube-brand` renders [horizontal chapter rails](#horizontal-excerpts), captions and end cards. It draws on a Canvas2D surface (`Pen`) and uses `ffmpeg` and `ffprobe` for video.
 
 The public capture page at `/overlay` keeps the product dark theme under [ADR 0022](../adr/0022-stream-overlay-layout.md). For a light OBS layout, use the HTML files in the kit.
 
@@ -26,12 +26,45 @@ Supporting neutrals on the end card only: hairline `#d9d4c7`, grid `#cdc7b8`, se
 | ----------------------------- | --------------------------------- | ------------------------------------------ |
 | Montserrat Black              | `Montserrat-Black.ttf`            | Uppercase captions                         |
 | Montserrat ExtraBold          | `Montserrat-ExtraBold.ttf`        | Thumbnail display, when Black is too heavy |
-| Martian Mono Condensed Bold   | `MartianMono-CondensedBold.ttf`   | Wordmark                                   |
+| Martian Mono Condensed Bold   | `MartianMono-CondensedBold.ttf`   | End-card wordmark, chapter label & number  |
 | Martian Mono Condensed Medium | `MartianMono-CondensedMedium.ttf` | Labels and the end-card tag                |
 | Onest ExtraBold               | `Onest-ExtraBold.ttf`             | End-card headlines, overlay titles         |
 | Onest SemiBold                | `Onest-SemiBold.ttf`              | End-card button                            |
 
 The product wordmark stays lowercase Martian Mono. Captions are uppercase Montserrat Black. Do not set captions in Literata.
+
+## Horizontal excerpts
+
+For a livestream excerpt, keep one idea visible beside the screen. Run from the repository root after `pnpm install`. Change the layout and chapter copy for each cut.
+
+```sh
+pnpm exec youtube-brand chapter --layout 1280x720 --label Глава --ordinal 1 --title "Цикл событий" --still chapter.png
+```
+
+Place the PNG at the frame origin at 100% for the duration of the chapter. The screen and camera are transparent. The command only writes a still. For a dedicated OBS image source, add `--rail-only` and place that PNG at the rail origin instead.
+
+| Layout      | Screen at (0, 0) | Rail                 | Camera                 |
+| ----------- | ---------------- | -------------------- | ---------------------- |
+| `1280x720`  | 936×720          | 344×464 at (936, 0)  | 344×256 at (936, 464)  |
+| `1920x1080` | 1404×1080        | 516×696 at (1404, 0) | 516×384 at (1404, 696) |
+
+Check a still from the recording first. If the camera or screen falls outside its rectangle, set the crops in the editor before adding the overlay. Both layouts render from the same 1032×1392 master.
+
+Use the complete light [product logo](../../apps/web/public/brand/logo.svg). Its 189×32 viewBox includes the copper tile, white trace, gap and outlined wordmark. Keep the SVG intact. The old 1024px square export puts a 416px orange trace on a dark tile. In a 44px slot that leaves just 18px for the trace, while a separately typed URL crowds the row. When the product export changes, copy it byte for byte to [the kit](../../packages/youtube-brand/assets/brand/logo.svg) and refresh the PNGs.
+
+Set a short label such as `Глава` and an ordinal from 1 to 99. The copper strip connects them with the trace from the chapter heading in the product. Give the Onest headline one thought in sentence case. At a 360px player width the rail is only 97px wide. Check that the headline reads at a glance. The renderer balances up to four lines, keeps identifiers and units together and rejects copy that would need type below 36px at 720p. Shorten the copy if it does not fit.
+
+### Ready rails
+
+These are native PNGs for the positions above. Select a rail to open it at export size.
+
+<p>
+  <a href="../../packages/youtube-brand/assets/chapters/loop-720.png"><img alt="Цикл событий · 720p" width="31%" src="../../packages/youtube-brand/assets/chapters/loop-720.png"></a>
+  <a href="../../packages/youtube-brand/assets/chapters/timer-1080.png"><img alt="Почему таймер ждёт 50 мс · 1080p" width="31%" src="../../packages/youtube-brand/assets/chapters/timer-1080.png"></a>
+  <a href="../../packages/youtube-brand/assets/chapters/code-1080.png"><img alt="Как работает Promise.all · 1080p" width="31%" src="../../packages/youtube-brand/assets/chapters/code-1080.png"></a>
+</p>
+
+For a full-frame review, use the [local lab](../../CONTRIBUTING.md#development-lab) with Chromium and a production build. Run `node packages/youtube-brand/examples/chapters.mjs`. It captures the actual Track Graph, Lesson and Comparison Block from the design showcase and marks camera space with a matte. Inspect `.screenshots/chapters/*-frame.png` at native size and `*-360.png` at phone size. Keep screenshots local.
 
 ## Vertical video
 
