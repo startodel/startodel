@@ -783,6 +783,15 @@ export function readingHttpTests(
           await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const footer = page.locator(".lesson-end");
         const mark = footer.getByRole("button", { name: en.lesson.markRead, exact: true });
+        expect(await mark.getAttribute("aria-describedby")).toBeNull();
+        expect(await footer.evaluate((el) => getComputedStyle(el).borderBlockStartWidth)).toBe(
+          "0px",
+        );
+        expect(
+          await page
+            .locator(".lesson__end")
+            .evaluate((el) => getComputedStyle(el).borderBlockStartWidth),
+        ).toBe("1px");
         expect(await footer.locator(".lesson-end__review").count()).toBe(0);
         const firstPost = page.waitForResponse(
           (response) =>
@@ -877,6 +886,9 @@ export function readingHttpTests(
         await mark.click();
         const verify = footer.getByRole("button", { name: en.lesson.verifyRead, exact: true });
         await verify.waitFor();
+        const alert = footer.getByRole("alert");
+        expect(await alert.innerText()).toContain(en.lesson.verifyReadError);
+        expect(await verify.getAttribute("aria-describedby")).toBe(await alert.getAttribute("id"));
         expect(await modal.count()).toBe(0);
         await verify.click();
         await footer.locator(".lesson-end__status").waitFor();

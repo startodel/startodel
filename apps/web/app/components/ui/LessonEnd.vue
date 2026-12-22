@@ -7,7 +7,7 @@ const props = defineProps<{
   marking?: boolean;
 }>();
 const emit = defineEmits<{ advance: [target: "next"] }>();
-const hintId = useId();
+const errorId = useId();
 const nav = useTemplateRef("nav");
 const completion = useTemplateRef("completion");
 let retryFocused = false;
@@ -42,14 +42,14 @@ watch(
 <template>
   <nav ref="nav" class="lesson-end" :aria-label="$t('topic.lessons')">
     <template v-if="action.marks">
-      <p :id="hintId" class="lesson-end__hint">{{ $t("lesson.markHint") }}</p>
       <div class="lesson-end__actions">
         <UiButton
           class="lesson-end__mark"
           data-mark-read
           variant="primary"
+          typography="reading"
           icon="check"
-          :aria-describedby="hintId"
+          :aria-describedby="failed ? errorId : undefined"
           :loading="marking"
           :disabled="marking"
           @click="mark"
@@ -60,6 +60,7 @@ watch(
       </div>
       <UiNotice
         v-if="failed"
+        :id="errorId"
         class="lesson-end__error"
         tone="danger"
         :title="failed === 'verify' ? $t('lesson.verifyReadError') : $t('lesson.readError')"
@@ -101,8 +102,6 @@ watch(
 <style scoped>
 .lesson-end {
   container: lesson-end / inline-size;
-  border-block-start: 1px solid var(--s-line);
-  padding-block-start: var(--s-4);
   color: var(--s-muted);
   font-size: var(--s-text-sm);
   overflow-wrap: anywhere;
@@ -172,10 +171,6 @@ watch(
 }
 .lesson-end__next:hover:not(:disabled) .lesson-end__arrow {
   background: var(--s-copper-hover);
-}
-.lesson-end__hint {
-  margin: 0 0 var(--s-3);
-  font-size: 0.875rem;
 }
 .lesson-end__actions {
   display: flex;
