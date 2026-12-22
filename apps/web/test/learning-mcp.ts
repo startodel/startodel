@@ -31,6 +31,7 @@ import type { Database } from "@startodel/db";
 import { forUser as baseForUser, signInWithGitHub } from "@startodel/db";
 import { recordTermsAcceptance } from "../../../packages/db/src/terms-acceptance.ts";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vite-plus/test";
+import * as flagship from "./flagship-fixture";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
@@ -382,7 +383,7 @@ export function learningMcpTests(
       expectedOutput: "Worker ready\n",
     };
 
-    async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
+    async function runnerClient(perMinute = "100", authorPerMinute = "100") {
       const fake = await fakeRunner();
       onTestFinished(() => fake.close());
       const appSecret = randomUUID();
@@ -395,7 +396,11 @@ export function learningMcpTests(
       });
       onTestFinished(() => app.close());
       const author = await connect(undefined, app.origin);
-      const { call } = author;
+      return { fake, app, appSecret, author, call: author.call };
+    }
+
+    async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
+      const { fake, app, appSecret, author, call } = await runnerClient(perMinute, authorPerMinute);
       const track = await call("create_track", {
         title: "Output",
         slug: fixtureIdentity("output"),
@@ -3097,6 +3102,274 @@ export function learningMcpTests(
       });
       expect(fake.requests).toHaveLength(4);
     }, 20000);
+
+    test("flagship requires current evidence of transfer even with perfect technical checks", async () => {
+      const { fake, call } = await runnerClient();
+      const { lessons, exercises, assessment, defaultsLesson, clarity, strong } = flagship;
+      const { id: trackId } = await call("create_track", {
+        title: "Defaults",
+        language: "en",
+        slug: fixtureIdentity("defaults"),
+        description: "Choose a safe retry count when a request omits a field.",
+        audience: "Developers reading an options object for the first time.",
+      });
+      const ref = { trackId };
+      const score = () => call("get_track_scorecard", ref);
+      const audit = async (): Promise<
+        NonNullable<Awaited<ReturnType<ReturnType<typeof forUser>["getTrackAudit"]>>>
+      > => call("get_track_audit", ref);
+      const topics = await call("upsert_topics", {
+        language: "en",
+        topics: [
+          {
+            slug: "absence",
+            title: "Missing input",
+            objectives: [
+              "Identify an omitted field",
+              "Interpret null",
+              "Preserve a supplied count",
+            ],
+          },
+          {
+            slug: "defaults",
+            title: "Defaults",
+            objectives: ["Choose a fallback", "Apply the profile", "Trace the lookup order"],
+          },
+        ],
+      });
+      await call("add_edges", { edges: [{ from: "absence", to: "defaults" }] });
+      await call("attach_topics_to_track", { ...ref, slugs: ["absence", "defaults"] });
+      await call("update_track", {
+        id: trackId,
+        translation: {
+          language: "ru",
+          title: "Значения по умолчанию",
+          description: "Выберите число повторов, если в запросе отсутствует поле.",
+          audience: "Разработчики, которые впервые читают объект параметров.",
+        },
+      });
+      await call("update_topic", {
+        id: topics.absence,
+        language: "ru",
+        title: "Нет данных",
+        objectives: ["Найти пропущенное поле", "Объяснить null", "Сохранить заданное число"],
+      });
+      await call("update_topic", {
+        id: topics.defaults,
+        language: "ru",
+        title: "Выбор значения",
+        objectives: ["Выбрать запасное значение", "Применить профиль", "Проследить порядок поиска"],
+      });
+      const ids: string[] = [];
+      for (const { topic, title, translated, blocks } of lessons) {
+        const { id, revision } = await call("create_lesson", {
+          topic,
+          title,
+          blocks: blocks(false),
+        });
+        ids.push(id);
+        await call("update_lesson", {
+          id,
+          expectedRevision: revision,
+          language: "ru",
+          title: translated,
+          blocks: blocks(true),
+        });
+      }
+      const lessonId = ids[1]!;
+      await call("update_track", { id: trackId, availableLanguages: ["en", "ru"] });
+      for (const [i, { title, translated, task }] of exercises.entries()) {
+        const { id } = await call("create_track_exercise", {
+          ...ref,
+          unlockedBy: [i < 2 ? lessonId : ids[3]],
+          body: {
+            ...task,
+            type: "exercise",
+            difficulty: "easy",
+            capstone: false,
+            introduction: title,
+            statement: {
+              goal: title,
+              estimatedMinutes: 3,
+              requirements: [],
+              constraints: [],
+              examples: [],
+            },
+            hints: [
+              { tier: "nudge", text: "Look at the request." },
+              { tier: "concept", text: "Decide whether the field is present." },
+              { tier: "near-solution", text: "Trace which source supplies the value." },
+            ],
+            explanation: "Use the next source if a field is missing.",
+          },
+          translation: {
+            language: "ru",
+            exercise: {
+              title: translated,
+              ...(task.acceptedAnswers && { acceptedAnswers: task.acceptedAnswers }),
+              ...(task.items && {
+                items: task.items.map(({ id }, index) => ({
+                  id,
+                  text: ["Запрос", "Профиль", "Система"][index],
+                })),
+              }),
+            },
+          },
+        });
+        if (task.kind === "predict") fake.replies.push({ stdout: "10\n" });
+        await call("validate_exercise", { exerciseId: id });
+      }
+      async function verify() {
+        fake.replies.push({ stdout: "0\n" });
+        const report = await call("check_track", { ...ref, recheck: true });
+        expect(report.issues).toEqual([]);
+        expect(report.outputChecks).toMatchObject({ matched: 1, cached: 0, pending: 0 });
+        expect(fake.requests.at(-1)?.files[0]?.content).toBe(defaultsLesson(false)[0].code);
+        return report.lessonStructure;
+      }
+      async function inspect() {
+        const { id: runId } = await call("start_audit_run", ref);
+        const { subjects, lessons, exercises } = await audit();
+        await call("record_block_audits", {
+          runId,
+          audits: [
+            ...lessons.flatMap(({ id, blocks }) =>
+              blocks.map(({ blockId, hash }) => ({ lessonId: id, blockId, hash, level: "green" })),
+            ),
+            ...exercises.map(({ exerciseId, hash }) => ({ exerciseId, hash, level: "green" })),
+          ],
+        });
+        await call("record_subject_audits", {
+          runId,
+          audits: [
+            { kind: "track_text", trackId, hash: subjects.track!.currentHash },
+            { kind: "track_flow", trackId, hash: subjects.trackFlow.currentHash },
+            ...subjects.topics.map((t) => ({
+              kind: "topic_summary",
+              topicId: t.topicId,
+              hash: t.currentHash,
+            })),
+            ...subjects.topicFlows.map((t) => ({
+              kind: "topic_flow",
+              topicId: t.topicId,
+              hash: t.currentHash,
+            })),
+            ...subjects.lessons.map((l) => ({
+              kind: "lesson_flow",
+              lessonId: l.lessonId,
+              hash: l.flow!.currentHash,
+            })),
+          ].map((target) => ({ ...target, level: "green" })),
+        });
+        return runId;
+      }
+      async function grade(runId: string, repaired: boolean, selected = ids) {
+        const content = await call("get_track_content", ref);
+        const originals = content.topics.flatMap(
+          (t: { lessons: { id: string; revision: number; rubricHash: string }[] }) => t.lessons,
+        );
+        await call("record_lesson_rubrics", {
+          runId,
+          rubrics: selected.map((id) => {
+            const index = ids.indexOf(id);
+            const { revision, rubricHash } = originals[index];
+            return {
+              lessonId: id,
+              revision,
+              hash: rubricHash,
+              rubric: assessment(index, repaired),
+            };
+          }),
+        });
+      }
+
+      const structure = await verify();
+      const first = await inspect();
+      expect((await audit()).inviteReady).toBe(true);
+      expect(await score()).toMatchObject({
+        tier: "invite_ready",
+        overallScore: 94,
+        uncappedScore: 100,
+        editorial: { lessonCounts: { missing: 4 }, trackStatus: "missing" },
+      });
+      await grade(first, false);
+      await call("finish_audit_run", { runId: first, rubric: strong });
+      const weak = await score();
+      expect(weak).toMatchObject({
+        tier: "invite_ready",
+        overallScore: 94,
+        uncappedScore: 100,
+        editorial: {
+          rubricScope: "original",
+          lessonCounts: { current: 4, weak: 1 },
+          trackStatus: "current",
+        },
+        nextActions: [
+          {
+            code: "lesson_rubric_weak",
+            lessonId,
+            axis: "clarity",
+            score: 2,
+            ...clarity,
+            suggestedTool: "edit_lesson_blocks",
+          },
+          { lessonId, axis: "practice", score: 2, blockId: "check" },
+        ],
+      });
+      const [, rule, check] = defaultsLesson(true);
+      const expectedRevision = (await audit()).lessons[1]!.revision;
+      const patch = {
+        lessonId,
+        expectedRevision,
+        ops: [
+          { op: "patch", blockId: "rule", set: { markdown: rule.markdown } },
+          { op: "patch", blockId: "check", set: { "questions[0]": check.questions[0] } },
+        ],
+      };
+      await call("edit_lesson_blocks", { ...patch, dryRun: true });
+      expect(await score()).toEqual(weak);
+      const edit = await call("edit_lesson_blocks", patch);
+      expect((await score()).editorial).toMatchObject({
+        lessonCounts: { stale: 3, current: 1, weak: 0 },
+        trackStatus: "stale",
+      });
+      const status = await call("get_translation_status", ref);
+      expect(status.lessons[1].languages).toContainEqual(
+        expect.objectContaining({ language: "ru", status: "stale" }),
+      );
+      await call("update_lesson", {
+        id: lessonId,
+        language: "ru",
+        expectedRevision: edit.revision,
+        title: lessons[1]!.translated,
+        blocks: defaultsLesson(true, true),
+      });
+      expect(await verify()).toEqual(structure);
+      const partial = await inspect();
+      await grade(partial, true, [lessonId]);
+      await call("finish_audit_run", { runId: partial });
+      expect(await score()).toMatchObject({
+        tier: "invite_ready",
+        overallScore: 94,
+        dimensions: weak.dimensions,
+        editorial: { lessonCounts: { current: 2, stale: 2 }, trackStatus: "stale" },
+      });
+      const fresh = await call("start_audit_run", ref);
+      await grade(fresh.id, true, ids.slice(2));
+      expect((await score()).nextActions).toMatchObject([{ code: "track_rubric_stale" }]);
+      await call("finish_audit_run", { runId: fresh.id, rubric: strong });
+      expect(await score()).toMatchObject({
+        tier: "flagship",
+        overallScore: 100,
+        dimensions: weak.dimensions,
+        nextActions: [],
+        editorial: {
+          lessonCounts: { current: 4, stale: 0, weak: 0 },
+          trackStatus: "current",
+          issues: [],
+        },
+      });
+    }, 30000);
 
     test("Track scorecard is owner-only and reads current proofs without contacting the Runner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
@@ -6679,7 +6952,7 @@ export function learningMcpTests(
       );
     });
 
-    test("an audit rubric survives the owner MCP round trip without changing the scorecard", async () => {
+    test("a historical Track rubric survives the owner MCP round trip without earning credit", async () => {
       const { call, client, user } = await connect();
       const { track } = await createFlagSource(environment().db, user.id);
       const ref = { trackId: track.id };
@@ -6721,7 +6994,13 @@ export function learningMcpTests(
         stale: true,
         staleReason: "content_changed",
       });
-      expect(await call("get_track_scorecard", ref)).toEqual(score);
+      expect(score.editorial.trackStatus).toBe("missing");
+      expect(await call("get_track_scorecard", ref)).toMatchObject({
+        tier: score.tier,
+        dimensions: score.dimensions,
+        overallScore: score.overallScore,
+        editorial: { trackStatus: "stale" },
+      });
     });
 
     test("a green partial re-audit cannot revive a previous Track or Lesson grade", async () => {

@@ -172,6 +172,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     return {
       report,
       topics: loaded.topics,
+      edges: loaded.graph.edges,
       trackId: loaded.graph.track.id,
       track: loaded.graph.track,
       exercises,

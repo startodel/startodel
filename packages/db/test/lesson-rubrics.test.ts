@@ -180,10 +180,14 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     const shared = await author.createTrack({ title: "Query plans", audience: "DBAs" });
     await author.attachTopics(shared.id, [topic.slug]);
     const peer = async () => (await author.getTrackAudit(shared.id))!;
+    const coverage = async (id: string) =>
+      (await author.getTrackScorecard(id))!.editorial.lessonCounts;
     const run = await start();
     await author.recordLessonRubrics(run, [first, second]);
     await author.finishAuditRun(run);
     expect((await peer()).lessonRubrics.counts.missing).toBe(2);
+    expect(await coverage(shared.id)).toMatchObject({ missing: 2, current: 0 });
+    expect(await coverage(track.id)).toMatchObject({ missing: 0, current: 2 });
     const theirRun = (await author.startAuditRun(shared.id))!.id;
     await expect(author.recordLessonRubrics(theirRun, [first])).rejects.toThrow(/hash/);
     const same = entry((await peer()).lessons[0]!);
@@ -191,7 +195,10 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     await author.finishAuditRun(theirRun);
     await author.createTrackExercise(track.id, { body: explanation, unlockedBy: [first.lessonId] });
     expect((await report()).lessons[0]!.rubric).toMatchObject({ status: "current", clarity: 5 });
+    expect(await coverage(track.id)).toMatchObject({ current: 2 });
     await author.updateTrack(track.id, { audience: "Experts" });
+    expect(await coverage(track.id)).toMatchObject({ stale: 2, current: 0 });
+    expect(await coverage(shared.id)).toMatchObject({ current: 1, missing: 1, stale: 0 });
     expect((await report()).lessonRubrics.counts.stale).toBe(2);
     expect((await peer()).lessons[0]!.rubric).toMatchObject({ status: "current", clarity: 4 });
     await author.updateTrack(track.id, { audience: "New analysts" });
@@ -311,6 +318,19 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     const later = current.lessons.find((l) => l.id === downstream.id)!;
     expect(later.revision).toBe(downstream.revision);
     expect(later.rubric).not.toHaveProperty("clarity");
+    const score = (await author.getTrackScorecard(track.id))!;
+    expect(score.editorial).toMatchObject({
+      trackStatus: "stale",
+      lessonCounts: { current: 2, stale: 3, missing: 0, weak: 0 },
+      issues: [
+        ...["Plan choice", "indexes", "planning"].map((title) => ({
+          code: "lesson_rubric_stale",
+          lessonId: original.lessons.find((l) => l.title === title)!.id,
+          suggestedTool: "record_lesson_rubrics",
+        })),
+        { code: "track_rubric_stale", suggestedTool: "finish_audit_run" },
+      ],
+    });
   });
 
   test("editing a Translation does not change or inherit the original assessment", async () => {

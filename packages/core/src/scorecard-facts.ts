@@ -332,8 +332,23 @@ function collectContent(
   }
   return modeRepairs;
 }
-function collectAudit(s: Facts, audit: TrackScorecardInput["audit"]) {
-  for (const item of audit.items) {
+function collectAudit(s: Facts, { audit, track, topics }: TrackScorecardInput) {
+  // The DB reader emits all these flows, including unchecked ones. An omitted
+  // flow in a partial input must never look like full green coverage.
+  const items = [...audit.items];
+  const subjects = new Set(
+    items.filter((i) => i.group === "subjects").map((i) => i.subject + "/" + i.id),
+  );
+  function requireFlow(targetKind: "track" | "topic", id: string) {
+    const subject = targetKind + "_flow";
+    if (!subjects.has(subject + "/" + id))
+      items.push({ group: "subjects", targetKind, id, subject, level: "unchecked" });
+  }
+  if (s.n("hasLessons")) {
+    requireFlow("track", track.id);
+    for (const topic of topics) requireFlow("topic", topic.id);
+  }
+  for (const item of items) {
     const key = item.group + "GreenPct";
     s.ratio(key, item.level === "green");
     if (item.level === "green") continue;
@@ -560,7 +575,7 @@ export function collectFacts(input: TrackScorecardInput) {
   collectExecution(s, input);
   const coverage = collectPractice(s, input);
   const modeRepairs = collectContent(s, topics, coverage, input.exercises);
-  collectAudit(s, audit);
+  collectAudit(s, input);
   const languages = collectTranslations(s, input);
   collectIssues(s, input, modeRepairs);
   // Any reason for the existing gate which is not an addressable audit or check stays binding.

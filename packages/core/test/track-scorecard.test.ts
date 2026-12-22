@@ -7,6 +7,7 @@ import {
   SCORECARD_RULES as R,
   type TrackScorecardInput as Input,
   type LessonBlocks,
+  type LessonRubricResult,
   type StoredExercise,
   type TrackCheckIssue,
 } from "../src/index.ts";
@@ -80,6 +81,29 @@ const tested = {
     { id: "h", visibility: "hidden" as const, title: "hidden", onFail: "retry" },
   ],
 };
+const strong = { accuracy: 4, clarity: 4, practice: 4, pacing: 4, style: 4 };
+const assessed = {
+  status: "current",
+  currentHash: "a".repeat(64),
+  hash: "a".repeat(64),
+  revision: 1,
+  recordedAt: "2026-01-01T00:00:00Z",
+  runId: "11111111-1111-4111-8111-111111111111",
+  ...strong,
+  weakAxes: [],
+  evidence: {
+    blockId: "quiz",
+    distinction: "Remove the earliest arrival, regardless of size.",
+    changedCase: "A smaller later packet still waits for the first arrival.",
+  },
+  findings: {
+    accuracy: { blockId: "flow", comment: "The arrows preserve arrival order." },
+    clarity: { blockId: "flow", comment: "The arrows point from entry to exit." },
+    practice: { blockId: "quiz", comment: "The question asks which packet leaves." },
+    pacing: { blockId: "quiz", comment: "The ordering question follows the diagram." },
+    style: { blockId: "note", comment: "The same vocabulary describes the queue." },
+  },
+} satisfies LessonRubricResult;
 function fixture(): Input {
   const bodies: StoredExercise[] = [
     structuredClone(tested),
@@ -125,6 +149,8 @@ function fixture(): Input {
     ],
     audit: {
       inviteReady: true,
+      lessons: [{ id: "l", rubric: structuredClone(assessed) }],
+      latestRubric: { ...strong, stale: false },
       items: [
         { group: "blocks", id: "demo", targetKind: "block", subject: "block", level: "green" },
         {
@@ -141,6 +167,7 @@ function fixture(): Input {
           subject: "track_flow",
           level: "green",
         },
+        { group: "subjects", id: "t", targetKind: "topic", subject: "topic_flow", level: "green" },
       ],
     },
     translations: {
@@ -355,6 +382,7 @@ test("tier gates, all hard caps, minimum wins and stable concrete IDs/patches", 
   f.verifications[0]!.status = "failed";
   f.report = { ok: false, issues: [error] };
   f.unpublishedLanguages = ["de"];
+  f.audit.latestRubric = null;
   const a = scoreTrack(f);
   expect(a.blockers.map((b) => b.cap)).toEqual(Object.values(C));
   expect(a).toMatchObject({ tier: "draft", overallScore: C.check_errors });
@@ -473,6 +501,7 @@ test("equal gains sort by dimension, target kind, ID, then stable code", () => {
   // A binding structural cap keeps these repairs at exactly zero points.
   f.report = { ok: false, issues: [error] };
   f.audit.items = [
+    ...f.audit.items.filter((item) => item.group === "subjects"),
     { id: "z", subject: "track_flow", targetKind: "track", group: "subjects", level: "yellow" },
     { id: "b", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
     { id: "a", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
@@ -502,7 +531,7 @@ test("a current green subject and stale green subject cannot both contribute to 
   const f = fixture();
   f.audit.items[2]!.level = "unchecked";
   expect(scoreTrack(f).tier).toBe("invite_ready");
-  expect(byDim(f, "audits").metrics).toMatchObject({ subjectsGreenPct: 0, red: 0, unchecked: 1 });
+  expect(byDim(f, "audits").metrics).toMatchObject({ subjectsGreenPct: 50, red: 0, unchecked: 1 });
 });
 
 test("an unpublished target language caps flagship and points at update_track", () => {
@@ -637,6 +666,7 @@ test("a short Theory Lesson needs no padding or separate Track Exercise", () => 
     blocks: [{ ...prose, markdown: "Add A to the queue and then B. Remove A first." }, quiz()],
   };
   f.topics = [{ ...t, lessons: [intro, practice] }];
+  f.audit.lessons = [intro, practice].map(({ id }) => ({ id, rubric: assessed }));
   f.report = checkTrack({
     topics: ["queue"],
     edges: [],
@@ -692,4 +722,187 @@ test("the same Block id in two Lessons yields one repair per missing prompt", ()
     { code: "missing_prediction", message: expect.stringContaining("Lesson second") },
   ]);
   expect(actions[0]!.estimatedGain).toBe(actions[1]!.estimatedGain);
+});
+
+test("every original Lesson needs all five strong axes, even when every technical measure is perfect", () => {
+  const f = fixture();
+  f.audit.lessons = [{ id: "another", rubric: assessed }];
+  const missing = scoreTrack(f);
+  expect(missing).toMatchObject({
+    tier: "invite_ready",
+    overallScore: 94,
+    uncappedScore: 100,
+    blockers: [{ code: "flagship_needs_rubrics" }],
+    editorial: {
+      minimum: 4,
+      rubricScope: "original",
+      lessonCounts: { current: 0, missing: 1, stale: 0, weak: 0 },
+      trackStatus: "current",
+    },
+    nextActions: [
+      {
+        code: "lesson_rubric_missing",
+        lessonId: "l",
+        axis: "all",
+        suggestedTool: "record_lesson_rubrics",
+      },
+    ],
+  });
+  const high = { accuracy: 5, clarity: 5, practice: 5, pacing: 5, style: 5 };
+  const clarity = {
+    blockId: "flow",
+    nextBlockId: "quiz",
+    comment: "The diagram omits arrival times.",
+    correction: "Label both arrivals before asking about service order.",
+  };
+  const lessons = Array.from({ length: 60 }, (_, i) => ({
+    ...lesson(f),
+    id: i ? "l" + i : "l",
+    position: i,
+  }));
+  f.topics = [{ ...f.topics[0]!, lessons }];
+  f.audit.lessons = lessons.map(({ id }) => ({
+    id,
+    rubric:
+      id === "l59"
+        ? {
+            ...assessed,
+            ...high,
+            clarity: 2,
+            weakAxes: ["clarity"],
+            findings: { ...assessed.findings, clarity },
+          }
+        : { ...assessed, ...high },
+  }));
+  const weak = scoreTrack(f);
+  expect(weak).toMatchObject({
+    tier: "invite_ready",
+    overallScore: 94,
+    uncappedScore: 100,
+    editorial: { lessonCounts: { current: 60, weak: 1 } },
+    nextActions: [
+      {
+        code: "lesson_rubric_weak",
+        lessonId: "l59",
+        axis: "clarity",
+        score: 2,
+        ...clarity,
+        suggestedTool: "edit_lesson_blocks",
+        message: expect.stringContaining(clarity.correction),
+      },
+    ],
+  });
+  expect(weak.dimensions).toEqual(missing.dimensions);
+  f.audit.lessons = lessons.map(({ id }) => ({ id, rubric: assessed }));
+  expect(scoreTrack(f)).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
+});
+
+test("Track grades cannot replace Lesson grades or overcome missing flows", () => {
+  const f = fixture();
+  f.audit.latestRubric = null;
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    overallScore: 94,
+    nextActions: [{ code: "track_rubric_missing", suggestedTool: "finish_audit_run" }],
+  });
+  const grade = { ...strong, pacing: 3, comment: "Service order precedes arrival times." };
+  f.audit.latestRubric = { ...grade, stale: true };
+  expect(scoreTrack(f).editorial.issues).toEqual([
+    { code: "track_rubric_stale", axis: "all", suggestedTool: "finish_audit_run" },
+  ]);
+  f.audit.latestRubric.stale = false;
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    overallScore: 94,
+    nextActions: [{ code: "track_rubric_weak", axis: "pacing", score: 3, comment: grade.comment }],
+  });
+  f.audit.latestRubric = { ...strong, stale: false };
+  for (const flow of ["topic_flow", "track_flow"]) {
+    f.audit.items = clean.audit.items.filter((item) => item.subject !== flow);
+    expect(scoreTrack(f)).toMatchObject({
+      tier: "invite_ready",
+      nextActions: [{ code: "audit_" + flow + "_unchecked" }],
+    });
+  }
+});
+
+test("repairs respect prerequisites, then impact, and all remain visible past the action limit", () => {
+  const f = fixture();
+  const t = f.topics[0]!;
+  const extra = ["dependent", "independent", "prerequisite"].map((id, i) => ({
+    ...t,
+    id,
+    position: i + 1,
+    lessons: [{ ...lesson(f), id }],
+  }));
+  const rest = Array.from({ length: 24 }, (_, i) => ({
+    ...lesson(f),
+    id: "extra" + i,
+    position: i + 1,
+  }));
+  f.topics = [...extra, { ...t, position: 4, lessons: [...rest.reverse(), lesson(f)] }];
+  f.edges = [{ fromTopicId: "prerequisite", toTopicId: "dependent" }];
+  f.audit.items = [...f.audit.items, ...extra.map(({ id }) => ({ ...f.audit.items[3]!, id }))];
+  f.exercises = f.exercises.map((x) => ({
+    ...x,
+    relatedLessons: ["l", ...extra.map((t) => t.id)],
+    unlockedBy: ["dependent"],
+  }));
+  f.audit.latestRubric = null;
+  f.audit.lessons = ["dependent", "independent"].map((id) => ({
+    id,
+    rubric: {
+      ...assessed,
+      clarity: id === "dependent" ? 1 : 2,
+      style: 3,
+      weakAxes: ["clarity", "style"],
+      findings: {
+        ...assessed.findings,
+        clarity: { ...assessed.findings.clarity, correction: "Add times." },
+        style: { ...assessed.findings.style, correction: "Use arrival throughout." },
+      },
+    },
+  }));
+  const card = scoreTrack(f);
+  expect(card.nextActions).toHaveLength(20);
+  expect(card.totalActionCount).toBe(31);
+  expect(card.editorial.issues).toHaveLength(31);
+  expect(card.nextActions.slice(0, 7).map((a) => [a.lessonId, a.axis])).toEqual([
+    ["independent", "clarity"],
+    ["independent", "style"],
+    ["prerequisite", "all"],
+    ["dependent", "clarity"],
+    ["dependent", "style"],
+    ["l", "all"],
+    ["extra0", "all"],
+  ]);
+  expect(card.editorial.issues.at(-2)).toMatchObject({ lessonId: "extra23" });
+  expect(card.editorial.issues.at(-1)).toMatchObject({ code: "track_rubric_missing" });
+  f.topics = [...f.topics].reverse();
+  expect(scoreTrack(f)).toEqual(card);
+});
+
+test("a nonprogramming Track can qualify with Lesson-local practice and no Runner targets", () => {
+  const f = fixture();
+  f.track.description = "Follow the queue at a ticket counter.";
+  f.exercises = f.exercises.slice(1);
+  f.verifications = [];
+  blocks(f, [
+    {
+      ...prose,
+      markdown:
+        "The queue serves the earliest arrival. A smaller group arriving later still waits.",
+    },
+    diagram,
+    quiz(),
+  ]);
+  const result = scoreTrack(f);
+  expect(result.tier).toBe("flagship");
+  expect(result.dimensions.find((d) => d.key === "execution")!.applicable).toBe(false);
+  f.audit.lessons = [];
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    dimensions: result.dimensions,
+    editorial: { lessonCounts: { missing: 1 } },
+  });
 });

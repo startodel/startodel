@@ -143,10 +143,16 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
           return scoreTrack({
             track,
             topics,
+            edges: checked.edges,
             exercises,
             report,
             verifications: verified,
-            audit: { inviteReady: audit.inviteReady, items: auditItems(audit) },
+            audit: {
+              inviteReady: audit.inviteReady,
+              items: auditItems(audit),
+              lessons: audit.lessons,
+              latestRubric: audit.latestRubric,
+            },
             translations,
             targetLanguages,
             unpublishedLanguages,

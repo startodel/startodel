@@ -312,6 +312,9 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     );
     expect(learnerNames).toEqual(expect.arrayContaining(Object.values(SCORECARD_TOOLS)));
     expect(learnerTools.find((tool) => tool.name === "get_track_scorecard")).toMatchObject({
+      description: expect.stringMatching(
+        /every original Lesson and the whole Track.*4\/5.*editorial\.issues/,
+      ),
       annotations: { readOnlyHint: true },
       inputSchema: {
         additionalProperties: false,

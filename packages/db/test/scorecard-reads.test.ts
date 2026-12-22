@@ -35,6 +35,16 @@ test.skipIf(!url)(
         { title: "Queue", blocks: [{ id: "queue", type: "theory", markdown: "Event order." }] },
         "en",
       );
+      const second = (await author.createLesson({
+        topicId: topic.id,
+        title: "Таймер",
+        blocks: [{ id: "timer", type: "theory", markdown: "Отложенный вызов." }],
+      }))!;
+      await author.updateLesson(
+        second.id,
+        { title: "Timer", blocks: [{ id: "timer", type: "theory", markdown: "Delayed call." }] },
+        "en",
+      );
       const preview = async () => {
         queries.length = 0;
         const score = (await author.getTrackScorecard(track.id, {
@@ -43,6 +53,8 @@ test.skipIf(!url)(
         expect(
           queries.filter((q) => q.includes('from "lesson_translations"') && q.includes('"blocks"')),
         ).toHaveLength(1);
+        expect(queries.filter((q) => q.includes('from "lesson_rubrics"'))).toHaveLength(1);
+        expect(score.editorial.lessonCounts.missing).toBe(2);
         return score;
       };
       const multilingual = (score: Awaited<ReturnType<typeof preview>>) =>
