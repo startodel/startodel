@@ -13,6 +13,9 @@ import { sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { trackExercises } from "./schema.ts";
 
+// Discount writes confined to a Translation for both grades and Runner evidence.
+export const originalExerciseRevision = sql<number>`${trackExercises.revision} - ${trackExercises.translationEdits}`;
+
 type Body = TrackExerciseInput["body"];
 type Translation = { language: TranslationLanguage; exercise: ExerciseTranslation };
 type Row = Translation & { sourceHash: string; published: boolean };

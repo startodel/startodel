@@ -6,7 +6,7 @@ import {
   type VerificationItem,
 } from "@startodel/core";
 import type { ExerciseProbe } from "./schema.ts";
-import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
+import { and, eq, exists, gt, inArray, notExists, or, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow } from "./owned.ts";
 import {
@@ -17,7 +17,7 @@ import {
   tracks,
   trackTopics,
 } from "./schema.ts";
-import { ownerBody } from "./exercise-translation.ts";
+import { originalExerciseRevision, ownerBody } from "./exercise-translation.ts";
 
 type Status = "passed" | "failed";
 type Target =
@@ -61,10 +61,10 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       ),
     );
   }
-  async function exercises(trackId: string) {
-    // A newer Step supersedes the whole verdict, even when the Step passed.
-    // Keep the prior result for history. Only a full check can certify it again.
-    const pending = db
+  // Older rows rely on the checkpoint alone. Until their next write, keep
+  // suppressing them on reads, even when the newer Step passed.
+  function newerCheckpoint(connection: Connection) {
+    return connection
       .select({ key: cp.stepKey })
       .from(cp)
       .where(
@@ -75,6 +75,9 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
           gt(cp.updatedAt, cache.verifiedAt),
         ),
       );
+  }
+  const active = sql`${cache.details}->>'superseded' is distinct from 'true'`;
+  async function exercises(trackId: string) {
     const rows = await db
       .select()
       .from(cache)
@@ -83,7 +86,8 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
           owned,
           eq(cache.targetKind, "track_exercise"),
           eq(cache.trackId, trackId),
-          notExists(pending),
+          active,
+          notExists(newerCheckpoint(db)),
         ),
       );
     return new Map(
@@ -113,7 +117,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         trackId: trackExercises.trackId,
         position: trackExercises.position,
         body: trackExercises.body,
-        revision: trackExercises.revision,
+        originalRevision: originalExerciseRevision,
         // Keep PostgreSQL precision across Runner calls, independent of application clocks.
         startedAt: sql<string>`statement_timestamp()::text`,
       })
@@ -157,11 +161,11 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
             eq(trackExercises.userId, ownerId),
             eq(trackExercises.trackId, target.trackId),
             eq(trackExercises.id, target.id),
-            eq(trackExercises.revision, target.revision),
+            eq(originalExerciseRevision, target.originalRevision),
           ),
         )
         .for("update");
-      if (!row || exerciseVerificationHash(row.body) !== target.contentHash) return;
+      if (!row || exerciseVerificationHash(row.body) !== target.contentHash) return false;
       // Read after acquiring the parent lock. A later-started check wins even if
       // the earlier Runner returns last. Only a whole check consumes siblings.
       const start = sql`${target.startedAt}::timestamptz`;
@@ -314,6 +318,24 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         updatedAt: sql`${target.startedAt}::timestamptz`,
       };
       return ifCurrent(target, stepKey, async (tx) => {
+        // Checkpoints are disposable. Retire the matching whole verdict under
+        // the parent lock, including any older verdict whose only evidence of
+        // supersession is about to be cleared or replaced by another hash.
+        await tx
+          .update(cache)
+          .set({
+            details: sql`coalesce(${cache.details}, '{"findings":[]}'::jsonb) || '{"superseded":true}'::jsonb`,
+          })
+          .where(
+            and(
+              owned,
+              eq(cache.targetKind, "track_exercise"),
+              eq(cache.trackId, target.trackId),
+              eq(cache.exerciseId, target.id),
+              active,
+              or(eq(cache.contentHash, target.contentHash), exists(newerCheckpoint(tx))),
+            ),
+          );
         // Replace old checkpoints only when the first new result is ready.
         // A canceled recheck must never uncover a superseded whole pass.
         if (fresh)

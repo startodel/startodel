@@ -3023,10 +3023,14 @@ export function learningMcpTests(
       fake.beforeReply = async () => {
         await owner.deleteTrackExercise(saved.id);
       };
-      expect((await call("validate_exercise", ref)).summary).toMatchObject({
-        passed: 1,
-        cached: 0,
-        pending: 0,
+      expect(await call("validate_exercise", ref)).toMatchObject({
+        summary: { passed: 0, notVerified: 1, cached: 0, pending: 0 },
+        exercises: [
+          {
+            exerciseId: saved.id,
+            findings: [{ code: "exercise_not_verified", reason: "superseded" }],
+          },
+        ],
       });
       expect((await owner.verifications.exercises(ref.trackId)).size).toBe(0);
       fake.beforeReply = undefined;
@@ -4975,7 +4979,7 @@ export function learningMcpTests(
       await call("validate_exercise", target);
       expect((await proof())?.verified).toBe(1);
       const previous = await history();
-      expect(previous).toMatchObject([{ status: "passed" }]);
+      expect(previous).toMatchObject([{ status: "passed", details: null }]);
       fake.replies.push(first, timeout, timeout, timeout);
       const result = await call("validate_exercise", { ...target, recheck: true });
       expect(result.findings[0]).toMatchObject({
@@ -4987,7 +4991,9 @@ export function learningMcpTests(
         (d: { key: string }) => d.key === "execution",
       ).metrics;
       expect(metrics).toMatchObject({ exercisesVerifiedPct: 0, exercisesFailed: 0 });
-      expect(await history()).toEqual(previous);
+      expect(await history()).toEqual([
+        { ...previous[0], details: { findings: [], superseded: true } },
+      ]);
       const pending = { passed: 0, failed: 0, notVerified: 1, cached: 0 };
       expect((await call("validate_exercise", ref)).summary).toMatchObject(pending);
       const { jobId } = await call("start_track_verification", ref);
@@ -5052,6 +5058,160 @@ export function learningMcpTests(
         );
       },
       20000,
+    );
+
+    test.each(["pass", "failure", "fresh", "legacy", "unchallenged"] as const)(
+      "restoring an Exercise after checking another version respects its prior %s evidence",
+      async (scenario) => {
+        const { fake, call, ref, id, author } = await runnerFixture();
+        const body = predictionBody("Worker ready", "Worker ready");
+        const { id: exerciseId } = await call("create_track_exercise", {
+          ...ref,
+          unlockedBy: [id],
+          body,
+        });
+        const one = { exerciseId };
+        const step = { exerciseId, stepId: "s1" };
+        const proof = async () =>
+          (await forUser(environment().db, author.user.id).verifications.summary(ref.trackId))
+            ?.trackExercises;
+        const wrong = { stdout: "late\n" };
+        const wasFailed = scenario === "failure";
+        if (wasFailed) fake.replies.push({}, wrong);
+        await call("validate_exercise", one);
+        expect((await proof())?.verified).toBe(wasFailed ? 0 : 1);
+        if (scenario !== "unchallenged") {
+          if (!wasFailed) fake.replies.push(wrong);
+          await call("validate_exercise", step);
+          if (scenario === "legacy") {
+            // Before the marker, only the newer checkpoint hid the pass.
+            await environment().db.$client.query(
+              "update runner_verifications set details=null where owner_id=$1 and exercise_id=$2",
+              [author.user.id, exerciseId],
+            );
+          }
+          expect(await proof()).toMatchObject({ verified: 0, failed: wasFailed ? 0 : 1 });
+        }
+
+        await call("update_track_exercise", { ...one, body: predictionBody("B", "Worker ready") });
+        if (scenario === "fresh") {
+          // A fresh pass clears s1 before its own s1 has an outcome.
+          fake.statusAt.set(fake.requests.length + 2, 429);
+          expect((await call("validate_exercise", { ...ref, recheck: true })).reason).toBe(
+            "runner_rate_limited",
+          );
+        } else {
+          await call("validate_exercise", step);
+        }
+        await call("update_track_exercise", { ...one, body });
+        const before = fake.requests.length;
+        if (scenario === "unchallenged") {
+          expect((await call("validate_exercise", ref)).summary).toMatchObject({
+            cached: 1,
+            passed: 1,
+          });
+          expect(fake.requests).toHaveLength(before);
+          return;
+        }
+        expect(await proof()).toEqual({ verified: 0, failed: 0, unverified: 1 });
+        if (!wasFailed) fake.replies.push({}, wrong);
+        expect((await call("validate_exercise", ref)).summary).toMatchObject({
+          cached: 0,
+          failed: wasFailed ? 0 : 1,
+          passed: wasFailed ? 1 : 0,
+        });
+        expect(fake.requests).toHaveLength(before + 2);
+        expect((await call("validate_exercise", { ...one, recheck: true })).findings).toEqual([]);
+        expect((await proof())?.verified).toBe(1);
+      },
+      20000,
+    );
+
+    test.each(["Step", "whole"] as const)(
+      "in-flight %s outcomes survive a Translation but report discarded original versions",
+      async (scope) => {
+        const { fake, call, ref, id, author } = await runnerFixture();
+        const body = predictionBody("Worker ready", "Worker ready");
+        const { id: exerciseId } = await call("create_track_exercise", {
+          ...ref,
+          unlockedBy: [id],
+          body,
+        });
+        const one = { exerciseId };
+        const target =
+          scope === "Step" ? { exerciseId, stepId: "s1" } : { exerciseId, recheck: true };
+        const proof = async () =>
+          (await forUser(environment().db, author.user.id).verifications.summary(ref.trackId))
+            ?.trackExercises;
+        let revision = 1;
+        const edit = async (original?: typeof body) => {
+          const saved = await call("update_track_exercise", {
+            ...one,
+            expectedRevision: revision,
+            body: original,
+            translation: {
+              language: "ru",
+              exercise: { title: "Задание " + revision, steps: [{ id: "s0" }, { id: "s1" }] },
+            },
+          });
+          expect(saved.revision).toBe(++revision);
+        };
+        const duringRun = async (
+          change: () => Promise<void>,
+          reply: (typeof fake.replies)[number],
+        ) => {
+          if (scope === "whole") fake.replies.push({});
+          fake.replies.push(reply);
+          fake.beforeReply = async () => {
+            if (fake.replies.length !== 1) return;
+            fake.beforeReply = undefined;
+            await change();
+          };
+          const result = await call("validate_exercise", target);
+          expect(fake.beforeReply).toBeUndefined();
+          return result.findings;
+        };
+
+        await edit();
+        await call("validate_exercise", one);
+        expect((await proof())?.verified).toBe(1);
+        expect(await duringRun(edit, { stdout: "late\n" })).toMatchObject([
+          { code: "exercise_solution_fails_checks" },
+        ]);
+        expect((await proof())?.failed).toBe(1);
+        expect((await call("validate_exercise", ref)).summary).toMatchObject({
+          failed: 1,
+          cached: scope === "whole" ? 1 : 0,
+        });
+        expect(await duringRun(edit, {})).toEqual([]);
+        expect((await proof())?.verified).toBe(scope === "whole" ? 1 : 0);
+        expect((await call("validate_exercise", ref)).summary.passed).toBe(1);
+        const timeout = await duringRun(edit, { status: "timeout", exitCode: null, stdout: "" });
+        expect(timeout.map((f: { reason: string }) => f.reason)).toEqual(["timeout", "timeout"]);
+        expect((await proof())?.unverified).toBe(1);
+        const n = fake.requests.length;
+        expect((await call("validate_exercise", ref)).summary).toMatchObject({
+          cached: 0,
+          passed: 1,
+        });
+        expect(fake.requests).toHaveLength(n + (scope === "whole" ? 1 : 2));
+
+        const discarded = expect.objectContaining({
+          code: "exercise_not_verified",
+          reason: "superseded",
+        });
+        const undo = async () => {
+          await edit({ ...body, introduction: "Changed original" });
+          await edit(body);
+        };
+        expect(await duringRun(undo, { stdout: "late\n" })).toContainEqual(discarded);
+        const remove = async () => {
+          await call("delete_track_exercise", { ...one, expectedRevision: revision });
+        };
+        expect(await duringRun(remove, {})).toContainEqual(discarded);
+        expect(await proof()).toEqual({ verified: 0, failed: 0, unverified: 0 });
+      },
+      25000,
     );
 
     test("an old Step finishing after an Exercise edit cannot evict new-version evidence", async () => {
