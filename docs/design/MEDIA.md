@@ -11,6 +11,8 @@ Start with the [recording and transcript](#from-stream-to-cuts). Choose a format
 | Boosty            | [Post templates and audiences](#boosty-posts)   | 1280×720 cover, copy, link and access level                         |
 | OBS               | [Browser sources](#obs)                         | Content on the left, Startodel widget above the camera on the right |
 
+**Before any YouTube thumbnail upload or replacement, [show Nick the options and wait for his choice](#thumbnail-approval).** This applies to both horizontal videos and Shorts.
+
 These are 360px renders. Select one to open its native PNG.
 
 <p>
@@ -51,7 +53,9 @@ d=.screenshots/media/v1
 
 Write a short, accurate title that names the topic. The hook should add a question or consequence the video resolves. Give each horizontal video a distinct visual concept. A stalled stopwatch can suggest delay, a chip carrying a message can suggest the cost of moving work. Treat the supplied layouts as starting points. Avoid reusing the same composition across releases.
 
-Make two or three generator attempts for the supporting illustration or background alone. Vary the metaphor, framing or scale, keep the light board and reserve space for the hook and face. Judge them at 360px. Discard misleading details, extra accents and weak silhouettes. Finish the chosen composition locally with the original transparent portrait, then the exact light SVG. Keep both out of the generator. A full-frame background belongs in the editor. The CLI accepts transparent subject layers on its flat board.
+Choose a pose whose gaze or gesture connects with the subject. For example, a glance towards a stalled stopwatch can direct the viewer to the hand. Plan the hook, subject, face and logo as one composition. Make two or three generator attempts for the supporting scene alone. Describe the intended interaction and leave space for the pose. Vary the idea, framing or scale. Keep the original photo and logo out of the generator.
+
+Finish each variant locally. The CLI accepts transparent layers on its flat board. For a custom scene, use an editor to place the unchanged portrait and the [exact light SVG](../../apps/web/public/brand/logo.svg). Align the logo with a meaningful element, such as the label area of the illustrated object. Keep it complete and legible. Reject a floating corner logo, an invented mark or a photo and graphic that look unrelated before showing anything to Nick.
 
 | Video title                   | Thumbnail hook  | Short title     |
 | ----------------------------- | --------------- | --------------- |
@@ -65,11 +69,19 @@ pnpm media thumbnail --lines 'Worker|быстрее?' --art worker --out "$d/wor
 
 Use `|` for an intentional line break. Keep one or two lines, with the last in copper. Leave identifiers intact. The renderer measures the bundled type and rejects lines that would need less than 72px (about 20px at 360px).
 
-**Safe areas** in 1280×720 coordinates, from the top left. The logo starts at (64, 56) at 56px high. Text occupies x = 64–648. A single illustration fits a 544px square at (672, 80). Keep the bottom-right 256×96 clear of meaningful detail for the player duration. The opener scales this layout by 1.5.
+**Template coordinates** in 1280×720 pixels, from the top left. The sample logo starts at (64, 56) at 56px high. Text occupies x = 64–648. A single illustration fits a 544px square at (672, 80). Keep the bottom-right 256×96 clear of meaningful detail for the player duration. The opener scales this layout by 1.5.
+
+### Thumbnail approval
+
+1. **Present a choice privately.** For each video, show Nick distinct, finished options labelled A, B and so on. Usually offer two or three for a horizontal video. Include the full image and a 360px proof of each. For Shorts, show simple vertical variants or candidate frames with timestamps. Recommend one and briefly explain why it reads best on a phone.
+2. **Stop and wait.** Nick must explicitly select or approve the exact thumbnail for that video before anyone uploads or replaces it in YouTube Studio, or sets a Shorts frame in the mobile app. Draft files, silence and approval of the video itself do not count. If the design changes, show the revised options again.
+3. **Use only the approved version.** Record the video, choice and filename or frame time in the handoff. Follow the [release authorisation](#schedule-and-handoff) separately. Leave scheduled and published thumbnails untouched unless Nick explicitly requests the replacement and approves the new choice.
 
 ### Private layers
 
 Keep original portraits, intermediate files, composites and proofs **outside this public MIT repository**, including its ignored directories. The CLI checks real paths for custom inputs and their output directory. Never include these images in issues, PRs or fixtures.
+
+Only move and uniformly scale the original portrait. If a cutout ends abruptly, place that edge flush with the frame or cover it with a natural foreground element in the editor, such as the rim of the stopwatch. Keep the original layer intact. Avoid arbitrary divider lines or bars.
 
 1. Choose an original transparent portrait with an expression that fits the question. If the right expression is missing, request another photo. Never submit the portrait to a generator, reconstruct the person, retouch, mirror, crop, recolour or redraw it.
 2. Generate any supporting graphic **separately**. For example, ask for a single mechanical stopwatch in flat ink and copper on a transparent background. Exclude text, logos, people, lighting effects and shadows. Keep the key detail on the left, clear of the portrait. Reject extra subjects. Use the original illustration alone if the two compete.
@@ -124,7 +136,7 @@ pnpm media short-thumbnail --lines 'Таймер|врёт?' --art timer --out "$
 pnpm media short-thumbnail --lines 'Таймер|врёт?' --portrait ../episode/portrait.png --out ../episode/timer-short-thumbnail.png
 ```
 
-[YouTube desktop help](https://support.google.com/youtube/answer/72431?co=GENIE.Platform%3DDesktop&hl=en) describes a 9:16 custom thumbnail. Before using it, confirm that the actual channel offers **Upload file** under **Content → Shorts → Thumbnail** for the intended Short. If unavailable, [select a frame from the moving clip in the YouTube mobile app](https://support.google.com/youtube/answer/10343433?hl=en). Record the frame time in the handoff. Do not edit an existing Short to test availability.
+[YouTube desktop help](https://support.google.com/youtube/answer/72431?co=GENIE.Platform%3DDesktop&hl=en) describes a 9:16 custom thumbnail. Confirm that the actual channel offers **Upload file** under **Content → Shorts → Thumbnail** for the intended Short. If unavailable, prepare frames from the moving clip for [mobile frame selection](https://support.google.com/youtube/answer/10343433?hl=en). Both paths require [Nick’s thumbnail approval](#thumbnail-approval) first. Do not edit an existing Short to test availability.
 
 ## Boosty posts
 
@@ -180,5 +192,5 @@ pnpm exec vp test run packages/youtube-brand
 
 - **Metadata** · Prepare a short accurate title, complementary hook, description with a verified destination, relevant tags, language and audience settings, thumbnail or frame time, and a suggested pinned comment. For a horizontal clip include useful chapter times relative to the cut. Keep private recording links out of public copy.
 - **Calendar** · Inspect existing scheduled and public releases in the channel’s time zone. Count existing slots first. At most **three Shorts and two horizontal videos per day**. Leave slots empty when appropriate. Prefer evenings, give the strongest piece to Saturday and use Sunday last. These are Nick’s observations about this channel. Check current performance before proposing changes.
-- **Approval** · Deliver the source timecodes, final files and checks, metadata, intended visibility, proposed local times and any eligible Boosty post. Record unresolved issues. Preparing the kit authorises no upload, publication or visibility change. Keep existing scheduled and published videos untouched unless explicitly instructed.
+- **Approval** · Deliver the source timecodes, final files and checks, metadata, intended visibility, proposed local times and any eligible Boosty post. Record [Nick’s thumbnail choice](#thumbnail-approval) or mark it pending and hold the thumbnail. Record unresolved issues. Preparing the kit authorises no upload, publication or visibility change. Keep existing scheduled and published videos untouched unless explicitly instructed.
 - **Release** · Only with authorisation, verify the actual channel, available controls, processing state, date, time zone and visibility before and after scheduling. Once the watch page is public, verify the public link and pin the approved comment if enabled. Only then share an eligible horizontal excerpt with everyone on Boosty. If a control is missing or a release is delayed, record that and hold the dependent step.
