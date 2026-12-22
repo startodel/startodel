@@ -11,7 +11,7 @@ import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { exerciseSequence, type ExerciseAuditHash } from "./track-exercise-audits.ts";
 import { edgesFor } from "./catalog.ts";
 import type { Connection } from "./index.ts";
-import { ownedId } from "./owned.ts";
+import { ownedId, type Transaction } from "./owned.ts";
 import { auditRuns, lessons, subjectAudits, topics, tracks, trackTopics } from "./schema.ts";
 
 export function memberLessons(
@@ -24,6 +24,9 @@ export function memberLessons(
   return db
     .select({
       id: lessons.id,
+      revision: lessons.revision,
+      language: lessons.language,
+      position: lessons.position,
       topicId: lessons.topicId,
       title: lessons.title,
       blocks: lessons.blocks,
@@ -48,6 +51,9 @@ export function auditTrackText(db: Connection, ownerId: string, trackId: string)
   return db
     .select({
       id: tracks.id,
+      revision: tracks.revision,
+      language: tracks.language,
+      sources: tracks.sources,
       title: tracks.title,
       description: tracks.description,
       audience: tracks.audience,
@@ -60,6 +66,8 @@ export function auditTopics(db: Connection, ownerId: string, trackId: string, id
   return db
     .select({
       id: topics.id,
+      revision: topics.revision,
+      language: topics.language,
       slug: topics.slug,
       position: trackTopics.position,
       title: topics.title,
@@ -187,6 +195,25 @@ export async function subjectVerdicts(
   };
 }
 
+// Consistent with Exercise audits and cascading deletes: lock the Track
+// before its Run, then recheck the Run in case a concurrent finish won.
+export async function lockAuditContext(
+  tx: Transaction,
+  ownerId: string,
+  runId: string,
+  lock: "update" | "share",
+) {
+  const ownRun = and(eq(auditRuns.id, runId), eq(auditRuns.ownerId, ownerId));
+  const [parent] = await tx.select({ trackId: auditRuns.trackId }).from(auditRuns).where(ownRun);
+  if (!parent) return;
+  const [track] = await auditTrackText(tx, ownerId, parent.trackId).for(lock);
+  if (!track) return;
+  const [run] = await tx.select().from(auditRuns).where(ownRun).for("update");
+  if (!run) return;
+  if (run.finishedAt) throw new RangeError("Audit Run is finished");
+  return { run, track };
+}
+
 export function recordSubjectAudits(
   db: Connection,
   ownerId: string,
@@ -195,23 +222,15 @@ export function recordSubjectAudits(
   exerciseAuditHash: ExerciseAuditHash,
 ) {
   return db.transaction(async (tx) => {
-    const [run] = await tx
-      .select()
-      .from(auditRuns)
-      .where(and(eq(auditRuns.ownerId, ownerId), eq(auditRuns.id, runId)))
-      .for("update");
-    if (!run) return;
-    if (run.finishedAt) throw new RangeError("Audit Run is finished");
+    const trackFlow = Array.isArray(input) && input.some((a) => a?.kind === "track_flow");
+    const context = await lockAuditContext(tx, ownerId, runId, trackFlow ? "update" : "share");
+    if (!context) return;
+    const { run, track } = context;
     const audits = SubjectAudit.array().nonempty().parse(input);
-    const trackFlow = audits.some((a) => a.kind === "track_flow");
     const requestedFlows = new Set(
       audits.flatMap((a) => (a.kind === "topic_flow" ? [a.topicId] : [])),
     );
     // Parent locks also exclude new memberships, Lessons and TopicEdges via their FKs.
-    const [track] = await auditTrackText(tx, ownerId, run.trackId).for(
-      trackFlow ? "update" : "share",
-    );
-    if (!track) throw new RangeError("Audit Run Track was not found.");
     const topicIds = audits.flatMap((a) => ("topicId" in a ? [a.topicId] : []));
     // Shared Topics can appear in opposite orders. Lock by ID before reading in Track order.
     const locked = auditTopics(tx, ownerId, run.trackId, trackFlow ? undefined : topicIds)

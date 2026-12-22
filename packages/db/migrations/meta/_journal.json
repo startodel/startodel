@@ -407,6 +407,13 @@
       "when": 1797866593905,
       "tag": "0057_practice_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1797939991034,
+      "tag": "0058_lesson_rubrics",
+      "breakpoints": true
     }
   ]
 }

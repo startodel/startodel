@@ -24,6 +24,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "invite_codes",
       "lesson_flags",
       "lesson_progress",
+      "lesson_rubrics",
       "lesson_translations",
       "lessons",
       "mcp_tokens",

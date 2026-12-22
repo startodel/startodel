@@ -1,5 +1,7 @@
 import {
   AuditRubric,
+  summarizeLessonRubrics,
+  type LessonRubricEntry,
   BlockAudit,
   blockHash,
   inviteAuditIssues,
@@ -17,13 +19,18 @@ import {
   type ExerciseAuditHash,
 } from "./track-exercise-audits.ts";
 import { edgesFor } from "./catalog.ts";
+import {
+  auditSnapshot,
+  loadRubricContent,
+  readLessonRubrics,
+  recordLessonRubrics,
+} from "./lesson-rubrics.ts";
 import { trackTopicOrder } from "./track-order.ts";
 import { clarityFlagCounts } from "./flags.ts";
 import { trackChecks } from "./track-check.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { ownedId, referencedRow } from "./owned.ts";
 import {
-  auditTrackText,
   memberLessons,
   auditTopics,
   recordSubjectAudits,
@@ -35,9 +42,11 @@ import {
   blockAudits,
   trackExerciseAudits,
   lessons,
-  trackTopics,
+  lessonRubrics,
   tracks,
 } from "./schema.ts";
+
+const { snapshotHash: _snapshotHash, ...runColumns } = getTableColumns(auditRuns);
 
 type GuideSubject = {
   kind: SubjectAudit["kind"];
@@ -53,6 +62,21 @@ export function auditsForOwner(
   ownerId: string,
   exerciseAuditHash: ExerciseAuditHash,
 ) {
+  const audits = auditQueries(db, ownerId, exerciseAuditHash);
+  return {
+    ...audits,
+    getTrackAudit(trackId: string, checked?: TrackCheckReport) {
+      // The scorecard already supplies its check from a repeatable-read transaction.
+      if (checked) return audits.getTrackAudit(trackId, checked);
+      return db.transaction(
+        (tx) => auditQueries(tx, ownerId, exerciseAuditHash).getTrackAudit(trackId),
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
+  };
+}
+
+function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: ExerciseAuditHash) {
   const ownRun = (id: string) => and(eq(auditRuns.id, id), eq(auditRuns.ownerId, ownerId));
 
   function latestBlockAudits(lessonIds: string[]) {
@@ -99,6 +123,8 @@ export function auditsForOwner(
     lessonBlockAudits,
     subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
       subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds, exerciseAuditHash),
+    recordLessonRubrics: (runId: string, input: LessonRubricEntry[]) =>
+      recordLessonRubrics(db, ownerId, runId, input),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
       recordSubjectAudits(db, ownerId, runId, input, exerciseAuditHash),
     async getGuideAudits(track: Pick<Track, "id" | "title" | "description" | "audience">) {
@@ -236,18 +262,12 @@ export function auditsForOwner(
       return { ...missing, subject, subjectIssues, blockIssues };
     },
     async getTrackAudit(trackId: string, checked?: TrackCheckReport) {
-      const [track] = await auditTrackText(db, ownerId, trackId);
-      if (!track) return;
+      const content = await loadRubricContent(db, ownerId, trackId);
+      if (!content) return;
+      const { track, rows, topicRows, edges, hashes, context } = content;
       const report = checked ?? (await trackChecks(db, ownerId).checkTrack(trackId));
       if (!report) return;
-      const rows = await memberLessons(db, ownerId, trackId).orderBy(
-        trackTopics.position,
-        lessons.position,
-        lessons.id,
-      );
-      const topicRows = await auditTopics(db, ownerId, trackId).orderBy(trackTopicOrder);
       const topicIds = topicRows.map((t) => t.id);
-      const edges = await edgesFor(db, ownerId, topicIds);
       const verdicts = await subjectVerdicts(
         db,
         ownerId,
@@ -296,7 +316,13 @@ export function auditsForOwner(
         }),
         counts,
       };
-      const summary = await lessonBlockAudits(rows);
+      const rubrics = await readLessonRubrics(db, ownerId, track.id, rows, hashes);
+      const summary = (await lessonBlockAudits(rows)).map((lesson, i) => ({
+        ...lesson,
+        topicId: rows[i]!.topicId,
+        revision: rows[i]!.revision,
+        rubric: rubrics[i]!,
+      }));
       const exercises = await exerciseFindings(db, ownerId, trackId, exerciseAuditHash);
       const answers = await countQuestionAnswers(
         db,
@@ -305,7 +331,12 @@ export function auditsForOwner(
       );
       const flags = await clarityFlagCounts(db, ownerId, trackId);
       const [graded] = await db
-        .select({ runId: auditRuns.id, finishedAt: auditRuns.finishedAt, rubric: auditRuns.rubric })
+        .select({
+          runId: auditRuns.id,
+          finishedAt: auditRuns.finishedAt,
+          rubric: auditRuns.rubric,
+          snapshotHash: auditRuns.snapshotHash,
+        })
         .from(auditRuns)
         .where(
           and(
@@ -318,21 +349,24 @@ export function auditsForOwner(
         .orderBy(desc(auditRuns.finishedAt), desc(auditRuns.id))
         .limit(1);
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
-      const currentAuditsGreen =
+      const currentGrade =
+        !!graded?.snapshotHash &&
+        graded.snapshotHash === (await auditSnapshot(db, ownerId, track.id, context, hashes)) &&
         summary.every((lesson) => lesson.blocks.every((block) => block.level === "green")) &&
         exercises.every((exercise) => exercise.level === "green") &&
         counts.yellow === 0 &&
         counts.red === 0 &&
         counts.unchecked === 0;
       return {
+        lessonRubrics: summarizeLessonRubrics(summary),
         latestRubric:
           graded?.finishedAt && graded.rubric
             ? {
                 runId: graded.runId,
                 finishedAt: graded.finishedAt,
                 ...graded.rubric,
-                stale: !currentAuditsGreen,
-                staleReason: currentAuditsGreen ? null : ("content_changed" as const),
+                stale: !currentGrade,
+                staleReason: currentGrade ? null : ("content_changed" as const),
               }
             : null,
         subjects,
@@ -347,15 +381,38 @@ export function auditsForOwner(
       };
     },
     startAuditRun(trackId: string, connectionId?: string) {
-      return referencedRow(
-        db.insert(auditRuns).values({ trackId, ownerId, connectionId }).returning(),
+      // Pin the original content before inspection. Finishing an older run
+      // must never silently sign off a later edit, even after a green recheck.
+      return db.transaction(
+        async (tx) => {
+          const content = await loadRubricContent(tx, ownerId, trackId);
+          if (!content) return;
+          const snapshotHash = await auditSnapshot(
+            tx,
+            ownerId,
+            trackId,
+            content.context,
+            content.hashes,
+          );
+          return referencedRow(
+            tx
+              .insert(auditRuns)
+              .values({ trackId, ownerId, connectionId, snapshotHash })
+              .returning(runColumns),
+          );
+        },
+        { isolationLevel: "repeatable read" },
       );
     },
     async listAuditRuns(trackId: string) {
       if (!(await db.$count(tracks, ownedId(tracks, ownerId, trackId)))) return;
       return db
         .select({
-          ...getTableColumns(auditRuns),
+          ...runColumns,
+          lessonRubricCount: db.$count(
+            lessonRubrics,
+            and(eq(lessonRubrics.ownerId, ownerId), eq(lessonRubrics.runId, auditRuns.id)),
+          ),
           subjectAuditCount: db.$count(
             subjectAudits,
             and(eq(subjectAudits.ownerId, ownerId), eq(subjectAudits.runId, auditRuns.id)),
@@ -370,9 +427,9 @@ export function auditsForOwner(
         .update(auditRuns)
         .set({ finishedAt: sql`clock_timestamp()`, rubric: AuditRubric.optional().parse(rubric) })
         .where(and(ownRun(runId), isNull(auditRuns.finishedAt)))
-        .returning();
+        .returning(runColumns);
       if (closed) return closed;
-      const [existing] = await db.select().from(auditRuns).where(ownRun(runId));
+      const [existing] = await db.select(runColumns).from(auditRuns).where(ownRun(runId));
       if (existing && rubric !== undefined) throw new RangeError("Audit Run is finished");
       return existing;
     },

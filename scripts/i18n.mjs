@@ -85,6 +85,7 @@ const families = {
   "access.": [...visibility, "gated"],
   "visibility.hints.": visibility,
   "invite.": ["unused", "redeemed", "revoked"],
+  "audit.axes.": ["accuracy", "clarity", "practice", "pacing", "style"],
   "audit.level.": ["unchecked", "green", "yellow", "red"],
   "audit.category.": ["facts", "code", "fluff", "gaps", "clarity"],
   "visibility.issues.": [

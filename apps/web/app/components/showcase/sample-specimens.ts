@@ -235,6 +235,11 @@ export function useSampleInviteCodes() {
 }
 
 export const sampleContentAudit = {
+  lessonRubrics: {
+    counts: { current: 1, missing: 0, stale: 0 },
+    axes: [],
+    weakest: [{ lessonId: "queues", minimum: 2, axes: ["clarity" as const] }],
+  },
   inviteReady: false,
   subjects: {
     track: { trackId: "queue-track", checked: true, level: "green" as const },
@@ -271,6 +276,34 @@ export const sampleContentAudit = {
     {
       id: "queues",
       title: "Reading a queue",
+      rubric: {
+        status: "current" as const,
+        weakAxes: ["clarity" as const],
+        currentHash: "sample",
+        hash: "sample",
+        runId: "first",
+        recordedAt: "2026-12-01T10:00:00Z",
+        revision: 1,
+        accuracy: 4,
+        clarity: 2,
+        practice: 4,
+        pacing: 4,
+        style: 5,
+        evidence: {
+          blockId: "example",
+          distinction: "Items leave in arrival order, even when another item joins.",
+          changedCase: "Add C behind A and B. A still leaves first.",
+        },
+        findings: {
+          clarity: {
+            blockId: "example",
+            nextBlockId: "quiz",
+            comment: "Removal on an empty queue is unexplained.",
+            correction: "Show what removal means for an empty queue before asking about it.",
+          },
+        },
+      },
+      learnerFlags: { unclear: 1, tooHard: 0 },
       blocks: [
         { blockId: "example", level: "green" as const },
         {
