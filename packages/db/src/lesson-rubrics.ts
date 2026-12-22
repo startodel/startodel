@@ -7,8 +7,9 @@ import {
   type LessonRubricEntry,
   type LessonRubricResult,
 } from "@startodel/core";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import { originalExerciseRevision } from "./exercise-translation.ts";
 import { externalPrerequisites } from "./external-prerequisites.ts";
 import { edgesFor } from "./catalog.ts";
 import { lessons, lessonRubrics, topics, trackExercises, trackTopics } from "./schema.ts";
@@ -29,7 +30,7 @@ export async function auditSnapshot(
     .select({
       id: trackExercises.id,
       position: trackExercises.position,
-      revision: sql<number>`${trackExercises.revision} - ${trackExercises.translationEdits}`,
+      revision: originalExerciseRevision,
     })
     .from(trackExercises)
     .where(and(eq(trackExercises.userId, ownerId), eq(trackExercises.trackId, trackId)))
