@@ -42,4 +42,5 @@ test.runIf(!!chromePath())(
       await browser.close();
     }
   },
+  30_000,
 );
