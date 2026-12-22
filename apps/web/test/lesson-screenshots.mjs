@@ -6,6 +6,17 @@ import { publishTrack } from "./lab/seed.mjs";
 import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
+export async function checkLessonDivider(page) {
+  const borders = await page
+    .locator(".lesson__end")
+    .evaluate((footer) =>
+      [footer, ...footer.children]
+        .map((el) => getComputedStyle(el).borderBlockStartWidth)
+        .filter((width) => width !== "0px"),
+    );
+  assert.deepEqual(borders, ["1px"], "One hairline separates the Lesson from its footer");
+}
+
 export async function checkFinalFeedback(row, outcome) {
   const feedback = row.locator(".s-quiz__feedback");
   assert.ok((await feedback.locator(".s-quiz__outcome").innerText()).includes(outcome));
@@ -927,7 +938,6 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     const path = prefix + "/lessons/" + lesson.id + "?track=" + track.slug;
     const quiz = page.locator(".s-quiz");
     const footer = page.locator(".lesson__end");
-    const hint = footer.getByText(messages.lesson.markHint, { exact: true });
     const status = footer.getByRole("status");
     const readLabel = messages.lesson.read + " · " + messages.lesson.quizPending;
     const forwardName = messages.lesson.nextLesson + " " + next.title;
@@ -937,7 +947,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     });
     const moment = page.getByRole("dialog", { name: messages.lesson.read, exact: true });
 
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const capture = async (name, locator) => {
         await page.mouse.move(0, 0);
@@ -1006,17 +1016,15 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       );
       assert.equal(await footer.getByRole("button").count(), 1);
       assert.ok(await forwardButton.isEnabled());
-      assert.equal(
-        await forwardButton.getAttribute("aria-describedby"),
-        await hint.getAttribute("id"),
-      );
+      await checkLessonDivider(page);
+      assert.equal(await forwardButton.getAttribute("aria-describedby"), null);
+      assert.equal(await footer.innerText(), messages.lesson.markRead);
       assert.equal(await footer.locator(".lesson-end__next").count(), 0);
       assert.equal(await footer.getByRole("link", { name: forwardName }).count(), 0);
       const navBox = await footer.getByRole("navigation").boundingBox();
       const nextBox = await forwardButton.boundingBox();
-      const hintBox = await hint.boundingBox();
       assert.ok(Math.abs(navBox.x - nextBox.x) <= 1 && nextBox.height >= 44);
-      assert.ok(hintBox.y + hintBox.height <= nextBox.y);
+      assert.equal(nextBox.y, navBox.y);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.equal(await status.count(), 0);
       assert.equal(await forwardButton.evaluate((el) => el.tagName), "BUTTON");
@@ -1025,11 +1033,13 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
 
     const readUrl = new URL("/api/lessons/" + lesson.id + "/read", page.url()).href;
     if (locale === "en") {
+      const idle = await forwardButton.boundingBox();
       await page.route(
         readUrl,
         async (route) => {
           assert.ok(await forwardButton.isDisabled());
           assert.equal(await forwardButton.getAttribute("aria-busy"), "true");
+          assert.equal((await forwardButton.boundingBox()).height, idle.height);
           await route.fulfill({ status: 503 });
         },
         { times: 1 },
@@ -1037,6 +1047,10 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       await forwardButton.focus();
       await page.keyboard.press("Enter");
       await footer.getByRole("alert").getByText(messages.lesson.readError).waitFor();
+      assert.equal(
+        await forwardButton.getAttribute("aria-describedby"),
+        await footer.getByRole("alert").getAttribute("id"),
+      );
       assert.equal(new URL(page.url()).pathname, prefix + "/lessons/" + lesson.id);
       assert.ok(await forwardButton.isEnabled());
       await page.waitForFunction(() => document.activeElement?.hasAttribute("data-mark-read"));
@@ -1059,10 +1073,10 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     assert.equal(await status.count(), 1);
     assert.equal(await footer.getByRole("button").count(), 0);
     assert.ok(await status.getByText(readLabel, { exact: true }).isVisible());
-    assert.equal(await hint.count(), 0);
+    await checkLessonDivider(page);
     assert.equal(await forward.getAttribute("aria-describedby"), null);
     assert.ok((await forward.getAttribute("href")).startsWith(prefix + "/lessons/" + next.id));
-    for (const width of [390, 1440]) {
+    for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await shot(`lesson-footer-read-${locale}-${width}`, { locator: footer });
     }
@@ -1229,7 +1243,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   const quiz = page.locator(".quiz-result");
   await quiz.getByRole("button", { name: ruCopy.quiz.retry }).waitFor();
   assert.match(await quiz.getByRole("heading").innerText(), /2.*3/);
-  const footer = page.locator(".lesson-end");
+  const footer = page.locator(".lesson__end");
   const review = "/ru/reviews/" + events.id + "/practice?track=" + track.slug;
   const reviewName = ruCopy.lesson.reviewDestination.replace("{title}", events.title);
   const status = footer.getByRole("status");
@@ -1247,9 +1261,11 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
       assert.equal(await nextLink.count(), 0);
       assert.equal(await footer.locator(".lesson-end__review").count(), 0);
       const mark = await primary.boundingBox();
-      const hint = await footer.getByText(ruCopy.lesson.markHint).boundingBox();
-      assert.ok(mark.height >= 44 && Math.abs(hint.x - mark.x) <= 1);
-      assert.ok(hint.y + hint.height <= mark.y);
+      await checkLessonDivider(page);
+      const bounds = await footer.boundingBox();
+      assert.ok(mark.height >= 44 && Math.abs(bounds.x - mark.x) <= 1);
+      assert.ok(mark.width <= bounds.width);
+      assert.match(await primary.evaluate((el) => getComputedStyle(el).fontFamily), /Literata/);
       await shot(`lesson-end-unread-ru-${theme}-${width}`, { locator: footer });
     }
   }

@@ -5,6 +5,8 @@ const props = withDefaults(
   defineProps<{
     variant?: "primary" | "secondary" | "ghost" | "danger";
     size?: "sm" | "md" | "lg";
+    /** Use the reading face for actions that conclude a passage. */
+    typography?: "control" | "reading";
     icon?: IconName;
     iconRight?: IconName;
     /** Accessible name for an icon-only button. */
@@ -19,7 +21,7 @@ const props = withDefaults(
     disabled?: boolean;
     block?: boolean;
   }>(),
-  { variant: "secondary", size: "md", type: "button" },
+  { variant: "secondary", size: "md", typography: "control", type: "button" },
 );
 const slots = useSlots();
 const inactive = computed(() => props.disabled || props.loading);
@@ -27,7 +29,12 @@ const classes = computed(() => [
   "s-button",
   "s-button--" + props.variant,
   "s-button--" + props.size,
-  { "s-button--icon": !slots.default, "s-button--block": props.block, "is-loading": props.loading },
+  {
+    "s-button--icon": !slots.default,
+    "s-button--reading": slots.default && props.typography === "reading",
+    "s-button--block": props.block,
+    "is-loading": props.loading,
+  },
 ]);
 </script>
 <template>
@@ -94,6 +101,10 @@ const classes = computed(() => [
   text-wrap: balance;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.s-button--reading {
+  font: 550 var(--s-text-md) / 1.4 var(--s-font-read);
+  letter-spacing: normal;
 }
 .s-button--sm {
   --_h: var(--s-control-sm);

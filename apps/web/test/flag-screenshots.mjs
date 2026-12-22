@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { forUser } from "@startodel/db";
 import { tracks } from "@startodel/db/schema";
+import { checkLessonDivider } from "./lesson-screenshots.mjs";
 
 export async function checkLessonFlags({
   page,
@@ -55,6 +56,7 @@ export async function checkLessonFlags({
   };
   await context.clearCookies();
   await visit(publicPath);
+  await checkLessonDivider(page);
   assert.equal(await page.locator(".s-comments-trigger").count(), 0);
   await signIn("flag-reader");
   const { user } = await (await request.get(origin + "/api/me")).json();
@@ -66,6 +68,7 @@ export async function checkLessonFlags({
     .getByRole("button", { name: "Flag Lesson", exact: true })
     .waitFor();
   await page.locator(".lesson__end").getByRole("link", { name: "Report", exact: true }).waitFor();
+  await checkLessonDivider(page);
   const control = page.locator("#lesson-block-cost .s-comments-trigger");
   await control.focus();
   await page.keyboard.press("Enter");
@@ -80,6 +83,7 @@ export async function checkLessonFlags({
   const end = page.locator(".lesson__end");
   const popover = end.getByRole("button", { name: "Leave feedback for the author", exact: true });
   await popover.waitFor();
+  await checkLessonDivider(page);
   const flags = page.locator(".s-comments-trigger");
   assert.equal(await flags.count(), 3);
   assert.ok(

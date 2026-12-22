@@ -74,6 +74,8 @@ The shadows use two layers each. The two colours per cell follow the layer order
 
 Literata with optical sizing sets display, titles, navigation and reading text. Lesson prose uses 18px at 1.65 line height, with a maximum measure of 66ch. Martian Mono at 100% width sets code, controls, numbers, keyboard hints and short labels, starting at 12px. Both variable families ship with Latin and Cyrillic. The wordmark is lowercase Martian Mono.
 
+`UiButton` defaults to Martian Mono. Use `typography="reading"` for a text action that concludes a passage, such as Finish lesson. It uses Literata at weight 550 with normal letter spacing. The variant, size, focus ring and touch target still come from the button. Compare both styles at `/design/components#specimen-button-typography`.
+
 Use `.s-eyebrow` to introduce a section, a card or a metric. Set the short label in muted uppercase Martian Mono at 12px, weight 560, line height 1.4 and 0.06em tracking. Use `.s-label` for running readouts at 12px, weight 500 and line height 1.3. Keep names, instructions and counts in their original case. Let the title do the work when a label would repeat it.
 
 `UiIcon` reserves a square in the text line. Draw at 16 × 16 with a 1.5-unit rounded stroke. Use solid silhouettes for the star and play symbol. Provider marks retain their fills. Name an icon-only action on its button and hide decorative icons from the accessibility tree.

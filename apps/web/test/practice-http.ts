@@ -216,13 +216,13 @@ export function practiceHttpTests(
       'href="/ru' + trackPath + '"',
     );
     expect(initialQuizForm(lessonPage)).not.toContain("Choose again");
-    expect(lessonPage).toContain(en.lesson.markHint);
+    expect(lessonPage).toContain(en.lesson.markRead);
     expect(lessonPage).not.toContain("s-editor__fallback");
     expect(lessonPage).not.toMatch(/Private explanation|Private solution|class="s-quiz__feedback"/);
     expect((await request("/api/lessons/" + lesson.id + "/read", cookie, "POST")).status).toBe(200);
     const readPage = await page(lessonPath);
     expect(readPage).toContain(en.lesson.read);
-    expect(readPage).not.toContain(en.lesson.markHint);
+    expect(readPage).not.toContain(en.lesson.markRead);
     expect(await page(trackPath)).toContain("is-read");
 
     const grillPath = "/grills/" + grill.id;

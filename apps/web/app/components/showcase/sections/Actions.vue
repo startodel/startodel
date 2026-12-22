@@ -9,6 +9,16 @@
       <UiButton variant="ghost">Skip</UiButton>
       <UiButton variant="danger">Revoke token</UiButton>
     </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-button-typography"
+      label="Button · control and reading typography"
+      note="Use reading typography for an action at the end of a passage. Other controls keep Martian Mono."
+    >
+      <UiButton variant="primary" icon="check">{{ $t("lesson.markRead") }}</UiButton>
+      <UiButton variant="primary" typography="reading" icon="check">{{
+        $t("lesson.markRead")
+      }}</UiButton>
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-button-sizes" label="Button · sizes and icons">
       <UiButton size="sm" icon="plus">Small</UiButton>
       <UiButton icon="copy">Medium</UiButton>
