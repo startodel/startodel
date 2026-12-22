@@ -104,6 +104,15 @@ const assessed = {
     style: { blockId: "note", comment: "The same vocabulary describes the queue." },
   },
 } satisfies LessonRubricResult;
+function greenExercise({ id }: { id: string }) {
+  return {
+    group: "exercises",
+    id,
+    targetKind: "exercise",
+    subject: "exercise",
+    level: "green",
+  } as const;
+}
 function fixture(): Input {
   const bodies: StoredExercise[] = [
     structuredClone(tested),
@@ -154,13 +163,6 @@ function fixture(): Input {
       items: [
         { group: "blocks", id: "demo", targetKind: "block", subject: "block", level: "green" },
         {
-          group: "exercises",
-          id: "x0",
-          targetKind: "exercise",
-          subject: "exercise",
-          level: "green",
-        },
-        {
           group: "subjects",
           id: "track",
           targetKind: "track",
@@ -168,6 +170,7 @@ function fixture(): Input {
           level: "green",
         },
         { group: "subjects", id: "t", targetKind: "topic", subject: "topic_flow", level: "green" },
+        ...exercises.map(greenExercise),
       ],
     },
     translations: {
@@ -244,21 +247,6 @@ const cases: [string, string, (f: Input) => void][] = [
   ["structure", "warning", (f) => f.report.issues.push(warning)],
   ["execution", "failed Exercise proof", (f) => (f.verifications[1]!.status = "failed")],
   ["execution", "missing output proof", (f) => (f.verifications[0]!.status = "unverified")],
-  [
-    "practice",
-    "Topic without Exercise",
-    (f) => {
-      for (const x of f.exercises) x.unlockedBy = [];
-    },
-  ],
-  ["practice", "Step kind variety", (f) => (f.exercises = f.exercises.slice(0, 3))],
-  [
-    "practice",
-    "easy ramp",
-    (f) => {
-      for (const x of f.exercises) x.body = { ...x.body, difficulty: "hard" } as StoredExercise;
-    },
-  ],
   [
     "practice",
     "both Check visibilities",
@@ -345,6 +333,78 @@ describe("metric defects", () => {
       expect(a.dimensions.filter((d) => d.score < 100).map((d) => d.key)).toEqual([key]);
     });
 });
+test("practice evidence cannot be diluted by adding unrelated tasks", () => {
+  const f = fixture();
+  const write = f.exercises[0]!;
+  write.body = { ...tested, hints: hint().slice(1) };
+  const broken = byDim(f, "practice");
+  expect(broken.passed).toBe(false);
+  expect(scoreTrack(f).nextActions).toMatchObject([
+    { targetId: write.id, code: "exercise_missing_hint", dimension: "practice" },
+  ]);
+  f.exercises = [
+    ...f.exercises,
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ...f.exercises[1]!,
+      id: "more-" + i,
+    })),
+  ];
+  f.audit.items = [...f.audit.items, ...f.exercises.slice(4).map(greenExercise)];
+  const padded = scoreTrack(f);
+  expect(byDim(f, "practice").metrics.exercisesWithThreeHintsPct).toBeGreaterThan(90);
+  expect(byDim(f, "practice").score).toBe(broken.score);
+  expect(padded.tier).toBe("invite_ready");
+  write.body = tested;
+  expect(padded.nextActions[0]!.estimatedGain).toBe(
+    scoreTrack(f).overallScore - padded.overallScore,
+  );
+});
+
+test("omitted Exercise evidence cannot masquerade as verified and green", () => {
+  const f = fixture();
+  f.verifications = f.verifications.filter((item) => item.kind !== "exercise");
+  f.audit.items = f.audit.items.filter((item) => item.id !== "x1");
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    blockers: [{ code: "execution_incomplete" }],
+    nextActions: [
+      { code: "exercise_unverified", targetId: "x0", suggestedTool: "validate_exercise" },
+      { code: "audit_exercise_unchecked", targetId: "x1", suggestedTool: "get_track_audit" },
+    ],
+  });
+});
+
+test("no independent practice yields one Track review without changing the invitation gate", () => {
+  const f = fixture();
+  f.exercises = [];
+  f.verifications = f.verifications.filter((item) => item.kind !== "exercise");
+  f.audit.items = f.audit.items.filter((item) => item.group !== "exercises");
+  expect(byDim(f, "practice")).toMatchObject({
+    applicable: true,
+    score: 0,
+    metrics: {
+      topicsWithExercisePct: 0,
+      kindsCovered: 0,
+      hasEasyEntry: 0,
+      exercisesWithThreeHintsPct: null,
+      exercisesWithVisibleAndHiddenPct: null,
+    },
+  });
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    blockers: [],
+    nextActions: [
+      {
+        dimension: "practice",
+        targetKind: "track",
+        code: "no_independent_practice",
+        suggestedTool: "get_track_audit",
+        estimatedGain: 0,
+      },
+    ],
+  });
+});
+
 test("warning counters contribute to their own dimension as well as the static report", () => {
   const f = fixture();
   for (let i = 0; i < 4; i++)
@@ -457,12 +517,15 @@ test("remove exactly one gap: promotes the gate and estimates the actual capped 
 });
 test("budgeted action list is stable under shuffled input, including same-ID and same-code ties", () => {
   const f = fixture();
-  f.verifications = Array.from({ length: 24 }, (_, i) => ({
-    kind: "output",
-    id: "repeat",
-    lessonId: "lesson-" + String(i).padStart(2, "0"),
-    status: "unverified",
-  }));
+  f.verifications = [
+    f.verifications[1]!,
+    ...Array.from({ length: 24 }, (_, i) => ({
+      kind: "output" as const,
+      id: "repeat",
+      lessonId: "lesson-" + String(i).padStart(2, "0"),
+      status: "unverified" as const,
+    })),
+  ];
   f.report.issues = [warning];
   f.translations.track.languages[1]!.status = "missing";
   const before = scoreTrack(f);
@@ -501,7 +564,7 @@ test("equal gains sort by dimension, target kind, ID, then stable code", () => {
   // A binding structural cap keeps these repairs at exactly zero points.
   f.report = { ok: false, issues: [error] };
   f.audit.items = [
-    ...f.audit.items.filter((item) => item.group === "subjects"),
+    ...f.audit.items.filter((item) => item.group !== "blocks"),
     { id: "z", subject: "track_flow", targetKind: "track", group: "subjects", level: "yellow" },
     { id: "b", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
     { id: "a", subject: "topic_summary", targetKind: "topic", group: "subjects", level: "yellow" },
@@ -842,7 +905,7 @@ test("repairs respect prerequisites, then impact, and all remain visible past th
   }));
   f.topics = [...extra, { ...t, position: 4, lessons: [...rest.reverse(), lesson(f)] }];
   f.edges = [{ fromTopicId: "prerequisite", toTopicId: "dependent" }];
-  f.audit.items = [...f.audit.items, ...extra.map(({ id }) => ({ ...f.audit.items[3]!, id }))];
+  f.audit.items = [...f.audit.items, ...extra.map(({ id }) => ({ ...f.audit.items[2]!, id }))];
   f.exercises = f.exercises.map((x) => ({
     ...x,
     relatedLessons: ["l", ...extra.map((t) => t.id)],
@@ -882,30 +945,42 @@ test("repairs respect prerequisites, then impact, and all remain visible past th
   expect(scoreTrack(f)).toEqual(card);
 });
 
-test("a nonprogramming Track can qualify with Lesson-local practice and no Runner targets", () => {
-  const f = fixture();
-  f.track.description = "Follow the queue at a ticket counter.";
-  f.exercises = f.exercises.slice(1);
-  f.verifications = [];
-  blocks(f, [
-    {
-      ...prose,
-      markdown:
-        "The queue serves the earliest arrival. A smaller group arriving later still waits.",
-    },
-    diagram,
-    quiz(),
-  ]);
-  const result = scoreTrack(f);
-  expect(result.tier).toBe("flagship");
-  expect(result.dimensions.find((d) => d.key === "execution")!.applicable).toBe(false);
-  f.audit.lessons = [];
-  expect(scoreTrack(f)).toMatchObject({
-    tier: "invite_ready",
-    dimensions: result.dimensions,
-    editorial: { lessonCounts: { missing: 1 } },
-  });
-});
+test.each([1, 2, 3])(
+  "a nonprogramming Track can qualify with %i kinds and no Runner targets",
+  (kinds) => {
+    const f = fixture();
+    f.track.description = "Follow the queue at a ticket counter.";
+    f.exercises = f.exercises.slice(1, kinds + 1);
+    for (const { body } of f.exercises) body.difficulty = "medium";
+    f.audit.items = [
+      ...f.audit.items.filter((item) => item.group !== "exercises"),
+      ...f.exercises.map(greenExercise),
+    ];
+    f.verifications = [];
+    blocks(f, [
+      {
+        ...prose,
+        markdown:
+          "The queue serves the earliest arrival. A smaller group arriving later still waits.",
+      },
+      diagram,
+      quiz(),
+    ]);
+    const result = scoreTrack(f);
+    expect(result).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
+    expect(byDim(f, "practice")).toMatchObject({
+      score: 100,
+      metrics: { kindsCovered: kinds, hasEasyEntry: 0, exercisesWithVisibleAndHiddenPct: null },
+    });
+    expect(result.dimensions.find((d) => d.key === "execution")!.applicable).toBe(false);
+    f.audit.lessons = [];
+    expect(scoreTrack(f)).toMatchObject({
+      tier: "invite_ready",
+      dimensions: result.dimensions,
+      editorial: { lessonCounts: { missing: 1 } },
+    });
+  },
+);
 
 test("current rows cannot certify an invisible or unpublished target", () => {
   const f = fixture();

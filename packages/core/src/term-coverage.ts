@@ -118,8 +118,8 @@ function orderedLessons(lessons: readonly TermCoverageLesson[]) {
  * A Term is tested when its name or any alias matches with `lessonTermOccursIn`
  * word-boundary rules in:
  * 1. Quiz scan text of that Lesson or a later Lesson in the same Topic, or
- * 2. learner-visible text of a Track Exercise listing that Lesson in
- *    `unlockedBy` or `relatedLessons`.
+ * 2. learner-visible text of a Track Exercise unlocked by that Lesson.
+ *    Optional reading can be added after the task already unlocks.
  *
  * `checkTrack` layers `lesson_term_unused` on top: a Term missing from teaching
  * prose reports `lesson_term_unused` and skips `lesson_term_never_tested`. The
@@ -132,7 +132,7 @@ export function lessonTermCoverage(
 ): LessonTermCoverage[] {
   const exerciseTexts = exercises.map((exercise) => ({
     id: exercise.id,
-    lessonIds: new Set([...exercise.unlockedBy, ...exercise.relatedLessons]),
+    lessonIds: new Set(exercise.unlockedBy),
     texts: [...exerciseLearnerTexts(exercise.body)],
   }));
   const rows: LessonTermCoverage[] = [];
