@@ -5,7 +5,7 @@ import {
   type VerificationItem,
 } from "@startodel/core";
 import type { ExerciseProbe } from "./schema.ts";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow } from "./owned.ts";
 import {
@@ -57,10 +57,30 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
     );
   }
   async function exercises(trackId: string) {
+    // A newer Step supersedes the whole verdict, even when the Step passed.
+    // Keep the prior result for history. Only a full check can certify it again.
+    const pending = db
+      .select({ key: cp.stepKey })
+      .from(cp)
+      .where(
+        and(
+          eq(cp.ownerId, ownerId),
+          eq(cp.exerciseId, cache.exerciseId),
+          eq(cp.contentHash, cache.contentHash),
+          gt(cp.updatedAt, cache.verifiedAt),
+        ),
+      );
     const rows = await db
       .select()
       .from(cache)
-      .where(and(owned, eq(cache.targetKind, "track_exercise"), eq(cache.trackId, trackId)));
+      .where(
+        and(
+          owned,
+          eq(cache.targetKind, "track_exercise"),
+          eq(cache.trackId, trackId),
+          notExists(pending),
+        ),
+      );
     return new Map(
       rows.flatMap(({ exerciseId, contentHash, status, details }) =>
         exerciseId
@@ -88,6 +108,9 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         trackId: trackExercises.trackId,
         position: trackExercises.position,
         body: trackExercises.body,
+        revision: trackExercises.revision,
+        // Keep PostgreSQL precision across Runner calls, independent of application clocks.
+        startedAt: sql<string>`statement_timestamp()::text`,
       })
       .from(trackExercises)
       .where(
@@ -114,8 +137,12 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
   }
   // Protect evidence from a slow Runner finishing after an author edited or
   // deleted the Exercise. Do not overwrite or clear a newer version's Steps.
-  type CurrentExercise = { id: string; trackId: string; contentHash: string };
-  async function ifCurrent<T>(target: CurrentExercise, write: (tx: Connection) => Promise<T>) {
+  type CurrentExercise = Awaited<ReturnType<typeof exerciseTargets>>[number];
+  async function ifCurrent(
+    target: CurrentExercise,
+    key: string | undefined,
+    write: (tx: Connection) => Promise<void>,
+  ) {
     return db.transaction(async (tx) => {
       const [row] = await tx
         .select({ body: trackExercises.body })
@@ -125,20 +152,50 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
             eq(trackExercises.userId, ownerId),
             eq(trackExercises.trackId, target.trackId),
             eq(trackExercises.id, target.id),
+            eq(trackExercises.revision, target.revision),
           ),
         )
         .for("update");
-      if (row && exerciseVerificationHash(row.body) === target.contentHash) return write(tx);
+      if (!row || exerciseVerificationHash(row.body) !== target.contentHash) return;
+      // Read after acquiring the parent lock. A later-started check wins even if
+      // the earlier Runner returns last. Only a whole check consumes siblings.
+      const start = sql`${target.startedAt}::timestamptz`;
+      const newerStep = tx
+        .select({ found: sql`1` })
+        .from(cp)
+        .where(
+          and(
+            eq(cp.ownerId, ownerId),
+            eq(cp.exerciseId, target.id),
+            eq(cp.contentHash, target.contentHash),
+            key === undefined ? undefined : eq(cp.stepKey, key),
+            gt(cp.updatedAt, start),
+          ),
+        );
+      const newerWhole = tx
+        .select({ found: sql`1` })
+        .from(cache)
+        .where(
+          and(
+            owned,
+            eq(cache.trackId, target.trackId),
+            eq(cache.exerciseId, target.id),
+            eq(cache.contentHash, target.contentHash),
+            gt(cache.verifiedAt, start),
+          ),
+        );
+      const [newer] = await newerWhole.unionAll(newerStep).limit(1);
+      if (newer) return false;
+      await write(tx);
+      return true;
     });
-  }
-  function clear(tx: Connection, id: string) {
-    return tx.delete(cp).where(and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, id)));
   }
   async function save(
     target: Target,
     contentHash: string,
     status: Status,
     connection: Connection = db,
+    verifiedAt = sql`clock_timestamp()`,
   ) {
     // Only the two composite parent FKs can reject this insert with 23503.
     // An Owner may delete the target while the Runner is still responding.
@@ -146,7 +203,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
     return !!(await referencedRow(
       connection
         .insert(cache)
-        .values({ ...target, ownerId, contentHash, status })
+        .values({ ...target, ownerId, contentHash, status, verifiedAt })
         .onConflictDoUpdate({
           target: [
             cache.ownerId,
@@ -159,7 +216,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
             contentHash,
             status,
             details: target.details,
-            verifiedAt: sql`clock_timestamp()`,
+            verifiedAt,
           },
         })
         .returning({ id: cache.id }),
@@ -175,13 +232,23 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         .where(
           and(eq(cp.ownerId, ownerId), eq(cp.exerciseId, exerciseId), eq(cp.contentHash, hash)),
         );
-      return new Map(rows.map((row) => [row.stepKey, row]));
+      // Inconclusive attempts supersede old evidence but cannot be replayed.
+      return new Map(
+        rows
+          .filter(
+            (row) =>
+              !row.findings.some((f) => f.code === "exercise_not_verified") &&
+              !row.probes.some((p) => p.status === "inconclusive"),
+          )
+          .map((row) => [row.stepKey, row]),
+      );
     },
     async saveCheckpoint(
       target: CurrentExercise,
       stepKey: string,
       findings: Record<string, unknown>[],
       probes: ExerciseProbe[],
+      fresh: boolean,
     ) {
       const values = {
         ownerId,
@@ -191,30 +258,33 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         contentHash: target.contentHash,
         findings,
         probes,
+        updatedAt: sql`${target.startedAt}::timestamptz`,
       };
-      return ifCurrent(
-        target,
-        async (tx) =>
-          !!(
-            await tx
-              .insert(cp)
-              .values(values)
-              .onConflictDoUpdate({
-                target: [cp.ownerId, cp.exerciseId, cp.stepKey],
-                set: {
-                  contentHash: values.contentHash,
-                  findings,
-                  probes,
-                  updatedAt: sql`clock_timestamp()`,
-                },
-              })
-              .returning({ id: cp.exerciseId })
-          )[0],
-      );
-    },
-    async clearCheckpoints(target: CurrentExercise) {
-      await ifCurrent(target, async (tx) => {
-        await clear(tx, target.id);
+      return ifCurrent(target, stepKey, async (tx) => {
+        // Replace old checkpoints only when the first new result is ready.
+        // A canceled recheck must never uncover a superseded whole pass.
+        if (fresh)
+          await tx
+            .delete(cp)
+            .where(
+              and(
+                eq(cp.ownerId, ownerId),
+                eq(cp.exerciseId, target.id),
+                sql`${cp.updatedAt} < ${target.startedAt}::timestamptz`,
+              ),
+            );
+        await tx
+          .insert(cp)
+          .values(values)
+          .onConflictDoUpdate({
+            target: [cp.ownerId, cp.exerciseId, cp.stepKey],
+            set: {
+              contentHash: values.contentHash,
+              findings,
+              probes,
+              updatedAt: values.updatedAt,
+            },
+          });
       });
     },
     async finishExercise(
@@ -222,17 +292,28 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       details: Extract<Target, { targetKind: "track_exercise" }>["details"],
       status: Status,
     ) {
-      await ifCurrent(target, async (tx) => {
+      return ifCurrent(target, undefined, async (tx) => {
         await save(
           { targetKind: "track_exercise", trackId: target.trackId, exerciseId: target.id, details },
           target.contentHash,
           status,
           tx,
+          sql`${target.startedAt}::timestamptz`,
         );
         // Keep #609's whole-Exercise verdict, but an inconclusive auxiliary
         // probe must not discard conclusive sibling Steps on a targeted retry.
-        if (!details?.probes?.some((probe) => probe.status === "inconclusive"))
-          await clear(tx, target.id);
+        const retry = details?.probes
+          ?.filter((p) => p.status === "inconclusive")
+          .map((p) => p.stepId ?? "_single");
+        await tx
+          .delete(cp)
+          .where(
+            and(
+              eq(cp.ownerId, ownerId),
+              eq(cp.exerciseId, target.id),
+              retry?.length ? inArray(cp.stepKey, retry) : undefined,
+            ),
+          );
       });
     },
     async exerciseTarget(exerciseId: string) {
@@ -244,7 +325,7 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
     save,
     async summary(trackId: string, visit?: (item: VerificationItem) => void) {
       if (!(await ownsTrack(trackId))) return;
-      const [lessonRows, exerciseRows, exerciseCache] = await Promise.all([
+      const [lessonRows, exerciseRows, exerciseCache, steps] = await Promise.all([
         db
           .select({ id: lessons.id, blocks: lessons.blocks })
           .from(lessons)
@@ -262,7 +343,18 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
           .from(trackExercises)
           .where(and(eq(trackExercises.userId, ownerId), eq(trackExercises.trackId, trackId))),
         exercises(trackId),
+        db
+          .selectDistinct({ id: cp.exerciseId, hash: cp.contentHash })
+          .from(cp)
+          .where(
+            and(
+              eq(cp.ownerId, ownerId),
+              eq(cp.trackId, trackId),
+              sql`jsonb_path_exists(${cp.findings}, '$[*] ? (@.code != "exercise_not_verified")')`,
+            ),
+          ),
       ]);
+      const failedSteps = new Set(steps.map((step) => step.id + ":" + step.hash));
       const blockCache = await blocks(lessonRows.map(({ id }) => id));
       const codeBlockOutputs = { verified: 0, failed: 0, unverified: 0 };
       const trackExerciseCounts = { ...codeBlockOutputs };
@@ -296,7 +388,9 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
         const hash = exerciseVerificationHash(exercise.body);
         const status =
           row?.contentHash !== hash
-            ? "unverified"
+            ? failedSteps.has(exercise.id + ":" + hash)
+              ? "failed"
+              : "unverified"
             : row.status === "failed"
               ? "failed"
               : row.probes.some((probe) => probe.status === "inconclusive")

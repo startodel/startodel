@@ -409,7 +409,7 @@ async function validate(
   const { examples } = block.statement;
   for (const { task, stepId, prefix } of programs) {
     const key = stepId ?? "_single";
-    const saved = checkpoints?.rows.get(key);
+    const saved = checkpoints?.rows?.get(key);
     if (saved) {
       findings.push(...saved.findings);
       probes.push(...saved.probes);
@@ -435,23 +435,23 @@ async function validate(
     const checkedProbes = result.probes.map((probe) => (stepId ? { ...probe, stepId } : probe));
     findings.push(...issues);
     probes.push(...checkedProbes);
-    if (
-      !controls?.aborted?.() &&
-      !issues.some((f) => f.code === "exercise_not_verified") &&
-      !checkedProbes.some((p) => p.status === "inconclusive")
-    ) {
+    if (!controls?.aborted?.()) {
       // A targeted write/fix may run Statement examples that cannot be assigned
       // to one Step during a full mixed-Exercise check. Only store shared findings.
       const fullExampleCount = tasks.filter(
         ({ task }) => task.kind === "write" || task.kind === "fix",
       ).length;
-      await checkpoints?.save(
+      const recorded = await checkpoints?.save(
         key,
         fullExampleCount > 1
           ? issues.filter((issue) => !issue.patchPath.startsWith("statement.examples["))
           : issues,
         checkedProbes,
       );
+      if (recorded === false) {
+        findings.push({ ...place, stepId, ...notVerified("Step", { reason: "superseded" }) });
+        break;
+      }
     }
   }
   // The Statement cannot distinguish between multiple write or fix Steps.
@@ -474,13 +474,21 @@ async function stepStore(
   fresh = false,
   selected = false,
 ) {
-  if (fresh && !selected) await data.verifications.clearCheckpoints(target);
-  const rows = await data.verifications.checkpoints(target.id, target.contentHash);
-  if (selected || fresh) rows.clear();
+  const rows =
+    selected || fresh
+      ? undefined
+      : await data.verifications.checkpoints(target.id, target.contentHash);
+  let restart = fresh && !selected;
   return {
     rows,
-    save: (key: string, findings: Record<string, unknown>[], probes: ExerciseProbeResult[]) =>
-      data.verifications.saveCheckpoint(target, key, findings, probes),
+    get restart() {
+      return restart;
+    },
+    async save(key: string, findings: Record<string, unknown>[], probes: ExerciseProbeResult[]) {
+      const saved = await data.verifications.saveCheckpoint(target, key, findings, probes, restart);
+      if (saved) restart = false;
+      return saved;
+    },
   };
 }
 function probeCounts(probes: ExerciseProbeResult[]) {
@@ -503,11 +511,17 @@ async function saveExercise(
   probes: ExerciseProbeResult[],
 ) {
   if (findings.some((f) => f.code === "exercise_not_verified")) return;
-  await data.verifications.finishExercise(
+  const saved = await data.verifications.finishExercise(
     target,
     findings.length || probes.length ? { findings, probes } : null,
     findings.length ? "failed" : "passed",
   );
+  if (saved === false)
+    findings.push({
+      exerciseId: target.id,
+      severity: "warning",
+      ...notVerified("Exercise", { reason: "superseded" }),
+    });
 }
 
 export async function verifyExerciseTarget(
@@ -522,13 +536,16 @@ export async function verifyExerciseTarget(
   const result = await validate(target.body, target.id, undefined, runner.run, cp, {
     before,
     limit: (n) => validationLimit(data.userId, deadline, n),
-    aborted: () => deadline.aborted || !!runner.interrupted,
+    aborted: () =>
+      !!runner.interrupted ||
+      (deadline.aborted &&
+        (deadline.reason === "canceled" || deadline.reason === "server_restarted")),
   });
   const stopped = deadline.aborted
     ? { reason: "timeout" }
     : (result?.stopped ?? runner.interrupted);
   if (!stopped && result) await saveExercise(data, target, result.findings, result.probes);
-  return { result, stopped };
+  return { result, stopped, restart: cp.restart };
 }
 
 async function validateTrack(
@@ -585,7 +602,7 @@ async function validateTrack(
     const { result } = verified;
     stopped = verified.stopped;
     if (stopped) {
-      freshBoundary = recheck;
+      freshBoundary = recheck && !verified.restart;
       break;
     }
     addProbeCounts(probes, result?.probes);

@@ -87,12 +87,9 @@ async function runWork({ data, row, control }: Work) {
   ]);
   if (!track || !targets) throw new Error("track_removed");
   const blocks = outputCandidates(track.topics);
-  const [blockRows, exerciseRows] = row.recheck
-    ? [undefined, undefined]
-    : await Promise.all([
-        data.verifications.blocks(blocks.map((b) => b.lessonId)),
-        data.verifications.exercises(row.trackId),
-      ]);
+  const blockRows = row.recheck
+    ? undefined
+    : await data.verifications.blocks(blocks.map((b) => b.lessonId));
   const { summary } = row;
   const progress = {
     totalCodeBlocks: blocks.length,
@@ -137,6 +134,7 @@ async function runWork({ data, row, control }: Work) {
     progress.completedCodeBlocks++;
     await report(null);
   }
+  const exerciseRows = row.recheck ? undefined : await data.verifications.exercises(row.trackId);
   for (const item of targets) {
     const show = (stepId?: string) =>
       report({ kind: "track_exercise", exerciseId: item.id, ...(stepId && { stepId }) });
@@ -151,8 +149,14 @@ async function runWork({ data, row, control }: Work) {
       let fresh = row.recheck;
       for (;;) {
         signal.throwIfAborted();
-        const { result, stopped } = await verifyExerciseTarget(data, item, signal, fresh, show);
-        fresh = false;
+        const { result, stopped, restart } = await verifyExerciseTarget(
+          data,
+          item,
+          signal,
+          fresh,
+          show,
+        );
+        fresh = restart;
         if (stopped) {
           await waitForRunner(stopped, signal, persistWait);
           continue;
