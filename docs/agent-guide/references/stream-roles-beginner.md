@@ -25,7 +25,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Follow one row",
-      "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row with two entries, “ok” and “no”, separated by a comma and followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
+      "markdown": "Your log has a single CSV row with two entries, “ok” and “no”, separated by a comma and followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?\n\nEach character here takes one byte. The reader takes three bytes at a time. The printed pieces appear in quotes, with `\\n` marking the newline."
     },
     {
       "type": "code",
@@ -36,21 +36,21 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "runnable": true,
       "mode": "predict-output",
       "runtime": "node-26",
-      "explanation": "Look for the character at the end of each piece.",
+      "explanation": "The comma ends the first piece. `JSON.stringify` makes the newline in the second piece visible as `\\n`.",
       "entry": "read.mjs",
       "files": [
         {
           "path": "read.mjs",
-          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
+          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', {\n  encoding: 'utf8',\n  highWaterMark: 3\n});\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
           "notes": [
             {
               "from": 1,
-              "to": 2,
-              "text": "Open `log.csv` as text. The three-byte setting makes the cut visible because each character here takes one byte."
+              "to": 5,
+              "text": "Open `log.csv` as text. Here `highWaterMark` sets the read size to three bytes."
             },
             {
-              "from": 3,
-              "to": 5,
+              "from": 6,
+              "to": 8,
               "text": "Each pass waits for a piece, calls it `chunk` and prints it in quotes. You see `\"ok,\"` and then `\"no\\n\"`. The quotes expose the newline."
             }
           ]
@@ -70,39 +70,50 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the source",
-      "markdown": "The file stream playing this role is a **Readable**. Each time the loop asks for another piece, it reads from the same source. You could erase the line that prints each piece and the loop would still read the whole row. Printing shows you what the source supplied."
+      "markdown": "A **Readable** supplies chunks. Here the loop gets `\"ok,\"` and then `\"no\\n\"`. The cut falls after the comma because it happens to be the third byte. With a two-byte cut the same row would arrive as `\"ok\"`, `\",n\"` and `\"o\\n\"`."
     },
     {
       "type": "code",
       "title": "write.mjs",
-      "expectedOutput": "",
+      "expectedOutput": "\"ok,no\\n\"\n",
       "language": "js",
       "runnable": true,
       "mode": "run-only",
       "runtime": "node-26",
-      "explanation": "The writer sends both pieces to a file, so the console stays empty.",
-      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();",
+      "explanation": "The writer takes the same two pieces in a separate run. Read the finished file back to see exactly what reached it.",
+      "code": "import { createWriteStream, readFileSync } from 'node:fs';\nimport { finished } from 'node:stream/promises';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();\nawait finished(output);\nconst copy = readFileSync('copy.csv', 'utf8');\nconsole.log(JSON.stringify(copy));",
       "notes": [
         {
           "from": 1,
-          "to": 2,
-          "text": "Open `copy.csv` in the working directory as the destination."
+          "to": 3,
+          "text": "Open `copy.csv` for writing. The `finished` helper lets us wait for the writer."
         },
         {
-          "from": 3,
-          "to": 4,
-          "text": "Each `write` queues a piece after the previous one. The second piece includes the newline."
+          "from": 4,
+          "to": 5,
+          "text": "Queue the pieces in order. The second piece supplies the newline."
         },
         {
-          "line": 5,
-          "text": "Calling `end` tells the stream to finish the queued writes. The copy contains one row, `ok,no`, followed by a newline."
+          "from": 6,
+          "to": 7,
+          "text": "Signal that no more data is coming, then wait for the queued writes to finish."
+        },
+        {
+          "from": 8,
+          "to": 9,
+          "text": "Read the file as text and print it in quotes. The `\\n` inside the quotes belongs to the file."
         }
       ]
     },
     {
       "type": "theory",
-      "title": "Name the destination",
-      "markdown": "A **Writable** is a stream that accepts chunks in order. The role tells you which way the data moves. For a file copy, the Readable supplies the row and the Writable receives it."
+      "title": "How do we know the copy is complete?",
+      "markdown": "A **Writable** accepts chunks in order. Each `write` queues a piece for the file. The newline ends the row. The writer could still accept another row. Calling `end()` says there are no more pieces. `await finished(output)` waits for the queued writes to finish. Only then does `readFileSync` read the copy as text. The log shows `\"ok,no\\n\"`."
+    },
+    {
+      "type": "theory",
+      "title": "A missing newline",
+      "markdown": "Suppose the second piece is just `\"no\"` and we still call `end()`. Is the copy complete? Explain how you can tell.\n\nThe writer finishes, but the file contains `\"ok,no\"`. Ending the stream adds no characters. We needed the newline in the data to match the original row."
     },
     {
       "type": "quiz",
@@ -120,28 +131,38 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
             }
           ],
           "correctIndex": 0,
-          "explanation": "The loop reads chunks from a Readable."
+          "explanation": "The loop reads chunks from a Readable.",
+          "variants": [
+            {
+              "prompt": "The read size changes from three bytes to two. Which stream role still supplies the pieces to the loop?"
+            }
+          ]
         },
         {
-          "prompt": "Where do the two pieces sent to the destination appear?",
+          "prompt": "A file writer gets `\"ok\"`, `\",n\"` and `\"o\"` in that order. What does the file contain after the writer finishes?",
           "options": [
             {
-              "text": "In the console",
-              "feedback": "Neither write asks the console to print anything."
+              "text": "`\"ok,no\\n\"`",
+              "feedback": "The writer received no newline. Finishing the stream cannot supply one."
             },
             {
-              "text": "In the copy",
-              "feedback": "Yes. Both writes use the stream opened for the copy."
+              "text": "`\"ok,no\"`",
+              "feedback": "Yes. The writer joins the pieces exactly as supplied."
             }
           ],
           "correctIndex": 1,
-          "explanation": "The destination receives the pieces in order."
+          "explanation": "The cut can fall anywhere. Only characters in the pieces reach the file.",
+          "variants": [
+            {
+              "prompt": "The writer receives `\"ok,\"` and `\"no\"`. It finishes successfully. What does the file contain?"
+            }
+          ]
         },
         {
-          "prompt": "What tells the destination that you have sent the whole row?",
+          "prompt": "What tells a file writer that no more rows are coming?",
           "options": [
             {
-              "text": "Writing its newline",
+              "text": "Writing a newline",
               "feedback": "The newline is just another character in the row."
             },
             {
@@ -150,7 +171,12 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
             }
           ],
           "correctIndex": 1,
-          "explanation": "Ending lets the stream finish the queued writes."
+          "explanation": "Ending lets the stream finish the queued writes.",
+          "variants": [
+            {
+              "prompt": "You send two rows to a writer, each with a newline. What signals that a third row will never arrive?"
+            }
+          ]
         }
       ]
     },
@@ -159,11 +185,6 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "title": "Try it today",
       "variant": "tip",
       "markdown": "Print each chunk with `JSON.stringify` when you compare a copy with its input. The surrounding quotes expose a missing newline."
-    },
-    {
-      "type": "theory",
-      "title": "Copy across a different cut",
-      "markdown": "A shorter chunk changes where the reader cuts the data, not which bytes belong in the copy. Pass every chunk to the writer in order, even when a chunk ends in the middle of a row."
     }
   ]
 }
@@ -198,12 +219,12 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "upper.mjs",
       "expectedOutput": "OK,\n",
-      "prediction": "Which three characters reach the copy, including punctuation?",
+      "prediction": "Which three characters does the loop read from the stream?",
       "language": "js",
       "runnable": true,
       "mode": "predict-output",
       "runtime": "node-26",
-      "explanation": "Only the letters change when the chunk passes through the stream.",
+      "explanation": "The loop reads `OK,`. The log adds a line break when printing it.",
       "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
       "notes": [
         {
@@ -223,19 +244,24 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
         {
           "from": 9,
           "to": 11,
-          "text": "Read the output and print `OK,`. The comma stays in place."
+          "text": "Read the output as text. The comma survives because uppercasing changes only letters here."
         }
       ]
     },
     {
       "type": "theory",
       "title": "Name the middle step",
-      "markdown": "A **Transform** is a stream whose output comes from its input. In the example you can account for every character you read back by pointing to a character you sent in. If the first chunk were `no,` instead, the same step would return `NO,` with the comma still in place."
+      "markdown": "A **Transform** produces output from its input. Here `write` supplies `ok,`. Node calls `transform` with that chunk and a **callback**, a function you call once to report the result. `String(chunk)` turns the bytes into text. Uppercasing changes the letters and leaves the comma alone.\n\nIn `callback(null, output)`, `null` means success and the second argument gives the loop the changed text, `OK,`. The line break comes from `console.log`. It was never in the chunk."
     },
     {
       "type": "theory",
-      "title": "Two independent directions",
-      "markdown": "A socket lets you send the CSV to another program and read its reply. That makes the socket a **Duplex**, a stream with a writable side and a readable side. The other program might reply with a receipt number. To predict what comes back, you need to know what that program does with the row."
+      "title": "What reaches the reader?",
+      "markdown": "What would the loop read if we changed only that call to `callback(null)`? Explain why.\n\nThe call still reports success, but now it supplies no output. In this example the loop has nothing to print."
+    },
+    {
+      "type": "theory",
+      "title": "Two directions",
+      "markdown": "A socket lets you send the CSV to another program and read its reply. A stream with both a writable and a readable side is a **Duplex**. A Transform is one kind of Duplex. A socket can carry an independent reply, such as a receipt number. The row alone cannot tell you what the other program will send back."
     },
     {
       "type": "diagram",
@@ -265,22 +291,32 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
             }
           ],
           "correctIndex": 1,
-          "explanation": "The Transform takes a chunk and supplies its uppercase version."
+          "explanation": "A Transform produces changed output from its input.",
+          "variants": [
+            {
+              "prompt": "A copy needs lowercase letters with the comma left in place. Which role produces the changed pieces?"
+            }
+          ]
         },
         {
-          "prompt": "What should the uppercase step report after changing one chunk successfully?",
+          "prompt": "A Transform computes uppercase text but only calls `callback(null)`. It sends nothing else. What reaches the reader?",
           "options": [
             {
-              "text": "Success and the changed chunk",
-              "feedback": "Yes. The callback reports both together."
+              "text": "No chunk",
+              "feedback": "Yes. The call reports success but supplies no output."
             },
             {
-              "text": "An error and the changed chunk",
-              "feedback": "An error reports a failed chunk."
+              "text": "The changed chunk",
+              "feedback": "Changing the text locally does not send it to the reader."
             }
           ],
           "correctIndex": 0,
-          "explanation": "Call the callback once with null and the output."
+          "explanation": "The second argument carries output. The first reports whether processing failed.",
+          "variants": [
+            {
+              "prompt": "A Transform removes a comma and stores the result locally. Its only signal to the stream is `callback(null)`. What reaches the reader?"
+            }
+          ]
         },
         {
           "prompt": "The socket sends your CSV and receives an independent reply. Which role describes it?",
@@ -295,7 +331,12 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
             }
           ],
           "correctIndex": 1,
-          "explanation": "The socket supports reading and writing in separate directions."
+          "explanation": "The socket supports reading and writing in separate directions.",
+          "variants": [
+            {
+              "prompt": "A program sends two different rows over a socket and gets the same receipt number both times. Which role allows an independent reply?"
+            }
+          ]
         }
       ]
     },

@@ -148,7 +148,7 @@ After saving the Lesson, call `create_track_exercise` with the Track id, the sav
 
 ## Node.js: follow a CSV through four stream roles
 
-For beginners who know basic JavaScript and have read text chunks with `for await`. Use a file named `log.csv` containing the ASCII text `ok,no` followed by one LF newline. The Capstone follows the CSV through an uppercase copy.
+For beginners who know basic JavaScript and have read text chunks with `for await`. Use a file named `log.csv` containing the ASCII text `ok,no` followed by one LF newline. The Capstone changes the row and cuts through a word.
 
 ### Topic summary and objectives
 
@@ -170,7 +170,7 @@ Write the Topic summary as one short plain-text sentence naming the problem the 
 ### Three Lessons
 
 - **Who supplies the row?** Use the reader from the file example. Make each cut visible and explain why it can divide one row. A Prediction is useful if readers might reasonably expect whole rows. Ask what changing the cut leaves unchanged.
-- **Who takes the pieces?** Carry those same pieces into a fixed `run-only` demonstration. The writer receives them in order. Compare a copy missing its newline with the original. Ask which piece failed to reach the writer and why the order matters. The Link is optional follow-up reading.
+- **Who takes the pieces?** Carry those same pieces into a fixed `run-only` demonstration. The writer receives them in order. Compare a copy missing its newline with the original. Ask how the writer can finish even when the last character is missing. The Link is optional follow-up reading.
 - **Where do the letters change?** Trace one input through the arrows in the Diagram. The uppercase copy depends on the characters sent. A reply from a different program could be a receipt number instead. Ask whether knowing the input alone determines that reply and why. Use the practical tip below only if readers need a way to inspect the middle step.
 
 ### Selected Blocks in teaching order
@@ -199,23 +199,23 @@ In Lesson 3 the arrows distinguish a result derived from the CSV from an indepen
 }
 ```
 
-After saving all three Lessons, pass their ids in `unlockedBy` and this Capstone as the `body` of `create_track_exercise`. The first Step checks a prediction with empty stdin. The example uses a different row so it does not give away the answer.
+After saving all three Lessons, pass their ids in `unlockedBy`, the Track id and this Capstone as the `body` of `create_track_exercise`. The new cut divides a field. Can the learner still account for every character and decide whether a different middle step would preserve the row?
+
+Leave `statement.examples` empty. Only `write` and `fix` Steps run those examples. Call `validate_exercise` with the saved `exerciseId` to check the `predict` solution against exact output with empty input. For `explain`, it checks the rubric’s structure. Read the learner’s reasoning against the criteria yourself.
 
 ```json
 {
   "type": "exercise",
-  "title": "Hand off the uppercase CSV copy",
-  "introduction": "Follow the row from the file through the uppercase step to its destination.",
+  "title": "Check a shipping label export",
+  "introduction": "A warehouse copies a CSV file to a label printer. The printer needs the same row in uppercase. The reader splits a word across two chunks. The program uses those pieces directly and prints the result in place of sending it to the printer.",
   "statement": {
-    "goal": "Show why the pipeline preserves the CSV row apart from letter case.",
-    "requirements": ["Account for both pieces in order.", "Explain what a socket could change."],
-    "examples": [
-      {
-        "input": "on,off\n",
-        "output": "ON,OFF\n"
-      }
+    "goal": "Decide whether each proposed middle step will deliver the required row.",
+    "requirements": [
+      "Give the exact output of the uppercase program.",
+      "Explain what a replacement service would have to guarantee."
     ],
-    "constraints": ["Keep the comma and final newline."],
+    "examples": [],
+    "constraints": ["Preserve the order, comma and final newline."],
     "estimatedMinutes": 16
   },
   "difficulty": "medium",
@@ -224,61 +224,59 @@ After saving all three Lessons, pass their ids in `unlockedBy` and this Capstone
     {
       "id": "row",
       "kind": "predict",
-      "instructions": "Predict the exact output with empty input. Include the final newline.",
+      "instructions": "What does the program print? Each `process.stdout.write` sends its text as supplied. Enter the actual line break at the end.",
       "files": [
         {
           "path": "upper.mjs",
           "role": "readonly",
-          "content": "import { readFileSync } from 'node:fs';\nconst row = readFileSync(0, 'utf8') || 'ok,no\\n';\nfor (const part of [row.slice(0, 3), row.slice(3)]) {\n  process.stdout.write(part.toUpperCase());\n}"
+          "content": "const chunks = ['box,e', 'ast\\n'];\nfor (const part of chunks) {\n  process.stdout.write(part.toUpperCase());\n}"
         },
         {
           "path": "row.txt",
           "role": "solution",
-          "content": "OK,NO\n"
+          "content": "BOX,EAST\n"
         }
       ],
-      "checks": [],
       "hints": [
         {
           "tier": "nudge",
-          "text": "Where is the newline?"
+          "text": "A chunk can split a word. The writer receives the characters in the order sent."
         },
         {
           "tier": "concept",
-          "text": "Uppercasing leaves punctuation and whitespace alone."
+          "text": "Find where the first chunk ends. Does the write operation add anything there?"
         },
         {
           "tier": "near-solution",
-          "text": "Join the two pieces without an extra separator."
+          "text": "Mark the last letter in the first chunk. Then trace the first character written after it."
         }
       ],
-      "explanation": "Empty input selects the default row. The first piece ends with a comma. The second supplies the only newline."
+      "explanation": "The first write sends `BOX,E`. The next sends `AST` and one newline. The cut adds no spaces or line breaks, so the two writes form one row."
     },
     {
       "id": "roles",
       "kind": "explain",
-      "instructions": "Sketch the path from the original file to the copy. Label the stream roles and explain why replacing the middle step with a socket could break the guarantee.",
-      "files": [],
-      "checks": [],
+      "instructions": "Name the stream roles you would use to read the file, change the letters and send the row to the printer. A team wants to send the same row over a socket and print whatever comes back. What must the service promise? Give a possible successful reply that would spoil the label and explain why.",
       "hints": [
         {
           "tier": "nudge",
-          "text": "Which step changes letters?"
+          "text": "A stream can have both a writing side and a reading side. To know how they relate, look for a rule connecting the input to the output."
         },
         {
           "tier": "concept",
-          "text": "A Duplex can return an independent reply."
+          "text": "Which part of the original path guarantees the letters on the label? What do you know about the service’s reply?"
         },
         {
           "tier": "near-solution",
-          "text": "Compare the promised row with a receipt number."
+          "text": "Start with the exact text the printer needs. Compare it with what you can infer just from a successful exchange."
         }
       ],
       "rubric": [
-        "Identify the source, transformation and destination.",
-        "Give a possible reply that breaks the copy."
+        "Identifies the Readable source, uppercase Transform and Writable destination.",
+        "Explains why a Duplex socket alone cannot guarantee an uppercase copy in order with the comma and newline intact.",
+        "Gives a possible successful reply and identifies how it would change the label."
       ],
-      "explanation": "Readable file → uppercase Transform → Writable copy. A Duplex socket could return a receipt number unrelated to the row."
+      "explanation": "The Readable supplies the pieces, the Transform uppercases them and the Writable sends them to the printer in order. A Duplex socket carries data both ways. The service must promise to return the same row in uppercase with the comma and newline intact. It could acknowledge a successful delivery with `RECEIVED` instead. That would print a status in place of the parcel and destination."
     }
   ]
 }

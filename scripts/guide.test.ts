@@ -16,8 +16,8 @@ import {
   type TrackCheckIssueCode,
 } from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
-import { execFileSync } from "node:child_process";
-import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, cp, appendFile, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkGuide, buildGuide } from "./guide.mjs";
 import guide from "../apps/web/server/mcp/guide.generated.json";
@@ -622,6 +622,112 @@ function exampleOutput(source: string) {
     timeout: 2000,
   });
 }
+
+function referenceExamples(slug: string) {
+  const text = workflow("references/" + slug);
+  return [...text.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map(([, json]) => JSON.parse(json));
+}
+
+test("the timer Checks distinguish an early increment from a delayed one", async () => {
+  const task = referenceExamples("level-pair").find((entry) => entry.kind === "fix");
+  const body = TrackExerciseInput.shape.body.parse(task);
+  if (!("kind" in body) || body.kind !== "fix") throw new Error("Missing timer Exercise");
+  expect(exerciseV2Issues(body)).toEqual([]);
+  const cwd = await mkdtemp(join(process.cwd(), ".guide-timer-"));
+  try {
+    const suites = body.files.filter((file) => file.role === "test" || file.role === "hiddenTest");
+    for (const file of suites) await writeFile(join(cwd, file.path), file.content);
+    const run = async (content: string) => {
+      await writeFile(join(cwd, "main.cjs"), content);
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--permission",
+          "--allow-fs-read=.",
+          "--test",
+          "--test-isolation=none",
+          "--test-reporter=tap",
+          ...suites.map((file) => file.path),
+        ],
+        { cwd, env: {}, encoding: "utf8", timeout: 2000 },
+      );
+      if (result.error) throw result.error;
+      return result.stdout;
+    };
+    const starter = body.files.find((file) => file.role === "starter")!;
+    const solution = body.files.find((file) => file.role === "solution")!;
+    expect(await run(starter.content)).toMatch(/not ok \d+ - updated/);
+    const early = await run(`module.exports = (increment, save) => {
+      const count = increment();
+      setTimeout(() => save(count), 0);
+    };`);
+    expect(early).toMatch(/not ok \d+ - updated/);
+    expect(early).toContain("ERR_ASSERTION");
+    const constant = await run(`module.exports = (increment, save) => {
+      setTimeout(() => { increment(); save(1); }, 0);
+    };`);
+    expect(constant).toMatch(/not ok \d+ - arrivals/);
+    expect(await run(solution.content)).toMatch(/# pass 2\n# fail 0/);
+    const output = execFileSync(process.execPath, ["--permission", "main.cjs"], {
+      cwd,
+      env: {},
+      encoding: "utf8",
+      timeout: 2000,
+    });
+    expect(output).toBe(body.statement.examples[0]!.output);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("the writer reveals the finished file with and without its newline", async () => {
+  const [lesson] = referenceExamples("stream-roles-beginner");
+  const writer = lesson.blocks.find((block: { title: string }) => block.title === "write.mjs");
+  const cwd = await mkdtemp(join(process.cwd(), ".guide-writer-"));
+  try {
+    const copy = join(cwd, "copy.csv");
+    const write = (input: string) =>
+      execFileSync(
+        process.execPath,
+        [
+          "--permission",
+          "--allow-fs-read=" + copy,
+          "--allow-fs-write=" + copy,
+          "--input-type=module",
+        ],
+        { cwd, input, env: {}, encoding: "utf8", timeout: 2000 },
+      );
+    expect(write(writer.code)).toBe(writer.expectedOutput);
+    expect(writer.expectedOutput).toBe('"ok,no\\n"\n');
+    expect(await readFile(copy, "utf8")).toBe("ok,no\n");
+    expect(write(writer.code.replace("write('no\\n')", "write('no')"))).toBe('"ok,no"\n');
+    expect(await readFile(copy, "utf8")).toBe("ok,no");
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("a successful Transform callback needs its output to pass the changed chunk on", () => {
+  const [, lesson] = referenceExamples("stream-roles-beginner");
+  const upper = lesson.blocks.find((block: { type: string }) => block.type === "code");
+  expect(exampleOutput(upper.code)).toBe(upper.expectedOutput);
+  expect(exampleOutput(upper.code.replace("null, String(chunk).toUpperCase()", "null"))).toBe("");
+  const feed = lesson.blocks.map((block: { markdown?: string }) => block.markdown).join("\n");
+  expect(feed).toContain("callback(null, output)");
+});
+
+test("the CSV Capstone checks exact stdout without an unverified Statement example", () => {
+  const task = referenceExamples("reference-topic").find((entry) => entry.capstone);
+  const body = TrackExerciseInput.shape.body.parse(task);
+  if (!("steps" in body)) throw new Error("Missing CSV Steps");
+  expect(exerciseV2Issues(body)).toEqual([]);
+  expect(body.statement.examples).toEqual([]);
+  const prediction = body.steps.find((step) => step.kind === "predict")!;
+  const source = prediction.files.find((file) => file.role === "readonly")!;
+  const solution = prediction.files.find((file) => file.role === "solution")!;
+  expect(exampleOutput(source.content)).toBe(solution.content);
+  expect(solution.content).toBe("BOX,EAST\n");
+});
 
 test("the editable receipt example works before and after the suggested change", () => {
   const example = workflow("references/array-reduce-beginner");
