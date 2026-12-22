@@ -497,7 +497,6 @@ test("correct answers skewed inside a Lesson and across the Track are warnings",
     "answer_skew_lesson",
     "answer_skew_track",
     "track_without_links",
-    "topic_without_diagram",
   ]);
   expect(lessonReport.issues.find((issue) => issue.code === "answer_skew_lesson")).toMatchObject({
     severity: "warning",
@@ -542,7 +541,7 @@ test("three of four answers warn and three of five do not", () => {
     report([
       lesson([quiz([question(0), question(0), question(0), question(1), question(2)])]),
     ]).issues.map((issue) => issue.code),
-  ).toEqual(["topic_lesson_count", "track_without_links", "topic_without_diagram"]);
+  ).toEqual(["topic_lesson_count", "track_without_links"]);
 });
 
 test("an out-of-range correctIndex is excluded from the skew count", () => {
@@ -568,11 +567,10 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
     "answer_skew_lesson",
     "answer_skew_track",
     "track_without_links",
-    "topic_without_diagram",
   ]);
 });
 
-test("a Lesson with Blocks and no Quiz is a warning", () => {
+test("missing Quiz evidence warns once per Topic for automatic Mastery", () => {
   const result = report([lesson([...referenceBlocks, theory()])]);
   expect(result).toEqual({
     ok: true,
@@ -583,14 +581,6 @@ test("a Lesson with Blocks and no Quiz is a warning", () => {
         slugs: ["event-loop"],
         topicId: topic.topicId,
         message: lessonCountMessage("event-loop", 1),
-      },
-      {
-        code: "lesson_without_quiz",
-        severity: "warning",
-        slugs: ["event-loop"],
-        topicId: topic.topicId,
-        lessonId,
-        message: `Lesson "When a timer runs" (${lessonId}) in event-loop has no Quiz.`,
       },
       {
         code: "topic_without_quiz",
@@ -614,12 +604,7 @@ test("an oversized Lesson warns for Blocks, text and Code Blocks without failing
   expect(result.ok).toBe(true);
   expect(
     result.issues.map((issue) => issue.code).filter((code) => code.startsWith("lesson_")),
-  ).toEqual([
-    "lesson_without_quiz",
-    "lesson_too_many_blocks",
-    "lesson_text_too_long",
-    "lesson_too_many_code_blocks",
-  ]);
+  ).toEqual(["lesson_too_many_blocks", "lesson_text_too_long", "lesson_too_many_code_blocks"]);
   expect(result.issues.find((issue) => issue.code === "lesson_too_many_blocks")?.message).toContain(
     `${blocks.length} Blocks`,
   );
@@ -708,11 +693,8 @@ test("content errors keep graph errors and do not block on warnings", () => {
     "backwards_edge",
     "missing_prerequisite",
     "topic_lesson_count",
-    "lesson_without_quiz",
     "topic_without_quiz",
     "track_without_links",
-    "topic_without_diagram",
-    "lesson_too_short",
     "short_track_description",
   ]);
   expect(result.issues.find((issue) => issue.code === "topic_lesson_count")).toMatchObject({

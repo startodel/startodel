@@ -1,5 +1,6 @@
 import {
   codeOutputVerificationHash,
+  lessonStructure,
   compareExpectedOutput,
   type Block,
   type OutputCheck,
@@ -186,6 +187,9 @@ export async function checkTrackOutput(
   const verified = matched + mismatched;
   return {
     ...report,
+    ...(topics.some((topic) => topic.lessons.length) && {
+      lessonStructure: lessonStructure(topics),
+    }),
     runnerBudget: authorRunnerBudget(userId),
     ...((total || outputCursor) && {
       outputChecks: {

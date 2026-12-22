@@ -15,7 +15,6 @@ import {
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { lessonTermCoverage } from "./term-coverage.ts";
 import { earlyTopicIds, isEasyEntryExercise, scorecardExerciseKinds } from "./scorecard-facts.ts";
-import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
   programTask,
@@ -32,7 +31,6 @@ import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
   ANSWER_SKEW_MIN_SHARE_NUMERATOR,
-  LESSON_TARGET_MINUTES,
   lessonSizeMetrics,
   visitBlockFields,
   MAX_LESSON_BLOCKS,
@@ -74,7 +72,6 @@ export type TrackCheckIssueCode =
   | "quiz_invalid_text"
   | "lesson_term_unused"
   | "lesson_term_never_tested"
-  | "lesson_without_quiz"
   | "answer_skew_lesson"
   | "answer_skew_track"
   | "track_exercise_kind_skew"
@@ -102,7 +99,10 @@ export type TrackCheckIssueCode =
   | "lesson_code_too_long"
   | "code_line_too_long"
   | "lesson_too_many_code_blocks"
-  // Legacy reports can contain these two codes. New checks never emit them.
+  // Legacy reports can contain these codes. New checks never emit them.
+  | "lesson_too_short"
+  | "lesson_without_quiz"
+  | "topic_without_diagram"
   | "theory_too_short"
   | "code_explanation_too_short"
   | "block_too_many_new_terms"
@@ -120,8 +120,6 @@ export type TrackCheckIssueCode =
   | "topic_without_quiz"
   | "topic_without_write_exercise"
   | "track_without_links"
-  | "topic_without_diagram"
-  | "lesson_too_short"
   | "short_track_description"
   | "translation_missing"
   | "translation_stale";
@@ -493,18 +491,6 @@ function questionHasCode(question: unknown) {
   return suppliesCode(question) || (Array.isArray(variants) && variants.some(suppliesCode));
 }
 
-function hasAnnotatedExample(block: Record<string, unknown> | undefined) {
-  if (block?.type !== "comparison" && block?.type !== "video") return false;
-  const parsed = ReadableBlock.safeParse(block).data;
-  if (parsed?.type === "video") return !!parsed.note?.trim();
-  return (
-    parsed?.type === "comparison" &&
-    !isCodeLanguage(parsed.language) &&
-    parsed.before.trim() !== parsed.after.trim() &&
-    !!parsed.explanation?.trim()
-  );
-}
-
 type CodeContext = {
   inLesson: boolean;
   followsCode: boolean;
@@ -584,10 +570,6 @@ function nearDuplicate(left: SeenQuestion, right: SeenQuestion) {
     if (leftSize - misses < required) return false;
   }
   return true;
-}
-
-function hasQuiz(blocks: unknown[] | undefined) {
-  return !!blocks?.some((block) => asRecord(block)?.type === "quiz");
 }
 
 function draft(issue: TrackCheckIssue, topicIndex = 0, lessonIndex = 0, languageIndex = 0): Draft {
@@ -1456,7 +1438,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     }
     const blockTypes = new Set<string>();
     let codeTopic = topic.lessons.some(({ id }) => codeLessons.has(id));
-    let workedExample = false;
     const count = topic.lessons.length;
     if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
       const noun = count === 1 ? "Lesson" : "Lessons";
@@ -1640,25 +1621,10 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         vocabulary.byBlock,
         declarations,
       );
-      if (!codeTopic) workedExample ||= teaching.workedSteps || records.some(hasAnnotatedExample);
-      for (const issue of teaching.issues)
+      for (const issue of teaching)
         issues.push(
           draft({ ...place, ...issue, severity: "warning" }, topicIndex + 1, lessonIndex),
         );
-      if (blocks && blocks.length > 0 && !hasQuiz(blocks)) {
-        issues.push(
-          draft(
-            {
-              ...place,
-              code: "lesson_without_quiz",
-              severity: "warning",
-              message: `${lessonLabel(lesson)} in ${topic.slug} has no Quiz.`,
-            },
-            topicIndex + 1,
-            lessonIndex,
-          ),
-        );
-      }
       const answers = answerKey(blocks);
       const lessonSkew = skewed(answers.indexes);
       if (lessonSkew) {
@@ -1681,20 +1647,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (!trackSlugs.includes(topic.slug)) trackSlugs.push(topic.slug);
       }
       if (!blocks || blocks.length === 0) continue;
-      const { minutes } = lessonEffort(blocks);
-      if (minutes < LESSON_TARGET_MINUTES.min)
-        issues.push(
-          draft(
-            {
-              ...place,
-              code: "lesson_too_short",
-              severity: "warning",
-              message: `Estimated study time is ${minutes} min. Add a worked example or practice to reach ${LESSON_TARGET_MINUTES.min} min.`,
-            },
-            topicIndex + 1,
-            lessonIndex,
-          ),
-        );
       const metrics = lessonSizeMetrics(blocks);
       const named = `${lessonLabel(lesson)} in ${topic.slug}`;
       if (metrics.blocks > MAX_LESSON_BLOCKS) {
@@ -1784,21 +1736,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
     }
     codeTrack ||= codeTopic;
-    if (!blockTypes.has("diagram") && (codeTopic || !workedExample))
-      issues.push(
-        draft(
-          {
-            code: "topic_without_diagram",
-            severity: "warning",
-            slugs: [topic.slug],
-            topicId: topic.topicId,
-            message: codeTopic
-              ? `Add a Diagram to a Lesson in Topic ${topic.slug} to show a relationship or sequence.`
-              : "Show the relationship or sequence in a Diagram, ordered Theory steps, an explained text Comparison or a Video with a note.",
-          },
-          topicIndex + 1,
-        ),
-      );
     if (blockTypes.has("link")) hasLink = true;
   }
   const hasLessons = topics.some((topic) => topic.lessons.length);

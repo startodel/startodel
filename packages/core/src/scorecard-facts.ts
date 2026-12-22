@@ -1,3 +1,4 @@
+import { codeModeIssue, hasPrediction } from "./code-mode.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import { LESSON_TARGET_MINUTES } from "./lesson-limits.ts";
 import {
@@ -28,7 +29,6 @@ const teachingWarnings = new Set([
   "code_retold_in_following_theory",
   "code_without_trace",
   "prediction_in_prose",
-  "lesson_too_short",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -197,6 +197,7 @@ function collectContent(
   coverage: ReadonlySet<string>,
   exercises: TrackScorecardInput["exercises"],
 ) {
+  const modeRepairs = new Map<string, Repair>();
   const terms = new Map(
     lessonTermCoverage(topics, exercises).map((row) => [row.lessonId + "\0" + row.termId, row]),
   );
@@ -217,68 +218,60 @@ function collectContent(
       );
     const diagram = t.lessons.some((l) => l.blocks.some((b) => b.type === "diagram"));
     s.ratio("topicsWithDiagramPct", diagram);
-    if (!diagram)
-      s.gap(
-        {
-          dimension: "pedagogy",
-          targetKind: "topic",
-          targetId: t.id,
-          code: "topic_without_diagram",
-          message: "Add a Diagram where it explains a relationship.",
-          suggestedTool: T.edit,
-        },
-        { topicsWithDiagramPct: 1 },
-      );
     for (const lesson of [...t.lessons].sort(position).reverse()) {
       const { id, blocks } = lesson;
       const minutes = lessonEffort(blocks).minutes;
       const inBand = minutes >= LESSON_TARGET_MINUTES.min && minutes <= LESSON_TARGET_MINUTES.max;
       s.ratio("lessonsInReadingBandPct", inBand);
-      if (!inBand)
+      s.ratio("lessonsWithinTimeLimitPct", minutes <= LESSON_TARGET_MINUTES.max);
+      if (minutes > LESSON_TARGET_MINUTES.max)
         s.gap(
           {
             dimension: "pedagogy",
             targetKind: "lesson",
             targetId: id,
-            code:
-              minutes < LESSON_TARGET_MINUTES.min
-                ? "lesson_too_short"
-                : "lesson_above_reading_band",
-            message: "Adjust Lesson study time to the recommended reading band.",
+            code: "lesson_above_reading_band",
+            message: `Estimated study time is ${minutes} min. Check where to split the Lesson at a change of idea.`,
             suggestedTool: T.edit,
           },
-          { lessonsInReadingBandPct: 1 },
+          { lessonsWithinTimeLimitPct: 1 },
         );
-      const quizzes = blocks.filter((b) => b.type === "quiz" && b.questions.length > 0);
-      s.ratio("lessonsWithQuizPct", !!quizzes.length);
-      if (!quizzes.length)
-        s.gap(
-          {
-            dimension: "quizzes",
-            targetKind: "lesson",
-            targetId: id,
-            code: "lesson_without_quiz",
-            message: "Add a Quiz that tests the Lesson.",
-            suggestedTool: T.edit,
-          },
-          { lessonsWithQuizPct: 1 },
-        );
+      s.ratio(
+        "lessonsWithQuizPct",
+        blocks.some((b) => b.type === "quiz" && b.questions.length > 0),
+      );
       for (const block of blocks) {
         if (block.type === "code" && block.runnable) {
-          const pred = !!block.prediction?.trim();
-          s.ratio("runnableBlocksWithPredictionPct", pred);
-          if (!pred)
+          // Keep the historical prompt rate descriptive, including prompts hidden by a mode.
+          s.ratio("runnableBlocksWithPredictionPct", hasPrediction(block));
+          const issue = codeModeIssue(block);
+          s.ratio("runnableBlocksWithMatchingModePct", !issue);
+          if (issue) {
+            const delta = { runnableBlocksWithMatchingModePct: 1 };
+            modeRepairs.set([issue.code, id, block.id].join("\0"), delta);
             s.gap(
               {
                 dimension: "pedagogy",
                 targetKind: "block",
                 targetId: block.id,
-                code: "missing_prediction",
-                message: "Add a prediction to this runnable Block in Lesson " + id + ".",
+                code:
+                  issue.code === "predict_output_without_prediction"
+                    ? "missing_prediction"
+                    : issue.code,
+                message:
+                  issue.message +
+                  " (Lesson " +
+                  id +
+                  " / " +
+                  block.id +
+                  " / " +
+                  issue.patchPath +
+                  ")",
                 suggestedTool: T.edit,
               },
-              { runnableBlocksWithPredictionPct: 1 },
+              delta,
             );
+          }
         }
         if (block.type !== "quiz") continue;
         for (const [index, q] of block.questions.entries()) {
@@ -337,6 +330,7 @@ function collectContent(
       }
     }
   }
+  return modeRepairs;
 }
 function collectAudit(s: Facts, audit: TrackScorecardInput["audit"]) {
   for (const item of audit.items) {
@@ -482,7 +476,11 @@ function collectTranslations(s: Facts, input: TrackScorecardInput) {
     );
   return languages;
 }
-function collectIssues(s: Facts, { track, report }: TrackScorecardInput) {
+function collectIssues(
+  s: Facts,
+  { track, report }: TrackScorecardInput,
+  modeRepairs: ReadonlyMap<string, Repair>,
+) {
   // A check finding that describes the same gap is one repair, not two. Preserve its
   // exact diagnostic and paths; applying that repair also removes the warning penalty.
   const concrete = new Map(
@@ -507,6 +505,14 @@ function collectIssues(s: Facts, { track, report }: TrackScorecardInput) {
     if (!err && teachingWarnings.has(issue.code)) {
       s.add("pedagogyWarnings");
       delta.pedagogyWarnings = -1;
+    }
+    // Block IDs are local to a Lesson. Fixing the mode also clears its check warning.
+    if (!err && !issue.language && issue.blockId && issue.lessonId) {
+      const repair = modeRepairs.get([issue.code, issue.lessonId, issue.blockId].join("\0"));
+      if (repair) {
+        repair.warnings = -1;
+        continue;
+      }
     }
     const location = [
       issue.topicId,
@@ -553,10 +559,10 @@ export function collectFacts(input: TrackScorecardInput) {
 
   collectExecution(s, input);
   const coverage = collectPractice(s, input);
-  collectContent(s, topics, coverage, input.exercises);
+  const modeRepairs = collectContent(s, topics, coverage, input.exercises);
   collectAudit(s, audit);
   const languages = collectTranslations(s, input);
-  collectIssues(s, input);
+  collectIssues(s, input, modeRepairs);
   // Any reason for the existing gate which is not an addressable audit or check stays binding.
   if (!audit.inviteReady && (!s.n("hasLessons") || !s.n("inviteGaps"))) s.add("otherInviteBlock");
   return { s, languages };

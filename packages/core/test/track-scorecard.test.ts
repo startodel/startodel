@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   scoreTrack,
+  checkTrack,
+  lessonStructure,
   SCORECARD_CAPS as C,
   SCORECARD_RULES as R,
   type TrackScorecardInput as Input,
@@ -40,6 +42,7 @@ const code = {
   code: "console.log(1)",
   runnable: true,
   runtime: "node-26" as const,
+  notes: [{ line: 1, text: "The call writes one line to stdout." }],
   prediction: "What prints?",
   expectedOutput: "1",
 };
@@ -256,15 +259,6 @@ const cases: [string, string, (f: Input) => void][] = [
   ],
   [
     "quizzes",
-    "quiz in Lesson",
-    (f) =>
-      blocks(
-        f,
-        lesson(f).blocks.filter((b) => b.type !== "quiz"),
-      ),
-  ],
-  [
-    "quizzes",
     "feedback for distractor",
     (f) => {
       delete question(f).options[1]!.feedback;
@@ -290,23 +284,6 @@ const cases: [string, string, (f: Input) => void][] = [
     "study band upper limit",
     (f) =>
       blocks(f, [...lesson(f).blocks, { ...prose, id: "long", markdown: "word ".repeat(2200) }]),
-  ],
-  [
-    "pedagogy",
-    "diagram",
-    (f) =>
-      blocks(
-        f,
-        lesson(f).blocks.filter((b) => b.type !== "diagram"),
-      ),
-  ],
-  [
-    "pedagogy",
-    "prediction on runnable code",
-    (f) => {
-      const b = lesson(f).blocks.find((b) => b.type === "code")!;
-      delete b.prediction;
-    },
   ],
   ...(["blocks", "exercises", "subjects"] as const).map(
     (group): [string, string, (f: Input) => void] => [
@@ -348,8 +325,8 @@ test("warning counters contribute to their own dimension as well as the static r
       { ...warning, code: "quiz_correct_longer" },
       { ...warning, code: "code_without_trace" },
     );
-  expect(byDim(f, "quizzes")).toMatchObject({ score: 96, metrics: { quizWarnings: 4 } });
-  expect(byDim(f, "pedagogy")).toMatchObject({ score: 95, metrics: { pedagogyWarnings: 4 } });
+  expect(byDim(f, "quizzes")).toMatchObject({ score: 95, metrics: { quizWarnings: 4 } });
+  expect(byDim(f, "pedagogy")).toMatchObject({ score: 93, metrics: { pedagogyWarnings: 4 } });
   expect(byDim(f, "structure").score).toBe(100 - 8 * R.warningPenalty);
 });
 test("empty denominators are null and are omitted, not zero or perfect individual metrics", () => {
@@ -594,4 +571,125 @@ test("glossary coverage uses Quiz scan text, including code, options and variant
   delete q.variants[0]!.prompt;
   q.options[0]!.text = "A queue";
   expect(coverage()).toBe(100);
+});
+
+test.each([
+  ["predict-output", "Which line prints?", 100],
+  ["edit-code", undefined, 0],
+  ["run-only", undefined, 0],
+  [undefined, "What prints?", 100],
+  [undefined, undefined, 0],
+] as const)("a valid %s example with prompt %s keeps its score", (mode, prediction, rate) => {
+  const f = fixture();
+  blocks(f, [{ ...code, mode, prediction }, quiz()]);
+  expect(byDim(f, "pedagogy")).toMatchObject({
+    score: 100,
+    metrics: { runnableBlocksWithPredictionPct: rate, runnableBlocksWithMatchingModePct: 100 },
+  });
+  expect(scoreTrack(f)).toMatchObject({ overallScore: 100, nextActions: [] });
+});
+
+test.each([
+  ["predict-output", "  ", "predict_output_without_prediction", "missing_prediction"],
+  ["run-only", "What prints?", "prediction_mode_conflict", "prediction_mode_conflict"],
+  ["edit-code", "What prints?", "prediction_mode_conflict", "prediction_mode_conflict"],
+] as const)(
+  "one actionable %s mode mismatch including its warning",
+  (mode, prediction, issue, action) => {
+    const f = fixture();
+    blocks(f, [{ ...code, mode, prediction }, quiz()]);
+    // Exercise the scorecard both alone and with the corresponding static finding.
+    expect(byDim(f, "pedagogy").metrics.runnableBlocksWithMatchingModePct).toBe(0);
+    const report = checkTrack({
+      topics: ["queue"],
+      edges: [],
+      topicsContent: [{ slug: "queue", topicId: "t", lessons: [{ ...lesson(f), title: "Queue" }] }],
+    });
+    f.report.issues = report.issues.filter((i) => i.code === issue);
+    expect(f.report.issues).toHaveLength(1);
+    const result = scoreTrack(f);
+    expect(result.nextActions).toMatchObject([
+      {
+        code: action,
+        targetId: "demo",
+        suggestedTool: "edit_lesson_blocks",
+        message: expect.stringContaining(mode),
+        estimatedGain: 100 - result.overallScore,
+      },
+    ]);
+  },
+);
+
+test("a short Theory Lesson needs no padding or separate Track Exercise", () => {
+  const f = fixture();
+  const t = f.topics[0]!;
+  // Only the second Lesson has a Quiz. No Exercise points at the introduction.
+  const intro = {
+    id: "intro",
+    position: 0,
+    terms: [],
+    blocks: [{ ...prose, markdown: "In a queue, the first arrival leaves first." }],
+  };
+  const practice = {
+    ...lesson(f),
+    position: 1,
+    terms: [],
+    blocks: [{ ...prose, markdown: "Add A to the queue and then B. Remove A first." }, quiz()],
+  };
+  f.topics = [{ ...t, lessons: [intro, practice] }];
+  f.report = checkTrack({
+    topics: ["queue"],
+    edges: [],
+    track: {
+      slug: "queue",
+      audience: "Beginners",
+      sources: { docs: ["https://example.org/queues"] },
+    },
+    topicsContent: [
+      {
+        slug: "queue",
+        topicId: t.id,
+        objectives: ["Trace", "Identify", "Apply"],
+        lessons: [intro, practice].map((l) => ({ ...l, title: l.id })),
+      },
+    ],
+  });
+  expect(f.report.issues).toEqual([]);
+  f.verifications = f.verifications.filter((v) => v.kind !== "output");
+  expect(scoreTrack(f)).toMatchObject({ overallScore: 100, nextActions: [] });
+  expect(byDim(f, "quizzes").metrics.lessonsWithQuizPct).toBe(50);
+  expect(byDim(f, "pedagogy").metrics).toMatchObject({
+    lessonsInReadingBandPct: 0,
+    topicsWithDiagramPct: 0,
+    runnableBlocksWithPredictionPct: null,
+    runnableBlocksWithMatchingModePct: null,
+  });
+  const structure = lessonStructure(f.topics);
+  f.exercises = [];
+  expect(lessonStructure(f.topics)).toEqual(structure);
+  expect(byDim(f, "pedagogy").score).toBe(100);
+  expect(byDim(f, "practice").score).toBeLessThan(100);
+});
+
+test("the same Block id in two Lessons yields one repair per missing prompt", () => {
+  const f = fixture();
+  const lessons = ["first", "second"].map((id, position) => ({
+    id,
+    position,
+    title: id,
+    terms: [],
+    blocks: [{ ...code, mode: "predict-output" as const, prediction: undefined }],
+  }));
+  f.topics = [{ ...f.topics[0]!, lessons }];
+  f.report = checkTrack({
+    topics: ["queue"],
+    edges: [],
+    topicsContent: [{ slug: "queue", topicId: "t", lessons }],
+  });
+  const actions = scoreTrack(f).nextActions.filter((a) => a.targetId === "demo");
+  expect(actions).toMatchObject([
+    { code: "missing_prediction", message: expect.stringContaining("Lesson first") },
+    { code: "missing_prediction", message: expect.stringContaining("Lesson second") },
+  ]);
+  expect(actions[0]!.estimatedGain).toBe(actions[1]!.estimatedGain);
 });

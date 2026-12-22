@@ -1,3 +1,4 @@
+import { effectiveCodeMode } from "./code-mode.ts";
 import { visitBlockFields } from "./lesson-limits.ts";
 
 /** What a Lesson asks of a learner: the estimated study time and the practice in it. */
@@ -44,10 +45,15 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
         count(block.caption);
         break;
       case "comparison":
+        visitBlockFields(block, (path, text, group) => {
+          if (group === "text" && path !== "title") count(text);
+        });
+        practice += 1;
+        break;
       case "code":
         visitBlockFields(block, (path, text) => {
-          if (path === "prediction" || path === "explanation" || path.includes("notes["))
-            count(text);
+          if (path === "prediction" && effectiveCodeMode(block) === "predict-output") count(text);
+          if (path === "explanation" || path.includes("notes[")) count(text);
         });
         practice += 1;
         break;

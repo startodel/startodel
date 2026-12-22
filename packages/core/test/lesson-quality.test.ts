@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { checkTrack, lessonWordCount, type TrackCheckLesson } from "@startodel/core";
+import { checkTrack, lessonEffort, lessonWordCount, type TrackCheckLesson } from "@startodel/core";
 
 const theory = (id: string, markdown: string) => ({ id, type: "theory", markdown });
 const lesson = (blocks: unknown[], id = "roles"): TrackCheckLesson => ({ id, title: id, blocks });
@@ -23,9 +23,7 @@ test("teaching, practice and resource findings keep the Track publishable", () =
     ]),
   );
   expect(ok).toBe(true);
-  expect(
-    issues.filter((issue) => !["topic_lesson_count", "lesson_without_quiz"].includes(issue.code)),
-  ).toEqual([
+  expect(issues.filter((issue) => issue.code !== "topic_lesson_count")).toEqual([
     expect.objectContaining({
       code: "block_too_many_new_terms",
       blockId: "intro",
@@ -44,8 +42,6 @@ test("teaching, practice and resource findings keep the Track publishable", () =
     expect.objectContaining({ code: "code_not_runnable_when_runtime_available", blockId: "flush" }),
     expect.objectContaining({ code: "topic_without_quiz", topicId: "streams" }),
     expect.objectContaining({ code: "track_without_links", slugs: [] }),
-    expect.objectContaining({ code: "topic_without_diagram", topicId: "streams" }),
-    expect.objectContaining({ code: "lesson_too_short", lessonId: "roles" }),
   ]);
   expect(issues.every((i) => i.severity === "warning")).toBe(true);
 });
@@ -75,7 +71,7 @@ console.log(total);`,
   const { ok, issues } = report(lesson([theory("intro", intro), prices, trace]));
   expect(ok).toBe(true);
   expect(issues.filter((issue) => issue.blockId)).toEqual([]);
-  expect(issues).toContainEqual(expect.objectContaining({ code: "lesson_too_short" }));
+  expect(issues).not.toContainEqual(expect.objectContaining({ code: "lesson_too_short" }));
 });
 
 test("only runnable examples need Code Notes, with a patch path for each missing file", () => {
@@ -83,11 +79,12 @@ test("only runnable examples need Code Notes, with a patch path for each missing
   const notes = [{ line: 1, text: "Print the value." }];
   const { ok, issues } = report(
     lesson([
-      { ...example, id: "single", code: "1", notes: [] },
+      { ...example, id: "single", mode: "run-only", code: "1", notes: [] },
       theory("idea", "One number."),
       {
         ...example,
         id: "group",
+        mode: "edit-code",
         entry: "a.js",
         files: [
           { path: "a.js", code: "1", notes },
@@ -451,7 +448,7 @@ test("inline source labels are vocabulary in Theory but not string literals in J
   );
 });
 
-test("non-code coverage accepts worked steps or explained evidence and a document in Track Sources", () => {
+test("a source document covers a prose Track and no Topic requires a Diagram", () => {
   const docs = ["https://classics.mit.edu/Aristotle/athenian_const.3.3.html"];
   const warnings = (blocks: unknown[], sources = { docs }) =>
     checkTrack({
@@ -492,7 +489,7 @@ test("non-code coverage accepts worked steps or explained evidence and a documen
     { ...video, note: undefined },
     { ...video, url: "placeholder" },
   ])
-    expect(warnings([block])).toEqual(["topic_without_diagram"]);
+    expect(warnings([block])).toEqual([]);
   for (const sources of [
     { docs: [] },
     { docs: ["TBD", "mailto:test@example.org"] },
@@ -506,7 +503,7 @@ test("non-code coverage accepts worked steps or explained evidence and a documen
     { type: "quiz", questions: [{ code: snippet }] },
     { type: "quiz", questions: [{ variants: [{ code: snippet }] }] },
   ])
-    expect(warnings([steps, example])).toEqual(["track_without_links", "topic_without_diagram"]);
+    expect(warnings([steps, example])).toEqual(["track_without_links"]);
 });
 
 test("practice and resources can be in separate Lessons from a runnable example", () => {
@@ -575,9 +572,9 @@ To check your export, record the row IDs in the order you send them. Compare the
     lesson([practice, practice, check], "on-target"),
     lesson([explanation, check], "five-minutes"),
   );
-  expect(issues.filter((i) => i.code === "lesson_too_short")).toMatchObject([
-    { lessonId: "roles", message: expect.stringContaining("4 min") },
-  ]);
+  expect(lessonEffort([check]).minutes).toBe(4);
+  expect(lessonEffort([explanation, check]).minutes).toBe(5);
+  expect(issues.filter((i) => i.code === "lesson_too_short")).toEqual([]);
 });
 
 test("Run is recommended for JavaScript, erasable TypeScript and Python", () => {
