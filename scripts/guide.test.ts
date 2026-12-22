@@ -850,7 +850,9 @@ test("agents agree on Available Languages, write Translations, and refresh them 
   expect(lesson).toMatch(/Translate Comparison side titles and both passages .* for text/);
   expect(lesson).toMatch(/For a recognized code language keep both snippets unchanged/);
   expect(lesson).toMatch(/omit `labels`.*`beforeTitle` and `afterTitle`/);
-  expect(lesson).toMatch(/`up_to_date`.*`missingFields`.*`patchPath`.*`blockId` or `stepId`/);
+  expect(lesson).toMatch(
+    /source revision matches.*`missingFields`.*`patchPath`.*`blockId` or `stepId`/,
+  );
   expect(lesson).toMatch(
     /`check_track` warns about missing fields on current Translations in Available Languages/,
   );
