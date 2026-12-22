@@ -208,7 +208,8 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
           pending.push(lessonId);
       }
 
-      const missing = {
+      const coverage = {
+        hasLessonContent: rows.some((lesson) => lesson.hasBlocks),
         missingTopicFlows,
         firstMissingTopicId,
         missingTrackFlow:
@@ -217,7 +218,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
       // Only the search for an unchecked Lesson is sampled. Every possible finding
       // needs its original content, including all Lessons of an enclosing flow.
       if (required.size > limit) {
-        return { ...missing, subject, subjectIssues: null, blockIssues: null };
+        return { ...coverage, subject, subjectIssues: null, blockIssues: null };
       }
       const sample = subject ? [] : pending.slice(0, Math.min(5, limit - required.size));
       const ids = [...required, ...sample];
@@ -268,7 +269,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
           lesson.blocks.filter((block) => block.level === "yellow" || block.level === "red").length,
         exerciseIssues.length,
       );
-      return { ...missing, subject, subjectIssues, blockIssues };
+      return { ...coverage, subject, subjectIssues, blockIssues };
     },
     async getTrackAudit(
       trackId: string,

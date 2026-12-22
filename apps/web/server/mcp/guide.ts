@@ -228,6 +228,17 @@ async function authorGuide(
       ],
     });
   }
+  // The bounded guide read cannot establish rubric freshness. Leave that to the scorecard.
+  if (!emptyTopics && audits.hasLessonContent) {
+    nextSteps.push({
+      id: "content-audit",
+      kind: "editorial_readiness",
+      title: "Check editorial readiness for flagship",
+      trackId,
+      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). If the list is empty, keep the current grades. For missing, stale or weak grades, do a cold read of the originals with solutions excluded, then check current grades in get_track_audit. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
+      tools: ["get_track_scorecard", ...startAudit, "record_lesson_rubrics", "finish_audit_run"],
+    });
+  }
   nextSteps.push({
     id: guidance.programming ? "build-track-technology" : "rules",
     title: "Check the Track",
