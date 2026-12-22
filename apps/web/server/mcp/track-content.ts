@@ -169,7 +169,11 @@ export function registerTrackContent(register: Register, data: UserData) {
       // Only a complete page can supply the Track hash. Use membership order before studyOrder.
       const complete = page.length === graph.topics.length;
       const flows = subjects?.flows(complete ? graph.topics : page, lessonRows);
-      const trackFlow = complete ? subjectStamp(await flows?.track(track, graph.edges)) : undefined;
+      const external = auditOriginal ? await data.externalPrerequisites(track.id) : undefined;
+      const trackFlow =
+        complete && flows && external
+          ? subjectStamp(await flows.track(track, graph.edges, external))
+          : undefined;
       const byLesson = new Map(
         audits.map((lesson) => [
           lesson.id,
@@ -182,6 +186,7 @@ export function registerTrackContent(register: Register, data: UserData) {
             graph.topics,
             graph.edges,
             complete ? lessonRows : await data.lessonRubricVersions(track.id),
+            external,
           )
         : undefined;
       const types = args.blockTypes;

@@ -113,7 +113,7 @@ export const lessons = [
     topic: "absence",
     title: "Retry count",
     translated: "Число повторов",
-    blocks: (ru: boolean) => defaultsLesson(false, ru),
+    blocks: (ru: boolean, repaired = false) => defaultsLesson(repaired, ru),
   },
   {
     topic: "defaults",

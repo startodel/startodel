@@ -1,3 +1,5 @@
+import type { ExternalPrerequisites } from "./content-audit.ts";
+import { PREREQUISITE_MASTERY_LEVEL } from "./readiness.ts";
 import {
   collectLessonVocabulary,
   exampleParser,
@@ -55,6 +57,7 @@ import {
 
 export type TrackCheckIssueCode =
   | TrackGraphIssueCode
+  | "external_prerequisite"
   | "topic_without_lessons"
   | "topic_lesson_count"
   | "topic_summary_not_plain_text"
@@ -229,6 +232,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_missing_variant",
   "backwards_edge",
   "missing_prerequisite",
+  "external_prerequisite",
   "unreachable",
   "topic_lesson_count",
   "topic_summary_not_plain_text",
@@ -1868,7 +1872,51 @@ function present(issue: Draft): TrackCheckIssue {
   return rest;
 }
 
+// Inspect each entry into the Track, including entries after an internal
+// prerequisite. Mastery and reading progress belong to one learner only.
+function externalIssues({ external, topicsContent }: TrackCheckInput): Draft[] {
+  if (!external?.topics.length || !topicsContent) return [];
+  const slugs = new Map(external.topics.map((topic) => [topic.id, topic.slug]));
+  const versions = Map.groupBy(external.versions, (row) => row.topicId);
+  const incoming = Map.groupBy(external.edges, (edge) => edge.toTopicId);
+  const issues: Draft[] = [];
+  for (const [index, topic] of topicsContent.entries()) {
+    for (const { fromTopicId } of incoming.get(topic.topicId) ?? []) {
+      const source = slugs.get(fromTopicId)!;
+      const ancestors = new Set([fromTopicId]);
+      const missing: string[] = [];
+      for (const id of ancestors) {
+        const lessons = versions.get(id);
+        if (!lessons?.length || lessons.some((lesson) => !lesson.hasBlocks))
+          missing.push(slugs.get(id)!);
+        for (const edge of incoming.get(id) ?? [])
+          if (slugs.has(edge.fromTopicId)) ancestors.add(edge.fromTopicId);
+      }
+      const reason = missing.length
+        ? `A new learner without prior Mastery lacks a taught route due to missing or empty Lessons in ${missing.sort().join(", ")}.`
+        : `Study ${source} outside the Track first or reach Mastery ${PREREQUISITE_MASTERY_LEVEL}.`;
+      issues.push(
+        draft(
+          {
+            code: "external_prerequisite",
+            severity: "warning",
+            slugs: [source, topic.slug],
+            topicId: topic.topicId,
+            message:
+              `On your own Track, ${topic.slug} requires ${source} from outside the Track. ${reason} ` +
+              "Add and teach the prerequisite or fix the TopicEdge. If the Track Audience already knows it, " +
+              "state that assumption and remove the edge only if no Track needs it.",
+          },
+          index + 1,
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
 interface TrackCheckInput {
+  external?: ExternalPrerequisites;
   /** Topic Slugs in Track order. */
   topics: readonly string[];
   /** TopicEdges already inside the Track, prerequisite to dependent. */
@@ -1896,6 +1944,7 @@ export function checkTrack(input: TrackCheckInput): TrackCheckReport {
   const graph = checkTrackGraph(input);
   const issues = [
     ...graph.issues.map((issue) => draft(issue)),
+    ...externalIssues(input),
     ...contentIssues(input),
     ...translationIssues(input),
   ];

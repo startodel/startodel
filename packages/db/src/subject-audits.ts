@@ -1,6 +1,7 @@
 import {
   SubjectAudit,
   subjectHash,
+  type ExternalPrerequisites,
   type Lesson,
   type LessonTerm,
   type Topic,
@@ -9,6 +10,7 @@ import {
 } from "@startodel/core";
 import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
 import { exerciseSequence, type ExerciseAuditHash } from "./track-exercise-audits.ts";
+import { externalPrerequisites } from "./external-prerequisites.ts";
 import { edgesFor } from "./catalog.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -159,6 +161,7 @@ export async function subjectVerdicts(
         track: async (
           track: Pick<Track, "title" | "description" | "audience">,
           edges: Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+          external: ExternalPrerequisites,
         ) =>
           verdict(
             "track_flow",
@@ -168,6 +171,7 @@ export async function subjectVerdicts(
               hashes,
               edges,
               await exerciseSequence(db, ownerId, trackId, exerciseAuditHash),
+              external,
             ),
           ),
       };
@@ -230,6 +234,9 @@ export function recordSubjectAudits(
     const requestedFlows = new Set(
       audits.flatMap((a) => (a.kind === "topic_flow" ? [a.topicId] : [])),
     );
+    const external = trackFlow
+      ? await externalPrerequisites(tx, ownerId, run.trackId, true)
+      : undefined;
     // Parent locks also exclude new memberships, Lessons and TopicEdges via their FKs.
     const topicIds = audits.flatMap((a) => ("topicId" in a ? [a.topicId] : []));
     // Shared Topics can appear in opposite orders. Lock by ID before reading in Track order.
@@ -269,7 +276,7 @@ export function recordSubjectAudits(
         case "track_flow":
           target = `trackId ${audit.trackId}`;
           if (track.id === audit.trackId)
-            hash = subjectHash.trackFlow(track, flows, edges, exercises);
+            hash = subjectHash.trackFlow(track, flows, edges, exercises, external);
           break;
         case "topic_flow":
           target = `topicId ${audit.topicId}`;

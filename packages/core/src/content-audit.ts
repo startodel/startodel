@@ -64,6 +64,13 @@ export function exerciseVerificationHash(body: ExerciseV2Input | MigratedExercis
   return canonicalHash({ validatorVersion: EXERCISE_VALIDATOR_VERSION, body: content });
 }
 
+/** Owner-only inputs in ID order. Keep these out of the member Track Graph. */
+export interface ExternalPrerequisites {
+  topics: Pick<Topic, "id" | "slug" | "revision">[];
+  edges: Pick<TopicEdge, "fromTopicId" | "toTopicId">[];
+  versions: (Pick<Lesson, "id" | "topicId" | "position" | "revision"> & { hasBlocks: boolean })[];
+}
+
 export const subjectHash = {
   track: ({ title, description, audience }: Pick<Track, "title" | "description" | "audience">) => {
     if (audience?.trim()) return canonicalHash({ title, description, audience });
@@ -74,6 +81,7 @@ export const subjectHash = {
     topics: readonly (Pick<Topic, "id" | "slug"> & { flowHash: string })[],
     edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
     exercises: readonly { hash: string; unlockedBy: string[]; relatedLessons: string[] }[] = [],
+    external?: ExternalPrerequisites,
   ) => {
     // Keep membership order even when prerequisites force a different study order.
     const slugs = new Map(topics.map((topic) => [topic.id, topic.slug]));
@@ -81,6 +89,7 @@ export const subjectHash = {
     return canonicalHash({
       textHash: subjectHash.track(track),
       ...(exercises.length && { exercises }),
+      ...(external?.topics.length && { external }),
       topics: topics.map(({ slug, flowHash }) => ({ slug, flowHash })),
       edges: edges
         .map(
@@ -128,20 +137,27 @@ export function lessonRubricContext(
   > & { position: number })[],
   edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
   versions: readonly Pick<Lesson, "id" | "topicId" | "position" | "revision">[],
+  external?: ExternalPrerequisites,
 ) {
   // Each prefix covers the original revisions taught before this Lesson, even
   // when its prerequisites are on other pages. Independent branches stay separate.
-  const byTopic = Map.groupBy(versions, (row) => row.topicId);
-  const incoming = Map.groupBy(edges, (edge) => edge.toTopicId);
+  const ancestors = new Map(external?.topics.map((topic) => [topic.id, topic]));
+  const route = [...edges, ...(external?.edges ?? [])];
+  const byTopic = Map.groupBy([...versions, ...(external?.versions ?? [])], (row) => row.topicId);
+  const incoming = Map.groupBy(route, (edge) => edge.toTopicId);
   const taught = new Map<string, string>();
   const before = new Map<string, string>();
   const order = studyOrder(
-    topics,
-    edges.map((edge) => ({ from: edge.fromTopicId, to: edge.toTopicId })),
+    [...topics, ...ancestors.values()],
+    route.map((edge) => ({ from: edge.fromTopicId, to: edge.toTopicId })),
   );
   for (const topic of order) {
     const parents = incoming.get(topic.id) ?? [];
     let prefix = canonicalHash(parents.map((edge) => taught.get(edge.fromTopicId)));
+    // Distinguish even two empty external Topics. Only descendants inherit
+    // this dependency, including routes that leave and re-enter the Track.
+    const ancestor = ancestors.get(topic.id);
+    if (ancestor) prefix = canonicalHash({ ancestor, parents, prefix });
     const members = byTopic.get(topic.id) ?? [];
     members.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     for (const { id, position, revision } of members) {
@@ -171,7 +187,8 @@ export function lessonRubricContext(
     edges: edges.map(({ fromTopicId, toTopicId }) => [fromTopicId, toTopicId]),
   });
   return {
-    context,
+    // The whole-Track snapshot also covers routes into Topics without Lessons.
+    context: ancestors.size ? canonicalHash({ context, external }) : context,
     // Flow omits IDs and Terms. Include both and the revision so an edit followed
     // by a revert cannot silently attach a grade to a different inspection.
     hash(lesson: Omit<Lesson, "userId">) {

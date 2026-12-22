@@ -133,7 +133,11 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
           if (targetLanguages.some((tag) => !allowedTargetLanguage(tag, available, owner)))
             throw new RangeError("Language is not an Available Language of this Track");
           const unpublishedLanguages = targetLanguages.filter((tag) => !available.has(tag));
-          const audit = await auditsForOwner(tx, ownerId, auditHash).getTrackAudit(trackId, report);
+          const audit = await auditsForOwner(tx, ownerId, auditHash).getTrackAudit(
+            trackId,
+            report,
+            checked.external,
+          );
           if (!audit) return;
           let translations = await snapshot.getTranslationStatus();
           for (const language of unpublishedLanguages) {
