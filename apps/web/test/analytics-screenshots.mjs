@@ -317,8 +317,7 @@ export async function checkAuthorAnalytics({
             await why.click();
             for (const finding of Object.values(entry(audit.lessons[0], evidence).rubric.findings))
               assert.ok((await rubric.innerText()).includes(finding.comment));
-            assert.ok(await rubric.evaluate((el) => el.scrollWidth <= el.clientWidth));
-            await why.click();
+            await page.evaluate(() => scrollTo(0, 0));
             await page.getByText(messages.audit.stale, { exact: true }).waitFor();
             await page.getByText(messages.audit.missing, { exact: true }).waitFor();
             assert.ok(await rubric.evaluate((el) => el.scrollWidth <= el.clientWidth));
