@@ -4,13 +4,19 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { END_CARD_PRESETS, presetCopy, type EndCardCopy } from "./copy.ts";
 import { appendEndCard, overlayCaptions, renderEndCardMp4 } from "./node/ffmpeg.ts";
-import { activeCaptionTime, renderCaptionStill, renderEndCardStill } from "./node/still.ts";
+import {
+  activeCaptionTime,
+  renderCaptionStill,
+  renderChapterStill,
+  renderEndCardStill,
+} from "./node/still.ts";
 import { END_CARD_DURATION, INK } from "./tokens.ts";
 import { readCaptionWords } from "./words.ts";
 
-const HELP = `youtube-brand — animated captions and the light-board end card
+const HELP = `youtube-brand — chapter rails, animated captions and the light-board end card
 
 Usage:
+  youtube-brand chapter --layout 1280x720 --label Глава --ordinal 1 --title "Цикл событий" --still chapter.png [--rail-only]
   youtube-brand captions --words words.json --still frame.png [--time 0.7] [--background "${INK}"]
   youtube-brand captions --words words.json --input short.mp4 --out short-captioned.mp4
   youtube-brand endcard --preset boosty --still card.png [--time 3]
@@ -18,10 +24,12 @@ Usage:
   youtube-brand endcard --line1 "Поставь звезду" --line2 "на GitHub" --sub startodel/startodel --tag @kosarev_space --out endcard.mp4
   youtube-brand append --body short-captioned.mp4 --card endcard.mp4 --out final.mp4
 
+Choose --layout 1280x720 or 1920x1080 for a transparent full-frame chapter overlay.
+--rail-only writes just the upper-right rail (344x464 or 516x696).
 words.json is an array of { "text", "start", "end" } in seconds.
 Presets: ${Object.keys(END_CARD_PRESETS).join(", ")}.
 --background none keeps the caption PNG transparent. The default still fills the ink board.
-If --still and --out are both set, only the still is written.
+For captions and end cards, setting both --still and --out writes only the still.
 `;
 
 async function main(argv: string[]) {
@@ -35,10 +43,30 @@ async function main(argv: string[]) {
     process.stdout.write(HELP);
     return;
   }
-  if (command === "captions") await captions(flags);
+  if (command === "chapter") await chapter(flags);
+  else if (command === "captions") await captions(flags);
   else if (command === "endcard") await endcard(flags);
   else if (command === "append") await append(flags);
   else throw new Error(`Unknown command "${command}". Run youtube-brand --help.`);
+}
+
+async function chapter(flags: Map<string, string | true>) {
+  for (const name of flags.keys()) {
+    if (!["layout", "label", "ordinal", "title", "still", "rail-only"].includes(name))
+      throw new Error(`Unknown chapter option --${name}.`);
+  }
+  if (flags.has("rail-only") && flags.get("rail-only") !== true)
+    throw new Error("--rail-only takes no value.");
+  const layout = required(flags, "layout");
+  const copy = {
+    label: required(flags, "label"),
+    ordinal: Number(required(flags, "ordinal")),
+    title: required(flags, "title"),
+  };
+  const still = required(flags, "still");
+  const frame = await renderChapterStill(copy, layout, flags.has("rail-only"));
+  writeFileSync(still, frame.png);
+  process.stdout.write(`${still}\n`);
 }
 
 async function captions(flags: Map<string, string | true>) {

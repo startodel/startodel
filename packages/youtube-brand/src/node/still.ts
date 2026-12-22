@@ -1,7 +1,9 @@
+import { loadImage } from "@napi-rs/canvas";
 import { assertAllowedCopy, endCardText, type EndCardCopy } from "../copy.ts";
 import { drawCaptionFrame, type CaptionAssets } from "../draw-captions.ts";
+import { chapterLayout, drawChapterRail, type ChapterCopy } from "../draw-chapter.ts";
 import { drawEndCardFrame, measureEndCard, type EndCardAssets } from "../draw-endcard.ts";
-import { FONT_FILES } from "../paths.ts";
+import { brandFile, FONT_FILES } from "../paths.ts";
 import { FRAME_H, FRAME_W, INK } from "../tokens.ts";
 import { captionEvents, type CaptionStyle, type CaptionWord } from "../words.ts";
 import { ensureFonts, loadEmojiMap } from "./fonts.ts";
@@ -24,6 +26,30 @@ const endCardFonts = {
 
 export function captionCopy(words: readonly CaptionWord[]) {
   return words.map((word) => word.text).join(" ");
+}
+
+export async function renderChapterStill(
+  copy: ChapterCopy,
+  layout: string,
+  railOnly = false,
+): Promise<StillFrame> {
+  const frame = chapterLayout(layout);
+  const { rail } = frame;
+  const { width, height } = railOnly ? rail : frame;
+  ensureFonts();
+  // Both outputs sample the same vector/text master at integer ratios (3:1 and 2:1).
+  const density = frame.height === 720 ? 3 : 2;
+  const master = createPen(rail.width * density, rail.height * density);
+  drawChapterRail(master, copy, {
+    logo: await loadImage(brandFile("logo.svg")),
+    monoBold: FONT_FILES.monoBoldFamily,
+    sansBold: FONT_FILES.sansBoldFamily,
+  });
+  const pen = createPen(width, height);
+  pen.ctx.imageSmoothingQuality = "high";
+  pen.drawImage(master.image(), railOnly ? 0 : rail.x, rail.y, rail.width, rail.height);
+  const pixels = pen.getImageData(0, 0, width, height).data;
+  return { png: pen.png(), width, height, pixels, pen };
 }
 
 export async function renderCaptionStill(
