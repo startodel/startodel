@@ -3012,7 +3012,7 @@ export function learningMcpTests(
       20000,
     );
 
-    test("an in-flight verification finishes normally if its parent is deleted; incomplete output is never cached", async () => {
+    test("an in-flight verification cannot restore deleted evidence or certify a deleted Lesson", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
       const owner = forUser(environment().db, author.user.id);
       const saved = await call("create_track_exercise", {
@@ -3052,14 +3052,28 @@ export function learningMcpTests(
           "passed",
         ),
       ).rejects.toThrow();
-      fake.beforeReply = async () => {
-        await owner.deleteLesson(id);
-      };
-      expect((await call("check_track", ref)).outputChecks).toMatchObject({
-        matched: 1,
+      const gate = holdNextOutput(fake);
+      const pending = call("check_track", ref);
+      try {
+        await gate.started();
+        await call("delete_lesson", { id });
+      } finally {
+        gate.release();
+      }
+      const deleted = await pending;
+      expect(deleted.outputChecks).toMatchObject({
+        matched: 0,
+        verified: 0,
+        notVerified: 1,
         cached: 0,
         pending: 0,
       });
+      expect(deleted.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_not_verified",
+          message: expect.stringContaining("superseded"),
+        }),
+      );
       expect((await owner.verifications.blocks([id])).size).toBe(0);
       expect(fake.requests).toHaveLength(3);
     }, 20000);
@@ -3810,6 +3824,192 @@ export function learningMcpTests(
       expect((await call("check_track", ref)).issues).toEqual([]);
       expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
     }, 30000);
+
+    function holdNextOutput(fake: Awaited<ReturnType<typeof fakeRunner>>) {
+      const next = fake.requests.length + 1;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      fake.beforeReply = () => (fake.requests.length === next ? gate : Promise.resolve());
+      return {
+        release,
+        started: () =>
+          vi.waitFor(() => expect(fake.requests).toHaveLength(next), { timeout: 5000 }),
+      };
+    }
+
+    async function backgroundOutputs(
+      call: Awaited<ReturnType<typeof runnerClient>>["call"],
+      ref: { trackId: string },
+      recheck = false,
+    ) {
+      const { jobId } = await call("start_track_verification", { ...ref, recheck });
+      return vi.waitFor(
+        async () => {
+          const job = await call("get_track_verification", { jobId });
+          expect(job.status).toBe("completed");
+          return job.summary.codeBlocks;
+        },
+        { timeout: 5000 },
+      );
+    }
+
+    test.each([
+      { slow: "pass", older: {}, newer: { exitCode: 7 }, failed: 1 },
+      { slow: "failure", older: { exitCode: 7 }, newer: {}, failed: 0 },
+      {
+        slow: "timeout",
+        older: { status: "timeout" as const, exitCode: null },
+        newer: {},
+        failed: 0,
+      },
+    ])(
+      "Code Block checks ignore a slow $slow across batch and background runs",
+      async ({ slow, older, newer, failed }) => {
+        const { fake, call, ref } = await runnerFixture();
+        const gate = holdNextOutput(fake);
+        const check = () => call("check_track", { ...ref, recheck: true });
+        const job = () => backgroundOutputs(call, ref, true);
+        const earlier = slow === "pass" ? check() : job();
+        try {
+          await gate.started();
+          // The loopback Runner consumes replies in delivery order.
+          fake.replies.push(newer, older);
+          await (slow === "pass" ? job() : check());
+        } finally {
+          gate.release();
+        }
+        const late = await earlier;
+        const replay = await call("check_track", ref);
+        expect(replay.outputChecks).toMatchObject({ cached: 1, matched: 1 });
+        expect(
+          replay.issues.filter((i: { code: string }) => i.code === "expected_output_nonzero_exit"),
+        ).toHaveLength(failed);
+        const metrics = (await call("get_track_scorecard", ref)).dimensions.find(
+          (d: { key: string }) => d.key === "execution",
+        ).metrics;
+        expect(metrics.codeOutputsFailed).toBe(failed);
+        expect(late.issues).toContainEqual(
+          expect.objectContaining({
+            code: "expected_output_not_verified",
+            message: expect.stringContaining("superseded"),
+          }),
+        );
+        expect(fake.requests).toHaveLength(2);
+      },
+      20000,
+    );
+
+    test("Code Block timeout supersedes a flagship pass and retries until conclusive", async () => {
+      const client = await runnerClient();
+      const { fake, call } = client;
+      const { ref, verify, inspect, grade, score, audit } = await flagshipTrack(client, {
+        initiallyRepaired: true,
+      });
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: flagship.strong });
+      expect((await score()).overallScore).toBe(100);
+
+      const runs = fake.requests.length;
+      const timeout = { status: "timeout" as const, stdout: "0\n", exitCode: null };
+      const gate = holdNextOutput(fake);
+      const earlier = call("check_track", { ...ref, recheck: true });
+      let fresh;
+      try {
+        await gate.started();
+        fake.replies.push(timeout, { stdout: "0\n" }, timeout, { stdout: "0\n" });
+        fresh = await call("check_track", { ...ref, recheck: true });
+      } finally {
+        gate.release();
+      }
+      const late = await earlier;
+      expect(fresh.outputChecks).toMatchObject({ cached: 0, notVerified: 1 });
+      expect(fresh.issues).toMatchObject([{ code: "expected_output_not_verified" }]);
+      expect((await score()).overallScore).toBe(89);
+      expect(late.outputChecks).toMatchObject({ cached: 0, notVerified: 1 });
+      expect((await audit()).inviteReady).toBe(true);
+      expect(await backgroundOutputs(call, ref)).toMatchObject({
+        cached: 0,
+        notVerified: 1,
+        issues: [{ code: "expected_output_not_verified" }],
+      });
+      expect((await score()).overallScore).toBe(89);
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 0,
+        matched: 1,
+      });
+      expect((await score()).overallScore).toBe(100);
+      expect(await backgroundOutputs(call, ref)).toMatchObject({
+        cached: 1,
+        matched: 1,
+        issues: [],
+      });
+      expect(fake.requests).toHaveLength(runs + 4);
+    }, 30000);
+
+    test("Code Block checks keep proof on interruption and retry historical null exits", async () => {
+      const { fake, call, author, id, ref } = await runnerFixture();
+      await call("check_track", ref);
+      for (const status of [429, 502, 503]) {
+        fake.status = status;
+        const stopped = await call("check_track", { ...ref, recheck: true });
+        expect(stopped.outputChecks).toMatchObject({ pending: 1, nextCursor: expect.any(String) });
+        expect((await call("check_track", ref)).outputChecks).toMatchObject({
+          cached: 1,
+          matched: 1,
+        });
+      }
+      fake.status = 200;
+      fake.holdAt = fake.requests.length + 1;
+      const { jobId } = await call("start_track_verification", { ...ref, recheck: true });
+      await vi.waitFor(() => expect(fake.requests).toHaveLength(fake.holdAt), { timeout: 5000 });
+      expect((await call("cancel_track_verification", { jobId })).status).toBe("canceled");
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 1,
+        matched: 1,
+      });
+      await environment().db.$client.query(
+        `update runner_verifications set details = '{"exitCode":null}' where owner_id=$1 and lesson_id=$2 and block_id='demo'`,
+        [author.user.id, id],
+      );
+      fake.replies.push({ stdoutTruncated: true });
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 0,
+        notVerified: 1,
+      });
+      expect(await backgroundOutputs(call, ref)).toMatchObject({ cached: 0, matched: 1 });
+      expect(fake.requests).toHaveLength(7);
+    }, 20000);
+
+    test("Code Block results cannot replace proof after an edit, removal or undo", async () => {
+      const { fake, call, author, id, ref } = await runnerFixture();
+      const data = forUser(environment().db, author.user.id).verifications;
+      const changed = { ...example, code: example.code + ";" };
+      for (const edit of ["replace", "remove", "undo"]) {
+        await author.seedBlocks(id, [example]);
+        const gate = holdNextOutput(fake);
+        const earlier = call("check_track", { ...ref, recheck: true });
+        try {
+          await gate.started();
+          await author.seedBlocks(
+            id,
+            edit === "remove" ? [{ type: "theory", markdown: "Observe." }] : [changed],
+          );
+          if (edit === "replace") await call("check_track", ref);
+          if (edit === "undo") await author.seedBlocks(id, [example]);
+          fake.replies.push({ exitCode: 7 });
+        } finally {
+          gate.release();
+          await earlier;
+        }
+        expect((await data.blocks([id])).get(id + ":demo")?.details.exitCode).toBe(0);
+        const summary = await data.summary(ref.trackId);
+        expect(summary?.codeBlockOutputs.failed).toBe(0);
+      }
+    }, 20000);
 
     test("a nonzero exit fails execution on live and cached background checks until a clean run", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();

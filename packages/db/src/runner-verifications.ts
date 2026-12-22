@@ -2,6 +2,7 @@ import {
   codeOutputVerificationHash,
   exerciseVerificationHash,
   programTask,
+  type OutputCheck,
   type VerificationItem,
 } from "@startodel/core";
 import type { ExerciseProbe } from "./schema.ts";
@@ -50,7 +51,11 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       : [];
     return new Map(
       rows.flatMap(({ lessonId, blockId, contentHash, status, details }) =>
-        lessonId && blockId && details && "exitCode" in details
+        lessonId &&
+        blockId &&
+        details &&
+        "exitCode" in details &&
+        Number.isInteger(details.exitCode)
           ? [[lessonId + ":" + blockId, { contentHash, status, details }] as const]
           : [],
       ),
@@ -218,12 +223,60 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
             details: target.details,
             verifiedAt,
           },
+          setWhere:
+            target.targetKind === "code_block_output"
+              ? and(owned, sql`${cache.verifiedAt} < excluded.verified_at`)
+              : undefined,
         })
         .returning({ id: cache.id }),
     ));
   }
   return {
     blocks,
+    async startBlock(lessonId: string, revision: number, blockId: string, contentHash: string) {
+      // Capture the start of this execution, including retries after a budget wait.
+      // Keep PostgreSQL precision and hold no locks while the Runner is working.
+      const [start] = await db
+        .select({ at: sql<string>`statement_timestamp()::text` })
+        .from(lessons)
+        .where(and(ownedId(lessons, ownerId, lessonId), eq(lessons.revision, revision)));
+      if (!start) return;
+      return async (check: OutputCheck) =>
+        db.transaction(async (tx) => {
+          const [lesson] = await tx
+            .select({ revision: lessons.revision, blocks: lessons.blocks })
+            .from(lessons)
+            .where(ownedId(lessons, ownerId, lessonId))
+            .for("update");
+          if (!lesson) return false;
+          const block = lesson.blocks.find((b) => b.id === blockId);
+          if (
+            lesson.revision !== revision ||
+            block?.type !== "code" ||
+            !block.runnable ||
+            block.expectedOutput === undefined ||
+            codeOutputVerificationHash(block) !== contentHash
+          )
+            return false;
+          // A null exit orders inconclusive evidence against late replies. It
+          // cannot certify a match or be replayed as a mismatch by blocks().
+          return save(
+            {
+              targetKind: "code_block_output",
+              lessonId,
+              blockId,
+              details: {
+                exitCode: check.status === "not_verified" ? null : (check.exitCode ?? 0),
+                ...(check.status === "mismatch" && { diff: check.diff }),
+              },
+            },
+            contentHash,
+            check.status === "match" ? "passed" : "failed",
+            tx,
+            sql`${start.at}::timestamptz`,
+          );
+        });
+    },
     exercises,
     async checkpoints(exerciseId: string, hash: string) {
       const rows = await db
@@ -366,12 +419,11 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
               row?.contentHash === codeOutputVerificationHash(block) ? row : undefined;
             // The cached status records stdout equality. Readiness also requires a clean exit.
             const nonzeroExitCode = current?.status === "passed" && current.details.exitCode;
-            const status =
-              !current || current.details.exitCode === null
-                ? "unverified"
-                : current.status === "failed" || nonzeroExitCode
-                  ? "failed"
-                  : "verified";
+            const status = !current
+              ? "unverified"
+              : current.status === "failed" || nonzeroExitCode
+                ? "failed"
+                : "verified";
             codeBlockOutputs[status]++;
             visit?.({
               kind: "output",

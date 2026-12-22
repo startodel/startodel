@@ -12,19 +12,22 @@ import { validationLimit, validationPage, type Interruption } from "./track-vali
 // Block previews keep their own shorter deadline.
 export const OUTPUT_CHECK_MS = 10_000;
 
-type Retry = { reason: string; retryAfterSeconds: number };
+type OutputResult =
+  | OutputCheck
+  | { status: "not_verified"; reason: string; retryAfterSeconds: number };
 
 export async function checkOutput(
   userId: string,
   block: Extract<Block, { type: "code" }>,
   signal: AbortSignal,
-): Promise<OutputCheck | ({ status: "not_verified" } & Retry)> {
+  record?: (check: OutputCheck) => Promise<boolean>,
+): Promise<OutputResult> {
   const request = codeRunRequest(block);
   if (!request || block.expectedOutput === undefined || signal.aborted)
     return { status: "not_verified" };
+  let result;
   try {
-    const result = await runForUser(userId, request, "author", signal);
-    return compareExpectedOutput(block.expectedOutput, result);
+    result = await runForUser(userId, request, "author", signal);
   } catch (error) {
     if (error instanceof RunnerError)
       return {
@@ -34,6 +37,10 @@ export async function checkOutput(
       };
     return { status: "not_verified" };
   }
+  // Only an actual Runner result can supersede prior evidence.
+  const check = compareExpectedOutput(block.expectedOutput, result);
+  if ((await record?.(check)) === false) return { status: "not_verified", reason: "superseded" };
+  return check;
 }
 
 type CheckedTrack = NonNullable<Awaited<ReturnType<UserData["checkTrackWithContent"]>>>;
@@ -45,7 +52,13 @@ export function outputCandidates(topics: CheckedTrack["topics"]) {
       if (!Array.isArray(lesson.blocks)) continue;
       for (const block of lesson.blocks) {
         if (block?.type === "code" && block.runnable && block.expectedOutput !== undefined)
-          candidates.push({ topicId: topic.id, slug: topic.slug, lessonId: lesson.id, block });
+          candidates.push({
+            topicId: topic.id,
+            slug: topic.slug,
+            lessonId: lesson.id,
+            revision: lesson.revision,
+            block,
+          });
       }
     }
   }
@@ -74,7 +87,15 @@ export async function verifyOutputCandidate(
   } else {
     const stopped = validationLimit(userId, deadline);
     if (stopped) return { stopped } as const;
-    const live = await checkOutput(userId, block, deadline);
+    const record = await data.verifications.startBlock(
+      lessonId,
+      item.revision,
+      block.id,
+      contentHash,
+    );
+    const live: OutputResult = record
+      ? await checkOutput(userId, block, deadline, record)
+      : { status: "not_verified", reason: "superseded" };
     if (deadline.aborted) {
       return { stopped: { reason: "timeout" } } as const;
     }
@@ -86,20 +107,6 @@ export async function verifyOutputCandidate(
     if (live.status === "not_verified" && live.reason === "runner_unavailable") {
       return { stopped: { reason: "runner_unavailable" } } as const;
     }
-    if (live.status !== "not_verified")
-      await data.verifications.save(
-        {
-          targetKind: "code_block_output",
-          lessonId,
-          blockId: block.id,
-          details: {
-            exitCode: live.exitCode ?? 0,
-            ...(live.status === "mismatch" && { diff: live.diff }),
-          },
-        },
-        contentHash,
-        live.status === "match" ? "passed" : "failed",
-      );
     check = live;
   }
   if (check.status === "match") {
