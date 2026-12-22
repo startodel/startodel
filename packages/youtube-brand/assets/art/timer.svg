@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 600 600">
+  <title>Stopwatch with a running second hand</title>
+  <g stroke="#141413" fill="#f3f0e8" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke-width="10">
+      <path d="M41 208h117M25 291h126M61 354h68M33 417h125"/>
+      <path d="M71 249h42M26 354h10M84 459h71" stroke="#b34312"/>
+    </g>
+    <g transform="rotate(13 322 339)">
+      <g stroke-width="11">
+        <path d="M300 42h44v83h-44z" fill="#141413"/>
+        <rect x="272" y="12" width="100" height="52" rx="9"/>
+        <path d="M289 25v25m16-25v25m17-25v25m17-25v25m16-25v25" stroke-width="5"/>
+        <path d="M443 138l26-38 44 31-26 39" fill="#141413"/>
+        <path d="M450 96l18-25 73 51-18 25z" fill="#b34312"/>
+        <circle cx="310" cy="353" r="224" fill="#141413"/>
+        <circle cx="322" cy="339" r="224" fill="#b34312" stroke-width="14"/>
+        <circle cx="322" cy="339" r="195" fill="#ffffff"/>
+      </g>
+      <g transform="translate(322 339)">
+        <path d="M0 0v-149a149 149 0 0 1 144 110z" fill="#b34312" stroke="none"/>
+        <circle r="175" stroke-width="12" fill="none" stroke-linecap="butt" stroke-dasharray="3.3 15.026"/>
+        <path d="M0-180v28M0 180v-28M-180 0h28M180 0h-28M-90-156l12 21M90-156l-12 21M-90 156l12-21M90 156l-12-21M-156-90l21 12M-156 90l21-12M156-90l-21 12M156 90l-21-12" stroke-width="10"/>
+        <path d="M-64 17L158-43" stroke-width="16"/>
+        <circle r="24" fill="#ffffff" stroke-width="12"/>
+        <path d="M-36 93h72" stroke-width="10"/>
+        <path d="M-18 111h36" stroke-width="5"/>
+      </g>
+    </g>
+  </g>
+</svg>

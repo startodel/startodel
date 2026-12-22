@@ -1,10 +1,10 @@
 # YouTube content
 
-Use the light board for captions, end cards, thumbnails and OBS overlays. Keep the palette flat and avoid purple, gradients, glow and glass effects.
+Use the light board for captions, end cards, thumbnails and the optional lower third. Keep the palette flat and avoid purple, gradients, glow and glass effects.
 
 The TypeScript kit in `packages/youtube-brand` renders [horizontal chapter rails](#horizontal-excerpts), captions and end cards. It draws on a Canvas2D surface (`Pen`) and uses `ffmpeg` and `ffprobe` for video.
 
-The public capture page at `/overlay` keeps the product dark theme under [ADR 0022](../adr/0022-stream-overlay-layout.md). For a light OBS layout, use the HTML files in the kit.
+The public capture page at `/overlay` keeps the product dark theme under [ADR 0022](../adr/0022-stream-overlay-layout.md). See the [channel workflow and OBS scene](MEDIA.md#obs) for placement, sizing and the local preview.
 
 ## Palette
 
@@ -68,20 +68,20 @@ For a full-frame review, use the [local lab](../../CONTRIBUTING.md#development-l
 
 ## Vertical video
 
-1080×1920, 30 fps, yuv420p, SAR 1:1. Audio is 48 kHz stereo AAC at 192 kbps. Aim for a 30–40 s body that ends on a finished thought, then a 3.5 s end card.
+1080×1920, 30 fps, yuv420p, SAR 1:1. Audio is 48 kHz stereo AAC at 192 kbps. Aim for a 30–40 s body that ends on a finished thought, then a 3.5 s end card. Check the total against the [25–45 s editorial target](MEDIA.md#from-stream-to-cuts).
 
 Facecam is the top 1080×808. The screen is the bottom 1080×1112. Do not inset the face and do not letterbox it.
 
-For a 1920×1080 recording with the camera in the lower right and the screen filling the rest, use this ffmpeg filter graph.
+For the [1920×1080 scene](MEDIA.md#obs), crop the 516×384 camera from the lower right and keep the screen crop inside the left 1404px. This example centres the screen crop. Move it to follow the relevant code or result.
 
 ```
 fps=30,setsar=1,split=2[s][c];
-[s]crop=1050:1080:300:0,scale=1080:1112:flags=lanczos[sc];
-[c]crop=550:412:1370:668,scale=1080:808:flags=lanczos[cm];
+[s]crop=1050:1080:176:0,scale=1080:1112:flags=lanczos,setsar=1[sc];
+[c]crop=516:384:1404:696,scale=1080:808:force_original_aspect_ratio=increase:force_divisible_by=2:flags=lanczos,crop=1080:808,setsar=1[cm];
 [cm][sc]vstack,format=yuv420p
 ```
 
-If a later stream moves the camera, check a still and change the crop in the open. Do not guess.
+For 1280×720, use `crop=700:720:118:0` for the screen and `crop=344:256:936:464` for the camera before the same scale steps. Always check a still and the moving cut first. Recalculate crops for a different source layout.
 
 Center captions on the face at y = 690 px and limit each group to 900 px wide. Use a base size of 108 px, 1.4× for keywords and an 11 px stroke.
 
@@ -121,14 +121,14 @@ Copy fields are `line1`, `line2`, `sub` (the button), and `tag`. If `--still` an
 
 Approved calls to action:
 
-| Preset      | Use                                                         |
-| ----------- | ----------------------------------------------------------- |
-| `github`    | Star `startodel/startodel`                                  |
-| `node`      | The Node.js track on startodel.com                          |
-| `boosty`    | Full stream on Boosty, Insider tier, `boosty.to/hmbanan666` |
-| `donate`    | DonationAlerts `donationalerts.com/r/hmbanan666`            |
-| `subscribe` | Subscribe, `@kosarev_space`                                 |
-| `comment`   | Ask what to take apart next                                 |
+| Preset      | Use                                                                |
+| ----------- | ------------------------------------------------------------------ |
+| `github`    | Star `startodel/startodel`                                         |
+| `node`      | The Node.js track on startodel.com                                 |
+| `boosty`    | Development stream on Boosty, Insider tier, `boosty.to/hmbanan666` |
+| `donate`    | DonationAlerts `donationalerts.com/r/hmbanan666`                   |
+| `subscribe` | Subscribe, `@kosarev_space`                                        |
+| `comment`   | Ask what to take apart next                                        |
 
 The renderer rejects forbidden copy instead of burning it in:
 
@@ -144,7 +144,7 @@ Straight apostrophes in names are fine. Commas are fine. Do not upload, do not c
 
 Thumbnails use the same light board, ink, and copper. Montserrat ExtraBold or Black for the promise, Martian Mono for a short label, one copper shape, no second accent. A thumbnail is a still of the idea, not a collage and not a darkened product screenshot with a glow.
 
-`assets/overlays/layout.html` is the 1920×1080 OBS board: lesson, camera, YouTube chat, the current topic, startodel.com, and the GitHub star. `lower-third.html` is the lower third on the same board. `?lesson=` sets the lesson name. Both load fonts by package-relative URLs. The lower third also loads the rounded icon. Open them from `assets/overlays/`.
+Use the [OBS source table and setup commands](MEDIA.md#obs). Content fills the left side. The Startodel activity widget sits above the webcam on the right. Only the widget becomes a chapter in a horizontal cut. The lower third is optional in a separate scene. See the [thumbnail workflow](MEDIA.md#thumbnails) for artwork, unmodified originals and mobile proofs.
 
 ## Quick start
 

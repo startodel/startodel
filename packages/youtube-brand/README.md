@@ -2,7 +2,7 @@
 
 Render chapter rails, animated captions and end cards for Startodel videos. The TypeScript kit includes fonts, Twemoji, logo exports and OBS overlays.
 
-The visual rules live in [docs/design/YOUTUBE.md](../../docs/design/YOUTUBE.md). Pictures use the light board only.
+Start with the [channel workflow and media kit](../../docs/design/MEDIA.md). Run `pnpm media --help` for thumbnails, video openers and Boosty covers. [YouTube](../../docs/design/YOUTUBE.md) defines the existing caption and end-card styles.
 
 ## Horizontal excerpts
 
@@ -79,4 +79,8 @@ Resolved from this package, not from a machine path:
 - `assets/brand/startodel-icon-*.png` — legacy icon exports
 - `assets/overlays/layout.html` and `lower-third.html` — 1920×1080 OBS overlays on the light board
 
-Open an overlay from `assets/overlays/` so the font and icon URLs resolve. Pass `?lesson=` to the lower third to set the lesson name.
+### OBS setup
+
+Use the [scene guide](../../docs/design/MEDIA.md#obs) at 1920×1080 or 1280×720. Align the content on the left, the real Startodel `/overlay` Browser Source at the top right and the webcam below it. The guide marks the slots. Add `#live` to its local URL to hide the guides under the sources. A horizontal excerpt replaces only the top-right widget with its chapter.
+
+Keep the local font paths intact. The optional `lower-third.html?lesson=Event%20loop` belongs to a separate full-screen scene. It embeds the complete light product logo. Run `node packages/youtube-brand/examples/media.mjs` after a local web build with the lab database available for both scene sizes and their 360px proofs.

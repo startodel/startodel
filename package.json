@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "media": "node packages/youtube-brand/src/media.ts",
     "dev": "pnpm --filter @startodel/web dev",
     "build": "pnpm --filter @startodel/web build",
     "check": "pnpm i18n:check && pnpm legal:check && pnpm guide:check && pnpm skills:check && pnpm --filter @startodel/web typecheck && vp check",
