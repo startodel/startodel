@@ -43,7 +43,7 @@ Read learner-facing code at a narrow width. Use one statement per line; break ne
 
 Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. When the Runner supports the example, use a runnable Code Block. Include any other modules and inputs as files in the same group. Omit local setup and run commands.
 
-For this Node.js 26 program, set `prediction` to “Which return value and queue length will each write print?” Use the one-sentence lead `explanation` to direct attention to the result. “Watch the queue grow while the first write is still pending.”
+For readers who already know how a queue works, use this Node.js 26 program as a fixed `run-only` demonstration. Use the lead `explanation` to direct attention to the result. “Watch the queue grow while the first write is still pending.”
 
 ```js
 import { Writable } from "node:stream";
@@ -65,7 +65,7 @@ true 6
 false 12
 ```
 
-Set `expectedOutput` to `"true 6\nfalse 12\n"`. Put the walkthrough in `notes` on this Code Block. **Run** reveals the output, lead and notes together.
+Set `expectedOutput` to `"true 6\nfalse 12\n"`. Use `notes` for line-level help. In the Lesson feed, tell the reader why the second result matters even if they never open the dialog.
 
 | Anchor           | Code Note                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,11 @@ Set `expectedOutput` to `"true 6\nfalse 12\n"`. Put the walkthrough in `notes` o
 | `line: 9`        | The stream accepts six more bytes. Twelve exceeds ten, so `write()` returns `false`. Retrying would duplicate data. |
 | `line: 10`       | Calling `end()` signals that the producer has finished sending data.                                                |
 
-Use Theory to name the idea. **Backpressure** lets a busy destination ask a producer to pause. If you have more data, pause after `false` and resume on `drain`. Stop waiting if the stream fails or closes prematurely.
+A visible explanation might read as follows.
+
+> The writer has taken both pieces. The first six bytes are still waiting when the next six arrive. That puts twelve bytes in the queue, past the ten-byte threshold. The writer returns `false` to ask you to pause. Sending the second piece again would duplicate it. This signal is called **backpressure**. If you have more data, wait for `drain` before writing again. Stop waiting if the stream fails or closes early.
+
+Choose extra support only when it helps this audience.
 
 - Use the Diagram caption to explain a relationship, such as how a slow client can make the queue grow.
 - Give a Link a reading task. “Find the condition under which [Node.js 26 writable.write](https://nodejs.org/docs/latest-v26.x/api/stream.html#writablewritechunk-encoding-callback) returns `false`.”
@@ -127,10 +131,10 @@ Read each Quiz question without the surrounding Lesson and with its options shuf
 }
 ```
 
-Give an optional Exercise one observable goal. For a programming task, “Handle backpressure” leaves the stopping point unclear. “Pause the export after a write returns false until the stream drains” gives the learner a result to test. Show an input and expected output. Let the learner inspect a visible test, including what happens if the stream closes early. First remind the learner what backpressure means without applying it. Then point to the return value of `write()` in the example. For a starting edit, suggest branching on that value. Save the complete implementation and reasoning for the solution.
+Keep an optional Track Exercise independent. Give it its own context and one observable goal. For a programming task, “Handle backpressure” leaves the stopping point unclear. “Pause the export after a write returns false until the stream drains” gives the learner a result to test. Show an input and expected output. Let the learner inspect a visible test, including what happens if the stream closes early. First remind the learner what backpressure means without applying it. Then point to the return value of `write()` in the example. For a starting edit, suggest branching on that value. Save the complete implementation and reasoning for the solution.
 
 ## Proofread in context
 
 1. Read the Track in teaching order. Can this audience follow each step using what has already been taught? Look for missing transitions, repeated introductions and a change of name for the same object.
 2. Read the prompt, example, trace, answers and ending side by side. Does the conclusion follow from the evidence? For code, do conditions, outputs and failure cases agree? Check the sources before changing a claim. A prose edit should preserve code, answer keys, test expectations and practice requirements. Report technical corrections separately.
-3. Reread the saved passage with its neighbors. For a Content Audit, identify the exact phrase, the likely misunderstanding and a concrete correction. Use `clarity` for ambiguous wording, `fluff` for empty prose, `gaps` for a missing essential step and `facts` or `code` for errors. Judge each explanation by what the learner can now explain. For example, if a trace skips the meaning of a `false` return from `write()`, ask the author to show which chunk entered the queue. Avoid requests to add words. Report which examples you ran and which you traced. A clean `check_track` result alone cannot establish clarity. Read the ending without the example: “the total printed 8” reports the run; “the next price is added to the total so far, not to the previous price” tells the learner how to total another receipt.
+3. Reread the saved passage with its neighbors. For a Content Audit, identify the exact phrase, the likely misunderstanding and a concrete correction. Use `clarity` for ambiguous wording, `fluff` for empty prose, `gaps` for a missing essential step and `facts` or `code` for errors. Judge each explanation by what the learner can now explain. For example, if a trace skips the meaning of a `false` return from `write()`, ask the author to show which chunk entered the queue. Avoid requests to add words. Report which examples you ran and which you traced. A clean `check_track` result alone cannot establish clarity. Read without the options. “The total printed 8” reports the run. “Add the next price to the total so far” tells the reader how to total another receipt.

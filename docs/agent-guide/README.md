@@ -12,6 +12,8 @@ For a CLI or automation, create a personal MCP Token under **Advanced** at `/set
 
 Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
 
+For a whole-Track build or rebuild, keep one author and one map from each objective to its prerequisites, Lesson evidence, changed case and next use. See the [worked progression across Topics](references/lesson-design.md). To [rebuild an existing Track](12-rebuild-track.md), call `get_guide` with `mode: "author"` and the Track slug or UUID in `track`, then `read_guide` with `name: "rebuild-track"`. Review the whole sequence, including already populated Topics. The same agent can read with answers hidden, record evidence for each Lesson, repair gaps and repeat until the current evidence supports readiness.
+
 When writing or auditing Track text, follow the [editorial standard](references/editorial-standard.md). Call `read_guide` with `name: "editorial-standard"` for guidance on voice, terminology, technical accuracy and practice feedback.
 
 1. **Start together.** Read [how Startodel works](01-platform.md), then [start without a questionnaire](02-first-steps.md). A learner who opened someone else’s Track continues that Enrollment. Otherwise help them connect an agent or open a ready-made Public Track. Finish with a first Topic the learner recognizes as relevant.

@@ -20,6 +20,7 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   RUN_LIMITS,
+  SCORECARD_CAPS,
   blockHash,
   lessonCharChange,
   lessonCharCounts,
@@ -5935,12 +5936,13 @@ export function learningMcpTests(
       });
     });
 
-    test("installable skills name available MCP Tools and registered Track check issues", async () => {
+    test("installable skills name available MCP Tools, Track check issues and scorecard blockers", async () => {
       const { client } = await connect();
       const tools = (await client.listTools()).tools.map((tool) => tool.name);
       const names = [
         ...tools,
         ...trackCheckIssueCodes,
+        ...Object.keys(SCORECARD_CAPS),
         "exercise_starter_passes_all_checks",
         "exercise_solution_fails_checks",
         "exercise_example_mismatch",
@@ -5996,6 +5998,7 @@ export function learningMcpTests(
         ["rebuild-track", "rebuild-track", "chapter"],
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
+        ["lesson-design", "references/lesson-design", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
       ] as const) {
@@ -6081,6 +6084,219 @@ export function learningMcpTests(
       ]);
     });
 
+    test("an author can use the worked progression and cold read through MCP", async () => {
+      const { call, client } = await connect();
+      expect(client.getInstructions()).toContain("one observable outcome");
+      const { id: trackId } = await call("create_track", {
+        title: "Check the club rules",
+        audience: "Readers who can compare whole numbers and read a JavaScript log.",
+      });
+      const { guideSections } = await call("get_guide", { track: trackId, mode: "author" });
+      expect(guideSections).toContainEqual(
+        expect.objectContaining({
+          id: "rules",
+          body: expect.stringContaining("startodel://guide/rebuild-track"),
+        }),
+      );
+      const { body } = await call("read_guide", { name: "lesson-design" });
+      const [first, second, exercise] = [...body.matchAll(/^(`{3,})json\n([\s\S]*?)\n\1$/gm)].map(
+        ([, , json]) => JSON.parse(json),
+      );
+      await call("upsert_topics", {
+        topics: [
+          {
+            slug: "signs",
+            title: "Read a sign",
+            summary: "Two signs can differ on the exact birthday.",
+            objectives: ["Identify the first age allowed", "Compare signs", "Justify a test age"],
+          },
+          {
+            slug: "checks",
+            title: "Check the rule",
+            summary: "One symbol determines who gets in on the exact birthday.",
+            objectives: ["Read each comparison", "Match it to a sign", "Diagnose a changed policy"],
+          },
+        ],
+      });
+      await call("add_edges", { edges: [{ from: "signs", to: "checks" }] });
+      await call("attach_topics_to_track", { trackId, slugs: ["signs", "checks"] });
+      const signs = await call("create_lesson", { topic: "signs", ...first });
+      const draft = structuredClone(second);
+      draft.blocks[1].markdown = "Use an inclusive comparison predicate.";
+      draft.blocks.pop();
+      const checks = await call("create_lesson", { topic: "checks", ...draft });
+      const saved = await call("create_track_exercise", {
+        trackId,
+        body: exercise,
+        unlockedBy: [signs.id, checks.id],
+        relatedLessons: [checks.id],
+      });
+      const { body: standard } = await call("read_guide", { name: "flagship-standard" });
+      const [weak, firstGrade, revised, summary] = [
+        ...standard.matchAll(/^```json\n([\s\S]*?)\n```$/gm),
+      ].map(([, json]) => JSON.parse(json));
+      function grade(
+        { id, revision, rubricHash }: { id: string; revision: number; rubricHash: string },
+        rubric: object,
+      ) {
+        return { lessonId: id, revision, hash: rubricHash, rubric };
+      }
+      const { id: baseline } = await call("start_audit_run", { trackId });
+      const before = (await call("get_track_content", { trackId })).topics[1].lessons[0];
+      await call("record_lesson_rubrics", {
+        runId: baseline,
+        rubrics: [grade(before, weak.rubric)],
+      });
+      await call("finish_audit_run", { runId: baseline });
+      const initial = await call("get_track_audit", { trackId });
+      expect(initial.lessons[1].rubric).toMatchObject({
+        ...weak.rubric,
+        status: "current",
+        weakAxes: ["clarity", "practice", "pacing", "style"],
+      });
+      const score = () => call("get_track_scorecard", { trackId });
+      const baselineScore = await score();
+      expect(baselineScore.blockers).toContainEqual(
+        expect.objectContaining({ code: "flagship_needs_rubrics", cap: 94 }),
+      );
+      expect(baselineScore.editorial).toMatchObject({
+        rubricScope: "original",
+        lessonCounts: { current: 1, missing: 1, stale: 0, weak: 1 },
+        trackStatus: "missing",
+        issues: [
+          { code: "lesson_rubric_missing", lessonId: signs.id, axis: "all" },
+          { lessonId: checks.id, axis: "clarity", ...weak.rubric.findings.clarity },
+          { lessonId: checks.id, axis: "practice" },
+          { lessonId: checks.id, axis: "style" },
+          { lessonId: checks.id, axis: "pacing" },
+          { code: "track_rubric_missing", axis: "all" },
+        ],
+      });
+      expect(baselineScore.nextActions).toHaveLength(Math.min(20, baselineScore.totalActionCount));
+      const repair = {
+        lessonId: checks.id,
+        expectedRevision: before.revision,
+        ops: [
+          { op: "update", blockId: "equals", block: second.blocks[1] },
+          { op: "insert", afterBlockId: "equals", block: second.blocks[2] },
+        ],
+      };
+      await call("edit_lesson_blocks", { ...repair, dryRun: true });
+      await call("edit_lesson_blocks", repair);
+      expect((await call("get_track_audit", { trackId })).lessons[1].rubric.status).toBe("stale");
+      const target = { exerciseId: saved.id };
+      const task = await call("get_track_exercise", target);
+      expect(task).toMatchObject({
+        body: { kind: "explain" },
+        unlockedBy: [signs.id, checks.id],
+        relatedLessons: [checks.id],
+      });
+      expect((await call("validate_exercise", target)).findings).toEqual([]);
+      const { issues, lessonStructure } = await call("check_track", { trackId });
+      expect(lessonStructure).toMatchObject({
+        lessons: 2,
+        distinctSequences: 2,
+        blockCounts: { comparison: 1, quiz: 1 },
+        runnableModes: { "run-only": 1, "predict-output": 0 },
+      });
+      expect(issues).toContainEqual(
+        expect.objectContaining({ code: "topic_without_quiz", slugs: ["checks"] }),
+      );
+      expect(issues).not.toContainEqual(
+        expect.objectContaining({ code: "predict_output_without_prediction" }),
+      );
+      const cold = await call("get_track_content", { trackId, exclude: ["solutions"] });
+      const question = cold.topics[0].lessons[0].blocks[2].questions[0];
+      expect(question.options).toHaveLength(3);
+      expect(question).not.toHaveProperty("correctIndex");
+      expect(question).not.toHaveProperty("explanation");
+      expect(question.options[0]).not.toHaveProperty("feedback");
+      const lesson = cold.topics[1].lessons[0];
+      expect(lesson.id).toBe(checks.id);
+      expect(lesson.revision).toBe(before.revision + 1);
+      expect(lesson.flowHash).not.toBe(before.flowHash);
+      expect(lesson.blocks[0]).toMatchObject({ mode: "run-only", notes: expect.any(Array) });
+      expect(lesson.blocks[0]).not.toHaveProperty("expectedOutput");
+      expect(lesson.blocks[1].markdown).toContain("greater than or equal to");
+      const { id: runId } = await call("start_audit_run", { trackId });
+      const original = await call("get_track_content", { trackId });
+      expect(original.topics[1].lessons[0].flowHash).toBe(lesson.flowHash);
+      expect(original.topics[0].lessons[0].blocks[2].questions[0].correctIndex).toBe(1);
+      const [topicA, topicB] = original.topics;
+      const [lessonA, lessonB] = [topicA.lessons[0], topicB.lessons[0]];
+      await call("record_block_audits", {
+        runId,
+        audits: [
+          ...[lessonA, lessonB].flatMap((item) =>
+            item.blocks.map((block: { id: string; hash: string }) => ({
+              lessonId: item.id,
+              blockId: block.id,
+              hash: block.hash,
+              level: "green",
+            })),
+          ),
+          { exerciseId: task.id, hash: task.auditHash, level: "green" },
+        ],
+      });
+      await call("record_subject_audits", {
+        runId,
+        audits: [
+          { kind: "track_text", trackId, hash: original.textHash, level: "green" },
+          { kind: "track_flow", trackId, hash: original.flowHash, level: "green" },
+          ...[topicA, topicB].flatMap(({ id, summaryHash, flowHash }) => [
+            { kind: "topic_summary", topicId: id, hash: summaryHash, level: "green" },
+            { kind: "topic_flow", topicId: id, hash: flowHash, level: "green" },
+          ]),
+          ...[lessonA, lessonB].flatMap(({ id, summaryHash, flowHash }) => [
+            { kind: "lesson_summary", lessonId: id, hash: summaryHash, level: "green" },
+            { kind: "lesson_flow", lessonId: id, hash: flowHash, level: "green" },
+          ]),
+        ],
+      });
+      expect(
+        await call("record_lesson_rubrics", {
+          runId,
+          rubrics: [grade(lessonA, firstGrade.rubric), grade(lessonB, revised.rubric)],
+        }),
+      ).toEqual({ recorded: 2 });
+      await call("finish_audit_run", { runId, rubric: summary });
+      const report = await call("get_track_audit", { trackId });
+      expect(report).toMatchObject({
+        rubricScope: "original",
+        latestRubric: { runId, ...summary, stale: false },
+        lessonRubrics: { counts: { current: 2, missing: 0, stale: 0 } },
+        lessons: [
+          { id: signs.id, rubric: { ...firstGrade.rubric, status: "current" } },
+          { id: checks.id, rubric: { ...revised.rubric, status: "current" } },
+        ],
+      });
+      const repaired = await score();
+      expect(repaired.editorial).toMatchObject({
+        lessonCounts: { current: 2, missing: 0, stale: 0, weak: 0 },
+        trackStatus: "current",
+        issues: [],
+      });
+      expect(repaired.tier).not.toBe("flagship");
+      await call("update_lesson", {
+        lessonId: signs.id,
+        expectedRevision: lessonA.revision,
+        summary: "Check whether the sign includes the exact birthday.",
+      });
+      const changed = await call("get_track_audit", { trackId });
+      expect(changed.latestRubric.stale).toBe(true);
+      expect(changed.lessonRubrics.counts.stale).toBe(2);
+      expect(changed.lessons[1]).toMatchObject({
+        revision: lessonB.revision,
+        rubric: { status: "stale" },
+      });
+      expect(changed.lessons[1].rubric).not.toHaveProperty("accuracy");
+      expect((await score()).editorial.issues).toMatchObject([
+        { code: "lesson_rubric_stale", lessonId: signs.id },
+        { code: "lesson_rubric_stale", lessonId: checks.id },
+        { code: "track_rubric_stale" },
+      ]);
+    });
+
     test("Lesson writing Tools give the call-time contract and link to detailed authoring rules", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
@@ -6091,15 +6307,17 @@ export function learningMcpTests(
         const description = tools.find((tool) => tool.name === name)?.description;
         expect(description, name).toContain(uri);
         expect(description, name).toContain("read_guide with name editorial-standard");
-        expect(description, name).toMatch(
-          /previous Lesson.*smallest example.*unscored prediction.*Code Notes.*Theory.*mental model.*terms/i,
-        );
+        expect(description, name).toContain("one observable outcome in one coherent scenario");
+        expect(description, name).toContain("read_guide with name lesson-design");
+        expect(description, name).toContain("visible in the Lesson feed");
+        expect(description, name).toContain("without answer choices");
         expect(description, name).toContain("create_track_exercise");
-        expect(description, name).toMatch(
-          /2 to 4 Quiz questions.*practical tip.*End at the tip.*rule for a different case/i,
+        expect(description, name).toContain("The Lesson stands alone");
+        expect(description, name).not.toMatch(
+          /2 to 4 Quiz questions|one practical tip|End at the tip|three (?:checkable|recap) statements/i,
         );
-        expect(description, name).toMatch(/next Lesson only if/i);
-        expect(description, name).not.toMatch(/three (?:checkable|recap) statements/i);
+        for (const mode of ["run-only", "edit-code", "predict-output"])
+          expect(description, name).toContain(mode);
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
         );
@@ -6158,6 +6376,7 @@ export function learningMcpTests(
         "references/editorial-standard",
         "references/exercise-quality",
         "references/flagship-standard",
+        "references/lesson-design",
         "references/level-pair",
         "references/python",
         "references/reference-topic",
@@ -6487,13 +6706,13 @@ export function learningMcpTests(
       expect((await call("get_track_graph", { trackId })).topics).toHaveLength(1);
     });
 
-    test("tools/list starts with evidence and scopes code guidance to programming", async () => {
+    test("tools/list ties outcomes to evidence and scopes code guidance to programming", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
       const help = (name: string) => tools.find((tool) => tool.name === name)!.description!;
       for (const name of ["create_lesson", "update_lesson"]) {
         expect(help(name)).toMatch(
-          /learner’s problem.*passage or a calculation.*evidence.*For surprising program output only.*Code Notes/,
+          /one observable outcome.*evidence.*passage or a calculation.*who acts and why.*Code Notes/,
         );
       }
       for (const name of ["insert_lesson_block", "update_lesson_block", "edit_lesson_blocks"]) {

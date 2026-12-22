@@ -1,7 +1,6 @@
 import { ownerPublicTrackLink } from "../lib/reading";
 import {
   FlagStatus,
-  LESSON_QUIZ_QUESTION_COUNT,
   LESSON_TARGET_MINUTES,
   LessonBlockPayloads,
   LessonBlockUpdates,
@@ -287,7 +286,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   registerVerificationJobs(register, data);
   register(
     "get_track_scorecard",
-    "Read the readiness score, tier, blockers and nextActions for a Track you own. Flagship requires green Topic and Track flows and a current rubric for every original Lesson and the whole Track, all axes at least 4/5 (strong). A 5 earns no bonus. Missing, stale or weak rubrics cap the score at 94. See editorial.issues for all repairs beyond the first 20 actions and get_track_audit for evidence. Rubrics assess original teaching only. Language sync measures freshness. Neither proves learner outcomes or translation quality. Lesson Quiz, reading band, Diagram and Prediction rates describe format. Only predict-output needs a prediction. Check lessonStructure in check_track for repeated patterns. Target languages default to its original and all Available Languages. The original is always included. Owners may pass a supported unpublished language (ru or en) to preview draft translation completeness before enabling it with update_track. unpublishedLanguages lists those target languages that are not yet Available Languages. A language_not_available blocker caps the score below flagship until they are enabled. Non-owners stay limited to Available Languages. Unsupported or malformed tags are rejected. This never runs code: use start_track_verification for one background pass, or check_track and validate_exercise for targeted checks. Fix nextActions in order, then call again.",
+    "Read the readiness score, tier, blockers and nextActions for a Track you own. Flagship requires green Topic and Track flows and a current rubric for every original Lesson and the whole Track, all axes at least 4/5 (strong). A 5 earns no bonus. Missing, stale or weak rubrics trigger flagship_needs_rubrics and cap the score at 94. Read editorial.lessonCounts (weak is a subset of current) and editorial.trackStatus. Use editorial.issues for all rubric gaps in prerequisite order and get_track_audit for evidence. nextActions previews up to 20 ranked actions across all dimensions. totalActionCount gives the full count. Rubrics assess original teaching only. Language sync measures freshness. Neither proves learner outcomes or translation quality. Lesson Quiz, reading band, Diagram and Prediction rates describe format. Only predict-output needs a prediction. Check lessonStructure in check_track for repeated patterns. Target languages default to its original and all Available Languages. The original is always included. Owners may pass a supported unpublished language (ru or en) to preview draft translation completeness before enabling it with update_track. unpublishedLanguages lists those target languages that are not yet Available Languages. A language_not_available blocker caps the score below flagship until they are enabled. Non-owners stay limited to Available Languages. Unsupported or malformed tags are rejected. This read-only Tool makes no writes and starts no verification. Use start_track_verification for a background pass over the original examples and Exercises, then poll get_track_verification. Use check_track for structural checks and Expected Output or validate_exercise for targeted practice checks. Recheck after repairs.",
     z.strictObject({
       trackId: id,
       targetLanguages: z.array(TrackLanguage).min(1).max(10).optional(),
@@ -443,13 +442,13 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     terms: LessonTermInputs.optional(),
   });
   const lessonWriting = [
-    "Open with the learner’s problem from the previous Lesson or the Track goal. When two answers seem plausible, ask what the learner expects and why. Show the smallest example, such as a passage or a calculation. Trace how the evidence supports the answer. For surprising program output only, put the unscored Prediction on the visible runnable example, not in Theory or a separate predict Exercise. Use Code Notes for up to three unfamiliar operations. In Theory, name the idea, explain the mental model and add the idea to terms with any aliases.",
-    `Use one scenario: ${LESSON_QUIZ_QUESTION_COUNT.min} to ${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions on what was taught and one practical tip. End at the tip if it gives the learner a rule for a different case. Otherwise give that takeaway; mention the next Lesson only if it answers a question the takeaway raises.`,
+    "Teach one observable outcome in one coherent scenario. Connect the prerequisite to the next use. Show evidence such as a passage or a calculation. Choose a walkthrough, visual model, Comparison, experiment or practice first. No fixed Block order or required tip, recap, Diagram or Prediction.",
+    "Define unfamiliar words in the Lesson text and add them to the terms field. Show what changes under which condition, who acts and why. Keep the essential explanation visible in the Lesson feed without opening Code Notes or an API reference. Change one condition and ask for the reason without answer choices. Give feedback on the deciding distinction.",
     "Quiz prompts, option text and feedback use one line with only inline code, bold or italic markup. Only for a question about code, put its snippet in questions[i].code. Use { text, feedback? } options: explain each wrong choice in its feedback and the right answer in the question’s explanation. Keep authored order. Practice shuffles questions and options and keeps the option order on Re-ask. Refer to choices by content.",
-    `Teach one concept in ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes within ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} text characters, ${MAX_LESSON_CODE_LENGTH} code characters and ${MAX_LESSON_CODE_BLOCKS} Code Blocks.`,
+    `Plan for about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes. Recommended limits are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} text characters, ${MAX_LESSON_CODE_LENGTH} code characters and ${MAX_LESSON_CODE_BLOCKS} Code Blocks.`,
     exerciseWriting,
     codeWriting,
-    "For the contract, Block formats and worked references, read startodel://guide/lessons-and-blocks or call read_guide with name lessons-and-blocks. For voice, terminology and feedback, use read_guide with name editorial-standard.",
+    "For the contract and Block formats, read startodel://guide/lessons-and-blocks or call read_guide with name lessons-and-blocks. For worked cases, use read_guide with name lesson-design. For voice, terminology and feedback, use read_guide with name editorial-standard.",
   ].join(" ");
   register(
     "create_lesson",

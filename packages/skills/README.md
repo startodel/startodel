@@ -4,6 +4,8 @@ The seven installable skills cover onboarding, building Tracks on any subject, a
 
 Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The two build skills also include worked Lessons at different levels, reference Topics on an Athenian agenda and a Node.js stream and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
 
+For a whole-Track rebuild, one author maps every objective to its prerequisites, explanation and transfer check, then reads the saved sequence with solutions hidden. Keep the same agent responsible for repairs and fresh grading. See the [worked progression across two Topics](../../docs/agent-guide/references/lesson-design.md) and [flagship rubric](../../docs/agent-guide/references/flagship-standard.md). MCP clients can use `read_guide` with the names `rebuild-track`, `lesson-design`, `content-audit` and `flagship-standard`.
+
 The build, rebuild and Content Audit skills include the same [editorial standard](../../docs/agent-guide/references/editorial-standard.md) and [Exercise quality bar and self-review checklist](../../docs/agent-guide/references/exercise-quality.md) under `references/`. MCP clients can call `read_guide` with `name: "editorial-standard"` or `name: "exercise-quality"`.
 
 ## Install

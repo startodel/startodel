@@ -115,12 +115,7 @@ After saving the Lesson, call `create_track_exercise` with the Track id, the sav
       "Write one sentence the agenda supports.",
       "Explain why the original claim needs another source and name the evidence you would seek."
     ],
-    "examples": [
-      {
-        "input": "A list of proposed repairs mentions a roof.",
-        "output": "A roof repair was proposed. To claim it passed, look for a record of approval."
-      }
-    ],
+    "examples": [],
     "constraints": ["Use only the supplied agenda entry for your revised claim."],
     "estimatedMinutes": 5
   },
@@ -174,11 +169,9 @@ Write the Topic summary as one short plain-text sentence naming the problem the 
 
 ### Three Lessons
 
-| Lesson and objective             | Problem and prediction                                                                   | Example, trace and name                                                                                                                                                                           | Practice and close                                                                                                                                  |
-| -------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who supplies the row? (1)        | Theory bridges from reading chunks. Ask where the reader splits the row in `prediction`. | Code reads the six-byte file three bytes at a time. Code Notes trace the two pieces. Name Readable in theory.                                                                                     | Quiz on the cut and the source. Tip: quote each piece when printing it. Ask whether a shorter chunk changes the row or just where it is cut.        |
-| Who takes the pieces? (2)        | Show two writes and ask what the completed copy prints in `prediction`.                  | Code writes both pieces, ends the stream and prints the finished copy. Code Notes trace their order in the copy. Name Writable, then use the Link activity to locate both file roles in the docs. | Quiz on the resulting row and the end signal. Tip: compare the last character of the two files. Show why changing the cut must not change the copy. |
-| Where do the letters change? (3) | Ask which characters the uppercase step prints in `prediction`.                          | Code changes one chunk. Code Notes trace the callback. Name Transform, then introduce Duplex through a socket. Use the Diagram to compare the two paths.                                          | Quiz on choosing the middle step and tracing its output. End at the practical tip below: test the middle step alone before adding the destination.  |
+- **Who supplies the row?** Use the reader from the file example. Make each cut visible and explain why it can divide one row. A Prediction is useful if readers might reasonably expect whole rows. Ask what changing the cut leaves unchanged.
+- **Who takes the pieces?** Carry those same pieces into a fixed `run-only` demonstration. The writer receives them in order. Compare a copy missing its newline with the original. Ask which piece failed to reach the writer and why the order matters. The Link is optional follow-up reading.
+- **Where do the letters change?** Trace one input through the arrows in the Diagram. The uppercase copy depends on the characters sent. A reply from a different program could be a receipt number instead. Ask whether knowing the input alone determines that reply and why. Use the practical tip below only if readers need a way to inspect the middle step.
 
 ### Selected Blocks in teaching order
 
