@@ -194,6 +194,8 @@ The two strong Lesson grades and this summary cover the editorial part of the ex
 
 **Execution.** Run `check_track` for structural checks and Expected Output. For a background pass over original examples and Exercises, call `start_track_verification` with `trackId` and poll `get_track_verification` with `jobId`. Inspect every failure and unverified target even after the job finishes. Recheck individual Exercises or Steps with `validate_exercise`. Require passing verification for executable Exercises and Expected Output. For `write` and `fix`, every applicable probe should be rejected. An accepted wrong variant exposes a weakness in Hidden Checks. A skipped probe is inapplicable. An inconclusive run needs investigation. Judge written reasoning separately.
 
+**Independent practice.** The technical practice score checks all three Hint tiers for every task or Step and visible and hidden Checks and test files for each `write` or `fix`. Topic links, kind mix and early difficulty are descriptive. Judge the usefulness of each Exercise and the progression for the Track Audience separately. See `lessons-and-blocks` for scoring details.
+
 **Flagship.** Read `get_track_scorecard` for stored evidence. It makes no writes and starts no verification. Confirm the actual `flagship` tier. Require all of the following on the saved content.
 
 - `overallScore` of at least 95, each applicable dimension at least 90, zero errors or warnings, passing execution evidence and green audits for all current targets, including Topic and Track flows.

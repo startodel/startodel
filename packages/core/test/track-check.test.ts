@@ -2976,108 +2976,19 @@ test("lesson_term_never_tested matches RU and EN Terms, aliases and linked Exerc
   );
 });
 
-test("track_exercise_kind_skew fires from five tasks and an 80 percent share", () => {
+test("kind mix and difficulty alone produce no Track warnings", () => {
   const lessons = inRangeLessons();
-  const run = (kinds: Array<"write" | "predict">) =>
-    report(lessons, {
-      exercises: kinds.map((kind, index) => ({
+  for (const last of ["write", "predict"] as const) {
+    const checked = report(lessons, {
+      exercises: Array.from({ length: 5 }, (_, index) => ({
         id: "ex-" + index,
         unlockedBy: [lessonId],
         relatedLessons: [],
-        body: practiceBody(kind, "easy") as never,
+        body: practiceBody(index === 4 ? last : "write", "medium") as never,
       })),
     });
-  expect(
-    run(["write", "write", "write", "write"]).issues.filter(
-      (issue) => issue.code === "track_exercise_kind_skew",
-    ),
-  ).toEqual([]);
-  expect(
-    run(["write", "write", "write", "write", "write"]).issues.filter(
-      (issue) => issue.code === "track_exercise_kind_skew",
-    ),
-  ).toEqual([
-    expect.objectContaining({
-      severity: "warning",
-      message: expect.stringMatching(/write.*5 of 5.*predict/),
-    }),
-  ]);
-  expect(
-    run(["write", "write", "write", "write", "predict"]).issues.filter(
-      (issue) => issue.code === "track_exercise_kind_skew",
-    ),
-  ).toEqual([
-    expect.objectContaining({
-      message: expect.stringMatching(/write.*4 of 5.*80%/),
-    }),
-  ]);
-  expect(
-    run(["write", "write", "write", "predict", "predict"]).issues.filter(
-      (issue) => issue.code === "track_exercise_kind_skew",
-    ),
-  ).toEqual([]);
-});
-
-test("track_missing_easy_ramp warns when no easy Exercise unlocks in the first two Topics", () => {
-  const topicAt = (slug: string, topicId: string, id: string) => ({
-    slug,
-    topicId,
-    lessons: [
-      lesson(
-        [
-          ...referenceBlocks,
-          theory(),
-          quiz([
-            completeQuestion("Ready?", 0, [
-              { text: "Yes" },
-              { text: "No", feedback: "Read the Lesson." },
-            ]),
-          ]),
-        ],
-        id,
-        slug,
-      ),
-    ],
-  });
-  const topicsContent = [
-    topicAt("one", "t1", "l1"),
-    topicAt("two", "t2", "l2"),
-    topicAt("three", "t3", "l3"),
-  ];
-  const exercise = (
-    id: string,
-    unlockedBy: string[],
-    difficulty: "easy" | "medium" | "hard" = "medium",
-  ) => ({
-    id,
-    unlockedBy,
-    relatedLessons: [] as string[],
-    body: practiceBody("write", difficulty) as never,
-  });
-  const late = checkTrack({
-    topics: ["one", "two", "three"],
-    edges: [],
-    description: "Trace how the browser runs a timer after the current task.",
-    topicsContent,
-    exercises: [exercise("a", ["l3"], "easy"), exercise("b", ["l2"]), exercise("c", ["l1"])],
-  });
-  expect(late.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([
-    expect.objectContaining({ severity: "warning", slugs: [] }),
-  ]);
-  const early = checkTrack({
-    topics: ["one", "two", "three"],
-    edges: [],
-    description: "Trace how the browser runs a timer after the current task.",
-    topicsContent,
-    exercises: [exercise("a", ["l1"], "easy"), exercise("b", ["l2"]), exercise("c", ["l3"])],
-  });
-  expect(early.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([]);
-  const few = checkTrack({
-    topics: ["one", "two", "three"],
-    edges: [],
-    description: "Trace how the browser runs a timer after the current task.",
-    topicsContent,
-    exercises: [exercise("a", ["l3"], "easy"), exercise("b", ["l2"])],
-  });
-  expect(few.issues.filter((issue) => issue.code === "track_missing_easy_ramp")).toEqual([]);
+    const codes = checked.issues.map((issue) => issue.code);
+    expect(codes).not.toContain("track_exercise_kind_skew");
+    expect(codes).not.toContain("track_missing_easy_ramp");
+  }
 });

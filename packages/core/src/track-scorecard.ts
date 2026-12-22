@@ -29,11 +29,11 @@ export {
  * Count percentages as 100 * numerator / denominator, with null for an empty denominator.
  * Every scoring metric inside a dimension has equal weight (1); raw counts are diagnostics,
  * not additional votes. Round once after averaging applicable metrics. Structure is the
- * explicit error/warning deduction. Execution averages the two proof rates. Practice averages
- * topic coverage, min(covered kinds/4, 1), easy entry (0/100), Check coverage and hint coverage.
- * A covered Topic owns an unlock or related Lesson; an easy entry needs only early unlocks.
- * For mixed tasks every write/fix Step needs visible+hidden Checks/files and every Step needs
- * the three hint tiers. Quizzes and pedagogy average applicable checks and a warning score
+ * explicit error/warning deduction. Execution averages the two proof rates. Practice checks
+ * complete support across independent Exercises. Every Step needs all Hint tiers and every
+ * write/fix Step needs visible and hidden Checks and test files. Link coverage, kind mix and
+ * entry difficulty are descriptive. Execution, audits and rubrics retain their own gates.
+ * Quizzes and pedagogy average applicable checks and a warning score
  * (100 minus penalty * count, floor zero). Lesson Quiz, Diagram, reading band and Prediction
  * rates describe format. Only excess time and mode conflicts count against pedagogy alongside
  * its warnings. Audits average the three current-green rates. Multilingual uses one
@@ -85,6 +85,10 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     "exercisesWithVisibleAndHiddenPct",
     "exercisesWithThreeHintsPct",
   );
+  // Padding the Track with unrelated tasks cannot repair a missing Hint or Check.
+  const checks = practice.exercisesWithVisibleAndHiddenPct;
+  const practiceComplete =
+    practice.exercisesWithThreeHintsPct === 100 && (checks === null || checks === 100);
   const quizzes = rates(
     "distractorsWithFeedbackPct",
     "questionsWithVariantPct",
@@ -127,13 +131,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
         kindsCovered: n("kindsCovered"),
         hasEasyEntry: easy === null ? null : easy / 100,
       },
-      [
-        ...Object.values(practice),
-        easy,
-        practice.topicsWithExercisePct !== null || n("kindsCovered")
-          ? Math.min(100, (100 * n("kindsCovered")) / rules.kinds)
-          : null,
-      ],
+      n("practiceApplicable") ? [practiceComplete ? 100 : 0] : [],
     ),
     dimension(
       "quizzes",

@@ -370,7 +370,17 @@ test("checkTrack and scoreTrack agree on alias, Exercise, later-Lesson and subst
   };
   expectParity([untested], "timer", false);
   expectParity([untested], "timer", true, [explainExercise("Name the timer.", ["l1"])]);
-  expectParity([untested], "timer", true, [explainExercise("Name the timer.", ["other"], ["l1"])]);
+  const earlier = {
+    id: "other",
+    title: "Clocks",
+    position: 0,
+    terms: [],
+    blocks: [theory("Measure a delay.")],
+  };
+  const lessons = [earlier, { ...untested, position: 1 }];
+  const exercise = explainExercise("Name the timer.", ["other"]);
+  expectParity(lessons, "timer", false, [exercise]);
+  expectParity(lessons, "timer", false, [{ ...exercise, relatedLessons: ["l1"] }]);
 
   expectParity(
     [

@@ -17,6 +17,7 @@ export const SCORECARD_RULES = {
   pass: 90,
   flagship: 95,
   minimumRubricScore: 4,
+  /** @deprecated Former kind target, retained for consumers of version 1. */
   kinds: 4,
   languages: 2,
   actionLimit: 20,

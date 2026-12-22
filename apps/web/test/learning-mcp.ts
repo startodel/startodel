@@ -3109,7 +3109,7 @@ export function learningMcpTests(
 
     async function flagshipTrack(
       { fake, call }: Pick<Awaited<ReturnType<typeof runnerClient>>, "fake" | "call">,
-      initiallyRepaired = false,
+      { initiallyRepaired = false, practiceInFirstTopic = false } = {},
     ) {
       const { lessons, exercises, assessment, defaultsLesson } = flagship;
       const { id: trackId } = await call("create_track", {
@@ -3195,10 +3195,11 @@ export function learningMcpTests(
         ],
         explanation: "Если поля нет, переходите к следующему источнику.",
       });
+      const exerciseIds: string[] = [];
       for (const [i, { title, translated, task }] of exercises.entries()) {
         const { id } = await call("create_track_exercise", {
           ...ref,
-          unlockedBy: [i < 2 ? lessonId : ids[3]],
+          unlockedBy: [practiceInFirstTopic || i < 2 ? lessonId : ids[3]],
           body: {
             ...task,
             type: "exercise",
@@ -3234,6 +3235,7 @@ export function learningMcpTests(
             },
           },
         });
+        exerciseIds.push(id);
         if (task.kind === "predict") fake.replies.push({ stdout: "10\n" });
         await call("validate_exercise", { exerciseId: id });
       }
@@ -3312,6 +3314,7 @@ export function learningMcpTests(
         grade,
         score,
         audit,
+        exerciseIds,
         exerciseText,
       };
     }
@@ -3321,7 +3324,7 @@ export function learningMcpTests(
       const { call, author, app, appSecret } = client;
       await finishOnboarding(author.user.id);
       const { trackId, ref, topics, ids, verify, inspect, grade, score, audit } =
-        await flagshipTrack(client, true);
+        await flagshipTrack(client, { initiallyRepaired: true });
       const { strong } = flagship;
       await verify();
       const runId = await inspect();
@@ -3540,11 +3543,68 @@ export function learningMcpTests(
       expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
     }, 30000);
 
+    test("reading links and kind mix change diagnostics without raising practice or flagship readiness", async () => {
+      const client = await runnerClient();
+      const { call } = client;
+      const { trackId, ref, ids, lessonId, exerciseIds, verify, inspect, grade, score, audit } =
+        await flagshipTrack(client, { initiallyRepaired: true, practiceInFirstTopic: true });
+      const { strong } = flagship;
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: strong });
+      const reviewed = await score();
+      expect(reviewed).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
+
+      // Renew only Track evidence after a link edit.
+      async function reviewTrack() {
+        const { id: runId } = await call("start_audit_run", ref);
+        const { subjects } = await audit();
+        await call("record_subject_audits", {
+          runId,
+          audits: [
+            { kind: "track_flow", trackId, hash: subjects.trackFlow.currentHash, level: "green" },
+          ],
+        });
+        await call("finish_audit_run", { runId, rubric: strong });
+        return score();
+      }
+      const target = { exerciseId: exerciseIds[0] };
+      const { body, unlockedBy, revision } = await call("get_track_exercise", target);
+      const relatedLessons = [lessonId, ids[3]];
+      await call("update_track_exercise", {
+        ...target,
+        expectedRevision: revision,
+        relatedLessons,
+      });
+      expect(await call("get_track_exercise", target)).toMatchObject({
+        body,
+        unlockedBy,
+        relatedLessons,
+      });
+      expect(await score()).toMatchObject({
+        tier: "invite_ready",
+        editorial: { lessonCounts: { current: 4 }, trackStatus: "stale" },
+      });
+      const practice = reviewed.dimensions.find((d: { key: string }) => d.key === "practice");
+      expect(practice).toMatchObject({
+        score: 100,
+        metrics: { topicsWithExercisePct: 50, kindsCovered: 4 },
+      });
+      practice.metrics.topicsWithExercisePct = 100;
+      expect(await reviewTrack()).toEqual(reviewed);
+
+      for (const exerciseId of exerciseIds.slice(2))
+        await call("delete_track_exercise", { exerciseId });
+      practice.metrics.kindsCovered = 2;
+      expect(await reviewTrack()).toEqual(reviewed);
+    }, 30000);
+
     test("flagship requires visible languages and complete learner-facing Translations", async () => {
       const client = await runnerClient();
       const { app, author, call } = client;
       const { trackId, ref, lessonId, verify, inspect, grade, score, audit, exerciseText } =
-        await flagshipTrack(client, true);
+        await flagshipTrack(client, { initiallyRepaired: true });
       const { exercises, strong } = flagship;
       await verify();
       const runId = await inspect();

@@ -16,7 +16,6 @@ import {
 } from "./lesson-quality.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { lessonTermCoverage } from "./term-coverage.ts";
-import { earlyTopicIds, isEasyEntryExercise, scorecardExerciseKinds } from "./scorecard-facts.ts";
 import {
   executableTask,
   programTask,
@@ -79,6 +78,7 @@ export type TrackCheckIssueCode =
   | "lesson_term_never_tested"
   | "answer_skew_lesson"
   | "answer_skew_track"
+  // Legacy report codes. Kind mix and entry difficulty are now descriptive.
   | "track_exercise_kind_skew"
   | "track_missing_easy_ramp"
   | "quiz_correct_longer"
@@ -784,11 +784,6 @@ function translationIssues(input: {
   return issues;
 }
 
-const KIND_SKEW_MIN_TASKS = 5;
-const KIND_SKEW_SHARE_NUMERATOR = 4;
-const KIND_SKEW_SHARE_DENOMINATOR = 5;
-const EASY_RAMP_MIN_EXERCISES = 3;
-
 function optionFeedbackMissing(option: unknown) {
   const feedback = asRecord(option)?.feedback;
   return typeof feedback !== "string" || !feedback.trim();
@@ -796,10 +791,6 @@ function optionFeedbackMissing(option: unknown) {
 
 function questionVariantsMissing(question: Record<string, unknown> | undefined) {
   return !Array.isArray(question?.variants) || question.variants.length === 0;
-}
-
-function exerciseKinds(body: StoredExercise) {
-  return ("steps" in body ? body.steps : [body]).map((task) => task.kind);
 }
 
 function quizIssues(
@@ -1602,7 +1593,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
                 code: "lesson_term_never_tested",
                 severity: "warning",
                 patchPath: `terms[${index}]`,
-                message: `Term "${term.term}" (${term.id}) is never tested in this Lesson, a later Lesson in this Topic, or a linked Track Exercise.`,
+                message: `Term "${term.term}" (${term.id}) is never tested in this Lesson, a later Lesson in this Topic, or a Track Exercise unlocked by this Lesson.`,
               },
               topicIndex + 1,
               lessonIndex,
@@ -1838,61 +1829,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         message: `The Track has ${trackSkew.count} of ${trackSkew.total} correct answers at correctIndex ${trackSkew.index}.`,
       }),
     );
-  }
-  const kindCounts = new Map<string, number>();
-  let kindTotal = 0;
-  for (const exercise of input.exercises ?? []) {
-    for (const kind of exerciseKinds(exercise.body)) {
-      kindCounts.set(kind, (kindCounts.get(kind) ?? 0) + 1);
-      kindTotal += 1;
-    }
-  }
-  if (kindTotal >= KIND_SKEW_MIN_TASKS) {
-    let dominant: (typeof scorecardExerciseKinds)[number] = scorecardExerciseKinds[0];
-    let dominantCount = 0;
-    for (const kind of scorecardExerciseKinds) {
-      const count = kindCounts.get(kind) ?? 0;
-      if (count > dominantCount) {
-        dominant = kind;
-        dominantCount = count;
-      }
-    }
-    const distinct = scorecardExerciseKinds.filter((kind) => (kindCounts.get(kind) ?? 0) > 0);
-    const skewedKind =
-      distinct.length < 2 ||
-      dominantCount * KIND_SKEW_SHARE_DENOMINATOR >= kindTotal * KIND_SKEW_SHARE_NUMERATOR;
-    if (skewedKind) {
-      const unused = scorecardExerciseKinds.filter((kind) => !kindCounts.get(kind));
-      const share = Math.round((dominantCount / kindTotal) * 100);
-      issues.push(
-        draft({
-          code: "track_exercise_kind_skew",
-          severity: "warning",
-          slugs: [],
-          message: `Track Exercises use ${dominant} for ${dominantCount} of ${kindTotal} tasks (${share}%). Unused kinds: ${unused.length ? unused.join(", ") : "none"}. Mix write, fix, predict, order, answer and explain.`,
-        }),
-      );
-    }
-  }
-  if (topics.length && (input.exercises?.length ?? 0) >= EASY_RAMP_MIN_EXERCISES) {
-    const lessonTopic = new Map(
-      topics.flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, topic.topicId] as const)),
-    );
-    const early = earlyTopicIds(
-      topics.map((topic, index) => ({ id: topic.topicId, position: index })),
-    );
-    const hasRamp = (input.exercises ?? []).some((exercise) =>
-      isEasyEntryExercise(exercise.body, exercise.unlockedBy, lessonTopic, early),
-    );
-    if (!hasRamp)
-      issues.push(
-        draft({
-          code: "track_missing_easy_ramp",
-          severity: "warning",
-          slugs: [],
-          message: "Add an easy Track Exercise unlocked only by Lessons in the first two Topics.",
-        }),
-      );
   }
   if (input.description !== undefined) {
     const text = input.description?.trim() ?? "";

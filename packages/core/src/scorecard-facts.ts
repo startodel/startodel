@@ -1,4 +1,5 @@
 import { codeModeIssue, hasPrediction } from "./code-mode.ts";
+import { programTask } from "./content.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import { LESSON_TARGET_MINUTES } from "./lesson-limits.ts";
 import {
@@ -15,15 +16,6 @@ import { lessonTermCoverage } from "./term-coverage.ts";
 import type { LessonLanguageStatus } from "./translation.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
-export const scorecardExerciseKinds = [
-  "write",
-  "fix",
-  "predict",
-  "order",
-  "answer",
-  "explain",
-] as const;
-const kinds = scorecardExerciseKinds;
 const tiers = ["nudge", "concept", "near-solution"] as const;
 const teachingWarnings = new Set([
   "teaching_forward_reference",
@@ -45,8 +37,8 @@ function authority(issue: TrackCheckIssue): [TargetKind, string | undefined] {
 const position = (a: { position: number; id: string }, b: { position: number; id: string }) =>
   a.position - b.position || compareText(a.id, b.id);
 
-/** First two Topics by position, the window an easy-entry Exercise must unlock from. */
-export function earlyTopicIds(topics: readonly { id: string; position: number }[]) {
+/** Historical easy-entry metric, independent of the audience assessment. */
+function earlyTopicIds(topics: readonly { id: string; position: number }[]) {
   return new Set(
     [...topics]
       .sort(position)
@@ -59,7 +51,7 @@ export function earlyTopicIds(topics: readonly { id: string; position: number }[
  * Scorecard easy entry: an easy Exercise whose unlockedBy is non-empty and lies
  * entirely in the first two Topics by position.
  */
-export function isEasyEntryExercise(
+function isEasyEntryExercise(
   body: { difficulty?: string },
   unlockedBy: readonly string[],
   lessonTopic: ReadonlyMap<string, string>,
@@ -73,7 +65,13 @@ export function isEasyEntryExercise(
 }
 
 function collectExecution(s: Facts, input: TrackScorecardInput) {
-  for (const item of input.verifications) {
+  // As with flow audits, a partial snapshot must not turn missing evidence into a pass.
+  const items = [...input.verifications];
+  const seen = new Set(items.filter((i) => i.kind === "exercise").map((i) => i.id));
+  for (const { id, body } of input.exercises)
+    if (!seen.has(id) && ("steps" in body ? body.steps : [body]).some(programTask))
+      items.push({ kind: "exercise", id, status: "unverified" });
+  for (const item of items) {
     const { id, kind, status, lessonId, nonzeroExitCode } = item;
     const metric = kind === "output" ? "codeOutputsVerifiedPct" : "exercisesVerifiedPct";
     s.ratio(metric, status === "verified");
@@ -108,6 +106,7 @@ function collectExecution(s: Facts, input: TrackScorecardInput) {
   }
 }
 function collectPractice(s: Facts, { topics, exercises, track }: TrackScorecardInput) {
+  if (topics.length || exercises.length) s.add("practiceApplicable");
   const byLesson = new Map(topics.flatMap((t) => t.lessons.map((l) => [l.id, t.id] as const)));
   const early = earlyTopicIds(topics);
   const coverage = new Set<string>();
@@ -166,36 +165,19 @@ function collectPractice(s: Facts, { topics, exercises, track }: TrackScorecardI
     for (const step of steps) coveredKinds.add(step.kind);
   }
   s.add("kindsCovered", coveredKinds.size);
-  if (coveredKinds.size < R.kinds)
-    for (const kind of kinds)
-      if (!coveredKinds.has(kind))
-        s.gap(
-          {
-            dimension: "practice",
-            targetKind: "track",
-            targetId: track.id,
-            code: "missing_kind_" + kind,
-            message: "Add a useful " + kind + " task or Step.",
-            suggestedTool: T.create,
-          },
-          { kindsCovered: 1 },
-        );
   if (topics.length) {
     s.ratio("easyEntry", easy);
-    if (!easy)
-      s.gap(
-        {
-          dimension: "practice",
-          targetKind: "track",
-          targetId: track.id,
-          code: "missing_easy_entry",
-          message: "Provide an easy Exercise unlocked within the first two Topics.",
-          suggestedTool: T.create,
-        },
-        { easyEntry: 1 },
-      );
+    if (!exercises.length)
+      s.gap({
+        dimension: "practice",
+        targetKind: "track",
+        targetId: track.id,
+        code: "no_independent_practice",
+        message:
+          "No Track Exercises to assess. Review which outcome would benefit from independent practice.",
+        suggestedTool: T.audit,
+      });
   }
-
   return coverage;
 }
 function collectContent(
@@ -211,18 +193,6 @@ function collectContent(
   for (const t of topics) {
     s.ratio("topicsWithObjectivesPct", t.objectives.length > 0);
     s.ratio("topicsWithExercisePct", coverage.has(t.id));
-    if (!coverage.has(t.id))
-      s.gap(
-        {
-          dimension: "practice",
-          targetKind: "topic",
-          targetId: t.id,
-          code: "topic_without_exercise",
-          message: "Connect a Track Exercise to this Topic's Lessons.",
-          suggestedTool: T.create,
-        },
-        { topicsWithExercisePct: 1 },
-      );
     const diagram = t.lessons.some((l) => l.blocks.some((b) => b.type === "diagram"));
     s.ratio("topicsWithDiagramPct", diagram);
     for (const lesson of [...t.lessons].sort(position).reverse()) {
@@ -329,7 +299,7 @@ function collectContent(
               message:
                 "Test the glossary term from Lesson " +
                 id +
-                " in this Lesson, a later Lesson in this Topic, or a linked Track Exercise.",
+                " in this Lesson, a later Lesson in this Topic, or a Track Exercise unlocked by this Lesson.",
               suggestedTool: T.edit,
             },
             { glossaryTermsTestedPct: 1 },
@@ -339,10 +309,20 @@ function collectContent(
   }
   return modeRepairs;
 }
-function collectAudit(s: Facts, { audit, track, topics }: TrackScorecardInput) {
+function collectAudit(s: Facts, { audit, track, topics, exercises }: TrackScorecardInput) {
   // The DB reader emits all these flows, including unchecked ones. An omitted
   // flow in a partial input must never look like full green coverage.
   const items = [...audit.items];
+  const audited = new Set(items.filter((i) => i.group === "exercises").map((i) => i.id));
+  for (const { id } of exercises)
+    if (!audited.has(id))
+      items.push({
+        group: "exercises",
+        targetKind: "exercise",
+        id,
+        subject: "exercise",
+        level: "unchecked",
+      });
   const subjects = new Set(
     items.filter((i) => i.group === "subjects").map((i) => i.subject + "/" + i.id),
   );
