@@ -73,7 +73,7 @@ export function isEasyEntryExercise(
 
 function collectExecution(s: Facts, input: TrackScorecardInput) {
   for (const item of input.verifications) {
-    const { id, kind, status, lessonId } = item;
+    const { id, kind, status, lessonId, nonzeroExitCode } = item;
     const metric = kind === "output" ? "codeOutputsVerifiedPct" : "exercisesVerifiedPct";
     s.ratio(metric, status === "verified");
     if (status === "verified") continue;
@@ -81,18 +81,24 @@ function collectExecution(s: Facts, input: TrackScorecardInput) {
     const failed = status === "failed";
     if (failed) s.add(failedKey);
     s.add("unproven");
+    const target =
+      kind === "output" ? "expected output in Lesson " + lessonId : "the executable Exercise";
+    const issue = nonzeroExitCode
+      ? {
+          code: "expected_output_nonzero_exit",
+          lessonId,
+          message: `Standard output matched, but the program exited with code ${nonzeroExitCode}. Fix the program and run check_track with recheck: true.`,
+        }
+      : {
+          code: (kind === "output" ? "code_output" : "exercise") + "_" + status,
+          message: (failed ? "Fix and verify " : "Verify ") + target + ".",
+        };
     s.gap(
       {
         dimension: "execution",
-        code: (kind === "output" ? "code_output" : "exercise") + "_" + status,
+        ...issue,
         targetKind: kind === "output" ? "block" : "exercise",
         targetId: id,
-        message:
-          (failed ? "Fix and verify " : "Verify ") +
-          (kind === "output"
-            ? "expected output in Lesson " + lessonId
-            : "the executable Exercise") +
-          ".",
         suggestedTool: kind === "output" ? T.check : T.validate,
       },
       { [metric]: 1, unproven: -1, ...(failed && { [failedKey]: -1 }) },

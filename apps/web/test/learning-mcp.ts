@@ -587,6 +587,9 @@ export function learningMcpTests(
       const replay = await call("check_track", ref);
       expect(replay.outputChecks).toEqual({ ...report.outputChecks, cached: 1 });
       expect(replay.issues).toEqual(report.issues);
+      expect((await call("get_track_scorecard", ref)).nextActions).toContainEqual(
+        expect.objectContaining({ code: "code_output_failed", targetId: "demo" }),
+      );
       expect(fake.requests).toHaveLength(1);
       fake.status = 503;
       const unavailable = await call("check_track", { ...ref, recheck: true });
@@ -3370,7 +3373,81 @@ export function learningMcpTests(
           issues: [],
         },
       });
+
+      fake.replies.push({ stdout: "0\n", exitCode: 1 });
+      const crash = await call("check_track", { ...ref, recheck: true });
+      expect(crash.outputChecks).toMatchObject({ matched: 1, mismatched: 0 });
+      expect(crash.issues).toMatchObject([{ code: "expected_output_nonzero_exit" }]);
+      expect((await audit()).inviteReady).toBe(true);
+      expect(await score()).toMatchObject({
+        tier: "draft",
+        overallScore: 60,
+        blockers: expect.arrayContaining([expect.objectContaining({ code: "execution_failed" })]),
+        nextActions: [
+          {
+            code: "expected_output_nonzero_exit",
+            lessonId,
+            targetKind: "block",
+            targetId: "demo",
+            message: expect.stringMatching(/code 1.*recheck/),
+            suggestedTool: "check_track",
+          },
+        ],
+      });
+      await verify();
+      expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
     }, 30000);
+
+    test("a nonzero exit fails execution on live and cached background checks until a clean run", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const data = forUser(environment().db, author.user.id).verifications;
+      const summary = async () => (await data.summary(ref.trackId))?.codeBlockOutputs;
+      const score = () => call("get_track_scorecard", ref);
+      fake.status = 502;
+      expect((await call("check_track", ref)).outputChecks.reason).toBe("runner_unavailable");
+      expect(await summary()).toEqual({ verified: 0, failed: 0, unverified: 1 });
+
+      fake.status = 200;
+      fake.result.exitCode = 2;
+      for (const recheck of [true, false]) {
+        const { jobId } = await call("start_track_verification", { ...ref, recheck });
+        await vi.waitFor(
+          async () =>
+            expect(await call("get_track_verification", { jobId })).toMatchObject({
+              status: "completed",
+              summary: {
+                codeBlocks: {
+                  matched: 1,
+                  cached: recheck ? 0 : 1,
+                  issues: [{ code: "expected_output_nonzero_exit" }],
+                },
+              },
+            }),
+          { timeout: 5000 },
+        );
+        // Existing rows store the stdout comparison separately from the process exit.
+        expect((await data.blocks([id])).get(id + ":demo")).toMatchObject({
+          status: "passed",
+          details: { exitCode: 2 },
+        });
+        expect(await summary()).toEqual({ verified: 0, failed: 1, unverified: 0 });
+        expect((await score()).dimensions).toContainEqual(
+          expect.objectContaining({
+            key: "execution",
+            metrics: expect.objectContaining({ codeOutputsVerifiedPct: 0, codeOutputsFailed: 1 }),
+          }),
+        );
+      }
+      expect(fake.requests).toHaveLength(2);
+      await author.seedBlocks(id, [{ ...example, code: example.code + ";" }]);
+      expect(await summary()).toEqual({ verified: 0, failed: 0, unverified: 1 });
+      expect((await score()).nextActions).not.toContainEqual(
+        expect.objectContaining({ code: "expected_output_nonzero_exit" }),
+      );
+      fake.result.exitCode = 0;
+      await call("check_track", ref);
+      expect(await summary()).toEqual({ verified: 1, failed: 0, unverified: 0 });
+    }, 20000);
 
     test("Track scorecard is owner-only and reads current proofs without contacting the Runner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();

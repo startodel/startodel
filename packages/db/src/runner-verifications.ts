@@ -266,29 +266,28 @@ export function runnerVerificationsForOwner(db: Connection, ownerId: string) {
       const blockCache = await blocks(lessonRows.map(({ id }) => id));
       const codeBlockOutputs = { verified: 0, failed: 0, unverified: 0 };
       const trackExerciseCounts = { ...codeBlockOutputs };
-      function tally(
-        counts: typeof codeBlockOutputs,
-        row: { status: Status; contentHash: string } | undefined,
-        hash: string,
-      ) {
-        const status =
-          row?.contentHash !== hash
-            ? "unverified"
-            : row.status === "failed"
-              ? "failed"
-              : "verified";
-        counts[status]++;
-        return status;
-      }
       for (const lesson of lessonRows) {
         for (const block of lesson.blocks) {
           if (block.type === "code" && block.runnable && block.expectedOutput !== undefined) {
-            const status = tally(
-              codeBlockOutputs,
-              blockCache.get(lesson.id + ":" + block.id),
-              codeOutputVerificationHash(block),
-            );
-            visit?.({ kind: "output", lessonId: lesson.id, id: block.id, status });
+            const row = blockCache.get(lesson.id + ":" + block.id);
+            const current =
+              row?.contentHash === codeOutputVerificationHash(block) ? row : undefined;
+            // The cached status records stdout equality. Readiness also requires a clean exit.
+            const nonzeroExitCode = current?.status === "passed" && current.details.exitCode;
+            const status =
+              !current || current.details.exitCode === null
+                ? "unverified"
+                : current.status === "failed" || nonzeroExitCode
+                  ? "failed"
+                  : "verified";
+            codeBlockOutputs[status]++;
+            visit?.({
+              kind: "output",
+              lessonId: lesson.id,
+              id: block.id,
+              status,
+              ...(nonzeroExitCode && { nonzeroExitCode }),
+            });
           }
         }
       }
