@@ -3,11 +3,13 @@ import {
   LessonRubricBatch,
   lessonRubricContext,
   rubricAxes,
+  type ExternalPrerequisites,
   type LessonRubricEntry,
   type LessonRubricResult,
 } from "@startodel/core";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import { externalPrerequisites } from "./external-prerequisites.ts";
 import { edgesFor } from "./catalog.ts";
 import { lessons, lessonRubrics, topics, trackExercises, trackTopics } from "./schema.ts";
 import { auditTopics, auditTrackText, lockAuditContext, memberLessons } from "./subject-audits.ts";
@@ -49,7 +51,12 @@ export function rubricVersions(db: Connection, ownerId: string, trackId: string)
     .orderBy(lessons.id);
 }
 
-export async function loadRubricContent(db: Connection, ownerId: string, trackId: string) {
+export async function loadRubricContent(
+  db: Connection,
+  ownerId: string,
+  trackId: string,
+  external?: ExternalPrerequisites,
+) {
   const [track] = await auditTrackText(db, ownerId, trackId);
   if (!track) return;
   const topicRows = await auditTopics(db, ownerId, track.id).orderBy(trackTopicOrder);
@@ -63,9 +70,10 @@ export async function loadRubricContent(db: Connection, ownerId: string, trackId
     lessons.position,
     lessons.id,
   );
-  const versions = lessonRubricContext(track, topicRows, edges, rows);
+  const route = external ?? (await externalPrerequisites(db, ownerId, track.id));
+  const versions = lessonRubricContext(track, topicRows, edges, rows, route);
   const hashes = rows.map((row) => versions.hash(row));
-  return { track, topicRows, edges, rows, hashes, context: versions.context };
+  return { track, topicRows, edges, rows, hashes, context: versions.context, external: route };
 }
 
 export async function readLessonRubrics(
@@ -125,8 +133,7 @@ export function recordLessonRubrics(
     const { track } = context;
     const trackId = track.id;
     const entries = LessonRubricBatch.parse(input);
-    // As with Track Flow Audits, the parent locks exclude new memberships and
-    // edges via foreign keys. Shared Topics are locked in the same order on every Track.
+    const external = await externalPrerequisites(tx, ownerId, trackId, true);
     const locked = auditTopics(tx, ownerId, trackId)
       .orderBy(topics.id)
       .for("update")
@@ -138,7 +145,7 @@ export function recordLessonRubrics(
       topicRows.map((t) => t.id),
     ).for("share");
     const sequence = await rubricVersions(tx, ownerId, trackId).for("share", { of: lessons });
-    const versions = lessonRubricContext(track, topicRows, edges, sequence);
+    const versions = lessonRubricContext(track, topicRows, edges, sequence, external);
     const rows = await memberLessons(
       tx,
       ownerId,

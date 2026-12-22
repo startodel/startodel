@@ -72,6 +72,21 @@ test.skipIf(!url)(
       const published = await preview();
       expect(published.unpublishedLanguages).toEqual([]);
       expect(multilingual(published)).toEqual(multilingual(stale));
+
+      // More external ancestors and Lessons must not add per-item reads.
+      async function prerequisite(slug: string, to: string) {
+        const parent = await author.upsertTopic({ slug, title: slug });
+        await author.addEdge(slug, to);
+        await author.createLesson({ topicId: parent.id, title: slug, blocks: lesson.blocks });
+      }
+      await prerequisite("timing", topic.slug);
+      await preview();
+      const withOne = queries.length;
+      await prerequisite("tasks", "timing");
+      await prerequisite("clocks", "timing");
+      await preview();
+      expect(queries).toHaveLength(withOne);
+      expect(queries.filter((q) => q.includes("with recursive members"))).toHaveLength(1);
     } finally {
       try {
         await db.delete(schema.users).where(eq(schema.users.handle, handle));

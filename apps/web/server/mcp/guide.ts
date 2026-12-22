@@ -266,6 +266,17 @@ export async function guide(
   const { state, id } = step;
   const russian = profile?.preferredLanguage === "ru";
   let why = russian ? russianReason(step, !!selected) : step.why;
+  const blockedOwner =
+    selected &&
+    !selected.enrolled &&
+    state.topics > 0 &&
+    (learning.nextStep.kind === "plan" ||
+      (learning.nextStep.kind === "awaiting_author" && !learning.nextStep.topic));
+  if (blockedOwner) {
+    why += russian
+      ? " Вызовите check_track и проверьте, нет ли зависимостей от тем вне трека."
+      : " Run check_track to look for prerequisites outside the Track.";
+  }
   const first = authoring?.next[0];
   if (first) {
     const action = russian
@@ -306,6 +317,7 @@ export async function guide(
     id === "first-steps"
       ? ["get_profile", "list_topics", "create_track"]
       : [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
+  if (blockedOwner && !tools.includes("check_track")) tools.unshift("check_track");
   if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
   return {
     contractVersion,

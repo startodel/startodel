@@ -1,6 +1,7 @@
 import {
   AuditRubric,
   summarizeLessonRubrics,
+  type ExternalPrerequisites,
   type LessonRubricEntry,
   BlockAudit,
   blockHash,
@@ -18,6 +19,7 @@ import {
   latestExerciseAudits,
   type ExerciseAuditHash,
 } from "./track-exercise-audits.ts";
+import { externalPrerequisites } from "./external-prerequisites.ts";
 import { edgesFor } from "./catalog.ts";
 import {
   auditSnapshot,
@@ -66,9 +68,9 @@ export function auditsForOwner(
   const audits = auditQueries(db, ownerId, exerciseAuditHash);
   return {
     ...audits,
-    getTrackAudit(trackId: string, checked?: TrackCheckReport) {
+    getTrackAudit(trackId: string, checked?: TrackCheckReport, external?: ExternalPrerequisites) {
       // The scorecard already supplies its check from a repeatable-read transaction.
-      if (checked) return audits.getTrackAudit(trackId, checked);
+      if (checked) return audits.getTrackAudit(trackId, checked, external);
       return db.transaction(
         (tx) => auditQueries(tx, ownerId, exerciseAuditHash).getTrackAudit(trackId),
         { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -124,6 +126,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
     lessonBlockAudits,
     subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
       subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds, exerciseAuditHash),
+    externalPrerequisites: (trackId: string) => externalPrerequisites(db, ownerId, trackId),
     lessonRubricVersions: (trackId: string) => rubricVersions(db, ownerId, trackId),
     recordLessonRubrics: (runId: string, input: LessonRubricEntry[]) =>
       recordLessonRubrics(db, ownerId, runId, input),
@@ -234,7 +237,11 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
         if (checkTrackFlow) {
           inspect(
             { kind: "track_flow" },
-            await flows.track(track, await edgesFor(db, ownerId, topicIds)),
+            await flows.track(
+              track,
+              await edgesFor(db, ownerId, topicIds),
+              await externalPrerequisites(db, ownerId, track.id),
+            ),
           );
         }
       }
@@ -263,12 +270,19 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
       );
       return { ...missing, subject, subjectIssues, blockIssues };
     },
-    async getTrackAudit(trackId: string, checked?: TrackCheckReport) {
-      const content = await loadRubricContent(db, ownerId, trackId);
+    async getTrackAudit(
+      trackId: string,
+      checked?: TrackCheckReport,
+      external?: ExternalPrerequisites,
+    ) {
+      const snapshot = checked
+        ? undefined
+        : await trackChecks(db, ownerId).checkTrackWithContent(trackId);
+      const report = checked ?? snapshot?.report;
+      if (!report) return;
+      const content = await loadRubricContent(db, ownerId, trackId, external ?? snapshot?.external);
       if (!content) return;
       const { track, rows, topicRows, edges, hashes, context } = content;
-      const report = checked ?? (await trackChecks(db, ownerId).checkTrack(trackId));
-      if (!report) return;
       const topicIds = topicRows.map((t) => t.id);
       const verdicts = await subjectVerdicts(
         db,
@@ -287,7 +301,7 @@ function auditQueries(db: Connection, ownerId: string, exerciseAuditHash: Exerci
       const flows = verdicts.flows(topicRows, rows);
       const subjects = {
         track: trackText && { trackId, ...count(trackText) },
-        trackFlow: { trackId, ...count(await flows.track(track, edges)) },
+        trackFlow: { trackId, ...count(await flows.track(track, edges, content.external)) },
         topicFlows: topicRows.map(({ id, title }) => ({
           topicId: id,
           title,

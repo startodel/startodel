@@ -1,3 +1,4 @@
+import { externalPrerequisites } from "./external-prerequisites.ts";
 import { catalogForUser } from "./catalog.ts";
 import { trackExercisesForCheck } from "./track-exercises.ts";
 import {
@@ -137,7 +138,9 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     if (loaded.graph.track.enrolled) return;
     const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
     const exercises = await trackExercisesForCheck(db, userId, loaded.graph.track.id);
+    const external = await externalPrerequisites(db, userId, loaded.graph.track.id);
     const report = checkTrack({
+      external,
       topics: loaded.graph.topics.map((topic) => topic.slug),
       edges: loaded.graph.edges.flatMap((edge) => {
         const from = slugOf.get(edge.fromTopicId);
@@ -171,6 +174,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     });
     return {
       report,
+      external,
       topics: loaded.topics,
       edges: loaded.graph.edges,
       trackId: loaded.graph.track.id,

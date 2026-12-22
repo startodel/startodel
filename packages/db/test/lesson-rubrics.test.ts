@@ -333,6 +333,103 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson rubrics", () => {
     });
   });
 
+  test("external chains follow incoming Catalog edges across Track boundaries and isolate other branches", async () => {
+    const { track, start, report, first } = await fixture();
+    const shared = await author.createTrack({ title: "Shared start" });
+    async function teach(slug: string) {
+      const topic = await author.upsertTopic({ slug, title: slug });
+      return (await author.createLesson({
+        topicId: topic.id,
+        title: slug,
+        blocks: [
+          { type: "theory", id: "compare", markdown: "Compare scans." },
+          { type: "theory", id: "predict", markdown: "Predict the cost." },
+        ],
+      }))!;
+    }
+    const intro = await teach("intro");
+    const bridge = await teach("bridge");
+    await teach("plans");
+    await teach("independent");
+    await author.attachTopics(track.id, ["intro", "cost", "plans", "independent"]);
+    await author.attachTopics(shared.id, ["intro", "independent"]);
+    await author.addEdges([
+      { from: "cost", to: "plans" },
+      { from: "intro", to: "bridge" },
+    ]);
+    const peer = () => author.getTrackAudit(shared.id);
+    const original = await report();
+    const run = await start();
+    await markGreen(track.id, run);
+    await author.recordLessonRubrics(run, original.lessons.map(entry));
+    await author.finishAuditRun(run, scores);
+    expect((await report()).latestRubric?.stale).toBe(false);
+
+    const unaffected = await peer();
+    await author.addEdge("bridge", "cost");
+    const outside = async () =>
+      (await author.checkTrack(track.id))!.issues.filter((i) => i.code === "external_prerequisite");
+    expect(await outside()).toMatchObject([
+      { slugs: ["bridge", "cost"], message: expect.stringMatching(/Study bridge outside/) },
+    ]);
+    const direct = await report();
+    expect(direct.latestRubric?.stale).toBe(true);
+    expect(direct.lessons.map((l) => [l.title, l.rubric.status])).toEqual([
+      ["intro", "current"],
+      ["Plan cost", "stale"],
+      ["Plan choice", "stale"],
+      ["plans", "stale"],
+      ["independent", "current"],
+    ]);
+    const root = await author.upsertTopic({ slug: "basics", title: "Basics" });
+    await author.addEdge(root.id, bridge.topicId);
+    expect(await outside()).toMatchObject([{ message: expect.stringMatching(/missing.*basics/) }]);
+    const changed = await report();
+    const cost = (snapshot: typeof changed) =>
+      entry(snapshot.lessons.find((l) => l.id === first.lessonId)!);
+    expect(cost(changed).hash).not.toBe(cost(direct).hash);
+    const checking = await start();
+    const flow = (snapshot: typeof changed) => ({
+      kind: "track_flow" as const,
+      trackId: track.id,
+      level: "green" as const,
+      hash: snapshot.subjects.trackFlow.currentHash,
+    });
+    await expect(author.recordSubjectAudits(checking, [flow(direct)])).rejects.toThrow(
+      /Hash changed/,
+    );
+    await expect(author.recordLessonRubrics(checking, [cost(direct)])).rejects.toThrow(
+      /hash changed/,
+    );
+    await author.updateTopic(root.id, { summary: "Where to start." });
+    expect(cost(await report()).hash).not.toBe(cost(changed).hash);
+    const basics = await teach("basics");
+    expect((await outside())[0]!.message).not.toMatch(/missing/);
+    const taught = await report();
+    expect(cost(taught).hash).not.toBe(cost(changed).hash);
+    await author.updateLesson(basics.id, { title: "New foundation" });
+    await expect(author.recordSubjectAudits(checking, [flow(taught)])).rejects.toThrow(
+      /Hash changed/,
+    );
+    await expect(author.recordLessonRubrics(checking, [cost(taught)])).rejects.toThrow(
+      /hash changed/,
+    );
+    const revised = await report();
+    await markGreen(track.id, checking);
+    await author.recordLessonRubrics(checking, revised.lessons.map(entry));
+    await author.finishAuditRun(checking, scores);
+    // Rechecking with fresh hashes cannot replace the earlier start snapshot.
+    expect((await report()).latestRubric?.stale).toBe(true);
+    expect(await peer()).toEqual(unaffected);
+    expect(await other.externalPrerequisites(track.id)).toEqual({
+      topics: [],
+      edges: [],
+      versions: [],
+    });
+    await author.updateLesson(intro.id, { title: "Earlier member" });
+    expect((await report()).lessonRubrics.counts).toMatchObject({ stale: 4, current: 1 });
+  });
+
   test("editing a Translation does not change or inherit the original assessment", async () => {
     const { report, start, first } = await fixture();
     const run = await start();

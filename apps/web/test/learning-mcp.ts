@@ -3107,9 +3107,11 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(4);
     }, 20000);
 
-    test("flagship requires current evidence of transfer even with perfect technical checks", async () => {
-      const { fake, call } = await runnerClient();
-      const { lessons, exercises, assessment, defaultsLesson, clarity, strong } = flagship;
+    async function flagshipTrack(
+      { fake, call }: Pick<Awaited<ReturnType<typeof runnerClient>>, "fake" | "call">,
+      initiallyRepaired = false,
+    ) {
+      const { lessons, exercises, assessment, defaultsLesson } = flagship;
       const { id: trackId } = await call("create_track", {
         title: "Defaults",
         language: "en",
@@ -3169,7 +3171,7 @@ export function learningMcpTests(
         const { id, revision } = await call("create_lesson", {
           topic,
           title,
-          blocks: blocks(false),
+          blocks: blocks(false, initiallyRepaired),
         });
         ids.push(id);
         await call("update_lesson", {
@@ -3177,7 +3179,7 @@ export function learningMcpTests(
           expectedRevision: revision,
           language: "ru",
           title: translated,
-          blocks: blocks(true),
+          blocks: blocks(true, initiallyRepaired),
         });
       }
       const lessonId = ids[1]!;
@@ -3287,6 +3289,122 @@ export function learningMcpTests(
         });
       }
 
+      return { trackId, ref, topics, ids, lessonId, verify, inspect, grade, score, audit };
+    }
+
+    test("external prerequisites affect owned study and flagship readiness without changing Enrollment", async () => {
+      const client = await runnerClient();
+      const { call, author, app, appSecret } = client;
+      await finishOnboarding(author.user.id);
+      const { trackId, ref, topics, ids, verify, inspect, grade, score, audit } =
+        await flagshipTrack(client, true);
+      const { strong } = flagship;
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: strong });
+      expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100 });
+
+      // The Owner studies through the Catalog. An Enrollment sees only member edges.
+      const guide = { track: trackId, mode: "learn" };
+      const ready = [{ topicId: topics.absence, lessonId: ids[0] }];
+      expect((await call("get_guide", guide)).nextSteps).toMatchObject(ready);
+      const { foundation } = await call("upsert_topics", {
+        language: "en",
+        topics: [{ slug: "foundation", title: "Private foundation" }],
+      });
+      const edge = { from: "foundation", to: "absence" };
+      await call("add_edges", { edges: [edge] });
+      expect((await call("get_guide", guide)).nextSteps[0].why).toMatch(/No Topics.*check_track/);
+      expect((await call("get_topic", { id: topics.absence })).prerequisites).toMatchObject([
+        { id: foundation },
+      ]);
+      const internal = [{ fromSlug: "absence", toSlug: "defaults" }];
+      expect((await call("get_track_graph", ref)).edges).toMatchObject(internal);
+      const code = "external_prerequisite";
+      expect(await call("check_track", ref)).toMatchObject({
+        ok: true,
+        issues: [
+          {
+            code,
+            severity: "warning",
+            topicId: topics.absence,
+            slugs: ["foundation", "absence"],
+            message: expect.stringMatching(/missing.*foundation.*teach.*Track Audience.*remove/i),
+          },
+        ],
+      });
+      expect(await score()).toMatchObject({
+        tier: "invite_ready",
+        editorial: { lessonCounts: { stale: 4 }, trackStatus: "stale" },
+        nextActions: expect.arrayContaining([
+          expect.objectContaining({ code, targetId: topics.absence }),
+        ]),
+      });
+      const changed = await audit();
+      expect(changed.inviteReady).toBe(true);
+      expect(changed.subjects.trackFlow.checked).toBe(false);
+      const full = await call("get_track_content", ref);
+      expect(full.flowHash).toBe(changed.subjects.trackFlow.currentHash);
+      expect(full.flowAudit).toBe("unchecked");
+      const page = await call("get_track_content", { ...ref, cursor: topics.defaults, limit: 1 });
+      expect(page.topics[0]).toEqual(full.topics[1]);
+      expect(page.topics[0].lessons[0].rubricHash).toBe(changed.lessons[2]!.rubric.currentHash);
+
+      const owner = baseForUser(environment().db, author.user.id, undefined, undefined, appSecret);
+      const invited = (await owner.setTrackVisibility(trackId, "invite", true))!;
+      const learner = await connect(undefined, app.origin);
+      await finishOnboarding(learner.user.id);
+      const reader = forUser(environment().db, learner.user.id);
+      const handle = (await owner.getPublicHandle())!;
+      expect(await reader.enrollTrack(handle, invited.slug)).toBeUndefined();
+      const [invite] = (await owner.issueInviteCodes(trackId, { count: 1, label: "Study" }))!;
+      await reader.enrollTrack(handle, invited.slug, invite!.code);
+      expect((await learner.call("get_guide", guide)).nextSteps).toMatchObject(ready);
+      const graph = await learner.call("get_track_graph", ref);
+      expect(graph.edges).toMatchObject(internal);
+      const content = await learner.call("get_track_content", ref);
+      const entry = await learner.call("get_topic", { id: topics.absence });
+      expect(entry.prerequisites).toEqual([]);
+      expect(JSON.stringify({ graph, content, entry })).not.toMatch(
+        /foundation|rubricHash|flowHash/i,
+      );
+      expect(await learner.call("get_topic", { id: foundation }, true)).toEqual({
+        error: "Not found",
+      });
+      for (const tool of ["check_track", "get_track_audit", "get_track_scorecard"])
+        expect(await learner.call(tool, ref, true)).toEqual({ error: "Not found" });
+
+      // The Owner's evidence restores personal access, never general readiness.
+      await call("set_mastery", {
+        topic: "foundation",
+        level: 2,
+        evidence: "Demonstrated prior knowledge.",
+      });
+      expect((await call("get_guide", guide)).nextSteps).toMatchObject(ready);
+      const reassessed = await inspect();
+      await grade(reassessed, true);
+      await call("finish_audit_run", { runId: reassessed, rubric: strong });
+      expect(await score()).toMatchObject({
+        tier: "invite_ready",
+        editorial: { lessonCounts: { current: 4 }, trackStatus: "current" },
+        nextActions: [{ code }],
+      });
+      await call("remove_edge", edge);
+      expect((await call("check_track", ref)).issues).toEqual([]);
+      expect((await score()).editorial).toMatchObject({
+        lessonCounts: { stale: 4 },
+        trackStatus: "stale",
+      });
+    }, 30000);
+
+    test("flagship requires current evidence of transfer even with perfect technical checks", async () => {
+      const { fake, call } = await runnerClient();
+      const { ref, ids, lessonId, verify, inspect, grade, score, audit } = await flagshipTrack({
+        fake,
+        call,
+      });
+      const { lessons, defaultsLesson, clarity, strong } = flagship;
       const structure = await verify();
       const first = await inspect();
       expect((await audit()).inviteReady).toBe(true);
