@@ -4615,6 +4615,168 @@ export function learningMcpTests(
       expect(await checkpoints()).toEqual([]);
     }, 15000);
 
+    test("a later live Step failure supersedes a whole pass until full validation", async () => {
+      const { fake, call, ref, id } = await runnerFixture();
+      const { id: exerciseId } = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("Worker ready", "Worker ready"),
+      });
+      const one = { exerciseId };
+      const step = { ...one, stepId: "s0" };
+      const metrics = async () =>
+        (await call("get_track_scorecard", ref)).dimensions.find(
+          (d: { key: string }) => d.key === "execution",
+        ).metrics;
+      await call("check_track", ref);
+      expect((await call("validate_exercise", one)).findings).toEqual([]);
+      expect((await metrics()).exercisesVerifiedPct).toBe(100);
+      fake.replies.push({ stdout: "wrong" });
+      const failed = await call("validate_exercise", step);
+      expect(failed.findings).toMatchObject([{ code: "exercise_solution_fails_checks" }]);
+      expect(await metrics()).toMatchObject({ exercisesVerifiedPct: 0, exercisesFailed: 1 });
+      // Cancel a fresh pass after the Code Block but before its first Step finishes.
+      fake.statusAt.set(fake.requests.length + 2, 429);
+      const fresh = await call("start_track_verification", { ...ref, recheck: true });
+      const selector = { jobId: fresh.jobId };
+      await vi.waitFor(
+        async () =>
+          expect((await call("get_track_verification", selector)).waiting?.reason).toBe(
+            "runner_rate_limited",
+          ),
+        { timeout: 5000 },
+      );
+      await call("cancel_track_verification", selector);
+      expect((await metrics()).exercisesFailed).toBe(1);
+      const { jobId } = await call("start_track_verification", ref);
+      await vi.waitFor(
+        async () =>
+          expect(await call("get_track_verification", { jobId })).toMatchObject({
+            status: "completed",
+            summary: {
+              exercises: { failed: 1, passed: 0, findings: [{ findings: failed.findings }] },
+            },
+          }),
+        { timeout: 5000 },
+      );
+      expect(await call("validate_exercise", ref)).toMatchObject({
+        summary: { failed: 1, passed: 0 },
+        exercises: [{ exerciseId, findings: failed.findings }],
+      });
+      expect((await call("validate_exercise", step)).findings).toEqual([]);
+      expect((await metrics()).exercisesVerifiedPct).toBe(0);
+      expect((await call("validate_exercise", ref)).summary).toMatchObject({
+        passed: 1,
+        cached: 0,
+      });
+      expect((await metrics()).exercisesVerifiedPct).toBe(100);
+    }, 20000);
+
+    test("a timeout supersedes an earlier pass and retries only unresolved Steps", async () => {
+      const { fake, call, ref, id, author } = await runnerFixture();
+      const { id: exerciseId } = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: predictionBody("A", "B"),
+      });
+      const target = { exerciseId };
+      const first = { stdout: "A\n" };
+      const last = { stdout: "B\n" };
+      const timeout = { status: "timeout" as const, stdout: "", exitCode: null };
+      const proof = async () =>
+        (await forUser(environment().db, author.user.id).verifications.summary(ref.trackId))
+          ?.trackExercises;
+      const history = async () =>
+        (
+          await environment().db.$client.query(
+            "select status, verified_at, details from runner_verifications where owner_id=$1 and exercise_id=$2",
+            [author.user.id, exerciseId],
+          )
+        ).rows;
+      await call("check_track", ref);
+      fake.replies.push(first, last);
+      await call("validate_exercise", target);
+      expect((await proof())?.verified).toBe(1);
+      const previous = await history();
+      expect(previous).toMatchObject([{ status: "passed" }]);
+      fake.replies.push(first, timeout, timeout, timeout);
+      const result = await call("validate_exercise", { ...target, recheck: true });
+      expect(result.findings[0]).toMatchObject({
+        code: "exercise_not_verified",
+        reason: "timeout",
+      });
+      expect(await proof()).toEqual({ verified: 0, failed: 0, unverified: 1 });
+      const metrics = (await call("get_track_scorecard", ref)).dimensions.find(
+        (d: { key: string }) => d.key === "execution",
+      ).metrics;
+      expect(metrics).toMatchObject({ exercisesVerifiedPct: 0, exercisesFailed: 0 });
+      expect(await history()).toEqual(previous);
+      const pending = { passed: 0, failed: 0, notVerified: 1, cached: 0 };
+      expect((await call("validate_exercise", ref)).summary).toMatchObject(pending);
+      const { jobId } = await call("start_track_verification", ref);
+      await vi.waitFor(
+        async () =>
+          expect(await call("get_track_verification", { jobId })).toMatchObject({
+            status: "completed",
+            summary: { exercises: pending },
+          }),
+        { timeout: 5000 },
+      );
+      fake.replies.push(last);
+      expect((await call("validate_exercise", target)).findings).toEqual([]);
+      expect(fake.requests.slice(-5).map((r) => r.files[0]!.content)).toEqual(
+        ["A", "B", "B", "B", "B"].map((s) => 'console.log("' + s + '")'),
+      );
+      expect((await proof())?.verified).toBe(1);
+      fake.replies.push(timeout);
+      await call("validate_exercise", { ...target, stepId: "s1" });
+      expect(await proof()).toEqual({ verified: 0, failed: 0, unverified: 1 });
+      fake.replies.push(first, last);
+      expect((await call("validate_exercise", { ...ref, recheck: true })).summary.passed).toBe(1);
+      expect((await proof())?.verified).toBe(1);
+    }, 20000);
+
+    test.each(["whole", "Step"] as const)(
+      "a slow %s cannot replace newer same-version evidence",
+      async (slow) => {
+        const { fake, call, ref, id } = await runnerFixture();
+        const { id: exerciseId } = await call("create_track_exercise", {
+          ...ref,
+          unlockedBy: [id],
+          body: predictionBody("Worker ready", "Worker ready"),
+        });
+        const step = { exerciseId, stepId: "s0" };
+        const whole = { exerciseId, recheck: true };
+        await call("validate_exercise", whole);
+        const held = slow === "whole" ? 4 : 3;
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        fake.beforeReply = () => (fake.requests.length === held ? gate : Promise.resolve());
+        const earlier = call("validate_exercise", slow === "whole" ? whole : step);
+        try {
+          await vi.waitFor(() => expect(fake.requests).toHaveLength(held), { timeout: 5000 });
+          if (slow === "whole") fake.replies.push({ stdout: "wrong" });
+          await call("validate_exercise", slow === "whole" ? step : whole);
+          if (slow === "Step") fake.replies.push({ stdout: "wrong" });
+        } finally {
+          release();
+          expect((await earlier).findings).toContainEqual(
+            expect.objectContaining({ code: "exercise_not_verified", reason: "superseded" }),
+          );
+        }
+        const metrics = (await call("get_track_scorecard", ref)).dimensions.find(
+          (d: { key: string }) => d.key === "execution",
+        ).metrics;
+        expect(metrics.exercisesVerifiedPct).toBe(slow === "whole" ? 0 : 100);
+        expect((await call("validate_exercise", { exerciseId })).findings).toHaveLength(
+          slow === "whole" ? 1 : 0,
+        );
+      },
+      20000,
+    );
+
     test("an old Step finishing after an Exercise edit cannot evict new-version evidence", async () => {
       const { fake, call, ref, id, author } = await runnerFixture();
       const saved = await call("create_track_exercise", {
