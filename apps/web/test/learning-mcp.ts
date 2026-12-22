@@ -7367,6 +7367,104 @@ export function learningMcpTests(
       );
     });
 
+    test("get_guide points past the action preview to editorial readiness after green audits", async () => {
+      const { call } = await connect();
+      const { id: trackId, slug } = await call("create_track", { title: "Node.js defaults" });
+      const ref = { trackId };
+      const { absence: topicId } = await call("upsert_topics", {
+        topics: [{ slug: "absence", title: "Missing input" }],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["absence"] });
+      const initial = await call("start_audit_run", ref);
+      await call("finish_audit_run", { runId: initial.id, rubric: flagship.strong });
+      for (let i = 0; i < 60; i++) {
+        await call("create_lesson", {
+          topic: "absence",
+          title: `Missing field ${i}`,
+          blocks: [{ type: "theory", id: "rule", markdown: "An absent field reads as undefined." }],
+        });
+      }
+
+      async function inspect(grade?: "weak" | "strong") {
+        const { id: runId } = await call("start_audit_run", ref);
+        const content = await call("get_track_content", ref);
+        const topic = content.topics[0];
+        const flows = [];
+        const audits = [];
+        const rubrics = [];
+        for (const lesson of topic.lessons) {
+          const { id: lessonId, revision, rubricHash, flowHash, blocks } = lesson;
+          flows.push({ kind: "lesson_flow", lessonId, hash: flowHash });
+          audits.push({ lessonId, blockId: "rule", hash: blocks[0].hash, level: "green" });
+          if (!grade) continue;
+          const rubric = flagship.assessment(0, true);
+          if (grade === "weak" && lesson === topic.lessons.at(-1)) {
+            rubric.clarity = 3;
+            rubric.findings.clarity.correction = "Contrast absence with an explicit null.";
+          }
+          rubrics.push({ lessonId, revision, hash: rubricHash, rubric });
+        }
+        await call("record_subject_audits", {
+          runId,
+          audits: [
+            { kind: "track_text", trackId, hash: content.textHash },
+            { kind: "track_flow", trackId, hash: content.flowHash },
+            { kind: "topic_flow", topicId, hash: topic.flowHash },
+            ...flows,
+          ].map((subject) => ({ ...subject, level: "green" })),
+        });
+        await call("record_block_audits", { runId, audits });
+        for (let i = 0; i < rubrics.length; i += 25)
+          await call("record_lesson_rubrics", { runId, rubrics: rubrics.slice(i, i + 25) });
+        await call("finish_audit_run", { runId, ...(grade && { rubric: flagship.strong }) });
+        return call("get_track_scorecard", ref);
+      }
+
+      const guide = async () =>
+        (await call("get_guide", { mode: "author", track: slug })).nextSteps;
+      const missing = await inspect();
+      expect(missing.editorial).toMatchObject({
+        lessonCounts: { missing: 60 },
+        trackStatus: "stale",
+      });
+      expect(missing.editorial.issues).toHaveLength(61);
+      expect(missing.nextActions).toHaveLength(20);
+      const steps = await guide();
+      expect(steps).toMatchObject([
+        {
+          id: "content-audit",
+          kind: "editorial_readiness",
+          trackId,
+          tools: [
+            "get_track_scorecard",
+            "get_track_audit",
+            "get_track_content",
+            "start_audit_run",
+            "record_lesson_rubrics",
+            "finish_audit_run",
+          ],
+        },
+        { trackId, tools: ["check_track"] },
+      ]);
+      expect(steps[0].why).toMatch(/editorial\.issues.*nextActions/);
+      expect(steps[0].why).toMatch(/cold read.*solutions.*fresh Audit Run.*Track rubric/i);
+
+      const weak = await inspect("weak");
+      expect(weak.editorial).toMatchObject({
+        lessonCounts: { current: 60, weak: 1 },
+        trackStatus: "current",
+        issues: [{ code: "lesson_rubric_weak", axis: "clarity" }],
+      });
+      expect(await guide()).toEqual(steps);
+      await call("update_track", { id: trackId, audience: "New JavaScript developers" });
+      expect((await inspect()).editorial.lessonCounts.stale).toBe(60);
+      expect(await guide()).toEqual(steps);
+      expect((await inspect("strong")).editorial.issues).toEqual([]);
+      const passing = await guide();
+      expect(passing).toEqual(steps);
+      expect(passing[0].why).toMatch(/if .*empty.*keep .*current grades/i);
+    }, 30000);
+
     test("a historical Track rubric survives the owner MCP round trip without earning credit", async () => {
       const { call, client, user } = await connect();
       const { track } = await createFlagSource(environment().db, user.id);
