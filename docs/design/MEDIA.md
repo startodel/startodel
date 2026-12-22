@@ -101,7 +101,7 @@ Lead with the point of the excerpt. Use an optional full-frame opener with a sho
 pnpm media opener --lines 'Как работает|setTimeout' --art timer --label Node.js --out "$d/timeout-opener.png"
 ```
 
-For a chapter beside the screen, check `pnpm exec youtube-brand --help` for `chapter`. [The chapter kit in #638](https://github.com/startodel/startodel/pull/638) owns the [720p and 1080p placements, ready rails and review command](https://github.com/startodel/startodel/blob/0e24ad1d810bcbad8d83691fa36b754551346e4e/docs/design/YOUTUBE.md#horizontal-excerpts). Use that revision if the command is absent. Check the recording against its camera rectangle before placing the transparent PNG at (0, 0).
+Use [Horizontal excerpts](YOUTUBE.md#horizontal-excerpts) for 720p and 1080p placements, ready chapter rails and the preview command. Match the screen and camera rectangles to the recording, then place the full-frame PNG at (0, 0) at 100% scale.
 
 ```sh
 pnpm exec youtube-brand chapter --layout 1920x1080 --label Глава --ordinal 2 --title 'Почему таймер ждёт' --still "$d/timeout-chapter-02.png"
