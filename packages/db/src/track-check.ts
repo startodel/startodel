@@ -1,13 +1,12 @@
 import { externalPrerequisites } from "./external-prerequisites.ts";
+import { exerciseTranslationStatus } from "./exercise-translation.ts";
 import { catalogForUser } from "./catalog.ts";
 import { trackExercisesForCheck } from "./track-exercises.ts";
 import {
-  blockHash,
   checkTrack,
   translationReport,
   type LessonBlocks,
   type LessonTerms,
-  type LanguageTranslationStatus,
   type TrackGraphEdge,
 } from "@startodel/core";
 import { and, eq, inArray } from "drizzle-orm";
@@ -17,8 +16,6 @@ import {
   lessonTranslations,
   lessons,
   topicTranslations,
-  trackExercises,
-  trackExerciseTranslations,
   trackTranslations,
   tracks,
 } from "./schema.ts";
@@ -27,6 +24,7 @@ type LessonRow = {
   id: string;
   topicId: string;
   title: string;
+  summary: string | null;
   blocks: LessonBlocks;
   terms: LessonTerms;
   language: string;
@@ -52,6 +50,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
             id: lessons.id,
             topicId: lessons.topicId,
             title: lessons.title,
+            summary: lessons.summary,
             blocks: lessons.blocks,
             terms: lessons.terms,
             language: lessons.language,
@@ -69,6 +68,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
         sourceRevision: trackTranslations.sourceRevision,
         title: trackTranslations.title,
         description: trackTranslations.description,
+        audience: trackTranslations.audience,
       })
       .from(trackTranslations)
       .where(
@@ -81,6 +81,8 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
             language: topicTranslations.language,
             sourceRevision: topicTranslations.sourceRevision,
             title: topicTranslations.title,
+            summary: topicTranslations.summary,
+            objectives: topicTranslations.objectives,
           })
           .from(topicTranslations)
           .where(
@@ -96,6 +98,8 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
             lessonId: lessonTranslations.lessonId,
             language: lessonTranslations.language,
             sourceRevision: lessonTranslations.sourceRevision,
+            title: lessonTranslations.title,
+            summary: lessonTranslations.summary,
             blocks: lessonTranslations.blocks,
             terms: lessonTranslations.terms,
           })
@@ -130,6 +134,47 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
   const loaded = await load();
   if (!loaded) return;
 
+  const { track } = loaded.graph;
+  // Share the Owner projection (including stale overlays, without keys) between
+  // checks, scorecard and draft previews. Never fetch it for an Enrollment.
+  const exercises = track.enrolled ? [] : await trackExercisesForCheck(db, userId, track.id);
+  const statusFor = (language?: string) => {
+    const report = translationReport({
+      primaryLanguage: track.language,
+      availableLanguages: track.availableLanguages,
+      requestedLanguage: language,
+      revision: track.revision,
+      description: track.description,
+      audience: track.audience,
+      trackTranslations: loaded.trackRows,
+      topics: loaded.topics,
+      allowDraftLanguage: !track.enrolled,
+    });
+    return {
+      id: track.id,
+      slug: track.slug,
+      ...report,
+      ...(!track.enrolled && {
+        exercises: exercises.map(({ id, position, migration, body, translations }) => ({
+          exerciseId: id,
+          position,
+          ...(migration && { migration }),
+          languages: report.track.languages.map(({ language }) =>
+            exerciseTranslationStatus(
+              body,
+              track.language,
+              language,
+              translations.find((row) => row.language === language),
+            ),
+          ),
+        })),
+      }),
+    };
+  };
+  let available: ReturnType<typeof statusFor> | undefined;
+  const getTranslationStatus = (language?: string) =>
+    language === undefined ? (available ??= statusFor()) : statusFor(language);
+
   const checkTrackWithContent = async (
     proposedEdges?: readonly TrackGraphEdge[],
     checkWriteExercise?: boolean,
@@ -137,7 +182,6 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     // Checks are an authoring tool: a learner never receives the author's report.
     if (loaded.graph.track.enrolled) return;
     const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
-    const exercises = await trackExercisesForCheck(db, userId, loaded.graph.track.id);
     const external = await externalPrerequisites(db, userId, loaded.graph.track.id);
     const report = checkTrack({
       external,
@@ -163,6 +207,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
         lessons: topic.lessons,
       })),
       translations: {
+        report: getTranslationStatus(),
         primaryLanguage: loaded.graph.track.language,
         availableLanguages: loaded.graph.track.availableLanguages,
         revision: loaded.graph.track.revision,
@@ -183,75 +228,7 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     };
   };
 
-  async function exerciseStatuses(
-    trackId: string,
-    original: string,
-    languages: readonly LanguageTranslationStatus[],
-  ) {
-    const rows = await db
-      .select({
-        exerciseId: trackExercises.id,
-        position: trackExercises.position,
-        body: trackExercises.body,
-        migration: trackExercises.migration,
-        language: trackExerciseTranslations.language,
-        sourceHash: trackExerciseTranslations.sourceHash,
-      })
-      .from(trackExercises)
-      .leftJoin(
-        trackExerciseTranslations,
-        and(
-          eq(trackExerciseTranslations.userId, trackExercises.userId),
-          eq(trackExerciseTranslations.exerciseId, trackExercises.id),
-        ),
-      )
-      .where(and(eq(trackExercises.userId, userId), eq(trackExercises.trackId, trackId)))
-      .orderBy(trackExercises.position);
-    return Array.from(
-      Map.groupBy(rows, (row) => row.exerciseId),
-      ([exerciseId, versions]) => {
-        const { body, migration, position } = versions[0]!;
-        const current = blockHash(body);
-        return {
-          exerciseId,
-          position,
-          ...(migration && { migration }),
-          languages: languages.map(({ language }): LanguageTranslationStatus => {
-            if (language === original) return { language, status: "original" };
-            const row = versions.find((version) => version.language === language);
-            return {
-              language,
-              status: !row ? "missing" : row.sourceHash === current ? "up_to_date" : "stale",
-            };
-          }),
-        };
-      },
-    );
-  }
-
-  return {
-    checkTrackWithContent,
-    async getTranslationStatus(language?: string) {
-      const { id, slug, enrolled } = loaded.graph.track;
-      const report = translationReport({
-        primaryLanguage: loaded.graph.track.language,
-        availableLanguages: loaded.graph.track.availableLanguages,
-        requestedLanguage: language,
-        revision: loaded.graph.track.revision,
-        trackTranslations: loaded.trackRows,
-        topics: loaded.topics,
-        allowDraftLanguage: !enrolled,
-      });
-      return {
-        id,
-        slug,
-        ...report,
-        ...(!enrolled && {
-          exercises: await exerciseStatuses(id, report.primaryLanguage, report.track.languages),
-        }),
-      };
-    },
-  };
+  return { checkTrackWithContent, getTranslationStatus };
 }
 
 // Standalone tools always read fresh content. Only a scorecard shares a loaded graph

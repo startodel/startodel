@@ -906,3 +906,32 @@ test("a nonprogramming Track can qualify with Lesson-local practice and no Runne
     editorial: { lessonCounts: { missing: 1 } },
   });
 });
+
+test("current rows cannot certify an invisible or unpublished target", () => {
+  const f = fixture();
+  f.translations.visibleLanguages = ["en"];
+  expect(scoreTrack(f)).toMatchObject({
+    tier: "invite_ready",
+    blockers: [{ code: "flagship_needs_second_language" }],
+  });
+  f.translations.availableLanguages = ["en"];
+  const draft = scoreTrack(f);
+  expect(draft.unpublishedLanguages).toEqual(["ru"]);
+  expect(draft.blockers.map((b) => b.code)).toContain("language_not_available");
+  expect(byDim(f, "multilingual").score).toBe(100);
+  expect(draft.nextActions).toMatchObject([
+    { code: "language_not_available", estimatedGain: 100 - draft.overallScore },
+  ]);
+});
+
+test("several gaps count once per entity and a stale row stays stale", () => {
+  const f = fixture();
+  const translation = f.translations.exercises![0]!.languages[1]!;
+  translation.missingFields = [{ patchPath: "introduction" }, { patchPath: "statement.goal" }];
+  expect(byDim(f, "multilingual").metrics).toMatchObject({ missing: 1, stale: 0 });
+  expect(scoreTrack(f).nextActions).toMatchObject([
+    { targetId: "x0", code: "translation_missing", language: "ru" },
+  ]);
+  translation.status = "stale";
+  expect(byDim(f, "multilingual").metrics).toMatchObject({ missing: 0, stale: 1 });
+});

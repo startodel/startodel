@@ -760,3 +760,100 @@ test("editing only option feedback preserves the Question Hash and stales its Tr
   ).toMatchObject({ questions: [updated] });
   expect(fallbacks).toEqual([{ blockId: block.id, questionIndex: 0 }]);
 });
+
+test("coverage follows the reader for grouped Code Notes, Quiz fallbacks and shared snippets", () => {
+  const group = {
+    type: "code" as const,
+    id: "program",
+    language: "js",
+    entry: "main.js",
+    files: [
+      { path: "main.js", code: "import './lib.js'" },
+      { path: "lib.js", code: "console.log(1)", notes: [{ line: 1, text: "One" }] },
+    ],
+  };
+  const shared = {
+    type: "comparison" as const,
+    id: "diff",
+    language: "js",
+    before: "a()",
+    after: "b()",
+  };
+  const question = {
+    ...quiz.questions[0]!,
+    variants: [
+      { prompt: "Which ends the loop?" },
+      { code: { language: "js", source: "for (;;) {}" } },
+    ],
+    options: [{ text: "break" }, { text: "continue", feedback: "Try again." }],
+  };
+  const check = { ...quiz, questions: [question] };
+  const originals = [group, shared, check];
+  const localized = {
+    ...question,
+    prompt: "Что остановит цикл?",
+    variants: [{ prompt: "Как выйти из цикла?" }],
+    options: [{ text: "break" }, { text: "continue", feedback: "Ещё раз." }],
+    explanation: "Оператор break.",
+  };
+  const overlay = validateLessonTranslation(originals, [
+    { ...group, files: [group.files[0], { path: "lib.js", notes: [{ line: 1, text: "Один" }] }] },
+    { ...check, title: "Проверка", questions: [localized] },
+  ]);
+  const status = (blocks: LessonBlocks, translation = overlay) =>
+    translationReport({
+      primaryLanguage: "en",
+      availableLanguages: ["en", "ru"],
+      requestedLanguage: "ru",
+      revision: 1,
+      trackTranslations: [],
+      topics: [
+        {
+          id: "t",
+          slug: "topic",
+          language: "en",
+          revision: 1,
+          translations: [],
+          lessons: [
+            {
+              id: "l",
+              language: "en",
+              revision: 2,
+              blocks,
+              translations: [{ language: "ru", sourceRevision: 2, blocks: translation }],
+            },
+          ],
+        },
+      ],
+    }).lessons[0]!.languages[0]!;
+  expect(status(originals)).toEqual({
+    language: "ru",
+    status: "up_to_date",
+    untranslatedBlockIds: [],
+  });
+  const partial = validateLessonTranslation(originals, [
+    {
+      ...check,
+      title: "Проверка",
+      questions: [{ ...localized, variants: undefined, explanation: undefined }],
+    },
+  ]);
+  expect(status(originals, partial).missingFields).toEqual([
+    { blockId: "program", patchPath: "files[1].notes[0].text" },
+    { blockId: "check", patchPath: "questions[0].variants[0].prompt" },
+    { blockId: "check", patchPath: "questions[0].explanation" },
+  ]);
+  const edited = structuredClone(group);
+  edited.files[0]!.code = "import './lib.js';";
+  const updated = { ...check, questions: [{ ...question, prompt: "Which exits?" }] };
+  const changed = status([edited, updated]);
+  expect(changed.untranslatedBlockIds).toEqual(["program"]);
+  expect(changed.missingFields).toContainEqual({
+    blockId: "check",
+    patchPath: "questions[0].options[1].feedback",
+  });
+  expect(changed.missingFields).toContainEqual({
+    blockId: "program",
+    patchPath: "files[1].notes[0].text",
+  });
+});

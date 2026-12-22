@@ -1,7 +1,7 @@
 import type { AuditRubric, LessonRubricResult, RubricAxis } from "./content-audit.ts";
 import type { LessonBlocks, LessonTerms, StoredExercise } from "./content.ts";
 import type { TrackCheckReport } from "./track-check.ts";
-import type { TranslationReport, LanguageTranslationStatus } from "./translation.ts";
+import type { TranslationReport } from "./translation.ts";
 
 export const SCORECARD_WEIGHTS = {
   structure: 15,
@@ -87,9 +87,7 @@ export type TrackScorecardInput = {
     lessons?: readonly { id: string; rubric: LessonRubricResult }[];
     latestRubric?: (AuditRubric & { stale: boolean }) | null;
   };
-  translations: TranslationReport & {
-    exercises?: readonly { exerciseId: string; languages: LanguageTranslationStatus[] }[];
-  };
+  translations: TranslationReport;
   targetLanguages: readonly string[];
   unpublishedLanguages?: readonly string[];
   singleLanguageRequested?: boolean;

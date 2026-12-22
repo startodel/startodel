@@ -47,6 +47,8 @@ import {
   translationStatus,
   untranslatedTermIds,
   type QuizTranslationFallback,
+  type LanguageTranslationStatus,
+  type TranslationReport,
 } from "./translation.ts";
 import {
   checkTrackGraph,
@@ -187,6 +189,7 @@ export interface TrackCheckTopic {
 }
 
 export interface TrackCheckTranslations {
+  report?: TranslationReport;
   /** Primary Language, which is the original language of the Track text. */
   primaryLanguage: string;
   availableLanguages: readonly string[];
@@ -594,6 +597,37 @@ function translationIssues(input: {
   if (!coverage) return [];
   const languages = availableLanguageList(coverage.availableLanguages);
   const issues: Draft[] = [];
+  const { report } = coverage;
+  const topics = new Map(report?.topics.map((t) => [t.id, t.languages]));
+  const lessons = new Map(report?.lessons.map((l) => [l.id, l.languages]));
+  function fieldIssues(
+    statuses: readonly LanguageTranslationStatus[] | undefined,
+    label: string,
+    place: Pick<TrackCheckIssue, "slugs" | "topicId" | "lessonId" | "exerciseId">,
+    topicIndex: number,
+    lessonIndex: number,
+  ) {
+    for (const [languageIndex, row] of (statuses ?? []).entries()) {
+      if (row.status !== "up_to_date") continue;
+      for (const field of row.missingFields ?? []) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              ...field,
+              code: "translation_missing",
+              severity: "warning",
+              language: row.language,
+              message: `${label} is missing ${field.patchPath} in ${row.language}. Complete the Translation.`,
+            },
+            topicIndex,
+            lessonIndex,
+            languageIndex,
+          ),
+        );
+      }
+    }
+  }
   const scan = (
     entity: {
       language?: string;
@@ -608,6 +642,12 @@ function translationIssues(input: {
     lessonIndex: number,
   ) => {
     if (entity.language === undefined || entity.revision == null) return;
+    const statuses = place.lessonId
+      ? lessons.get(place.lessonId)
+      : place.topicId
+        ? topics.get(place.topicId)
+        : report?.track.languages;
+    fieldIssues(statuses, label, place, topicIndex, lessonIndex);
     const originalLanguage = entity.language;
     const revision = entity.revision;
     for (const [languageIndex, language] of languages.entries()) {
@@ -717,6 +757,27 @@ function translationIssues(input: {
         { slugs: [topic.slug], topicId: topic.topicId, lessonId: lesson.id },
         topicIndex + 1,
         lessonIndex + 1,
+      );
+    }
+  }
+  for (const { exerciseId, languages: statuses } of report?.exercises ?? []) {
+    const place = { slugs: [], exerciseId };
+    fieldIssues(statuses, "Track Exercise", place, 0, 0);
+    for (const [i, { language, status }] of statuses.entries()) {
+      if (status !== "missing" && status !== "stale") continue;
+      issues.push(
+        draft(
+          {
+            ...place,
+            code: status === "missing" ? "translation_missing" : "translation_stale",
+            severity: "warning",
+            language,
+            message: `Track Exercise Translation in ${language} is ${status}.`,
+          },
+          0,
+          0,
+          i,
+        ),
       );
     }
   }

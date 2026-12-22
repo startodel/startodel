@@ -37,7 +37,7 @@ export {
  * (100 minus penalty * count, floor zero). Lesson Quiz, Diagram, reading band and Prediction
  * rates describe format. Only excess time and mode conflicts count against pedagogy alongside
  * its warnings. Audits average the three current-green rates. Multilingual uses one
- * entity/language rate; original texts count as current and incomplete Lesson translations
+ * entity/language rate; original texts count as current and incomplete Translations
  * as missing. Only non-original target languages enter that rate.
  */
 const order = Object.keys(weights) as DimensionKey[];
@@ -213,13 +213,21 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     n("synced") >= rules.languages &&
     !n("stale") &&
     !n("missing") &&
+    !n("notVisible") &&
     !n("unpublished");
   const tier: TrackScorecard["tier"] = flagship ? "flagship" : ready ? "invite_ready" : "draft";
   return { dimensions: parts, tier, overallScore, uncappedScore, blockers };
 }
 export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
-  const unpublishedLanguages = [...(input.unpublishedLanguages ?? [])];
-  const { s, languages } = collectFacts(input);
+  const unpublishedLanguages = [
+    ...new Set([
+      ...(input.unpublishedLanguages ?? []),
+      ...input.targetLanguages.filter(
+        (language) => !input.translations.availableLanguages.includes(language),
+      ),
+    ]),
+  ];
+  const { s, languages } = collectFacts({ ...input, unpublishedLanguages });
   const editorial = collectEditorial(s, input);
   const result = evaluate(s, {}, unpublishedLanguages);
   const ceiling = Math.min(...result.blockers.map((b) => b.cap));

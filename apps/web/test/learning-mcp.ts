@@ -3184,6 +3184,17 @@ export function learningMcpTests(
       }
       const lessonId = ids[1]!;
       await call("update_track", { id: trackId, availableLanguages: ["en", "ru"] });
+      const exerciseText = (translated: string) => ({
+        title: translated,
+        introduction: translated,
+        statement: { goal: translated },
+        hints: [
+          { tier: "nudge", text: "Изучите запрос." },
+          { tier: "concept", text: "Проверьте, есть ли поле." },
+          { tier: "near-solution", text: "Проследите, откуда взялось значение." },
+        ],
+        explanation: "Если поля нет, переходите к следующему источнику.",
+      });
       for (const [i, { title, translated, task }] of exercises.entries()) {
         const { id } = await call("create_track_exercise", {
           ...ref,
@@ -3211,7 +3222,8 @@ export function learningMcpTests(
           translation: {
             language: "ru",
             exercise: {
-              title: translated,
+              ...exerciseText(translated),
+              ...(task.rubric && { rubric: ["Указано, какого поля нет в запросе."] }),
               ...(task.acceptedAnswers && { acceptedAnswers: task.acceptedAnswers }),
               ...(task.items && {
                 items: task.items.map(({ id }, index) => ({
@@ -3289,7 +3301,19 @@ export function learningMcpTests(
         });
       }
 
-      return { trackId, ref, topics, ids, lessonId, verify, inspect, grade, score, audit };
+      return {
+        trackId,
+        ref,
+        topics,
+        ids,
+        lessonId,
+        verify,
+        inspect,
+        grade,
+        score,
+        audit,
+        exerciseText,
+      };
     }
 
     test("external prerequisites affect owned study and flagship readiness without changing Enrollment", async () => {
@@ -3513,6 +3537,140 @@ export function learningMcpTests(
         ],
       });
       await verify();
+      expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
+    }, 30000);
+
+    test("flagship requires visible languages and complete learner-facing Translations", async () => {
+      const client = await runnerClient();
+      const { app, author, call } = client;
+      const { trackId, ref, lessonId, verify, inspect, grade, score, audit, exerciseText } =
+        await flagshipTrack(client, true);
+      const { exercises, strong } = flagship;
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: strong });
+      expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
+
+      const ru = { trackId, language: "ru" };
+      const coverage = () => call("get_translation_status", ru);
+      const expectGap = async (targetId: string, patchPath: string) => {
+        const result = await score();
+        expect(result).toMatchObject({
+          tier: "invite_ready",
+          blockers: [{ code: "flagship_needs_second_language" }],
+        });
+        expect(result.overallScore).toBeLessThan(95);
+        expect(
+          result.dimensions.find((d: { key: string }) => d.key === "multilingual"),
+        ).toMatchObject({
+          score: 91,
+          metrics: { missing: 1, stale: 0 },
+        });
+        expect(result.nextActions).toMatchObject([
+          {
+            targetId,
+            language: "ru",
+            code: "translation_missing",
+            suggestedTool: "get_translation_status",
+            message: expect.stringContaining(patchPath),
+            estimatedGain: 100 - result.overallScore,
+          },
+        ]);
+        expect((await audit()).inviteReady).toBe(true);
+      };
+      for (const [field, value] of [
+        ["description", "Выберите число повторов, если в запросе отсутствует поле."],
+        ["title", "Значения по умолчанию"],
+        ["audience", "Разработчики, которые впервые читают объект параметров."],
+      ] as const) {
+        const update = (value: string | null) =>
+          call("update_track", { id: trackId, translation: { language: "ru", [field]: value } });
+        await update(null);
+        expect(await coverage()).toMatchObject({
+          visibleLanguages: field === "audience" ? ["en", "ru"] : ["en"],
+          track: { languages: [{ status: "up_to_date", missingFields: [{ patchPath: field }] }] },
+        });
+        expect(await call("check_track", ref)).toMatchObject({
+          ok: true,
+          issues: [
+            { code: "translation_missing", severity: "warning", language: "ru", patchPath: field },
+          ],
+        });
+        await expectGap(trackId, field);
+        await update(value);
+        expect(await score()).toMatchObject({
+          tier: "flagship",
+          overallScore: 100,
+          nextActions: [],
+        });
+      }
+
+      const { db } = environment();
+      const owner = forUser(db, author.user.id);
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(db, learner.user.id);
+      const published = await owner.setTrackVisibility(trackId, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, published!.slug);
+      await reader.markLessonRead(lessonId);
+      const { exerciseId } = (await coverage()).exercises[0];
+      const read = async () =>
+        (await learner.call("read_track_exercise", { exerciseId, language: "ru" })).body;
+      const { title, translated, task } = exercises[0]!;
+      const write = async (exercise: object) => {
+        await call("update_track_exercise", {
+          exerciseId,
+          expectedRevision: (await call("get_track_exercise", { exerciseId })).revision,
+          translation: {
+            language: "ru",
+            exercise: { ...exercise, acceptedAnswers: task.acceptedAnswers },
+          },
+        });
+        // An Exercise revision also changes the existing whole-Track rubric snapshot.
+        const { id: runId } = await call("start_audit_run", ref);
+        await call("finish_audit_run", { runId, rubric: strong });
+      };
+      await write({ title: translated });
+      expect(await read()).toMatchObject({
+        title: translated,
+        introduction: title,
+        statement: { goal: title },
+      });
+      expect(await learner.call("get_translation_status", ru)).not.toHaveProperty("exercises");
+      const missingFields = [
+        "introduction",
+        "statement.goal",
+        "explanation",
+        "hints[0].text",
+        "hints[1].text",
+        "hints[2].text",
+      ].map((patchPath) => ({ patchPath }));
+      expect((await coverage()).exercises[0].languages).toEqual([
+        { language: "ru", status: "up_to_date", missingFields },
+      ]);
+      const warnings = await call("check_track", ref);
+      expect(warnings.ok).toBe(true);
+      expect(warnings.issues).toHaveLength(missingFields.length);
+      for (const field of missingFields)
+        expect(warnings.issues).toContainEqual(
+          expect.objectContaining({
+            exerciseId,
+            language: "ru",
+            code: "translation_missing",
+            ...field,
+          }),
+        );
+      await expectGap(exerciseId, "introduction");
+      await write(exerciseText(translated));
+      expect(await read()).toMatchObject({
+        title: translated,
+        introduction: translated,
+        statement: { goal: translated },
+      });
+      expect((await coverage()).exercises[0].languages).toEqual([
+        { language: "ru", status: "up_to_date" },
+      ]);
+      expect((await call("check_track", ref)).issues).toEqual([]);
       expect(await score()).toMatchObject({ tier: "flagship", overallScore: 100, nextActions: [] });
     }, 30000);
 
@@ -11893,6 +12051,16 @@ export function learningMcpTests(
       expect((await call("get_translation_status", ref)).track.languages).toEqual([
         { language: "ru", status: "original" },
       ]);
+      const draftFields = [
+        { patchPath: "introduction" },
+        { patchPath: "statement.goal" },
+        { stepId: "one", patchPath: "steps[0].explanation" },
+        { stepId: "two", patchPath: "steps[1].explanation" },
+      ];
+      expect((await coverage()).exercises[0].languages).toEqual([
+        { language: "en", status: "up_to_date", missingFields: draftFields },
+      ]);
+      expect(JSON.stringify(await coverage())).not.toMatch(/English private|acceptedAnswers/);
       const learnerStatus = await other.call("get_translation_status", ref);
       expect(learnerStatus).not.toHaveProperty("exercises");
       expect(learnerStatus.availableLanguages).toEqual(["ru"]);
@@ -11947,6 +12115,17 @@ export function learningMcpTests(
         { id: "one", instructions: "Draft first" },
         { id: "two", instructions: "Draft second" },
       ]);
+      const enabled = await call("check_track", ref);
+      expect(enabled.issues).toContainEqual(
+        expect.objectContaining({
+          code: "translation_missing",
+          exerciseId: mixed.id,
+          language: "en",
+          stepId: "two",
+          patchPath: "steps[1].explanation",
+        }),
+      );
+      expect((await coverage()).exercises[0].languages[0].missingFields).toEqual(draftFields);
       expect((await grade("English private first")).assessment).toBe("got-it");
     }, 30000);
 
@@ -11968,7 +12147,16 @@ export function learningMcpTests(
         blocks: [{ type: "theory", markdown: "An event is sent before it is received." }],
       });
       const input = { ...ref, unlockedBy: [lesson.id], body: explanation };
-      const translation = { language: "ru", exercise: { title: "События" } };
+      const translation = {
+        language: "ru",
+        exercise: {
+          title: "События",
+          introduction: "Объясните порядок.",
+          statement: { goal: "Опишите события." },
+          explanation: "Отправка, затем получение.",
+          rubric: ["Названы оба события."],
+        },
+      };
       const stale = await call("create_track_exercise", { ...input, translation });
       await call("update_track_exercise", {
         exerciseId: stale.id,
@@ -12006,7 +12194,10 @@ export function learningMcpTests(
       expect((await call("get_translation_status", { trackId: empty.id })).exercises).toEqual([]);
       const filtered = await call("get_translation_status", { ...ref, language: "ru" });
       expect(filtered.exercises).toEqual(
-        rows.map(({ status, ...entry }) => ({ ...entry, languages: [{ language: "ru", status }] })),
+        rows.map(({ status, ...entry }) => ({
+          ...entry,
+          languages: [{ language: "ru", status }],
+        })),
       );
 
       const learner = await connect();
@@ -12034,6 +12225,159 @@ export function learningMcpTests(
       });
       expect((await read()).body.title).toBe("События");
     }, 15000);
+
+    test("Translation gaps name learner fields on a non-code Track and clear after repair", async () => {
+      const { call } = await connect();
+      const { id: trackId } = await call("create_track", {
+        title: "Routes",
+        language: "en",
+        description: "Choose a route by reading the contour lines on a map.",
+      });
+      const ref = { trackId };
+      const { paths } = await call("upsert_topics", {
+        topics: [
+          {
+            slug: "paths",
+            title: "Paths",
+            summary: "Choose a path.",
+            objectives: ["Find a pass", "Read contours", "Compare slopes"],
+          },
+        ],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["paths"] });
+      await call("update_track", {
+        id: trackId,
+        availableLanguages: ["en", "ru"],
+        translation: {
+          language: "ru",
+          title: "Маршруты",
+          description: "Выберите маршрут с помощью горизонталей.",
+        },
+      });
+      const topic = { id: paths, language: "ru" };
+      await call("update_topic", { ...topic, summary: "Выберите путь." });
+      const resource = { id: "atlas", type: "link", url: "https://example.com/maps" };
+      const { id } = await call("create_lesson", {
+        topic: paths,
+        title: "Maps",
+        summary: "Open a map.",
+        blocks: [{ ...resource, title: "Map", note: "Read the scale." }],
+      });
+      const lesson = { id, language: "ru" };
+      await call("update_lesson", { ...lesson, blocks: [{ ...resource, title: "Карта" }] });
+      const body = {
+        type: "exercise",
+        kind: "answer",
+        mode: "number",
+        value: 4,
+        tolerance: 0,
+        difficulty: "easy",
+        capstone: false,
+        introduction: "Read the map.",
+        instructions: "Count contour lines.",
+        statement: {
+          goal: "How many?",
+          requirements: ["Use the marked route."],
+          constraints: ["Skip the lake."],
+          examples: [{ input: "", output: "Two crossings" }],
+          estimatedMinutes: 2,
+        },
+        hints: [],
+        explanation: "There are four crossings.",
+      };
+      const exercise = {
+        introduction: "Изучите карту.",
+        statement: { goal: "Сколько?" },
+        explanation: "Четыре пересечения.",
+      };
+      const { id: exerciseId, revision } = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body,
+        translation: { language: "ru", exercise },
+      });
+      const coverage = () => call("get_translation_status", { ...ref, language: "ru" });
+      const result = await coverage();
+      expect(result.visibleLanguages).toEqual(["en"]);
+      const up = { language: "ru", status: "up_to_date" };
+      expect(result.topics[0].languages).toEqual([
+        { ...up, missingFields: [{ patchPath: "title" }, { patchPath: "objectives" }] },
+      ]);
+      expect(result.lessons[0].languages).toEqual([
+        {
+          ...up,
+          untranslatedBlockIds: [],
+          missingFields: [
+            { patchPath: "title" },
+            { patchPath: "summary" },
+            { blockId: "atlas", patchPath: "note" },
+          ],
+        },
+      ]);
+      expect(result.exercises[0].languages).toEqual([
+        {
+          ...up,
+          missingFields: [
+            "statement.requirements[0]",
+            "statement.constraints[0]",
+            "statement.examples[0].output",
+            "instructions",
+          ].map((patchPath) => ({ patchPath })),
+        },
+      ]);
+      expect((await call("get_lesson", lesson)).blocks[0]).toMatchObject({
+        title: "Карта",
+        note: "Read the scale.",
+      });
+      expect((await call("check_track", ref)).issues).toContainEqual(
+        expect.objectContaining({
+          code: "translation_missing",
+          topicId: paths,
+          lessonId: id,
+          blockId: "atlas",
+          patchPath: "note",
+          language: "ru",
+        }),
+      );
+      await call("update_topic", {
+        ...topic,
+        title: "Пути",
+        objectives: ["Найти перевал", "Прочитать горизонтали", "Сравнить уклоны"],
+      });
+      await call("update_lesson", {
+        ...lesson,
+        title: "Карты",
+        summary: "Откройте карту.",
+        blocks: [{ ...resource, title: "Карта", note: "Изучите масштаб." }],
+      });
+      await call("update_track_exercise", {
+        exerciseId,
+        expectedRevision: revision,
+        translation: {
+          language: "ru",
+          exercise: {
+            ...exercise,
+            instructions: "Сосчитайте горизонтали.",
+            statement: {
+              ...exercise.statement,
+              requirements: ["Следуйте маршруту."],
+              constraints: ["Обойдите озеро."],
+              examples: [{ input: "", output: "Два пересечения" }],
+            },
+          },
+        },
+      });
+      const fixed = await coverage();
+      expect(fixed.visibleLanguages).toEqual(["en", "ru"]);
+      expect(JSON.stringify(fixed)).not.toContain("missingFields");
+      expect((await call("get_track_scorecard", ref)).dimensions).toContainEqual(
+        expect.objectContaining({
+          key: "multilingual",
+          score: 100,
+          metrics: expect.objectContaining({ missing: 0, stale: 0 }),
+        }),
+      );
+    });
 
     test("translation status, visible languages and check_track warnings", async () => {
       const { call, client, user } = await connect();
@@ -12212,6 +12556,12 @@ export function learningMcpTests(
       ).toMatchObject({ visibility: "public" });
       await call("set_track_visibility", { trackId: track.id, visibility: "private" });
       await call("update_lesson", { id: stopping.id, language: "en", title: "Stopping" });
+      const quizFields = [0, 1].flatMap((i) =>
+        ["prompt", "options[0].text", "options[1].text"].map((path) => ({
+          blockId: "check",
+          patchPath: `questions[${i}].${path}`,
+        })),
+      );
       const titled = await call("get_translation_status", {
         trackId: track.id,
         language: "en",
@@ -12219,7 +12569,12 @@ export function learningMcpTests(
       expect(
         titled.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
       ).toEqual([
-        { language: "en", status: "up_to_date", untranslatedBlockIds: ["idea", "check"] },
+        {
+          language: "en",
+          status: "up_to_date",
+          untranslatedBlockIds: ["idea", "check"],
+          missingFields: [{ blockId: "idea", patchPath: "markdown" }, ...quizFields],
+        },
       ]);
       await call("update_lesson_block", {
         lessonId: stopping.id,
@@ -12230,7 +12585,14 @@ export function learningMcpTests(
       const partial = await call("get_translation_status", { trackId: track.id, language: "en" });
       expect(
         partial.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
-      ).toEqual([{ language: "en", status: "up_to_date", untranslatedBlockIds: ["check"] }]);
+      ).toEqual([
+        {
+          language: "en",
+          status: "up_to_date",
+          untranslatedBlockIds: ["check"],
+          missingFields: quizFields,
+        },
+      ]);
       await call("update_lesson", { id: stopping.id, title: "Остановка цикла" });
       const stale = await call("check_track", { trackId: track.id });
       expect(stale.ok).toBe(true);
@@ -12259,7 +12621,14 @@ export function learningMcpTests(
       });
       expect(
         refreshed.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
-      ).toEqual([{ language: "en", status: "stale", untranslatedBlockIds: ["check"] }]);
+      ).toEqual([
+        {
+          language: "en",
+          status: "stale",
+          untranslatedBlockIds: ["check"],
+          missingFields: quizFields,
+        },
+      ]);
       expect(
         await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
       ).toMatchObject({ visibility: "public" });
