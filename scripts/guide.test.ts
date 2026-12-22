@@ -47,7 +47,13 @@ test("the guide or Tool description documents every current check_track issue co
     "",
   );
   const documented = new Set(docs.join("\n").split(/\W+/));
-  const retired = new Set(["theory_too_short", "code_explanation_too_short"]);
+  const retired = new Set([
+    "theory_too_short",
+    "code_explanation_too_short",
+    "lesson_too_short",
+    "lesson_without_quiz",
+    "topic_without_diagram",
+  ]);
   expect(
     trackCheckIssueCodes.filter((code) => !retired.has(code) && !documented.has(code)),
   ).toEqual([]);
@@ -258,7 +264,6 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "predict_output_without_prediction",
   "prediction_mode_conflict",
   "code_not_runnable_when_runtime_available",
-  "lesson_too_short",
 ]);
 
 test.each([

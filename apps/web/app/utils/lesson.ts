@@ -1,4 +1,4 @@
-import { lessonEffort, type CodeBlockMode, type PublicBlock } from "@startodel/core";
+import { effectiveCodeMode, lessonEffort, type PublicBlock } from "@startodel/core";
 import type { LinkTarget } from "../ui-types/nav";
 import { markdownOutlinePhrase } from "./markdown";
 
@@ -14,9 +14,7 @@ function shortPhrase(text: string) {
   return (start.replace(/\s+\S*$/u, "") || start) + "…";
 }
 
-export function effectiveCodeMode(block: { mode?: CodeBlockMode; prediction?: string }) {
-  return block.mode ?? (block.prediction ? "predict-output" : "edit-code");
-}
+export { effectiveCodeMode };
 
 export function blockOutlineTitle(
   block: PublicBlock,

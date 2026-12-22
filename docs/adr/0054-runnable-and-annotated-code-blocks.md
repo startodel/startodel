@@ -26,7 +26,7 @@ The authoring agent [chooses a mode](https://github.com/startodel/startodel/issu
 | `run-only`       | Read-only     | None                                                                         | Empty, no input field |
 | `edit-code`      | Editable copy | None                                                                         | Optional              |
 
-An explicit mode takes precedence over a conflicting prompt. For rendering only, a runnable Block without `mode` uses `predict-output` when it has a `prediction`, otherwise `edit-code`. Keep the field absent in storage and Tool responses. The Block Hash covers authored fields, so existing hashes stay unchanged and adding a mode changes the hash.
+An explicit mode takes precedence over a conflicting prompt. For rendering, checks and the scorecard, a runnable Block without `mode` uses `predict-output` when it has a `prediction`, otherwise `edit-code`. Keep the field absent in storage and Tool responses. The Block Hash covers authored fields, so existing hashes stay unchanged and adding a mode changes the hash.
 
 ### Lesson reader
 

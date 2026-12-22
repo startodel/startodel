@@ -32,9 +32,10 @@ export {
  * topic coverage, min(covered kinds/4, 1), easy entry (0/100), Check coverage and hint coverage.
  * A covered Topic owns an unlock or related Lesson; an easy entry needs only early unlocks.
  * For mixed tasks every write/fix Step needs visible+hidden Checks/files and every Step needs
- * the three hint tiers. Quizzes and pedagogy average their named percentages and one warning
- * score (100 minus penalty * count, floor zero). Study time is the same lessonEffort estimate
- * as check_track. Audits average the three current-green rates. Multilingual uses one
+ * the three hint tiers. Quizzes and pedagogy average applicable checks and a warning score
+ * (100 minus penalty * count, floor zero). Lesson Quiz, Diagram, reading band and Prediction
+ * rates describe format. Only excess time and mode conflicts count against pedagogy alongside
+ * its warnings. Audits average the three current-green rates. Multilingual uses one
  * entity/language rate; original texts count as current and incomplete Lesson translations
  * as missing. Only non-original target languages enter that rate.
  */
@@ -82,16 +83,11 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     "exercisesWithThreeHintsPct",
   );
   const quizzes = rates(
-    "lessonsWithQuizPct",
     "distractorsWithFeedbackPct",
     "questionsWithVariantPct",
     "glossaryTermsTestedPct",
   );
-  const pedagogy = rates(
-    "lessonsInReadingBandPct",
-    "topicsWithDiagramPct",
-    "runnableBlocksWithPredictionPct",
-  );
+  const pedagogy = rates("lessonsWithinTimeLimitPct", "runnableBlocksWithMatchingModePct");
   const audited = rates("blocksGreenPct", "exercisesGreenPct", "subjectsGreenPct");
   const failed = n("codeOutputsFailed") + n("exercisesFailed");
   const errors = n("errors"),
@@ -136,14 +132,31 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
           : null,
       ],
     ),
-    dimension("quizzes", { ...quizzes, quizWarnings: n("quizWarnings") }, [
-      ...Object.values(quizzes),
-      warnPart(quizzes, n("quizWarnings"), rules.quizWarningPenalty),
-    ]),
-    dimension("pedagogy", { ...pedagogy, pedagogyWarnings: n("pedagogyWarnings") }, [
-      ...Object.values(pedagogy),
-      warnPart(pedagogy, n("pedagogyWarnings"), rules.pedagogyWarningPenalty),
-    ]),
+    dimension(
+      "quizzes",
+      {
+        lessonsWithQuizPct: pct("lessonsWithQuizPct"),
+        ...quizzes,
+        quizWarnings: n("quizWarnings"),
+      },
+      [...Object.values(quizzes), warnPart(quizzes, n("quizWarnings"), rules.quizWarningPenalty)],
+    ),
+    dimension(
+      "pedagogy",
+      {
+        ...rates(
+          "lessonsInReadingBandPct",
+          "topicsWithDiagramPct",
+          "runnableBlocksWithPredictionPct",
+        ),
+        ...pedagogy,
+        pedagogyWarnings: n("pedagogyWarnings"),
+      },
+      [
+        ...Object.values(pedagogy),
+        warnPart(pedagogy, n("pedagogyWarnings"), rules.pedagogyWarningPenalty),
+      ],
+    ),
     dimension(
       "audits",
       { ...audited, red: n("red"), yellow: n("yellow"), unchecked: n("unchecked") },

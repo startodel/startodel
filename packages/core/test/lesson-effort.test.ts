@@ -48,3 +48,19 @@ test("Lesson effort reads Blocks stored before validation without their lists", 
     questions: 1,
   });
 });
+
+test("study time counts prose Comparison sides and only visible Predictions", () => {
+  const comparison = { type: "comparison", before: words(100), after: words(101) };
+  expect(lessonEffort([{ ...comparison, language: "text" }]).minutes).toBe(3);
+  expect(lessonEffort([{ ...comparison, language: "sql" }]).minutes).toBe(1);
+  const code = {
+    type: "code",
+    runnable: true,
+    prediction: "Which line prints?",
+    explanation: words(200),
+  };
+  expect(lessonEffort([code]).minutes).toBe(3);
+  expect(lessonEffort([{ ...code, mode: "predict-output" }]).minutes).toBe(3);
+  expect(lessonEffort([{ ...code, mode: "run-only" }]).minutes).toBe(2);
+  expect(lessonEffort([{ ...code, mode: "edit-code" }]).minutes).toBe(2);
+});

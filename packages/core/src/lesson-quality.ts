@@ -1,3 +1,4 @@
+import { codeModeIssue, hasPrediction } from "./code-mode.ts";
 import type { Token } from "markdown-it";
 import { PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
@@ -177,28 +178,7 @@ function teachingText(block: Record<string, unknown> | undefined) {
   if (typeof source !== "string") return;
   const tokens = markdown.parse(source, {});
   const paragraphs = tokens.flatMap((t) => (t.type === "inline" && t.children ? [t.children] : []));
-  return { path, paragraphs, tokens };
-}
-
-// An ordered trace is an alternative to drawing the steps. Do not equate any
-// paragraph, repeated filler, numbered code lines or a one-item list with a trace.
-function hasSteps(tokens: Token[]) {
-  const steps = new Set<string>();
-  let inOrder = false;
-  let step = "";
-  for (const token of tokens) {
-    if (token.type === "ordered_list_open" && token.level === 0) {
-      inOrder = true;
-      steps.clear();
-    } else if (token.type === "ordered_list_close" && token.level === 0) inOrder = false;
-    else if (inOrder && token.type === "inline") step += proseText(token.children ?? []).trim();
-    else if (inOrder && token.type === "list_item_close" && token.level === 1) {
-      if (step) steps.add(step);
-      if (steps.size >= 2) return true;
-      step = "";
-    }
-  }
-  return false;
+  return { path, paragraphs };
 }
 
 type BlockWarning = Pick<TrackCheckIssue, "code" | "blockId" | "patchPath" | "message"> & {
@@ -213,7 +193,6 @@ export function lessonTeachingIssues(
   declarations: ReadonlySet<string>,
 ) {
   const issues: BlockWarning[] = [];
-  let workedSteps = false;
   const hasRunnableCode = blocks.some((b) => b?.type === "code" && b.runnable === true);
   const lastTheory = blocks.findLastIndex((b) => b?.type === "theory");
   const endsWithRecap = blocks.slice(lastTheory + 1).every((b) => b?.type === "quiz");
@@ -236,13 +215,12 @@ export function lessonTeachingIssues(
       });
     const text = teachingText(block);
     if (text) {
-      if (block.type === "theory") workedSteps ||= hasSteps(text.tokens);
       if (
         text.path === "markdown" &&
         [blocks[index - 1], blocks[index + 1]].some(
           (b) =>
             b?.type === "code" &&
-            !b.prediction &&
+            !hasPrediction(b) &&
             (b.runnable === true || plainExample(b)) &&
             text.paragraphs.some((parts) => asksForOutput(parts, b.runnable === true)),
         )
@@ -251,7 +229,8 @@ export function lessonTeachingIssues(
           code: "prediction_in_prose",
           ...location,
           patchPath: text.path,
-          message: "Use prediction on a runnable Code Block for this output question.",
+          message:
+            "If the learner should predict stdout, use predict-output and put the question in prediction on the runnable Code Block.",
         });
       if (block.type === "theory" && blocks[index - 1]?.type === "code") {
         const markers = text.paragraphs
@@ -307,20 +286,8 @@ export function lessonTeachingIssues(
     }
     for (const word of byBlock[index]!) taught.add(word);
     if (block.type === "code" && block.runnable === true) {
-      if (block.mode === "predict-output" && !block.prediction)
-        issues.push({
-          code: "predict_output_without_prediction",
-          ...location,
-          patchPath: "prediction",
-          message: "Add a prediction question about stdout for predict-output mode.",
-        });
-      if (block.prediction && (block.mode === "run-only" || block.mode === "edit-code"))
-        issues.push({
-          code: "prediction_mode_conflict",
-          ...location,
-          patchPath: "mode",
-          message: `Change mode to predict-output or remove the prediction hidden by ${block.mode}.`,
-        });
+      const conflict = codeModeIssue(block);
+      if (conflict) issues.push({ ...location, ...conflict });
       const files = Array.isArray(block.files) ? block.files : undefined;
       for (const [i, source] of (files ?? [block]).entries()) {
         if (Array.isArray(source?.notes) && source.notes.length) continue;
@@ -333,5 +300,5 @@ export function lessonTeachingIssues(
       }
     }
   }
-  return { issues, workedSteps };
+  return issues;
 }

@@ -3055,6 +3055,49 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(3);
     }, 20000);
 
+    test("check_track verifies every mode and the scorecard asks only for a missing Prediction", async () => {
+      const { fake, author, call, ref, id } = await runnerFixture();
+      const demo = { ...example, notes: [{ line: 1, text: "The worker signals it is ready." }] };
+      const blocks = [
+        { ...demo, mode: "run-only" },
+        { ...demo, id: "edit", mode: "edit-code" },
+        { ...demo, id: "legacy" },
+        { ...demo, id: "predict", mode: "predict-output" },
+      ];
+      await author.seedBlocks(id, blocks);
+      const report = await call("check_track", ref);
+      expect(report.outputChecks).toMatchObject({ total: 4, matched: 4 });
+      expect(report.lessonStructure).toMatchObject({
+        lessons: 1,
+        blockCounts: { code: 4, comparison: 0 },
+        runnableModes: { "run-only": 1, "edit-code": 2, "predict-output": 1 },
+      });
+      expect(report.issues.filter(({ blockId }: { blockId?: string }) => blockId)).toMatchObject([
+        { code: "predict_output_without_prediction", blockId: "predict", patchPath: "prediction" },
+      ]);
+      const score = await call("get_track_scorecard", ref);
+      expect(
+        score.nextActions.filter(({ code }: { code: string }) => code.includes("prediction")),
+      ).toMatchObject([
+        { code: "missing_prediction", targetId: "predict", suggestedTool: "edit_lesson_blocks" },
+      ]);
+      await call("edit_lesson_blocks", {
+        id,
+        ops: [{ op: "patch", blockId: "predict", set: { prediction: "What prints?" } }],
+      });
+      const fixed = await call("check_track", ref);
+      expect(fixed.outputChecks).toMatchObject({ cached: 4, matched: 4 });
+      expect(fixed.issues.some(({ blockId }: { blockId?: string }) => blockId)).toBe(false);
+      const repaired = await call("get_track_scorecard", ref);
+      expect(
+        repaired.dimensions.find(({ key }: { key: string }) => key === "pedagogy").metrics,
+      ).toMatchObject({
+        runnableBlocksWithPredictionPct: 25,
+        runnableBlocksWithMatchingModePct: 100,
+      });
+      expect(fake.requests).toHaveLength(4);
+    }, 20000);
+
     test("Track scorecard is owner-only and reads current proofs without contacting the Runner", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const score = () => call("get_track_scorecard", ref);
@@ -7405,7 +7448,7 @@ export function learningMcpTests(
       const codeHints = issues.filter((issue: { code: string }) =>
         ["quiz_question_needs_code", "run_instruction_in_prose"].includes(issue.code),
       );
-      expect(coverage(issues)).toEqual(["track_without_links", "topic_without_diagram"]);
+      expect(coverage(issues)).toEqual(["track_without_links"]);
       expect(prose.id).not.toBe(code.id);
       expect(codeHints).toHaveLength(2);
       expect(codeHints).toEqual(
@@ -7433,7 +7476,10 @@ export function learningMcpTests(
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
       expect(description).toMatch(/topic_lesson_count/);
-      expect(description).not.toMatch(/theory_too_short|code_explanation_too_short/);
+      expect(description).not.toMatch(
+        /theory_too_short|code_explanation_too_short|lesson_too_short|topic_without_diagram|lesson_without_quiz/,
+      );
+      expect(description).toContain("lessonStructure");
       for (const code of [
         "code_without_trace",
         "code_line_too_long",
@@ -7446,9 +7492,7 @@ export function learningMcpTests(
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "topic_without_quiz",
-        "topic_without_diagram",
         "track_without_links",
-        "lesson_too_short",
       ])
         expect(description).toContain(code);
       expect(description).toMatch(/does not also warn about the Lesson count/);
@@ -9738,12 +9782,6 @@ export function learningMcpTests(
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
         expect.objectContaining({ code: "track_without_links", slugs: [] }),
-        expect.objectContaining({ code: "topic_without_diagram", topicId: ids.timers }),
-        expect.objectContaining({
-          code: "lesson_too_short",
-          lessonId: lesson.id,
-          severity: "warning",
-        }),
       ]);
       expect(
         report.issues.find((issue: { code: string }) => issue.code === "topic_lesson_count")
