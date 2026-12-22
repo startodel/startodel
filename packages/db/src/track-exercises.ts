@@ -29,6 +29,7 @@ import {
   exerciseVerdict,
   type ExerciseAuditHash,
 } from "./track-exercise-audits.ts";
+import { isDeepStrictEqual } from "node:util";
 import { checkRevision } from "./content-write.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -43,13 +44,15 @@ import {
   trackTopics,
 } from "./schema.ts";
 
+const { translationEdits: _translationEdits, ...exerciseColumns } = getTableColumns(trackExercises);
+
 function read(connection: Connection, userId: string) {
   const ids = (kind: typeof links.$inferSelect.kind) =>
     sql<string[]>`coalesce(array_agg(${links.lessonId} order by ${links.position})
       filter (where ${links.kind} = ${kind}), '{}')`;
   return connection
     .select({
-      ...getTableColumns(trackExercises),
+      ...exerciseColumns,
       localized: exerciseTranslations,
       unlockedBy: ids("unlockedBy"),
       relatedLessons: ids("relatedLessons"),
@@ -279,11 +282,24 @@ export function trackExercisesForOwner(
             ),
           );
       }
+      // Every write advances the public revision. Discount only a Translation
+      // that leaves the original body, order and both ordered Lesson lists intact.
+      const translationOnly =
+        patch.translation &&
+        current &&
+        !current.migration &&
+        from === position &&
+        isDeepStrictEqual(unlockedBy, current.unlockedBy) &&
+        isDeepStrictEqual(relatedLessons, current.relatedLessons) &&
+        (!patch.body || isDeepStrictEqual(body, current.body));
       const [row] = current
         ? await tx
             .update(trackExercises)
             .set({
               ...changes,
+              ...(translationOnly && {
+                translationEdits: sql`${trackExercises.translationEdits} + 1`,
+              }),
               position,
               ...(patch.body !== undefined && { body, migration: null }),
             })

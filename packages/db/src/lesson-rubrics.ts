@@ -7,7 +7,7 @@ import {
   type LessonRubricEntry,
   type LessonRubricResult,
 } from "@startodel/core";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { externalPrerequisites } from "./external-prerequisites.ts";
 import { edgesFor } from "./catalog.ts";
@@ -15,8 +15,9 @@ import { lessons, lessonRubrics, topics, trackExercises, trackTopics } from "./s
 import { auditTopics, auditTrackText, lockAuditContext, memberLessons } from "./subject-audits.ts";
 import { trackTopicOrder } from "./track-order.ts";
 
-// Track Exercises have an independent revision for body, order and link changes.
-// Only the whole-Track grade depends on them.
+// Deduct edits confined to a Translation. The zero default keeps pre-migration
+// snapshots valid. Body, link and position changes (including shifted siblings)
+// advance the original revision even if later undone.
 export async function auditSnapshot(
   db: Connection,
   ownerId: string,
@@ -28,7 +29,7 @@ export async function auditSnapshot(
     .select({
       id: trackExercises.id,
       position: trackExercises.position,
-      revision: trackExercises.revision,
+      revision: sql<number>`${trackExercises.revision} - ${trackExercises.translationEdits}`,
     })
     .from(trackExercises)
     .where(and(eq(trackExercises.userId, ownerId), eq(trackExercises.trackId, trackId)))

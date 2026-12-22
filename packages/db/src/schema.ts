@@ -364,6 +364,7 @@ export const trackExercises = pgTable(
     body: jsonb("body").$type<StoredExercise>().notNull(),
     migration: text("migration").$type<"legacy">(),
     revision: integer("revision").notNull().default(1),
+    translationEdits: integer("translation_edits").notNull().default(0),
   },
   (t) => [
     parentKey(t.userId, t.trackId, tracks),
@@ -373,6 +374,10 @@ export const trackExercises = pgTable(
     check("track_exercises_migration", sql`${t.migration} is null or ${t.migration} = 'legacy'`),
     check("track_exercises_position", sql`${t.position} >= 0`),
     check("track_exercises_revision", sql`${t.revision} >= 1`),
+    check(
+      "track_exercises_translation_edits",
+      sql`${t.translationEdits} >= 0 and ${t.translationEdits} < ${t.revision}`,
+    ),
   ],
 );
 
