@@ -524,15 +524,20 @@ export async function checkBoardWorkspace({
           .locator(".as-example strong")
           .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
       );
+      const caption = scene.locator(".as-example .s-board-node__caption");
+      assert.equal(await caption.innerText(), "Node.js · Event loop");
+      assert(await caption.evaluate((el) => el.clientHeight >= 16));
       await screen("editor-" + version);
       if (width === 360) {
+        // A text glyph can extend a few pixels beyond its CSS line box.
+        // Clamping a line would cost a whole line height.
         assert(
           await scene
             .locator(".as-heading strong")
             .evaluate(
               (el) =>
                 el.getBoundingClientRect().right <= innerWidth &&
-                el.scrollHeight <= el.clientHeight + 1,
+                el.scrollHeight - el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) / 4,
             ),
         );
         await button(copy.boards.rename).click();

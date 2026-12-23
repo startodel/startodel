@@ -352,8 +352,11 @@ const symbols: Record<string, IconName> = {
   -webkit-line-clamp: 3;
 }
 .as-example {
-  padding-top: 14px;
+  padding-top: 6px;
   gap: 6px;
+}
+.s-board-node__caption {
+  flex-shrink: 0;
 }
 .as-example .s-board-node__copy {
   gap: 0;
