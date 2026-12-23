@@ -7600,9 +7600,15 @@ export function learningMcpTests(
             join(skills, folder, "references/flagship-standard.md"),
             "utf8",
           );
-          expect(standard).toBe(
-            sections.find((s) => s.id === "references/flagship-standard")!.body,
-          );
+          // Installed references link to sibling files. MCP serves the same
+          // passage with a resource URI.
+          expect(await readdir(join(skills, folder, "references"))).toContain("lesson-design.md");
+          expect(
+            standard.replace(
+              "](lesson-design.md)",
+              "](startodel://guide/references/lesson-design)",
+            ),
+          ).toBe(sections.find((s) => s.id === "references/flagship-standard")!.body);
           expect(standard).toContain("teaching.flagshipHeld");
           for (const name of reference.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])
             expect(names, folder).toContain(name);
