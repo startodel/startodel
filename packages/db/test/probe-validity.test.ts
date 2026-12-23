@@ -614,11 +614,12 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
   });
 
   test("defects retire a version, preserve objections and require an unchanged passage for the revised case", async () => {
+    const base = await proposal();
+    const stem = "İpek sees three busy workers. When is a slot first available?";
     const [invalid] = await propose([
-      {
-        ...(await proposal()),
-        parts: [{ ...part, stem: "Three workers are busy. When is a slot first available?" }],
-      },
+      { ...base, parts: [{ ...part, stem }] },
+      // A revision can reuse a question from a different proposal.
+      { ...base, parts: [{ ...part, ...variant }] },
     ]);
     const [checked] = await check([challenge(invalid!)]);
     const { caseId, entry } = await answer(checked!);
@@ -640,6 +641,9 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
       change: "Specify total capacity.",
       revision: variant,
     };
+    await expect(
+      save(caseId, { ...revision, revision: { ...variant, stem: stem.toLowerCase() } }),
+    ).rejects.toThrow("distinct question");
     const [newProbe] = (await save(caseId, revision))!.probes!;
     expect((await validity(newProbe!))!.proposal.predecessorId).toBe(invalid!.versionId);
     const result = await support(newProbe!);
@@ -806,6 +810,49 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
       disputed: true,
       entry: { response },
     });
+  });
+
+  test("held-out stems exclude answered questions across Unicode case and spacing", async () => {
+    // Run this same state machine under both C and C.utf8. The old mixed
+    // comparison missed Cyrillic under C and dotted I under both locales.
+    const prior = [
+      "Сколько минимум времени займёт ожидание?",
+      "İpek submits a local read. How long must it wait?",
+      "After submission, can the step start at 18?",
+    ];
+    const base = await proposal();
+    const versions = await propose(prior.map((stem) => ({ ...base, parts: [{ ...part, stem }] })));
+    for (const version of versions) await support(version);
+
+    await author.updateLesson(lessonId, { blocks: blocks("Jobs wait for a free slot.") });
+    const { caseId, repair, issue } = await openGap();
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Ordinary file jobs share the same pool."),
+    });
+    const plan = await repair();
+    for (const stem of [
+      ...prior,
+      "  СКОЛЬКО\tМИНИМУМ  времени займёт ожидание? ",
+      "i\u0307pek submits a local read. How long must it wait?",
+      "\uFEFFＡfter\u00a0submission, can the step start at 18?",
+    ]) {
+      queries.length = 0;
+      await expect(
+        save(caseId, { ...plan, variant: { ...variant, stem } }, "repair"),
+      ).rejects.toThrow("held out");
+      expect(
+        queries.filter((q) => q.includes("jsonb_array_elements") && q.includes("probe_versions")),
+      ).toHaveLength(1);
+      expect(queries.join(" ")).not.toMatch(/\binsert\b/i);
+    }
+    expect(await status(caseId)).toEqual({ status: "open", checks: [] });
+    const saved = (await save(caseId, plan, "repair"))!;
+    expect(saved.ordinal).toBe(issue + 1);
+    const [again, held] = saved.probes!;
+    await support(again!);
+    expect((await status(caseId)).status).toBe("open");
+    await support(held!);
+    expect((await status(caseId)).status).toBe("rechecked");
   });
 
   test("rechecks cannot use an old stem, skip challenge or keep support after a prerequisite changes", async () => {

@@ -389,6 +389,23 @@ export function lessonReviewHttpTests(
         { number: 1, finding: "unsupported", citations: [citation], missingLink: "TCP subtype" },
       ],
     };
+    const seen = [
+      "Сколько направлений у TCP-соединения?",
+      "İpek opens a TCP connection. Can a message arrive before she sends a request?",
+    ];
+    for (const [i, stem] of seen.entries()) {
+      const prior = propose("prior-" + i, { ...proposal, parts: [{ ...core, stem }] });
+      const { versionId, challengeId, caseId } = await dispatchCase(
+        "check-prior-" + i,
+        (await call(write, prior)).receipts[0],
+      );
+      await call(record, {
+        trackId,
+        caseId,
+        retryKey: "answered-" + i,
+        entry: { ...freeze, versionId, challengeId },
+      });
+    }
     const firstArgs = { ...lookupCase, retryKey: "freeze", entry: freeze };
     const bad = await call(
       record,
@@ -469,7 +486,7 @@ export function lessonReviewHttpTests(
     expect(JSON.stringify(control.learner)).toContain("one kind of network socket");
     expect((await call(resume, lookup)).stale).toBe("snapshot_changed");
     const afterEdit = await state();
-    const repair = await call(record, {
+    const repairArgs = {
       ...lookupCase,
       retryKey: "repair",
       entry: {
@@ -483,7 +500,13 @@ export function lessonReviewHttpTests(
           acceptance: "Accept independent inbound data.",
         },
       },
-    });
+    };
+    for (const stem of seen) {
+      const entry = { ...repairArgs.entry, variant: { ...repairArgs.entry.variant, stem } };
+      expect((await call(record, { ...repairArgs, entry }, true)).error).toMatch(/held out/);
+    }
+    const repair = await call(record, repairArgs);
+    expect(repair.ordinal).toBe(gap.ordinal + 1);
     expect(repair.probes).toHaveLength(2);
     for (const [index, probe] of repair.probes.entries()) {
       const testCase = await dispatchCase("challenge-" + index, probe);

@@ -8,7 +8,7 @@ import {
   type ProbeProposal,
   type ProbeReceipts,
 } from "@startodel/core";
-import { and, desc, eq, gt, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import { reviewBatch } from "./lesson-review-view.ts";
@@ -120,8 +120,13 @@ function adjudicate(entry: Assessment, first: Freeze, proposal: ProbeProposal, r
   return {};
 }
 
-const normalized = (stem: string) =>
-  stem.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
+// Compare both operands in PostgreSQL, including stems committed before
+// this rule. Pin Unicode case mapping and the ECMAScript whitespace set so
+// neither the database locale nor the server process can change the result.
+const whitespace = "[\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
+function normalizedStem(stem: SQL) {
+  return sql`lower(trim(regexp_replace(normalize(${stem}, NFKC) collate pg_catalog.pg_unicode_fast, ${whitespace}, ' ', 'g')))`;
+}
 
 // Create the retests here, so no existing favorable packet can be attached
 // retroactively. A repair never mutates the Lesson or the original proposal.
@@ -162,22 +167,6 @@ async function plan(
       .limit(1);
     if (prior && canonicalHash(prior.binding.exposure) === canonicalHash(after))
       throw new RangeError("A repair is already registered for this reading. Resume its retests.");
-    // Reject a previously proposed stem even if it belonged to another
-    // case. Whether the variation tests the same idea is a review decision.
-    const [reuse] = await tx
-      .select({ id: probeVersions.id })
-      .from(probeVersions)
-      .where(
-        and(
-          eq(probeVersions.userId, userId),
-          eq(probeVersions.trackId, trackId),
-          sql`exists (select 1 from jsonb_array_elements(${probeVersions.proposal}->'parts') p
-        where lower(trim(regexp_replace(normalize(p->>'stem', NFKC), '[[:space:]]+', ' ', 'g'))) = ${normalized(entry.variant.stem)})`,
-        ),
-      )
-      .limit(1);
-    if (reuse)
-      throw new RangeError("Expected a distinct question held out from earlier proposals.");
     const identity = targetIdentity(reading, judgment.target);
     if (identity.targetHash === issue.binding.targetHash)
       throw new RangeError("The cited Block or transition must change visibly.");
@@ -201,9 +190,28 @@ async function plan(
       throw new RangeError("Revise a defective probe on unchanged material.");
     entries = [{ ...proposal, predecessorId: versionId, parts: [{ ...part, ...entry.revision }] }];
   }
-  const changed = entries.at(-1)!.parts[0]!;
-  if (proposal.parts.some((p) => normalized(p.stem) === normalized(changed.stem)))
-    throw new RangeError("Expected a distinct question.");
+  // A revision must differ from its source. A held-out variant must
+  // differ from every proposal on the owned Track, even a retired one.
+  const candidate = entry.operation === "repair" ? entry.variant.stem : entry.revision.stem;
+  const [reuse] = await tx
+    .select({ id: probeVersions.id })
+    .from(probeVersions)
+    .where(
+      and(
+        eq(probeVersions.userId, userId),
+        eq(probeVersions.trackId, trackId),
+        entry.operation === "revise" ? eq(probeVersions.id, versionId) : undefined,
+        sql`exists (select 1 from jsonb_array_elements(${probeVersions.proposal}->'parts') p
+        where ${normalizedStem(sql`p->>'stem'`)} = ${normalizedStem(sql`${candidate}::text`)})`,
+      ),
+    )
+    .limit(1);
+  if (reuse)
+    throw new RangeError(
+      entry.operation === "repair"
+        ? "Expected a distinct question held out from earlier proposals."
+        : "Expected a distinct question.",
+    );
   if (!(await propose(tx, userId, trackId, read, entries, result)))
     throw new RangeError("Reading unavailable.");
   binding.exposure = after;
