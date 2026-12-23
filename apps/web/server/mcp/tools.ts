@@ -40,6 +40,7 @@ import {
 } from "./register";
 import { registerCatalog } from "./catalog";
 import { registerPlatformTools, type PlatformStats } from "./platform";
+import { registerProbeValidity } from "./probe-validity";
 import { registerPractice } from "./practice";
 import { deriveContractVersion, guide, instructions, readGuide, sections } from "./guide";
 
@@ -280,6 +281,7 @@ export function createToolServer(
     { readOnlyHint: false },
     z.strictObject({ recorded: z.int().positive() }),
   );
+  registerProbeValidity(register, data);
   register(
     "finish_audit_run",
     "Close an Audit Run after recording its results. Optionally grade the whole Track with rubric. Use record_lesson_rubrics for individual Lessons before closing. read_guide with name flagship-standard defines all five scores.",

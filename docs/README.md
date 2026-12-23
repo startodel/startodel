@@ -73,3 +73,4 @@
 - [ADR 0064. Bind Lesson rubrics to the inspected content and Track Audience](adr/0064-lesson-rubrics.md)
 - [ADR 0065. Keep Board changes private and atomic](adr/0065-private-boards.md): graph and title edits, conflict handling and replay receipts.
 - [ADR 0066. Separate a first reading from the author’s Lesson export](adr/0066-lesson-review-view.md)
+- [ADR 0067. Challenge a question before assessing teaching](adr/0067-probe-validity.md)

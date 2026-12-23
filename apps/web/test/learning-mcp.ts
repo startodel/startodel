@@ -12,6 +12,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
+  ProbeChallenge,
   BlockInput,
   TrackExerciseInput,
   MAX_LESSON_BLOCK_OPS,
@@ -7513,6 +7514,7 @@ export function learningMcpTests(
         "runner_busy",
         "runner_unavailable",
         ...ExerciseAssessmentMethod.options,
+        ...ProbeChallenge.shape.isolation.options,
         "not_verified",
         "track_text",
         "track_flow",
@@ -7615,6 +7617,8 @@ export function learningMcpTests(
         "get_lesson",
         "get_lesson_review_view",
         "get_next_exercise_hint",
+        "get_probe_packet",
+        "get_probe_validity",
         "get_profile",
         "get_progress",
         "get_topic",
