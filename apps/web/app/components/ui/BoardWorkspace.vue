@@ -371,7 +371,7 @@ onBeforeUnmount(() => {
             <UiIcon class="s-work__light" name="moon" :size="18" />
             <UiIcon class="s-work__dark" name="sun" :size="18" />
           </UiButton>
-          <UiLanguageSwitcher variant="inline" compact :before-switch="beforeSwitch" />
+          <UiLanguageSwitcher :before-switch="beforeSwitch" />
           <UiButton
             v-if="supported"
             size="sm"
@@ -383,7 +383,7 @@ onBeforeUnmount(() => {
             @click="toggleFull"
           />
         </div>
-        <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
+        <UiNavAccount top-bar floating :user="user" @logout="$emit('logout')" />
       </div>
     </div>
     <div v-if="waiting || status !== 'saved' || fullError" class="s-work__feedback">

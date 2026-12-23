@@ -336,8 +336,13 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
-  const captureBoards = () =>
-    checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
+  const captureBoards = () => {
+    // The local provider supplies real Session profile fields, with and without a picture.
+    github.users.find((account) => account.login === "board-owner").name = "Мария Орлова";
+    github.users.find((account) => account.login === "board-visitor").avatar_url =
+      "/brand/icon-maskable.svg";
+    return checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
+  };
   if (flow === "--board-workspace") {
     await captureBoards();
     assert.deepEqual(errors, []);

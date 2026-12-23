@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NavUser } from "../../ui-types/nav";
-defineProps<{ user: NavUser; topBar?: boolean }>();
+defineProps<{ user: NavUser; topBar?: boolean; floating?: boolean }>();
 defineEmits<{ logout: [] }>();
 </script>
 <template>
@@ -8,11 +8,17 @@ defineEmits<{ logout: [] }>();
     <template #trigger>
       <button
         class="s-account"
+        :class="{ 's-account--floating': floating }"
         type="button"
         :aria-label="$t('nav.account')"
         :title="user.name || user.login"
       >
-        <UiAvatar :name="user.name || user.login" :src="user.avatarUrl" :size="30" />
+        <UiAvatar
+          :name="user.name || user.login"
+          :src="user.avatarUrl"
+          :size="floating ? 40 : 30"
+          :round="floating"
+        />
       </button>
     </template>
     <div class="s-account__panel">
@@ -40,6 +46,9 @@ defineEmits<{ logout: [] }>();
   width: 2.75rem;
   height: 2.75rem;
   border-radius: var(--s-radius-sm);
+}
+.s-account--floating {
+  border-radius: var(--s-radius-pill);
 }
 .s-account:is(:hover, [aria-expanded="true"]) {
   background: var(--s-selected);

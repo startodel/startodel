@@ -8,9 +8,9 @@ const props = withDefaults(
   defineProps<{
     /** menu fits a top bar or a footer. inline shows every language and fits settings. */
     variant?: "menu" | "inline";
-    /** Icon only in a menu, language codes in an inline control. */
+    /** Icon only, for the narrow navigation rail. */
     compact?: boolean;
-    /** A workspace can finish a pending save before navigating or writing the preference. */
+    /** A menu can wait for a pending save before navigating or remembering a preference. */
     beforeSwitch?: () => Promise<boolean>;
     /** Visible Languages of a public page. When set, these replace the interface languages. */
     languages?: { code: string; to: string; locale: "en" | "ru" }[];
@@ -41,13 +41,11 @@ const options = computed(() =>
 );
 const active = computed(() => props.current ?? locale.value);
 const router = useRouter();
-async function choose(event: MouseEvent, option: (typeof options.value)[number]) {
-  if (!props.beforeSwitch) return remember(option.code);
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-    return;
-  event.preventDefault();
-  if (option.code === active.value || !(await props.beforeSwitch())) return;
-  if (!(await router.push(option.to))) remember(option.code);
+async function selectLanguage(code: string) {
+  if (!props.beforeSwitch) return remember(code);
+  const option = options.value.find((item) => item.code === code);
+  if (!option || code === active.value || !(await props.beforeSwitch())) return;
+  if (!(await router.push(option.to))) remember(code);
 }
 function remember(code: string) {
   if (code === "en" || code === "ru") preference.value = code;
@@ -57,7 +55,6 @@ function remember(code: string) {
   <nav
     v-if="variant === 'inline' && options.length > 1"
     class="s-lang"
-    :class="{ 's-lang--compact': compact }"
     :aria-label="$t('nav.language')"
   >
     <NuxtLinkLocale
@@ -67,12 +64,10 @@ function remember(code: string) {
       :locale="o.locale"
       class="s-lang__option"
       :lang="o.code"
-      :aria-label="compact ? o.name : undefined"
-      :title="compact ? o.name : undefined"
       :hreflang="o.code"
       :aria-current="o.code === active ? 'true' : undefined"
-      @click.capture="choose($event, o)"
-      >{{ compact ? o.code.toUpperCase() : o.name }}</NuxtLinkLocale
+      @click="remember(o.code)"
+      >{{ o.name }}</NuxtLinkLocale
     >
   </nav>
   <UiMenu
@@ -82,12 +77,12 @@ function remember(code: string) {
       options.map((o) => ({
         id: o.code,
         label: o.name,
-        to: o.to,
+        to: beforeSwitch ? undefined : o.to,
         locale: o.locale,
         hint: o.code === active ? $t('nav.current') : o.code,
       }))
     "
-    @select="remember"
+    @select="selectLanguage"
   >
     <button
       type="button"
@@ -151,25 +146,5 @@ function remember(code: string) {
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
-}
-.s-root .s-lang--compact,
-.s-root .s-lang--compact .s-lang__option {
-  border: 0;
-  background: none;
-  box-shadow: none;
-  padding: 0;
-}
-.s-root .s-lang--compact .s-lang__option {
-  font: 490 var(--s-text-xs)/1 var(--s-font-mono);
-  justify-content: center;
-  min-width: var(--s-control-sm);
-  border-radius: var(--s-radius-pill);
-}
-.s-root .s-lang--compact .s-lang__option[aria-current] {
-  color: var(--s-copper);
-  font-weight: 650;
-}
-.s-root .s-lang--compact .s-lang__option:hover {
-  background: var(--s-hover);
 }
 </style>

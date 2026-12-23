@@ -50,6 +50,18 @@ export async function checkBoardWorkspace({
   await localRequests(page);
   const scene = page.locator(".s-board-scene");
   const frame = page.locator(".s-work");
+  const language = frame.locator(".s-lang__trigger");
+  const account = frame.locator(".s-account .s-avatar");
+  const menu = page.getByRole("menu");
+  async function switchLanguage(code, keyboard = false) {
+    if (keyboard) await language.press("Enter");
+    else await language.click();
+    const option = menu.getByRole("menuitem", { name: code === "en" ? /English/ : /Русский/ });
+    await option.waitFor();
+    if (keyboard) await option.press("Enter");
+    else await option.click();
+    await menu.waitFor({ state: "hidden" });
+  }
   const status = async (copy = ru) => page.getByText(copy.boards.saved, { exact: true }).waitFor();
   const ssr = async (path) => (await request.get(origin + path)).text();
   await visit("/ru/dashboard");
@@ -95,6 +107,8 @@ export async function checkBoardWorkspace({
   assert.equal(await page.locator(".s-shell").count(), 0);
   await scene.waitFor();
   await button(ru.boards.first).waitFor();
+  assert.equal(await account.innerText(), "МО");
+  assert.equal(await account.locator("img").count(), 0);
   await screen("blank");
   await button(ru.boards.first).click();
   const label = "Что уже знает ученик?";
@@ -152,7 +166,7 @@ export async function checkBoardWorkspace({
   });
   await node.press("Shift+ArrowLeft");
   await committed.promise;
-  await page.locator(".s-lang a[lang=en]").click();
+  await switchLanguage("en");
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   await page.getByText(ru.boards.saving).waitFor();
   gate.resolve();
@@ -164,7 +178,7 @@ export async function checkBoardWorkspace({
   assert.deepEqual(writes[1], writes[0]);
   assert.equal((await read(id)).revision, 3);
   assert.equal(await camera(), view);
-  await page.locator(".s-lang a[lang=en]").click();
+  await switchLanguage("en");
   await page.waitForURL(origin + "/boards/" + id);
   await status(en);
   await node.waitFor();
@@ -173,8 +187,12 @@ export async function checkBoardWorkspace({
   assert.equal(await frame.locator("h1").innerText(), title);
   assert((await node.innerText()).includes(label));
   await page.unroute(changes);
+  assert.equal(
+    (await page.context().cookies()).find((c) => c.name === "startodel_language")?.value,
+    "en",
+  );
   await screen("restored");
-  await page.locator(".s-lang a[lang=ru]").click();
+  await switchLanguage("ru", true);
   await page.waitForURL(origin + "/ru/boards/" + id);
   await rename.click();
   await input.fill("   ");
@@ -198,7 +216,7 @@ export async function checkBoardWorkspace({
   );
   await input.press("Enter");
   await renameSaved.promise;
-  await page.locator(".s-lang a[lang=en]").click();
+  await switchLanguage("en");
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   reply.resolve();
   await page.waitForURL(origin + "/boards/" + id);
@@ -218,7 +236,7 @@ export async function checkBoardWorkspace({
   await picker(other.id);
   await button(en.boards.stay).click();
   assert.equal(await box(en.boards.name).inputValue(), "Черновик");
-  await page.locator(".s-lang a[lang=ru]").click();
+  await switchLanguage("ru", true);
   await button(en.boards.stay).click();
   assert.equal(
     (await page.context().cookies()).find((c) => c.name === "startodel_language")?.value,
@@ -681,7 +699,36 @@ export async function checkBoardWorkspace({
       const caption = scene.locator(".as-example .s-board-node__caption");
       assert.equal(await caption.innerText(), "Node.js · Event loop");
       assert(await caption.evaluate((el) => el.clientHeight >= 16));
+      assert.equal(await language.count(), 1);
+      assert.equal(await language.textContent(), lang);
+      assert.equal(await frame.locator(".s-lang__option").count(), 0);
+      assert.equal(await account.innerText(), "МО");
+      assert.equal(await account.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
       await screen("editor-" + version);
+      if (lang === "ru" && (width === 360 || (width === 1404 && theme === "light"))) {
+        const beforeMenu = await camera();
+        await language.press("ArrowDown");
+        await menu.waitFor();
+        assert.equal(await menu.getByRole("menuitem").count(), 2);
+        const bounds = await menu.boundingBox();
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowRight");
+        await screen("language-" + version);
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "hidden" });
+        assert(await language.evaluate((el) => el === document.activeElement));
+        assert.equal(await frame.locator(".s-work__detail").count(), 0);
+        assert.equal(await camera(), beforeMenu);
+        await button(copy.nav.account).press("Enter");
+        const identity = page.locator(".s-account__identity");
+        await identity.waitFor();
+        assert.match(await identity.innerText(), /Мария Орлова/);
+        assert.match(await identity.innerText(), /@board-owner/);
+        await screen("profile-" + version);
+        await page.keyboard.press("Escape");
+        await identity.waitFor({ state: "hidden" });
+      }
       assert.equal(
         await frame.getByRole("button", { name: /^(Эфир|Present|Exit presentation)$/ }).count(),
         0,
@@ -730,7 +777,10 @@ export async function checkBoardWorkspace({
           }
           assert.match(await counter.innerText(), /18 \/ 18/);
         }
-        assert.equal(await frame.locator(".s-account,.s-lang,.s-zoom-controls").count(), 3);
+        assert.equal(
+          await frame.locator(".s-account,.s-lang__trigger,.s-zoom-controls").count(),
+          3,
+        );
         await page.keyboard.press("Escape");
         assert.equal(await settled(), original);
         assert.equal(await scene.locator(".is-selected").count(), 0);
@@ -824,4 +874,20 @@ export async function checkBoardWorkspace({
   );
   await frame.getByRole("link", { name: en.boards.mine }).click();
   await page.locator(".s-boards__link").first().waitFor();
+
+  // A second locally authenticated profile has a picture. A failed load
+  // must expose the same native fallback as an account with no picture.
+  await page.context().clearCookies();
+  await signIn("board-visitor");
+  const visitor = await post("", { name: "Own Board", requestId: randomUUID() });
+  await visit("/boards");
+  await page.locator(".s-boards__link[href='/boards/" + visitor.id + "']").click();
+  const photo = account.locator("img");
+  await photo.waitFor();
+  assert.equal(await photo.getAttribute("src"), "/brand/icon-maskable.svg");
+  await photo.evaluate((img) => img.decode());
+  await page.route(origin + "/brand/icon-maskable.svg", (route) => route.abort());
+  await visit("/boards/" + visitor.id);
+  await account.getByText("BV", { exact: true }).waitFor();
+  assert.equal(await photo.count(), 0);
 }
