@@ -1105,6 +1105,15 @@
     "ready": "доступна",
     "blocked": "закрыта"
   },
+  "boardScene": {
+    "instruction": "Руководство",
+    "observation": "Код",
+    "editorial": "Пояснение",
+    "sequence": "Следующий шаг",
+    "parallel": "Параллельно",
+    "conditional": "По условию",
+    "repair": "Исправление"
+  },
   "board": {
     "after": "после {topics}",
     "part": "{tag} {title}. Уровень освоения {level} из 4. {state}.",

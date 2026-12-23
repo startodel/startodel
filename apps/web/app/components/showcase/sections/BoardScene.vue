@@ -1,0 +1,211 @@
+<script setup lang="ts">
+import type { BoardItem, BoardLink } from "../../../ui-types/board-scene";
+
+const nodes = ref<BoardItem[]>([
+  {
+    id: "goal",
+    position: { x: 24, y: 24 },
+    kind: "question",
+    content: {
+      label: "Explain a request",
+      explanation: "Which behavior should the learner be able to explain?",
+      evidence: { kind: "editorial" },
+    },
+  },
+  {
+    id: "commit",
+    position: { x: 316, y: 24 },
+    kind: "source",
+    content: {
+      label: "Pin a revision",
+      explanation: "Read the handler and its test at the same revision.",
+      evidence: { kind: "instruction" },
+    },
+  },
+  {
+    id: "trace",
+    position: { x: 608, y: 24 },
+    kind: "finding",
+    content: {
+      label: "Follow a request",
+      explanation: "The handler checks the session before reading a Lesson.",
+      evidence: { kind: "observation" },
+    },
+  },
+  {
+    id: "test",
+    position: { x: 608, y: 188 },
+    kind: "decision",
+    content: {
+      label: "Check the test",
+      explanation: "What happens when another Owner requests the Lesson?",
+      evidence: { kind: "instruction" },
+    },
+  },
+  {
+    id: "plan",
+    position: { x: 316, y: 188 },
+    kind: "step",
+    content: {
+      label: "Plan the Lessons",
+      explanation: "Pair each objective with a worked example.",
+      evidence: { kind: "instruction" },
+    },
+  },
+]);
+const edges = ref<BoardLink[]>([
+  {
+    id: "scope",
+    from: "goal",
+    to: "commit",
+    kind: "sequence",
+    content: {
+      label: "Scope the search",
+      explanation: "The task determines which version to read.",
+      evidence: { kind: "editorial" },
+    },
+  },
+  {
+    id: "read",
+    from: "commit",
+    to: "trace",
+    kind: "sequence",
+    content: {
+      label: "Read the pinned code",
+      explanation: "Follow the actual request through the handler.",
+      evidence: { kind: "instruction" },
+    },
+  },
+  {
+    id: "verify",
+    from: "trace",
+    to: "test",
+    kind: "sequence",
+    content: {
+      label: "Verify the boundary",
+      explanation: "The test covers a second Owner.",
+      evidence: { kind: "observation" },
+    },
+  },
+  {
+    id: "revise",
+    from: "test",
+    to: "plan",
+    kind: "repair",
+    content: {
+      label: "Revise the plan",
+      explanation: "Include the case that exposed the gap.",
+      evidence: { kind: "editorial" },
+    },
+  },
+  {
+    id: "outline",
+    from: "commit",
+    to: "plan",
+    kind: "parallel",
+    content: {
+      label: "Draft in parallel",
+      explanation: "The outline can develop as the trace is checked.",
+      evidence: { kind: "editorial" },
+    },
+  },
+]);
+const selected = ref("goal");
+const detail = computed(
+  () => [...nodes.value, ...edges.value].find((entry) => entry.id === selected.value)?.content,
+);
+function move(id: string, position: BoardItem["position"]) {
+  const node = nodes.value.find((item) => item.id === id);
+  if (node) node.position = position;
+}
+const clean = ref(false);
+const added = ref(false);
+function add() {
+  added.value = true;
+  nodes.value.push({
+    id: "result",
+    position: { x: 316, y: 352 },
+    kind: "outcome",
+    content: {
+      label: "Explain access",
+      explanation: "The learner can now explain why access is denied.",
+      evidence: { kind: "editorial" },
+    },
+  });
+  edges.value.push({
+    id: "finish",
+    from: "plan",
+    to: "result",
+    kind: "sequence",
+    content: {
+      label: "Check the explanation",
+      explanation: "Ask the learner to justify the result.",
+      evidence: { kind: "editorial" },
+    },
+  });
+  nodes.value.push({
+    id: "note",
+    position: { x: 24, y: 188 },
+    kind: "note",
+    content: {
+      label: "Try another Owner",
+      explanation: "Which part of the explanation changes?",
+      evidence: { kind: "editorial" },
+    },
+  });
+  edges.value.push({
+    id: "question",
+    from: "plan",
+    to: "note",
+    kind: "conditional",
+    content: {
+      label: "Try a variation",
+      explanation: "A second case is useful for the discussion.",
+      evidence: { kind: "editorial" },
+    },
+  });
+}
+</script>
+<template>
+  <ShowcaseSection id="board-scene" title="Board canvas" :index="17">
+    <template #lead
+      >Follow an explanation across sources, a decision and a return path. Select a shape or a line
+      to read its explanation. Drag a shape or focus it and press Shift with an arrow key.</template
+    >
+    <ShowcaseSpecimen
+      id="specimen-board-scene"
+      label="UiBoardCanvas · UiBoardNode · UiBoardEdge"
+      note="The active path stays in place when a branch arrives."
+      layout="stack"
+    >
+      <div>
+        <UiButton icon="plus" :disabled="added" @click="add">Add branch</UiButton>
+        <UiButton :icon="clean ? 'eye' : 'eye-off'" variant="ghost" @click="clean = !clean">{{
+          clean ? "Show controls" : "Hide controls"
+        }}</UiButton>
+      </div>
+      <UiBoardCanvas
+        label="From a request to a Lesson"
+        :nodes="nodes"
+        :edges="edges"
+        :selected="selected"
+        :clean="clean"
+        :active-path="['scope', 'read', 'verify']"
+        @move="move"
+        @select="selected = $event"
+      />
+      <UiNotice
+        v-if="detail && !clean"
+        :title="detail.label"
+        :icon="
+          detail.evidence.kind === 'instruction'
+            ? 'lesson'
+            : detail.evidence.kind === 'observation'
+              ? 'code'
+              : 'exercise'
+        "
+        >{{ detail.explanation }}</UiNotice
+      >
+    </ShowcaseSpecimen>
+  </ShowcaseSection>
+</template>

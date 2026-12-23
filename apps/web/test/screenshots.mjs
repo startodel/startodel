@@ -1,5 +1,6 @@
 import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
+import { checkBoardScene } from "./board-scene-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
@@ -53,6 +54,7 @@ const flows = [
   "--track-exercise",
   "--code-run",
   "--editor",
+  "--board-scene",
   "--topic-completion",
   "--topic-header",
   "--quiz-signals",
@@ -331,6 +333,11 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (flow === "--board-scene") {
+    await checkBoardScene({ page, visit, directory });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--editor") {
     await checkEditor({ page, visit, directory });
     assert.deepEqual(errors, []);
@@ -2886,6 +2893,7 @@ async function exercise() {
     await captureDashboard();
     await captureWorkspace();
     if (deterministic && !pr12 && !flags.has("--pr11")) await captureTrackExercises();
+    await checkBoardScene({ page, visit, directory });
   }
   assert.deepEqual(errors, []);
 }

@@ -1105,6 +1105,15 @@
     "ready": "ready",
     "blocked": "blocked"
   },
+  "boardScene": {
+    "instruction": "Guide",
+    "observation": "Code",
+    "editorial": "Explanation",
+    "sequence": "Next step",
+    "parallel": "In parallel",
+    "conditional": "Conditional",
+    "repair": "Repair"
+  },
   "board": {
     "after": "after {topics}",
     "part": "{tag} {title}. Mastery {level} of 4. {state}.",
