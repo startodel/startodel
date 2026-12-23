@@ -48,6 +48,11 @@ export function boardsForOwner(db: Connection, userId: string) {
       return { items, nextCursor: rows.length > size ? items[size - 1]!.id : null };
     },
 
+    async revision(id: string) {
+      const [row] = await db.select({ revision: boards.revision }).from(boards).where(byId(id));
+      return row;
+    },
+
     async read(id: string) {
       const [row] = await db
         .select({ ...fields, document: boards.document })
@@ -119,6 +124,10 @@ export function boardsForOwner(db: Connection, userId: string) {
         await tx
           .insert(boardChanges)
           .values({ userId, boardId: id, revision, requestId, baseRevision, ops });
+        // PostgreSQL delivers the wake-up only after this transaction commits.
+        await tx.execute(
+          sql`select pg_notify('board_revision', ${id.toLowerCase()} || ':' || ${revision}::text)`,
+        );
         return { revision };
       });
     },

@@ -6,6 +6,7 @@ import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { trackResetHttpTests } from "./track-reset-http";
+import { checkBoardSync } from "./board-sync";
 import { boardHttpTests } from "./boards-http";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -120,6 +121,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(setCookies(callback).get("nuxt-auth-session")).toContain("HttpOnly");
     return session;
   }
+
+  test.runIf(!!chromePath())(
+    "a live Board keeps the newest geometry across two Nitro processes",
+    async () => checkBoardSync(await signIn("board-owner"), sessionSecret),
+    45000,
+  );
 
   test.runIf(!!chromePath())(
     "the Track Exercise page runs Checks, shows one hint and reopens read-only",

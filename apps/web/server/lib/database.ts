@@ -1,7 +1,7 @@
 import { hkdfSync } from "node:crypto";
 import { env } from "node:process";
 import { isUuid } from "@startodel/core";
-import { database } from "./pool";
+import { boardAlerts, database } from "./pool";
 import {
   forUser,
   platformStats,
@@ -54,6 +54,18 @@ export async function userData(event: RequestEvent) {
     throw createError({ status: 400, message: "Unexpected query parameters" });
   const secret = useRuntimeConfig().appSecret;
   return forUser(database(), userId, learnerTimeZone(event), orderSeed(userId, secret), secret);
+}
+
+// Bind both the wake-up key and all later reads to the Board authorized here.
+export async function boardEvents(event: RequestEvent, id: string) {
+  const { boards } = await userData(event);
+  const revision = () => boards.revision(id);
+  if (!(await revision())) return;
+  const alerts = boardAlerts();
+  return {
+    revision,
+    subscribe: (wake: () => void, close: () => void) => alerts.subscribe(id, { wake, close }),
+  };
 }
 
 export async function mcpData(plaintext: string, issuer: string) {
