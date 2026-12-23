@@ -1,4 +1,5 @@
 import { boardsForOwner } from "./boards.ts";
+import { lessonReviewView, type LessonReviewRequest } from "./lesson-review-view.ts";
 import { verificationJobsForOwner } from "./verification-jobs.ts";
 import { runnerVerificationsForOwner } from "./runner-verifications.ts";
 import { assertTrackDeletion, type DeleteTrackOptions } from "./delete-progress.ts";
@@ -169,6 +170,7 @@ export function forUser(
     ...progressForUser(db, userId, zone),
     ...grillsForUser(db, userId, zone),
     ...lessons,
+    getLessonReviewView: (input: LessonReviewRequest) => lessonReviewView(db, userId, input),
     ...mastery,
     recordMcpActivity: (credential: McpCredential, client?: AgentClient) =>
       recordMcpActivity(db, userId, credential, client),

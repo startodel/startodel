@@ -383,6 +383,10 @@ For Track Exercises, the Owner’s `exercises` list in `get_translation_status` 
 
 `delete_lesson` removes one Lesson by `lessonId` or `id`. Before calling it, follow [chapter 12 on learner progress and Exercise links](12-rebuild-track.md). Other Lessons stay, and their positions close up from 0. Mastery is not lowered. A soft-lock open stays on the Topic. The result is the deleted Lesson summary.
 
+## Read to a stopping point
+
+For a cold read on a Track you own, pass `trackId`, `lessonId`, `blockId`, `side` (`before` or `after`) and optionally `language` to `get_lesson_review_view`. Check the scope in `admin` and pass only `learner` to the reviewer. See the [Content Audit](11-content-audit.md) for exposure, citations and limitations.
+
 ## Read a whole Track
 
 `get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. Like `list_lessons`, it includes Quiz answers. An Enrollment grants read access to the author’s Lessons. Only the Owner receives `expectedOutput` in JSON.

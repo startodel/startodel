@@ -1,3 +1,4 @@
+import { lessonReviewHttpTests } from "./lesson-review-http";
 import { cookie as readCookie, cookieHeader, cookieValue, setCookies } from "./cookies";
 import { createFlagSource } from "../../../packages/db/test/flag-fixtures";
 import { explanation } from "../../../packages/db/test/exercise-lesson";
@@ -53,6 +54,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
 
   platformOwnerHttpTests();
   learningMcpTests(() => ({ db, origin, publicOrigin, sessionSecret }));
+  lessonReviewHttpTests(() => ({ db, origin, sessionSecret }), request, signIn);
 
   function request(path: string, cookie = "", method = "GET", body?: unknown) {
     return fetch(origin + path, {
@@ -1170,6 +1172,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "get_grill_candidates",
         "get_guide",
         "get_lesson",
+        "get_lesson_review_view",
         "get_next_exercise_hint",
         "get_profile",
         "get_progress",

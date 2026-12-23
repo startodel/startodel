@@ -235,8 +235,14 @@ async function authorGuide(
       kind: "editorial_readiness",
       title: "Check editorial readiness for flagship",
       trackId,
-      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). If the list is empty, keep the current grades. For missing, stale or weak grades, do a cold read of the originals with solutions excluded, then check current grades in get_track_audit. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
-      tools: ["get_track_scorecard", ...startAudit, "record_lesson_rubrics", "finish_audit_run"],
+      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). If the list is empty, keep the current grades. For missing, stale or weak grades, do a cold read with get_lesson_review_view before consulting solutions, then check current grades in get_track_audit. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
+      tools: [
+        "get_track_scorecard",
+        "get_lesson_review_view",
+        ...startAudit,
+        "record_lesson_rubrics",
+        "finish_audit_run",
+      ],
     });
   }
   nextSteps.push({
