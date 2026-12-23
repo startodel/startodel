@@ -6,6 +6,7 @@ import {
   type VerificationItem,
 } from "@startodel/core";
 import { loadTrackCheckSnapshot, type trackChecks } from "./track-check.ts";
+import { scorecardEvidence } from "./probe-evidence.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { runnerVerificationsForOwner } from "./runner-verifications.ts";
 import type { ExerciseAuditHash } from "./track-exercise-audits.ts";
@@ -146,6 +147,10 @@ export function trackScorecards(db: Connection, ownerId: string, auditHash: Exer
           }
           return scoreTrack({
             track,
+            teaching: await scorecardEvidence(tx, ownerId, trackId, {
+              external: checked.external,
+              lessons: new Map(topics.flatMap((t) => t.lessons.map((l) => [l.id, l] as const))),
+            }),
             topics,
             edges: checked.edges,
             exercises,

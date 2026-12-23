@@ -81,6 +81,7 @@ export { effectiveCodeMode } from "./code-mode.ts";
 export * from "./block-patch.ts";
 export * from "./track-check.ts";
 export * from "./track-scorecard.ts";
+export { teachingEvidence, collectJudgment } from "./scorecard-teaching.ts";
 export { isCodeLanguage } from "./code-language.ts";
 export * from "./track-graph.ts";
 export * from "./public-profile.ts";

@@ -9,7 +9,7 @@ import {
   type LessonTerms,
   type TrackGraphEdge,
 } from "@startodel/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import type { CatalogKey } from "./owned.ts";
 import {
@@ -96,6 +96,8 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
       ? await db
           .select({
             lessonId: lessonTranslations.lessonId,
+            overlayVersion: sql<string>`${lessonTranslations}.xmin::text`,
+            updated: sql<string>`extract(epoch from ${lessonTranslations.updatedAt})::text`,
             language: lessonTranslations.language,
             sourceRevision: lessonTranslations.sourceRevision,
             title: lessonTranslations.title,

@@ -1,5 +1,7 @@
 import {
   canonicalHash,
+  collectJudgment,
+  teachingEvidence,
   EvidenceHistory,
   EvidenceWrite,
   type EvidenceBinding,
@@ -11,7 +13,7 @@ import {
 import { and, desc, eq, gt, inArray, isNull, max, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
-import { reviewBatch } from "./lesson-review-view.ts";
+import { reviewBatch, type ReviewContent } from "./lesson-review-view.ts";
 import {
   current,
   intactChallenge,
@@ -413,6 +415,20 @@ async function history(
     return { events: [] };
   }
   const page = rows.slice(0, 5);
+  const result = await evaluatePage(tx, userId, trackId, read, page);
+  return { events: result.events, nextAfter: rows.length > 5 ? page.at(-1)!.ordinal : undefined };
+}
+
+// The register and the scorecard must agree even when the stale original
+// and the latest repair lie on different pages.
+async function evaluatePage(
+  tx: Connection,
+  userId: string,
+  trackId: string,
+  read: Reader,
+  page: Event[],
+) {
+  const owned = scope(userId, trackId);
   const repairs = await tx
     .selectDistinctOn([events.parent])
     .from(events)
@@ -433,7 +449,7 @@ async function history(
   const results = await outcomes(tx, userId, trackId, testIds);
   const versions = await states(tx, userId, trackId, [...testIds, ...page.map((e) => e.versionId)]);
   const cases = await tx
-    .select({ challenge: checks, first: events.entry })
+    .select({ challenge: checks, isolation: sql<string>`${events.entry}->>'isolation'` })
     .from(checks)
     .innerJoin(events, and(owned, eq(events.challengeId, checks.id), isNull(events.parent)))
     .where(
@@ -452,7 +468,7 @@ async function history(
   const freshness = async (event: Event) => {
     verify(event);
     const { row, disputed, superseded } = versions.get(event.versionId)!;
-    const { challenge, first } = cases.find((c) => c.challenge.id === event.challengeId)!;
+    const { challenge, isolation } = cases.find((c) => c.challenge.id === event.challengeId)!;
     const { reading, stale } = await current(read, row);
     const intact =
       reading &&
@@ -469,8 +485,7 @@ async function history(
         !superseded &&
         !disputed &&
         !row.exposure.partial &&
-        first.operation === "freeze" &&
-        first.isolation === "reported_fresh",
+        isolation === "reported_fresh",
     };
   };
   const recheck = async ({
@@ -493,10 +508,7 @@ async function history(
     };
   };
 
-  const result: EvidenceRegister = {
-    events: [],
-    nextAfter: rows.length > 5 ? page.at(-1)!.ordinal : undefined,
-  };
+  const result: EvidenceRegister = { events: [] };
   for (const event of page) {
     const { ordinal, caseId, versionId, challengeId, createdAt, commitment, entry, binding } =
       event;
@@ -536,7 +548,60 @@ async function history(
       issue,
     });
   }
-  return result;
+  return { ...result, versions };
+}
+
+// Keep the scorecard read in its caller's repeatable snapshot. A bounded
+// preview must never bound the decision. Scan judgments by the Owner/Track
+// ordinal index, without materializing the full response history.
+export async function scorecardEvidence(
+  tx: Connection,
+  userId: string,
+  trackId: string,
+  content: ReviewContent,
+) {
+  const summary = teachingEvidence();
+  const [inventory] = await tx
+    .select({
+      proposals: sql<number>`count(*)::int`,
+      invalidChallenges: sql<number>`(select count(*)::int from ${checks}
+      where ${checks.userId}=${userId} and ${checks.trackId}=${trackId}
+        and ${checks.challenge}->'parts' @> '[{"decision":"defect"}]')`,
+      uncertainChallenges: sql<number>`(select count(*)::int from ${checks}
+      where ${checks.userId}=${userId} and ${checks.trackId}=${trackId}
+        and ${checks.challenge}->'parts' @> '[{"decision":"uncertain"}]')`,
+      frozenCases: sql<number>`(select count(*)::int from ${events}
+      where ${events.userId}=${userId} and ${events.trackId}=${trackId} and ${events.parent} is null)`,
+    })
+    .from(probeVersions)
+    .where(and(eq(probeVersions.userId, userId), eq(probeVersions.trackId, trackId)));
+  Object.assign(summary, inventory);
+  if (!summary.frozenCases) return summary;
+  const read = await reviewBatch(tx, userId, trackId, false, content);
+  if (!read) throw new RangeError("Track unavailable.");
+  const batchSize = 32;
+  let after = 0;
+  for (;;) {
+    const page = await tx
+      .select()
+      .from(events)
+      .where(
+        and(
+          scope(userId, trackId),
+          gt(events.ordinal, after),
+          sql`${events.entry}->>'operation'='adjudicate'`,
+        ),
+      )
+      .orderBy(events.ordinal)
+      .limit(batchSize);
+    if (!page.length) break;
+    const result = await evaluatePage(tx, userId, trackId, read, page);
+    for (const event of result.events)
+      collectJudgment(summary, event, result.versions.get(event.versionId)!.row.proposal);
+    if (page.length < batchSize) break;
+    after = page.at(-1)!.ordinal;
+  }
+  return summary;
 }
 
 export function evidenceForOwner(db: Connection, userId: string) {

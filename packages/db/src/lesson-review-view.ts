@@ -92,10 +92,70 @@ async function readingWindow(
     .where(and(eq(lessons.userId, owner), inArray(lessons.id, ids)));
 }
 
+// The scorecard has already loaded these owned Lesson bodies in the same
+// transaction. Select the same prefix as readingWindow without refetching
+// each boundary. Never use this path for blind dispatch.
+export type ReviewContent = {
+  lessons: Map<
+    string,
+    Parameters<typeof projectReviewLesson>[0] & {
+      translations: (NonNullable<Parameters<typeof projectReviewLesson>[2]> & {
+        overlayVersion: string;
+        updated: string;
+      })[];
+    }
+  >;
+  external: Awaited<ReturnType<typeof externalPrerequisites>>;
+};
+
+function savedWindow(
+  content: ReviewContent,
+  ids: string[],
+  language: string,
+  input: LessonReviewRequest,
+) {
+  return ids.map((id) => {
+    const row = content.lessons.get(id)!;
+    const overlay =
+      row.language === language ? undefined : row.translations.find((t) => t.language === language);
+    let { blocks, terms } = row;
+    let translatedBlocks = overlay?.blocks;
+    if (id === input.lessonId) {
+      const index = blocks.findIndex((b) => b.id === input.blockId);
+      if (index < 0 || blocks.findIndex((b, i) => i > index && b.id === input.blockId) >= 0)
+        throw new RangeError("Expected one matching Block in this Lesson.");
+      blocks = blocks.slice(0, index + Number(input.side === "after"));
+      terms = [];
+      if (overlay)
+        translatedBlocks = Object.fromEntries(
+          blocks.flatMap((b) =>
+            Object.hasOwn(overlay.blocks, b.id) ? [[b.id, overlay.blocks[b.id]!]] : [],
+          ),
+        );
+    }
+    return {
+      ...row,
+      blocks,
+      terms,
+      translatedTitle: overlay?.title ?? null,
+      overlayVersion: overlay?.overlayVersion ?? null,
+      sourceRevision: overlay?.sourceRevision ?? null,
+      translatedBlocks: translatedBlocks ?? null,
+      translatedTerms: id === input.lessonId ? null : (overlay?.terms ?? null),
+    };
+  });
+}
+
 // A batch lives only for the caller's transaction. Serialize writers on the
 // Track, then lock the graph in the same order as Lesson rubrics. Parent
 // locks exclude new children. Existing Translation rows need their own locks.
-export async function reviewBatch(db: Connection, owner: string, trackId: string, lock = false) {
+export async function reviewBatch(
+  db: Connection,
+  owner: string,
+  trackId: string,
+  lock = false,
+  content?: ReviewContent,
+) {
   const query = db
     .select({
       language: tracks.language,
@@ -116,7 +176,7 @@ export async function reviewBatch(db: Connection, owner: string, trackId: string
       .where(membership)
       .orderBy(trackTopics.topicId)
       .for("share");
-  const external = await externalPrerequisites(db, owner, trackId, lock);
+  const external = content?.external ?? (await externalPrerequisites(db, owner, trackId, lock));
   const topicIds = db.select({ id: trackTopics.topicId }).from(trackTopics).where(membership);
   const edges = edgesFor(db, owner, topicIds);
   const internal = await (lock ? edges.for("share") : edges);
@@ -159,6 +219,7 @@ export async function reviewBatch(db: Connection, owner: string, trackId: string
   const read = async (input: Omit<LessonReviewRequest, "trackId">) => {
     const { lessonId, blockId, side, language } = input;
     const requestedLanguage = language ?? track.language;
+    if (content && !track.availableLanguages.includes(requestedLanguage)) return;
     const key = canonicalHash({ lessonId, blockId, side, requestedLanguage });
     if (!views.has(key)) {
       let context = languages.get(requestedLanguage);
@@ -166,7 +227,11 @@ export async function reviewBatch(db: Connection, owner: string, trackId: string
         context = await reviewLanguage(db, owner, trackId, track, requestedLanguage);
         languages.set(requestedLanguage, context);
       }
-      views.set(key, await review(db, owner, { trackId, lessonId, blockId, side }, route, context));
+      if (views.size >= 32) views.clear();
+      views.set(
+        key,
+        await review(db, owner, { trackId, lessonId, blockId, side }, route, context, content),
+      );
     }
     return views.get(key);
   };
@@ -268,6 +333,7 @@ async function review(
     external: Awaited<ReturnType<typeof externalPrerequisites>>;
   },
   language: Awaited<ReturnType<typeof reviewLanguage>>,
+  content?: ReviewContent,
 ) {
   const { trackId, lessonId, blockId, side } = input;
   const { track, versions, internal, external } = routeData;
@@ -316,13 +382,10 @@ async function review(
     );
   const required = sequence.slice(0, sequence.indexOf(target) + 1);
   const window = required.slice(-earlierLimit - 1);
-  const rows = await readingWindow(
-    db,
-    owner,
-    window.map((row) => row.id),
-    readingLanguage,
-    input,
-  );
+  const ids = window.map((row) => row.id);
+  const rows = content
+    ? savedWindow(content, ids, readingLanguage, input)
+    : await readingWindow(db, owner, ids, readingLanguage, input);
   const issues = new Set<string>();
   if (!audience) issues.add("missing_audience");
   if (!visible) issues.add(available ? "language_hidden" : "language_unavailable");
@@ -369,25 +432,34 @@ async function review(
   if (omitted.length) issues.add("history_limit");
   // Omitted bodies stay out of memory. Their versions still invalidate the
   // partial snapshot. A Translation does not increment the original revision.
-  const omittedTranslations = omitted.length
-    ? await db
-        .select({
-          id: lessonTranslations.lessonId,
-          updated: sql<string>`extract(epoch from ${lessonTranslations.updatedAt})::text`,
+  const omittedTranslations = content
+    ? omitted
+        .flatMap(({ id }) => {
+          const overlay = content.lessons
+            .get(id)!
+            .translations.find((t) => t.language === readingLanguage);
+          return overlay ? [{ id, updated: overlay.updated }] : [];
         })
-        .from(lessonTranslations)
-        .where(
-          and(
-            eq(lessonTranslations.userId, owner),
-            sql`${lessonTranslations.language} = ${readingLanguage}`,
-            inArray(
-              lessonTranslations.lessonId,
-              omitted.map((row) => row.id),
+        .sort((a, b) => a.id.localeCompare(b.id))
+    : omitted.length
+      ? await db
+          .select({
+            id: lessonTranslations.lessonId,
+            updated: sql<string>`extract(epoch from ${lessonTranslations.updatedAt})::text`,
+          })
+          .from(lessonTranslations)
+          .where(
+            and(
+              eq(lessonTranslations.userId, owner),
+              sql`${lessonTranslations.language} = ${readingLanguage}`,
+              inArray(
+                lessonTranslations.lessonId,
+                omitted.map((row) => row.id),
+              ),
             ),
-          ),
-        )
-        .orderBy(lessonTranslations.lessonId)
-    : [];
+          )
+          .orderBy(lessonTranslations.lessonId)
+      : [];
   const dependencies = canonicalHash({
     route,
     links,

@@ -1,3 +1,4 @@
+import { collectTeaching } from "./scorecard-teaching.ts";
 import { collectEditorial } from "./scorecard-editorial.ts";
 import { collectFacts } from "./scorecard-facts.ts";
 import {
@@ -49,6 +50,8 @@ const messages: Record<Cap, string> = {
   execution_incomplete: "Verify all current executable content.",
   flagship_needs_second_language: "Flagship needs two fully synced target languages.",
   language_not_available: "Enable unpublished target languages with update_track.",
+  flagship_needs_teaching_recheck:
+    "Resolve outstanding core findings on the current reading. See teaching.core and get_probe_evidence.",
   flagship_needs_rubrics:
     "Every original Lesson and the whole Track need a current assessment of at least 4/5 on every axis. See editorial.issues.",
 };
@@ -184,6 +187,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     execution_incomplete: n("unproven") > 0,
     flagship_needs_second_language: n("synced") < rules.languages || !!n("singleTarget"),
     language_not_available: n("unpublished") > 0,
+    flagship_needs_teaching_recheck: n("teachingHolds") > 0,
     flagship_needs_rubrics: n("rubricGaps") > 0,
   };
   const blockers = (Object.keys(caps) as Cap[])
@@ -227,6 +231,7 @@ export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
   ];
   const { s, languages } = collectFacts({ ...input, unpublishedLanguages });
   const editorial = collectEditorial(s, input);
+  const teaching = collectTeaching(s, input, editorial);
   const result = evaluate(s, {}, unpublishedLanguages);
   const ceiling = Math.min(...result.blockers.map((b) => b.cap));
   const active = result.blockers.filter((b) => b.cap === ceiling);
@@ -262,6 +267,7 @@ export function scoreTrack(input: TrackScorecardInput): TrackScorecard {
     scorecardVersion: 1,
     ...result,
     editorial,
+    teaching,
     targetLanguages: languages,
     unpublishedLanguages,
     totalActionCount: ranked.length,

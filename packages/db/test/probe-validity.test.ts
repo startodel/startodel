@@ -521,6 +521,47 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     return { caseId, first, assessment, supported, checked };
   }
 
+  test("scorecard batches the entire history without a query per case or a preview cutoff", async () => {
+    const read = async () => {
+      queries.length = 0;
+      const card = (await author.getTrackScorecard(trackId))!;
+      expect(queries.join(" ")).not.toMatch(/\b(insert|update|delete)\b/i);
+      expect(
+        queries.filter((q) => q.includes('from "lesson_translations"') && q.includes('"blocks"')),
+      ).toHaveLength(1);
+      expect(queries.filter((q) => q.includes("with recursive members"))).toHaveLength(1);
+      return card.teaching;
+    };
+    const [version] = await propose([await proposal()]);
+    const { caseId, supported } = await support(version!);
+    expect((await read()).core.currentSupport).toBe(1);
+    const one = queries.length;
+    for (let i = 0; i < 10; i++) await support(version!);
+    expect((await read()).core.currentSupport).toBe(11);
+    expect(queries).toHaveLength(one);
+    for (let i = 0; i < 24; i++) await save(caseId, supported);
+    const issue = await openGap();
+    for (let i = 0; i < 5; i++) await openGap();
+    const card = await read();
+    expect(card.core).toMatchObject({ currentSupport: 35, openGaps: 6 });
+    expect(card.flagshipHeld).toBe(true);
+    expect(card.core.preview).toHaveLength(5);
+    expect(card.core.preview[0]).toMatchObject({ ordinal: issue.issue, caseId: issue.caseId });
+    expect(queries.length).toBeLessThanOrEqual(one + 8);
+  });
+
+  test("a stale positive without a verified gap stays historical, separate from a defect", async () => {
+    const [version] = await propose([await proposal()]);
+    await support(version!);
+    expect((await author.getTrackScorecard(trackId))!.teaching.coreEvidence).toBe("sampled");
+    await author.updateLesson(lessonId, { title: "A new title" });
+    expect((await author.getTrackScorecard(trackId))!.teaching).toMatchObject({
+      coreEvidence: "stale_only",
+      flagshipHeld: false,
+      core: { currentSupport: 0, staleSupport: 1, openGaps: 0 },
+    });
+  });
+
   test("first means first across races, retries, foreign references and exact UTF-16 spans", async () => {
     await author.updateLesson(lessonId, { blocks: blocks("📎 File work") });
     const receipt = await eligible();
@@ -644,6 +685,9 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     });
     await check([challenge(again!, "uncertain")]);
     expect((await status(caseId)).checks[0]!.status).toBe("invalid");
+    expect((await author.getTrackScorecard(trackId))!.teaching.core.preview[0]).toMatchObject(
+      await status(caseId),
+    );
     expect(await save(caseId, plan, "fix")).toEqual(one);
     expect((await register(caseId))[0]!.entry).toMatchObject({ response });
   });
@@ -730,6 +774,7 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     const tests = (await save(caseId, plan))!.probes!;
     for (const test of tests) await support(test);
     expect((await status(caseId)).status).toBe("rechecked");
+    expect((await author.getTrackScorecard(trackId))!.teaching.core.rechecked).toBe(1);
     const scan = (await author.listTrackProbes({ trackId }))!.scan;
     await translate("Правка");
     await translate(revised);
@@ -740,6 +785,12 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
       stale: "translation_changed",
     });
     expect((await status(caseId)).checks.map((c) => c.status)).toEqual(["invalid", "invalid"]);
+    expect((await author.getTrackScorecard(trackId))!.teaching.core).toMatchObject({
+      openGaps: 0,
+      recheckRequired: 1,
+      staleSupport: 2,
+      preview: [await status(caseId)],
+    });
     expect(await packet(original)).toBeDefined();
     expect((await status(caseId)).status).toBe("open");
   });
@@ -854,6 +905,11 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     await check([challenge(receipt, "defect")]);
     await save(caseId, assess(first, { kind: "disagreement" }));
     expect((await status(caseId)).status).toBe("suspended");
+    expect((await author.getTrackScorecard(trackId))!.teaching).toMatchObject({
+      flagshipHeld: false,
+      coreEvidence: "suspended",
+      core: { openGaps: 0, suspended: 1, disagreements: 1 },
+    });
     expect((await register(caseId))[0]).toMatchObject({
       eligible: false,
       disputed: true,

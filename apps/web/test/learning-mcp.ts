@@ -1,3 +1,4 @@
+import { flagshipEvidence } from "./flagship-evidence-http";
 import { runTeachingReview } from "./teaching-review-http";
 import { exerciseAuditHasher } from "../../../packages/db/src/track-exercise-audits.ts";
 import {
@@ -3934,6 +3935,49 @@ export function learningMcpTests(
       });
     }, 30000);
 
+    test("flagship follows core evidence through a translated repair while learner access and progress stay intact", async () => {
+      const client = await runnerClient();
+      const { call, app, author } = client;
+      const { trackId, ref, lessonId, verify, inspect, grade } = await flagshipTrack(client, {
+        initiallyRepaired: true,
+      });
+      const { db } = environment();
+      await db.transaction((tx) => recordTermsAcceptance(tx, author.user.id, "publish"));
+      await verify();
+      const regrade = async () => {
+        const runId = await inspect();
+        await grade(runId, true);
+        await call("finish_audit_run", { runId, rubric: flagship.strong });
+      };
+      await regrade();
+      const invited = await call("set_track_visibility", { ...ref, visibility: "invite" });
+      const [invite] = await call("issue_invite_codes", { ...ref, count: 2, label: "Study" });
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(db, learner.user.id);
+      const handle = (await forUser(db, author.user.id).getPublicHandle())!;
+      await reader.enrollTrack(handle, invited.slug, invite.code);
+      await reader.markLessonRead(lessonId);
+      const state = async () => ({
+        invitations: await call("list_invite_codes", ref),
+        progress: (
+          await db.$client.query(
+            "select * from lesson_progress where lesson_id=$1 and user_id=$2",
+            [lessonId, learner.user.id],
+          )
+        ).rows,
+      });
+      const before = await state();
+      expect(before.progress).toHaveLength(1);
+      await flagshipEvidence(call, trackId, lessonId, regrade);
+      expect(await state()).toEqual(before);
+      expect(await learner.call("get_track_scorecard", ref, true)).toEqual({ error: "Not found" });
+      expect(await learner.call("get_track", { id: trackId })).toMatchObject({
+        visibility: "invite",
+      });
+      expect((await call("get_track_audit", ref)).inviteReady).toBe(true);
+      expect((await call("check_track", ref)).issues).toEqual([]);
+    }, 30000);
+
     test("flagship requires current evidence of transfer even with perfect technical checks", async () => {
       const { fake, call } = await runnerClient();
       const { ref, ids, lessonId, verify, inspect, grade, score, audit } = await flagshipTrack({
@@ -4106,6 +4150,7 @@ export function learningMcpTests(
       for (const exerciseId of exerciseIds.slice(2))
         await call("delete_track_exercise", { exerciseId });
       practice.metrics.kindsCovered = 2;
+      reviewed.teaching.exercises.green = 2;
       expect(await reviewTrack()).toEqual(reviewed);
     }, 30000);
 
@@ -7544,11 +7589,21 @@ export function learningMcpTests(
           ].includes(folder)
         ) {
           expect(skill).toContain("](references/teaching-review.md)");
+          expect(skill).toContain("teaching.core");
           const reference = await readFile(
             join(skills, folder, "references/teaching-review.md"),
             "utf8",
           );
           expect(reference).toBe(sections.find((s) => s.id === "references/teaching-review")!.body);
+          expect(reference).toContain("flagship_needs_teaching_recheck");
+          const standard = await readFile(
+            join(skills, folder, "references/flagship-standard.md"),
+            "utf8",
+          );
+          expect(standard).toBe(
+            sections.find((s) => s.id === "references/flagship-standard")!.body,
+          );
+          expect(standard).toContain("teaching.flagshipHeld");
           for (const name of reference.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])
             expect(names, folder).toContain(name);
         }

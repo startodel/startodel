@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   scoreTrack,
+  teachingEvidence,
   checkTrack,
   lessonStructure,
   SCORECARD_CAPS as C,
@@ -443,6 +444,8 @@ test("tier gates, all hard caps, minimum wins and stable concrete IDs/patches", 
   f.report = { ok: false, issues: [error] };
   f.unpublishedLanguages = ["de"];
   f.audit.latestRubric = null;
+  f.teaching = teachingEvidence();
+  f.teaching.core.openGaps = 1;
   const a = scoreTrack(f);
   expect(a.blockers.map((b) => b.cap)).toEqual(Object.values(C));
   expect(a).toMatchObject({ tier: "draft", overallScore: C.check_errors });
@@ -493,6 +496,11 @@ test("tier gates, all hard caps, minimum wins and stable concrete IDs/patches", 
 });
 test("remove exactly one gap: promotes the gate and estimates the actual capped score delta", () => {
   for (const edit of [
+    (f: Input) => {
+      f.teaching = teachingEvidence();
+      f.teaching.proposals = 1;
+      f.teaching.core.recheckRequired = 1;
+    },
     (f: Input) => {
       f.verifications[0]!.status = "failed";
     },
