@@ -136,6 +136,250 @@ export function lessonReviewHttpTests(
     return { cookie, userId: user.id, track, topic, data, call, client, handle };
   }
 
+  test("probe validity through author MCP keeps a matched Quiz boundary blind and suspends old packets", async () => {
+    const { userId, track, topic, data, call, client, handle } = await connect("probe-owner");
+    const other = await connect("probe-reader");
+    const trackId = track.id;
+    const prompt = "Can a TCP socket receive a receipt independent of the bytes it sent? Explain.";
+    const bridge = { ...theory("A TCP socket is one kind of network socket."), id: "bridge" };
+    const passage = theory("A network socket can receive a reply independently of what it sends.");
+    const q = { ...quiz, questions: [{ ...quiz.questions[0], prompt }] };
+    const example = {
+      ...program,
+      id: "sample",
+      code: "send(row)",
+      notes: [{ line: 1, text: "HiddenNote" }],
+    };
+    const order = (early: boolean) => [
+      passage,
+      example,
+      ...(early ? [bridge, q] : [q, bridge]),
+      { ...theory("HiddenFuture"), id: "future" },
+    ];
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Receipts",
+      summary: "HiddenSummary",
+      blocks: order(false),
+      terms: [{ id: "tcp", term: "TCP socket", definition: "HiddenDefinition" }],
+    }))!;
+    await data.setTrackVisibility(track.id, "public", true);
+    expect(await other.data.enrollTrack(handle, track.slug)).toBeTruthy();
+
+    const guide = await call("get_guide", { mode: "author", track: trackId });
+    expect(guide.contractVersion).toMatch(/^[a-f0-9]{12}$/);
+    const write = "record_probe_validity",
+      resume = "get_probe_validity",
+      send = "get_probe_packet";
+    const tools = (await client.listTools()).tools;
+    for (const tool of [write, resume, send]) {
+      expect(tools.find((t) => t.name === tool)).toMatchObject({
+        annotations: { readOnlyHint: tool !== write },
+        inputSchema: { type: "object", additionalProperties: false },
+        outputSchema: { type: "object", additionalProperties: false },
+      });
+    }
+    const selector = { lessonId: lesson.id, blockId: "question", side: "after" };
+    const view = () => call(name, { trackId, ...selector });
+    const late = await view();
+    const target = {
+      kind: "claim",
+      ref: late.learner.lessons[0].blocks[0].ref,
+      field: "markdown",
+      start: 2,
+      text: "network socket",
+    };
+    const core = {
+      partId: "PrivateMapping",
+      scope: "core",
+      target,
+      aim: "Classify the two directions",
+      stem: prompt,
+      problemFacts: "One named socket",
+      principle: "PrivateBridge and direction independence",
+      acceptance: "PrivateCriteria: accept a justified affirmative answer.",
+    };
+    const extension = {
+      ...core,
+      partId: "extra",
+      scope: "extension",
+      stem: "How fast will it arrive?",
+    };
+    const proposal = {
+      ...selector,
+      snapshot: late.admin.snapshot,
+      allowedPriors: ["Basic JavaScript"],
+      parts: [core, extension],
+    };
+    const propose = (retryKey: string, entry: object) => ({
+      trackId,
+      retryKey,
+      batch: { operation: "propose", entries: [entry] },
+    });
+    const attempt = {
+      partId: core.partId,
+      decision: "valid",
+      assumptions: "The receipt is distinct.",
+      principle: "A subtype inherits the property.",
+      alternative: "PrivateAlternative: a derived reply is possible but not required.",
+      reasoning: "The two directions may carry independent data.",
+      premiseComparison: "The type relationship is needed.",
+    };
+    const review = (
+      retryKey: string,
+      receipt: { versionId: string; commitment: string },
+      parts: object[],
+      isolation = "reported_fresh",
+    ) => ({
+      trackId,
+      retryKey,
+      batch: {
+        operation: "challenge",
+        entries: [
+          { versionId: receipt.versionId, commitment: receipt.commitment, isolation, parts },
+        ],
+      },
+    });
+    const state = async () =>
+      (
+        await env().db.$client.query(
+          `select
+      (select count(*) from lesson_progress where user_id=$1) progress,
+      (select count(*) from quiz_attempts where user_id=$1) attempts,
+      (select count(*) from audit_runs where owner_id=$1) audits,
+      (select count(*) from lesson_rubrics where owner_id=$1) grades,
+      (select count(*) from runner_verifications where owner_id=$1) checks,
+      (select xmin::text from tracks where user_id=$1 and id=$2) track`,
+          [userId, trackId],
+        )
+      ).rows;
+    const before = await state();
+    const lint = async () =>
+      (await call("check_track", { trackId })).issues.filter((i: { code: string }) =>
+        i.code.startsWith("lesson_term_"),
+      );
+    const lateLint = await lint();
+    for (const bad of [
+      { ...target, start: 1 },
+      { ...target, field: "__proto__" },
+      { ...target, text: "HiddenFuture" },
+    ]) {
+      const failure = await call(
+        write,
+        propose("bad", { ...proposal, parts: [{ ...core, target: bad }] }),
+        true,
+      );
+      expect(failure.error).toMatch(/visible claim/);
+      expect(JSON.stringify(failure)).not.toMatch(/Hidden|Private/);
+    }
+    const {
+      receipts: [both],
+    } = await call(write, propose("both", proposal));
+    expect((await call(write, review("missing", both, [attempt]), true)).error).toMatch(
+      /every part/,
+    );
+    const extra = {
+      ...attempt,
+      partId: "extra",
+      decision: "uncertain",
+      reasoning: "No delivery model specified.",
+    };
+    const {
+      receipts: [blocked],
+    } = await call(write, review("dispute", both, [attempt, extra]));
+    expect(blocked.eligible).toBe(false);
+    const old = { trackId, versionId: both.versionId };
+    expect((await call(send, { ...old, challengeId: blocked.challengeId }, true)).error).toMatch(
+      /unavailable/,
+    );
+    const split = propose("core", { ...proposal, predecessorId: both.versionId, parts: [core] });
+    const {
+      receipts: [only],
+    } = await call(write, split);
+    expect(await call(resume, old)).toMatchObject({ disputed: true, superseded: true });
+    const lookup = { trackId, versionId: only.versionId };
+    for (const isolation of ["unknown", "self_review", "contaminated"]) {
+      const recorded = await call(write, review(isolation, only, [attempt], isolation));
+      expect(recorded.receipts[0].eligible).toBe(false);
+    }
+    const valid = review("fresh", only, [attempt]);
+    const decision = await call(write, valid);
+    expect(decision.receipts[0].eligible).toBe(true);
+    const dispatch = { ...lookup, challengeId: decision.receipts[0].challengeId };
+    const blind = await call(send, dispatch);
+    expect(await call(send, dispatch)).toEqual(blind);
+    expect(blind).toEqual({
+      caseId: expect.any(String),
+      instructions: expect.any(String),
+      learner: late.learner,
+      allowedPriors: proposal.allowedPriors,
+      parts: [{ number: 1, stem: prompt }],
+    });
+    expect(blind.learner.lessons[0].blocks[1].fields.code).toBe("send(row)");
+    expect(JSON.stringify(blind)).not.toMatch(
+      /Hidden|Private|admin|snapshot|versionId|commitment|rubric|audit|blockId|lessonId|criteria|How fast|one kind of/,
+    );
+    expect(await call(resume, lookup)).toMatchObject({
+      partial: false,
+      disputed: false,
+      proposal: { parts: [core] },
+    });
+    for (const [tool, args] of [
+      [write, split],
+      [write, valid],
+      [resume, lookup],
+      [send, dispatch],
+    ] as const) {
+      expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      expect(await call(tool, { ...args, trackId: crypto.randomUUID() }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        (await client.callTool({ name: tool, arguments: { ...args, ownerId: userId } })).isError,
+      ).toBe(true);
+    }
+    for (const args of [
+      { ...dispatch, stem: "Changed" },
+      { ...dispatch, private: true },
+      { ...dispatch, reveal: true },
+    ]) {
+      const rejection = await client.callTool({ name: send, arguments: args });
+      expect(rejection.isError).toBe(true);
+      expect(JSON.stringify(rejection)).not.toMatch(/Private|Hidden/);
+    }
+    await call(write, review("later", only, [{ ...attempt, decision: "defect" }]));
+    expect(await call(write, valid)).toEqual(decision);
+    expect((await call(send, dispatch, true)).error).toMatch(/unavailable/);
+    expect(await state()).toEqual(before);
+
+    // Keep the entire Lesson vocabulary and question fixed. Only the bridge moves.
+    await data.updateLesson(lesson.id, { blocks: order(true) });
+    const early = await view();
+    expect(early.admin.partial).toBe(false);
+    expect(early.admin.snapshot).not.toBe(late.admin.snapshot);
+    expect(await lint()).toEqual(lateLint);
+    const revised = propose("early", {
+      ...proposal,
+      snapshot: early.admin.snapshot,
+      parts: [core],
+    });
+    const {
+      receipts: [earlyVersion],
+    } = await call(write, revised);
+    const {
+      receipts: [earlyCheck],
+    } = await call(write, review("again", earlyVersion, [attempt]));
+    const control = await call(send, {
+      trackId,
+      versionId: earlyVersion.versionId,
+      challengeId: earlyCheck.challengeId,
+    });
+    expect(control.parts).toEqual(blind.parts);
+    expect(control.learner).toEqual(early.learner);
+    expect(JSON.stringify(control.learner)).toContain("one kind of network socket");
+    expect((await call(resume, lookup)).stale).toBe("snapshot_changed");
+  }, 30000);
+
   test("Lesson review through Streamable HTTP masks answers at the chosen reader boundary", async () => {
     const runner = await fakeRunner();
     onTestFinished(() => runner.close());

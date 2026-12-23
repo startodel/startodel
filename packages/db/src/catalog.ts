@@ -34,6 +34,7 @@ import {
 } from "@startodel/core";
 import {
   and,
+  type SQLWrapper,
   count,
   exists,
   not,
@@ -75,7 +76,11 @@ import {
 const edgeSource = alias(topics, "edge_source");
 const edgeDest = alias(topics, "edge_dest");
 
-export function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) {
+export function edgesFor(
+  db: Connection | Transaction,
+  userId: string,
+  ids?: string[] | SQLWrapper,
+) {
   return db
     .select()
     .from(topicEdges)

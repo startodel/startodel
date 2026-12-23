@@ -37,6 +37,24 @@ const blockType = z.enum([
   "video",
   "quiz",
 ]);
+export const reviewLearner = z.strictObject({
+  audience: z.string().nullable(),
+  lessons: z.array(
+    z.strictObject({
+      ref: z.string(),
+      title: z.string(),
+      blocks: z.array(
+        z.strictObject({
+          ref: z.string(),
+          type: blockType,
+          fields: z.record(z.string(), z.string()),
+        }),
+      ),
+      terms: z.array(z.strictObject({ ref: z.string(), term: z.string(), definition: z.string() })),
+    }),
+  ),
+});
+
 const trackPage = trackLookup.safeExtend({
   language: TrackLanguage.optional(),
   blockTypes: z
@@ -185,25 +203,7 @@ export function registerTrackContent(register: Register, data: UserData) {
           }),
         ),
       }),
-      learner: z.strictObject({
-        audience: z.string().nullable(),
-        lessons: z.array(
-          z.strictObject({
-            ref: z.string(),
-            title: z.string(),
-            blocks: z.array(
-              z.strictObject({
-                ref: z.string(),
-                type: blockType,
-                fields: z.record(z.string(), z.string()),
-              }),
-            ),
-            terms: z.array(
-              z.strictObject({ ref: z.string(), term: z.string(), definition: z.string() }),
-            ),
-          }),
-        ),
-      }),
+      learner: reviewLearner,
     }),
   );
   register(

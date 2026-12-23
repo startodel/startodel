@@ -544,6 +544,11 @@ test("whole-Track review challenges every Lesson and revisits downstream effects
   expect(audit).toMatch(/still returns options, Code Notes/);
   for (const chapter of [audit, rebuild, workflow("lessons-and-blocks")])
     expect(chapter).toContain("get_lesson_review_view");
+  for (const tool of ["record_probe_validity", "get_probe_validity", "get_probe_packet"]) {
+    expect(audit).toContain(tool);
+    expect(rebuild).toContain(tool);
+  }
+  expect(audit).toContain("Partial packets support observations about what is shown only");
   expect(audit).toContain("admin.partial");
   expect(audit).toContain("admin.snapshot");
   expect(audit).toMatch(/Without answer choices.*condition.*reason/);

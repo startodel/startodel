@@ -1,3 +1,4 @@
+import { probesForOwner } from "./probe-validity.ts";
 import { boardsForOwner } from "./boards.ts";
 import { lessonReviewView, type LessonReviewRequest } from "./lesson-review-view.ts";
 import { verificationJobsForOwner } from "./verification-jobs.ts";
@@ -85,6 +86,7 @@ export function forUser(
   const mastery = masteryForUser(db, userId, zone);
   return {
     boards: boardsForOwner(db, userId),
+    ...probesForOwner(db, userId),
     ...trackScorecards(db, userId, auditHash),
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),

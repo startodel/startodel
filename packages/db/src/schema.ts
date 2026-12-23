@@ -13,6 +13,9 @@ import type {
   ExerciseAssessment,
   ExerciseAssessmentMethod,
   ExerciseReport,
+  ProbeChallenge,
+  ProbeProposal,
+  ProbeReceipts,
   ProfileLink,
   LessonBlocks,
   LessonTerms,
@@ -1015,6 +1018,86 @@ export const auditRuns = pgTable(
     parentKey(t.ownerId, t.trackId, tracks),
     parentKey(t.ownerId, t.connectionId, oauthConnections),
     index("audit_runs_track_idx").on(t.ownerId, t.trackId),
+  ],
+);
+
+// Append-only through forUser. Source IDs inside a proposal are historical
+// selectors, so removing a Lesson must not delete its challenge history.
+function probeColumns() {
+  return {
+    id: uuid("id").primaryKey(),
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  };
+}
+
+export const probeVersions = pgTable(
+  "probe_versions",
+  {
+    ...probeColumns(),
+    predecessorId: uuid("predecessor_id"),
+    proposal: jsonb("proposal").$type<ProbeProposal>().notNull(),
+    exposure: jsonb("exposure")
+      .$type<{
+        protocol: number;
+        audience: string | null;
+        partial: boolean;
+        issues: string[];
+        translations: string;
+      }>()
+      .notNull(),
+    commitment: text("commitment").notNull(),
+  },
+  (t) => [
+    parentKey(t.userId, t.trackId, tracks),
+    unique().on(t.userId, t.trackId, t.id),
+    foreignKey({
+      name: "probe_previous_version",
+      columns: [t.userId, t.trackId, t.predecessorId],
+      foreignColumns: [t.userId, t.trackId, t.id],
+    }),
+    index("probe_successor").on(t.userId, t.trackId, t.predecessorId),
+  ],
+);
+
+export const probeChallenges = pgTable(
+  "probe_challenges",
+  {
+    ...probeColumns(),
+    versionId: uuid("version_id").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    challenge: jsonb("challenge").$type<ProbeChallenge>().notNull(),
+    disputed: boolean("disputed").notNull(),
+    caseId: uuid("case_id"),
+    packetHash: text("packet_hash"),
+    commitment: text("commitment").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "probe_challenge_version",
+      columns: [t.userId, t.trackId, t.versionId],
+      foreignColumns: [probeVersions.userId, probeVersions.trackId, probeVersions.id],
+    }).onDelete("cascade"),
+    unique("probe_challenge_order").on(t.userId, t.trackId, t.versionId, t.ordinal),
+    check("probe_challenge_packet", sql`(${t.caseId} is null) = (${t.packetHash} is null)`),
+  ],
+);
+
+export const probeRetries = pgTable(
+  "probe_retries",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    retryKey: text("retry_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    result: jsonb("result").$type<ProbeReceipts>().notNull(),
+  },
+  (t) => [
+    parentKey(t.userId, t.trackId, tracks),
+    primaryKey({ columns: [t.userId, t.trackId, t.retryKey] }),
   ],
 );
 

@@ -71,6 +71,7 @@ async function readingWindow(
       blocks: sql<LessonBlocks>`case when ${current} then to_jsonb(array(${prefix})) else ${lessons.blocks} end`,
       terms: sql<LessonTerms>`case when ${current} then '[]'::jsonb else ${lessons.terms} end`,
       translatedTitle: t.title,
+      overlayVersion: sql<string | null>`${t}.xmin::text`,
       sourceRevision: t.sourceRevision,
       translatedBlocks: sql<LessonTranslationBlocks | null>`case when ${current} then (
       select jsonb_object_agg(b->>'id', ${t.blocks}->(b->>'id'))
@@ -91,9 +92,11 @@ async function readingWindow(
     .where(and(eq(lessons.userId, owner), inArray(lessons.id, ids)));
 }
 
-async function review(db: Connection, owner: string, input: LessonReviewRequest) {
-  const { trackId, lessonId, blockId, side } = input;
-  const [track] = await db
+// A batch lives only for the caller's transaction. Serialize writers on the
+// Track, then lock the graph in the same order as Lesson rubrics. Parent
+// locks exclude new children. Existing Translation rows need their own locks.
+export async function reviewBatch(db: Connection, owner: string, trackId: string, lock = false) {
+  const query = db
     .select({
       language: tracks.language,
       availableLanguages: tracks.availableLanguages,
@@ -102,18 +105,89 @@ async function review(db: Connection, owner: string, input: LessonReviewRequest)
     })
     .from(tracks)
     .where(ownedId(tracks, owner, trackId));
+  const [track] = await (lock ? query.for("update") : query);
   if (!track) return;
-  const versions = await rubricVersions(db, owner, trackId);
-  const target = versions.find((row) => row.id === lessonId);
-  if (!target) return;
 
-  const targetTopic = target.topicId;
-  const requestedLanguage = input.language ?? track.language;
+  const membership = and(eq(trackTopics.userId, owner), eq(trackTopics.trackId, trackId));
+  if (lock)
+    await db
+      .select({ id: trackTopics.topicId })
+      .from(trackTopics)
+      .where(membership)
+      .orderBy(trackTopics.topicId)
+      .for("share");
+  const external = await externalPrerequisites(db, owner, trackId, lock);
+  const topicIds = db.select({ id: trackTopics.topicId }).from(trackTopics).where(membership);
+  const edges = edgesFor(db, owner, topicIds);
+  const internal = await (lock ? edges.for("share") : edges);
+  const revisions = rubricVersions(db, owner, trackId);
+  const versions = await (lock ? revisions.for("update", { of: lessons }) : revisions);
+  if (lock) {
+    const t = trackTranslations,
+      m = topicTranslations,
+      l = lessonTranslations;
+    await db
+      .select({ id: t.trackId })
+      .from(t)
+      .where(and(eq(t.userId, owner), eq(t.trackId, trackId)))
+      .orderBy(t.language)
+      .for("share");
+    await db
+      .select({ id: m.topicId })
+      .from(m)
+      .where(and(eq(m.userId, owner), inArray(m.topicId, topicIds)))
+      .orderBy(m.topicId, m.language)
+      .for("share");
+    await db
+      .select({ id: l.lessonId })
+      .from(l)
+      .where(
+        and(
+          eq(l.userId, owner),
+          inArray(
+            l.lessonId,
+            versions.map((v) => v.id),
+          ),
+        ),
+      )
+      .orderBy(l.lessonId, l.language)
+      .for("share");
+  }
+  const route = { track, external, internal, versions };
+  const languages = new Map<string, Awaited<ReturnType<typeof reviewLanguage>>>();
+  const views = new Map<string, Awaited<ReturnType<typeof review>>>();
+  return async (input: Omit<LessonReviewRequest, "trackId">) => {
+    const { lessonId, blockId, side, language } = input;
+    const requestedLanguage = language ?? track.language;
+    const key = canonicalHash({ lessonId, blockId, side, requestedLanguage });
+    if (!views.has(key)) {
+      let context = languages.get(requestedLanguage);
+      if (!context) {
+        context = await reviewLanguage(db, owner, trackId, track, requestedLanguage);
+        languages.set(requestedLanguage, context);
+      }
+      views.set(key, await review(db, owner, { trackId, lessonId, blockId, side }, route, context));
+    }
+    return views.get(key);
+  };
+}
+
+async function reviewLanguage(
+  db: Connection,
+  owner: string,
+  trackId: string,
+  track: Pick<
+    typeof tracks.$inferSelect,
+    "language" | "availableLanguages" | "audience" | "revision"
+  >,
+  requestedLanguage: string,
+) {
   const available = track.availableLanguages.includes(requestedLanguage);
   const members = await db
     .select({
       id: topics.id,
       revision: topics.revision,
+      objectives: topics.objectives,
       position: trackTopics.position,
       language: topics.language,
       translatedTitle: topicTranslations.title,
@@ -140,6 +214,7 @@ async function review(db: Connection, owner: string, input: LessonReviewRequest)
             description: t.description,
             audience: t.audience,
             sourceRevision: t.sourceRevision,
+            overlayVersion: sql<string>`${t}.xmin::text`,
           })
           .from(t)
           .where(
@@ -169,14 +244,47 @@ async function review(db: Connection, owner: string, input: LessonReviewRequest)
     track.revision,
   );
 
+  return {
+    requestedLanguage,
+    readingLanguage,
+    available,
+    visible,
+    members,
+    overlay,
+    audience,
+    trackTranslation,
+  };
+}
+
+async function review(
+  db: Connection,
+  owner: string,
+  input: LessonReviewRequest,
+  routeData: {
+    track: Pick<typeof tracks.$inferSelect, "language" | "revision" | "audience">;
+    versions: Awaited<ReturnType<typeof rubricVersions>>;
+    internal: Awaited<ReturnType<typeof edgesFor>>;
+    external: Awaited<ReturnType<typeof externalPrerequisites>>;
+  },
+  language: Awaited<ReturnType<typeof reviewLanguage>>,
+) {
+  const { trackId, lessonId, blockId, side } = input;
+  const { track, versions, internal, external } = routeData;
+  const {
+    requestedLanguage,
+    readingLanguage,
+    available,
+    visible,
+    members,
+    overlay,
+    audience,
+    trackTranslation,
+  } = language;
+  const target = versions.find((row) => row.id === lessonId);
+  if (!target) return;
+  const targetTopic = target.topicId;
   // Enrollment follows internal edges only. A path through an external
   // prerequisite is relevant for freshness but cannot grant extra reading.
-  const internal = await edgesFor(
-    db,
-    owner,
-    members.map((m) => m.id),
-  );
-  const external = await externalPrerequisites(db, owner, trackId);
   function ancestors(edges: typeof external.edges) {
     const incoming = Map.groupBy(edges, (edge) => edge.toTopicId);
     const ids = new Set([targetTopic]);
@@ -318,12 +426,31 @@ async function review(db: Connection, owner: string, input: LessonReviewRequest)
     lessons: pages.map((page) => page.source),
   };
   const structure = pages.map((page) => page.structure);
-  return { admin: { ...admin, snapshot: canonicalHash({ admin, learner, structure }) }, learner };
+  // Private binding for probes. Translation edits can leave the original
+  // revision and even the projected text unchanged (edit followed by undo).
+  const translations = canonicalHash({
+    track: overlay?.overlayVersion,
+    lessons: rows
+      .filter((row) => row.overlayVersion)
+      .map((row) => [row.id, row.overlayVersion])
+      .sort((a, b) => a[0]!.localeCompare(b[0]!)),
+  });
+  return {
+    view: { admin: { ...admin, snapshot: canonicalHash({ admin, learner, structure }) }, learner },
+    objectives: members.find((m) => m.id === targetTopic)!.objectives,
+    translations,
+  };
 }
 
 export function lessonReviewView(db: Connection, owner: string, input: LessonReviewRequest) {
-  return db.transaction((tx) => review(tx, owner, input), {
-    isolationLevel: "repeatable read",
-    accessMode: "read only",
-  });
+  return db.transaction(
+    async (tx) => {
+      const read = await reviewBatch(tx, owner, input.trackId);
+      return (await read?.(input))?.view;
+    },
+    {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    },
+  );
 }
