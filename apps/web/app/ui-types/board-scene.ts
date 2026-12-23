@@ -1,7 +1,7 @@
 /** Display inputs only. A source stays with the caller, which owns the inspector. */
 export type BoardPoint = { x: number; y: number };
 export type BoardCameraRequest =
-  | { targetId: string; bottom: number }
+  | { targetId: string; bottom: number; right: number }
   | { restore?: BoardPoint & { zoom: number } };
 export type BoardContent = {
   label: string;
@@ -35,7 +35,7 @@ export type BoardRoute = {
   hitWidth: number;
 };
 
-type Box = BoardPoint & { width?: number; height?: number; radius?: number };
+type Box = BoardPoint & { width?: number; height?: number };
 const right = (p: Box) => p.x + (p.width ?? boardFootprint.width);
 const bottom = (p: Box) => p.y + (p.height ?? boardFootprint.height);
 const length = (a: BoardPoint, b: BoardPoint) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
@@ -74,15 +74,22 @@ function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
  * Prefer facing ports. A blocked run can leave by either side and return on a
  * clear lane. Only the best local detour is used, never a change to node positions.
  */
-function routePoints(a: Box, b: Box, boxes: readonly Box[], radius: number, branch = false) {
+function routePoints(
+  a: Box,
+  b: Box,
+  boxes: readonly Box[],
+  radius: number,
+  branch = false,
+  horizontalPorts?: ReadonlySet<Box>,
+) {
   const gutter = 16 + radius,
     outside = 20 + radius;
   const ax = (a.x + right(a)) / 2,
-    ay = a.radius ? a.y + 30 : (a.y + bottom(a)) / 2,
+    ay = (a.y + bottom(a)) / 2,
     bx = (b.x + right(b)) / 2,
-    by = b.radius ? b.y + 30 : (b.y + bottom(b)) / 2;
-  const sideA = (x: number) => ax + Math.sign(x - ax) * (a.radius ?? ax - a.x);
-  const sideB = (x: number) => bx + Math.sign(x - bx) * (b.radius ?? bx - b.x);
+    by = (b.y + bottom(b)) / 2;
+  const sideA = (x: number) => (x < ax ? a.x : right(a));
+  const sideB = (x: number) => (x < bx ? b.x : right(b));
   const inputX = branch && b.width && ax !== bx ? bx + Math.sign(ax - bx) * b.width * 0.32 : bx;
   let best: BoardPoint[] = [];
   let score = Infinity;
@@ -91,6 +98,11 @@ function routePoints(a: Box, b: Box, boxes: readonly Box[], radius: number, bran
     if (points.length < 2) return;
     // A branch rejoining the main path should avoid its incoming side port.
     let cost = 0;
+    // Keep a repair loop clear of the row it leaves and rejoins.
+    if (horizontalPorts && ay !== by) {
+      if (horizontalPorts.has(a) && points[0]!.y === ay) cost += 220;
+      if (horizontalPorts.has(b) && points.at(-1)!.y === by) cost += 220;
+    }
     if (branch && ay !== by) {
       if (points.at(-1)!.y === by) cost += 160;
       if (points[0]!.x === ax) cost += 120;
@@ -269,6 +281,15 @@ export function boardRoutes(
 ) {
   const routes = new Map<string, BoardRoute>();
   const boxes = [...positions.values()];
+  const horizontalPorts = new Set<Box>();
+  for (const link of links) {
+    const a = positions.get(link.from),
+      b = positions.get(link.to);
+    if (link.kind === "sequence" && a?.width && b?.width && a.y + bottom(a) === b.y + bottom(b)) {
+      horizontalPorts.add(a);
+      horizontalPorts.add(b);
+    }
+  }
   const pairs = Map.groupBy(links, (e) => JSON.stringify([e.from, e.to].sort()));
   for (const group of pairs.values()) {
     // Only IDs within this pair determine lane order, including return paths.
@@ -282,7 +303,19 @@ export function boardRoutes(
         !!b.width &&
         first.kind === "conditional" &&
         links.some((e) => e.to === first.to && e.kind === "sequence");
-      routes.set(first.id, rounded(routePoints(a, b, boxes, 0, branch)));
+      routes.set(
+        first.id,
+        rounded(
+          routePoints(
+            a,
+            b,
+            boxes,
+            0,
+            branch,
+            first.kind === "repair" ? horizontalPorts : undefined,
+          ),
+        ),
+      );
       continue;
     }
     const gaps = group.length - 1;
@@ -316,38 +349,42 @@ export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLi
   function shape(item: BoardItem): BoardShape {
     const into = incoming.get(item.id) ?? [];
     const out = outgoing.get(item.id) ?? [];
-    const stop = { width: 236, height: 138, stop: true };
     switch (item.kind) {
       case "question":
         return !into.length && !out.length
           ? { role: "heading", width: 815, height: 96 }
-          : { role: "goal", width: 254, height: 128 };
+          : { role: "goal", width: 250, height: 124 };
       case "source":
-        return { role: "folder", width: 246, height: 140 };
+        return { role: "folder", width: 244, height: 126 };
       case "finding":
-        return { role: "pages", width: 248, height: 132 };
+        return { role: "pages", width: 249, height: 128 };
       case "step":
-        if (into.some((e) => e.kind === "repair")) return { ...stop, role: "review" };
+        if (into.some((e) => e.kind === "repair"))
+          return { role: "review", width: 220, height: 132 };
         if (out.some((e) => sources.get(e.to) === "decision"))
-          return { ...stop, role: "assessment" };
-        if (into.some((e) => sources.get(e.from) === "finding")) return { ...stop, role: "list" };
-        return { role: "plan", width: 248, height: 132 };
+          return { role: "assessment", width: 210, height: 132 };
+        if (into.some((e) => sources.get(e.from) === "finding"))
+          return { role: "list", width: 224, height: 132 };
+        return { role: "plan", width: 256, height: 130 };
       case "decision":
+        return { role: item.kind, width: 206, height: 132 };
       case "outcome":
-        return { ...stop, role: item.kind };
+        return { role: item.kind, width: 214, height: 116 };
       case "note": {
         if (into.some((e) => e.kind === "repair"))
-          return { role: "repair", width: 338, height: 90 };
+          return { role: "repair", width: 246, height: 102 };
         const branch = into.find((e) => e.kind === "conditional" || e.kind === "parallel");
-        if (branch)
+        if (branch) {
+          const returning = out.some((e) => e.kind === "conditional");
           return {
             role: branch.kind,
             caption: branch.content.label,
-            returning: out.some((e) => e.kind === "conditional"),
-            width: 248,
-            height: 112,
+            returning,
+            width: branch.kind === "parallel" ? 260 : returning ? 258 : 238,
+            height: 116,
           };
-        if (into.length) return { role: "example", width: 266, height: 136 };
+        }
+        if (into.length) return { role: "example", width: 264, height: 156 };
         return { role: "note", ...boardFootprint };
       }
     }
@@ -360,5 +397,4 @@ export type BoardShape = {
   height: number;
   caption?: string;
   returning?: boolean;
-  stop?: boolean;
 };

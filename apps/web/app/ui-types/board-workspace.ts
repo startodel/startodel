@@ -11,7 +11,7 @@ export type BoardListing = {
 export type BoardView = {
   selected?: string;
   viewport?: BoardPoint & { zoom: number };
-  focus?: { stepId: string; overview?: BoardPoint & { zoom: number } };
+  focus?: { stepId: string; inspecting?: boolean; overview?: BoardPoint & { zoom: number } };
 };
 export type BoardDraft =
   | { kind: "rename"; name: string }

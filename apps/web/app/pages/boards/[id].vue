@@ -40,7 +40,49 @@ const viewKey = user.value!.id + ":" + id;
 const views = useState<Record<string, BoardView>>("board-views", () => ({}));
 const view = ref<BoardView>(views.value[viewKey] ?? {});
 // Only camera coordinates, step position and selection survive a remount in this tab.
-if (import.meta.client) views.value[viewKey] = view.value;
+if (import.meta.client) {
+  // Reload the same history entry at its overview. Never persist Board text,
+  // selection or the intermediate zoom from an inspection or step.
+  const saved = window.history.state?.boardCamera;
+  if (
+    !view.value.viewport &&
+    saved?.key === viewKey &&
+    saved.width === window.innerWidth &&
+    saved.height === window.innerHeight &&
+    [saved.x, saved.y, saved.zoom].every(Number.isFinite) &&
+    saved.zoom >= 0.15 &&
+    saved.zoom <= 3
+  )
+    view.value.viewport = { x: saved.x, y: saved.y, zoom: saved.zoom };
+  views.value[viewKey] = view.value;
+}
+function rememberCamera() {
+  const camera = view.value.focus ? view.value.focus.overview : view.value.viewport;
+  if (
+    !camera ||
+    window.history.state?.current !==
+      window.location.pathname + window.location.search + window.location.hash
+  )
+    return;
+  const { x, y, zoom } = camera;
+  window.history.replaceState(
+    {
+      ...window.history.state,
+      boardCamera: {
+        key: viewKey,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        x,
+        y,
+        zoom,
+      },
+    },
+    "",
+  );
+}
+// Vue Flow delivers the final transform after the gesture or transition.
+// Saving it on pagehide is too late for a browser reload.
+watch(() => view.value.viewport, rememberCamera, { flush: "post" });
 let inspection = 0;
 watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
   inspection++;
@@ -52,8 +94,8 @@ async function inspect() {
   const token = ++inspection;
   detailsFailed.value = false;
   try {
-    const { document } = await $fetch(path, { retry: 0, timeout: 15000 });
-    if (token === inspection)
+    const { document, revision } = await $fetch(path, { retry: 0, timeout: 15000 });
+    if (token === inspection && revision === scene.value?.revision)
       details.value = [...document.nodes, ...document.edges].find(
         (item) => item.id === target,
       )?.content;
@@ -81,7 +123,10 @@ function unload(event: BeforeUnloadEvent) {
     event.returnValue = true;
   }
 }
-onMounted(() => window.addEventListener("beforeunload", unload));
+onMounted(() => {
+  window.addEventListener("beforeunload", unload);
+  rememberCamera();
+});
 onBeforeUnmount(() => {
   window.removeEventListener("beforeunload", unload);
   inspection++;

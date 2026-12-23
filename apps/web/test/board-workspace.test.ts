@@ -61,15 +61,26 @@ test("owner layouts distinguish free questions and reserve their full world foot
   expect(question.position).toEqual({ x: 0, y: 0 });
 });
 
-test("connections use the symbol ports, clear captions and separate a returning branch", () => {
-  const start = { x: 400, y: 550, width: 236, height: 138, radius: 44 };
-  const end = { x: 140, y: 550, width: 236, height: 138, radius: 30 };
+test("connections meet the edges of different card silhouettes and separate a returning branch", () => {
+  const start = { x: 400, y: 550, width: 206, height: 132 };
+  const end = { x: 140, y: 558, width: 214, height: 116 };
   const pass = boardRoute(start, end, [start, end]);
-  expect(pass.start).toEqual({ x: 474, y: 580 });
-  expect(pass.end).toEqual({ x: 288, y: 580 });
-  const fix = { x: 605, y: 760, width: 338, height: 90 };
-  const loop = boardRoute(start, fix, [start, end, fix]);
-  expect(loop.start.y).toBe(start.y + start.height);
+  expect(pass.start).toEqual({ x: 400, y: 616 });
+  expect(pass.end).toEqual({ x: 354, y: 616 });
+  const fix = { x: 660, y: 760, width: 246, height: 102 };
+  const loop = boardRoutes(
+    [
+      { id: "done", from: "review", to: "pass", kind: "sequence" },
+      { id: "loop", from: "review", to: "fix", kind: "repair" },
+    ],
+    new Map([
+      ["review", start],
+      ["pass", end],
+      ["fix", fix],
+    ]),
+  );
+  expect(loop.get("loop")!.start.y).toBe(start.y + start.height);
+  expect(loop.get("loop")!.end.x).toBe(fix.x);
   const positions = new Map([
     ["a", { x: 354, y: 136, width: 246, height: 140 }],
     ["b", { x: 353, y: 361, width: 248, height: 112 }],

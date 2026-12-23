@@ -291,11 +291,21 @@ export async function checkBoardWorkspace({
   const question = "Как агент собирает учебный трек?";
   const graph = await post("", { name: question, requestId: randomUUID() });
   const reference = { kind: "web", url: "https://example.org/source-canary", date: "2026-02-01" };
+  const guide = {
+    kind: "git",
+    repository: "startodel/startodel",
+    commit: "4b6cf64fef98dac1ea9c4190e569a3cad7ce9c62",
+    path: "packages/skills/skills/startodel-build-track/SKILL.md",
+    line: 23,
+  };
   const content = (label, explanation, kind = "editorial") => ({
     label,
     explanation,
-    presenterNote: "Private note canary",
-    evidence: kind === "editorial" ? { kind } : { kind, source: reference },
+    ...(kind === "instruction" ? { presenterNote: "Private note canary" } : {}),
+    evidence:
+      kind === "editorial"
+        ? { kind }
+        : { kind, source: kind === "instruction" ? guide : reference },
   });
   const card = (id, kind, x, y, label, explanation, evidence) => ({
     op: "addNode",
@@ -320,115 +330,115 @@ export async function checkBoardWorkspace({
     card(
       "goal",
       "question",
-      20,
-      142,
+      12,
+      134,
       "Цель ученика",
-      "Что нужно уметь?\nКакой результат ученик сможет показать сам? Например, объяснить порядок вывода в Node.js.",
+      "Чему научимся?\nКакой результат ученик сможет показать сам? Например, объяснить порядок вывода в Node.js.",
     ),
     card(
       "sources",
       "source",
-      354,
-      136,
+      334,
+      133,
       "Источники",
-      "Сверить факты и версию\nНа чём основано объяснение? Для Node.js можно сверить документацию с кодом или заметками к выпуску.",
+      "Документация и версии\nНа чём основано объяснение? Для Node.js сверим документацию с кодом или заметками к выпуску.\nДо составления плана агент проверяет утверждения и записывает для каждого ссылку и версию. Источники зависят от предмета.",
       "instruction",
     ),
     card(
       "repo",
       "note",
-      353,
-      361,
+      327,
+      343,
       "Репозиторий",
-      "От вызова до теста\nУченик изучает конкретный проект? Тогда агент фиксирует коммит и прослеживает один вызов до теста.",
+      "Коммит, вызов и тест\nРазбираем конкретный проект? Зафиксируем коммит и проследим один вызов от входа до теста.",
       "observation",
     ),
     card(
       "plan",
       "step",
-      683,
-      140,
+      653,
+      131,
       "План трека",
-      "Связать темы по порядку\nЧто нужно знать раньше? Сначала стоит показать, когда заканчивается синхронный код.",
+      "Темы и связи между ними\nЧто нужно знать раньше? До разбора таймера покажем, когда заканчивается синхронный код.",
     ),
     card(
       "lang",
       "note",
-      683,
-      361,
-      "Перевод",
-      "По согласованию\nПока ученик решает, нужен ли перевод, агент пишет уроки на основном языке.",
+      651,
+      343,
+      "Языки",
+      "Перевод по согласованию\nПока ученик решает, нужен ли перевод, агент пишет уроки на основном языке.",
     ),
     card(
       "lessons",
       "finding",
-      1012,
-      140,
+      981,
+      132,
       "Уроки",
-      "Объяснить на примере\nЕсли поменять строки местами, что изменится в выводе и почему?",
+      "Пример и новый случай\nПокажем, что вывел код. А если поменять строки местами, что изменится и почему?",
     ),
     card(
       "task",
       "note",
-      1012,
-      361,
+      986,
+      343,
       "Практика",
       "Отдельное задание\nА если пропустить задание? Следующий урок всё равно должен быть понятен.",
     ),
     card(
       "pre",
       "step",
-      1045,
-      548,
+      1061,
+      546,
       "Сверка с планом",
       "Все цели раскрыты?\nМожно заполнить все темы и всё же упустить главное. Где ученик сам объясняет результат?",
     ),
     card(
       "cold",
       "step",
-      788,
-      548,
+      796,
+      546,
       "Холодный аудит",
-      "Без готовых ответов\nОтветы скрыты. Условие изменилось. Можно ли объяснить результат, опираясь на пройденное?",
+      "Читаем без ответов\nСпрячем ответы и изменим условие. Можно ли объяснить результат, опираясь на пройденное?",
     ),
     card(
       "rubric",
       "step",
-      530,
-      548,
+      537,
+      546,
       "Оценка уроков",
-      "По пяти критериям\nЗа что поставлена оценка? Какой фрагмент урока её подтверждает?",
+      "Пять критериев\nЗа что поставлена оценка? Укажем конкретный фрагмент урока и покажем, что он объясняет.",
     ),
     card(
       "checks",
       "decision",
-      272,
-      548,
+      279,
+      546,
       "Проверки",
-      "Структура, код, задания\nПрограмма выдаёт верный ответ. Достаточно ли этого, чтобы понять её работу?",
+      "Структура и код\nПрограмма выдаёт верный ответ. Достаточно ли этого, чтобы понять её работу?",
     ),
     card(
       "repair",
       "note",
-      479,
-      756,
+      519,
+      754,
       "Исправления",
-      "Новый пример для аудита\nЕсли ученик споткнулся о таймер, возможно, пропуск был ещё в объяснении очередей.",
+      "Ищем причину\nЕсли ученик споткнулся о таймер, возможно, пропуск был ещё в объяснении очередей.",
     ),
     card(
       "ready",
       "outcome",
-      14,
-      548,
+      12,
+      554,
       "Трек готов",
-      "Доступ у автора\nКак понять, что трек готов? По каждой цели есть доказательства, проверки пройдены, пробелы устранены.",
+      "Только для автора\nКак понять, что трек готов? По каждой цели есть доказательства, проверки пройдены, пробелы устранены.",
     ),
     card(
       "example",
       "note",
-      14,
-      349,
-      "Почему таймер на 0 мс сработает последним?",
+      5,
+      323,
+      "Почему таймер с нулевой задержкой ждёт?",
       "Node.js · Event loop\nТаймер записан первым. Какая буква появится в консоли первой и почему?",
     ),
   ];
@@ -587,8 +597,8 @@ export async function checkBoardWorkspace({
   });
   assert.doesNotMatch(await ssr(graphPath), /source-canary|Private note canary/);
   const pane = scene.locator(".vue-flow__transformationpane");
-  const settled = async () =>
-    pane.evaluate(
+  const settled = async (element = pane) =>
+    element.evaluate(
       (el) =>
         new Promise((resolve) => {
           let transform = el.style.transform,
@@ -609,9 +619,17 @@ export async function checkBoardWorkspace({
     const detail = frame.locator(".s-work__detail.is-step");
     await detail.waitFor();
     assert.equal(await detail.locator("h2").innerText(), item.content.label);
+    const lines = item.content.explanation.split("\n");
+    if (lines.length > 1) {
+      const card = scene.locator(".s-board-node.is-selected");
+      assert((await card.textContent()).includes(lines.shift()));
+    }
     assert.equal(
-      await detail.locator(".s-work__explanation").textContent(),
-      item.content.explanation,
+      await detail
+        .locator(".s-inspector__lead,.s-inspector__body")
+        .allTextContents()
+        .then((parts) => parts.join("\n")),
+      lines.join("\n"),
     );
     assert.doesNotMatch(await detail.innerText(), /source-canary|Private note canary/);
     await settled();
@@ -637,7 +655,8 @@ export async function checkBoardWorkspace({
         box.x >= 0 &&
           box.y >= 68 &&
           box.x + box.width <= page.viewportSize().width + 1 &&
-          box.y + box.height <= note.y,
+          (box.y + box.height <= note.y ||
+            (box.x + box.width <= note.x && box.y + box.height <= page.viewportSize().height - 74)),
         JSON.stringify({ id, box, note }),
       );
     }
@@ -691,13 +710,17 @@ export async function checkBoardWorkspace({
       assert.equal(await scene.locator(".as-heading strong").innerText(), question);
       assert.equal(await scene.locator(".s-board-node__kind").count(), 0);
       assert.equal(await scene.evaluate((el) => el.getBoundingClientRect().top), 0);
+      // Glyphs can extend beyond the line box by a couple of pixels.
       assert(
         await scene
           .locator(".as-example strong")
-          .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+          .evaluate(
+            (el) =>
+              el.scrollHeight - el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) / 4,
+          ),
       );
       const caption = scene.locator(".as-example .s-board-node__caption");
-      assert.equal(await caption.innerText(), "Node.js · Event loop");
+      assert.equal((await caption.textContent()).trim(), "Node.js · Event loop");
       assert(await caption.evaluate((el) => el.clientHeight >= 16));
       assert.equal(await language.count(), 1);
       assert.equal(await language.textContent(), lang);
@@ -705,29 +728,58 @@ export async function checkBoardWorkspace({
       assert.equal(await account.innerText(), "МО");
       assert.equal(await account.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
       await screen("editor-" + version);
-      if (lang === "ru" && (width === 360 || (width === 1404 && theme === "light"))) {
-        const beforeMenu = await camera();
-        await language.press("ArrowDown");
-        await menu.waitFor();
-        assert.equal(await menu.getByRole("menuitem").count(), 2);
-        const bounds = await menu.boundingBox();
-        assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("ArrowRight");
-        await screen("language-" + version);
+      if (lang === "ru" && width >= 936) {
+        const manual = frame.locator(".s-work__detail.is-manual");
+        const initial = await settled();
+        await scene.locator(".as-folder").click();
+        await manual.locator(".s-inspector__source").waitFor();
+        await settled();
+        assert.equal(await manual.locator("h2").innerText(), "Источники");
+        assert.equal(await scene.locator(".s-board-edge.is-active").count(), 3);
+        assert.match(await manual.innerText(), /На чём основано объяснение/);
+        assert.match(await manual.innerText(), /До составления плана/);
+        assert.match(await manual.innerText(), /SKILL.md · 23 · 4b6cf64/);
+        assert.doesNotMatch(await manual.innerText(), /Private note canary|source-canary/);
+        const box = await scene.locator(".as-folder").boundingBox();
+        assert(box.x + box.width <= (await manual.boundingBox()).x);
+        await screen("clicked-card-" + version);
+        await manual.locator(".s-inspector__source summary").press("Enter");
+        await manual.getByText(guide.commit, { exact: true }).waitFor();
+        await manual.locator(".s-inspector__source summary").press("Enter");
+        await manual.getByText(/Связи на доске/).press("Enter");
+        await manual
+          .locator(".s-inspector__links button")
+          .filter({ hasText: "Цель ученика" })
+          .press("Enter");
+        await manual.getByRole("heading", { name: "Цель ученика → Источники" }).waitFor();
+        await manual
+          .locator(".s-inspector__links button")
+          .filter({ hasText: "Цель ученика" })
+          .press("Enter");
+        await manual.getByRole("heading", { name: "Цель ученика" }).waitFor();
         await page.keyboard.press("Escape");
-        await menu.waitFor({ state: "hidden" });
-        assert(await language.evaluate((el) => el === document.activeElement));
-        assert.equal(await frame.locator(".s-work__detail").count(), 0);
-        assert.equal(await camera(), beforeMenu);
-        await button(copy.nav.account).press("Enter");
-        const identity = page.locator(".s-account__identity");
-        await identity.waitFor();
-        assert.match(await identity.innerText(), /Мария Орлова/);
-        assert.match(await identity.innerText(), /@board-owner/);
-        await screen("profile-" + version);
+        assert.equal(await settled(), initial);
+        const path = scene
+          .getByRole("button", { name: /^Какие факты нужны/ })
+          .locator(".s-board-edge__line");
+        const point = await path.evaluate((line) => {
+          const middle = line
+            .getPointAtLength(line.getTotalLength() / 2)
+            .matrixTransform(line.getScreenCTM());
+          return { x: middle.x, y: middle.y };
+        });
+        await page.mouse.click(point.x, point.y);
+        await scene.locator(".s-board-edge.is-selected").waitFor();
+        await manual.getByRole("heading", { name: "Цель ученика → Источники" }).waitFor();
+
+        assert.match(await manual.innerText(), /Цель определяет/);
+        assert.equal(await manual.locator(".s-inspector__links button").count(), 2);
+        await screen("clicked-edge-" + version);
+        await button(copy.boards.close).click();
+        await scene.locator(".as-pages").click();
+        await frame.locator(".is-manual.is-west").waitFor();
         await page.keyboard.press("Escape");
-        await identity.waitFor({ state: "hidden" });
+        assert.equal(await settled(), initial);
       }
       assert.equal(
         await frame.getByRole("button", { name: /^(Эфир|Present|Exit presentation)$/ }).count(),
@@ -746,7 +798,7 @@ export async function checkBoardWorkspace({
         const counter = frame.locator(".s-work__steps");
         const note = frame.locator(".s-work__detail.is-step");
         assert.match(await counter.innerText(), /1 \/ 18/);
-        assert.match(await note.innerText(), /Кто будет учиться/);
+        assert.match(await note.innerText(), /Кто будет учиться/i);
         const samples = await page.evaluate(() => new Set(window.cameraFrames).size);
         if (theme === "dark") assert(samples <= 1, "Reduced motion changes the camera immediately");
         else assert(samples > 1, "The camera has intermediate positions");
@@ -755,7 +807,7 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("ArrowRight");
         await checkStep(cards[1]);
         assert.match(await counter.innerText(), /2 \/ 18/);
-        assert.match(await note.innerText(), /Какой результат он покажет/);
+        assert.match(await note.innerText(), /Какой результат он покажет/i);
         assert.equal(await camera(), first);
         await screen("step-" + version);
         await page.keyboard.press("ArrowRight");
@@ -765,7 +817,7 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("ArrowLeft");
         await checkStep(cards[1]);
         assert.match(await counter.innerText(), /2 \/ 18/);
-        assert.match(await note.innerText(), /Какой результат он покажет/);
+        assert.match(await note.innerText(), /Какой результат он покажет/i);
         assert.equal(await camera(), first);
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowRight");
@@ -784,6 +836,31 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("Escape");
         assert.equal(await settled(), original);
         assert.equal(await scene.locator(".is-selected").count(), 0);
+      }
+      if (lang === "ru" && (width === 360 || (width === 1404 && theme === "light"))) {
+        const beforeMenu = await camera();
+        await language.press("ArrowDown");
+        await menu.waitFor();
+        assert.equal(await menu.getByRole("menuitem").count(), 2);
+        const bounds = await menu.boundingBox();
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
+        await page.keyboard.press("ArrowDown");
+        await page.keyboard.press("ArrowRight");
+        await screen("language-" + version);
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "hidden" });
+        // Reka restores focus after the menu has been unmounted.
+        await frame.locator(".s-lang__trigger:focus").waitFor();
+        assert.equal(await frame.locator(".s-work__detail").count(), 0);
+        assert.equal(await camera(), beforeMenu);
+        await button(copy.nav.account).press("Enter");
+        const identity = page.locator(".s-account__identity");
+        await identity.waitFor();
+        assert.match(await identity.innerText(), /Мария Орлова/);
+        assert.match(await identity.innerText(), /@board-owner/);
+        await screen("profile-" + version);
+        await page.keyboard.press("Escape");
+        await identity.waitFor({ state: "hidden" });
       }
       if (width === 360) {
         // A text glyph can extend a few pixels beyond its CSS line box.
@@ -816,7 +893,8 @@ export async function checkBoardWorkspace({
       if (lang === "ru" && width === 1404 && theme === "light") {
         await button(copy.boards.repair).click();
         assert.equal(await scene.locator(".s-board-edge.is-active").count(), 2);
-        await button(copy.boards.all).click();
+        await button(copy.boards.repair).click();
+        assert.equal(await scene.locator(".s-board-edge.is-active").count(), 0);
         const fullMap = await camera();
         await scene.locator(".as-goal").click();
         await button(copy.boards.steps).waitFor();
@@ -842,7 +920,7 @@ export async function checkBoardWorkspace({
         await button(copy.boards.close).click();
         assert.equal(await settled(), fullMap);
         await scene.locator(".s-board-node.is-source").click();
-        await button(copy.boards.inspect).click();
+        await button(copy.boards.privateNote).click();
         await page.getByText("Private note canary").waitFor();
         assert.doesNotMatch(await scene.innerText(), /source-canary|Private note canary/);
         await button(copy.boards.close).click();
@@ -860,6 +938,144 @@ export async function checkBoardWorkspace({
       }
     }
   }
+  // A manual inspection during a step keeps the route position and the
+  // original camera. Exercise the actual coordinates, not rounded zoom text.
+  async function detour(tab, touch = false) {
+    const map = tab.locator(".s-board-scene");
+    const viewport = () => settled(map.locator(".vue-flow__transformationpane"));
+    const action = (name) => tab.getByRole("button", { name, exact: true });
+    const activate = (el) => (touch ? el.tap() : el.click());
+    const step = tab.locator(".s-work__detail.is-step");
+    const manual = tab.locator(".s-work__detail.is-manual");
+    const counter = tab.locator(".s-work__steps");
+    await tab.goto(origin + "/ru/dashboard");
+    await tab.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+    await activate(
+      tab.locator(touch ? ".s-topbar" : ".s-rail__nav").getByRole("link", { name: ru.boards.mine }),
+    );
+    await activate(tab.locator(".s-boards__link[href='/ru" + graphPath + "']"));
+    const source = map.locator(".as-folder");
+    await source.waitFor();
+    const initial = await viewport();
+    const right = () =>
+      touch ? activate(action(ru.boards.nextStep)) : tab.keyboard.press("ArrowRight");
+    async function inspectSource() {
+      await activate(source);
+      await manual.getByRole("heading", { name: "Источники" }).waitFor();
+      await manual.locator(".s-inspector__source").waitFor();
+      await viewport();
+      const box = await source.boundingBox();
+      const panel = await manual.boundingBox();
+      assert(
+        box.y + box.height <= panel.y ||
+          box.x + box.width <= panel.x ||
+          box.x >= panel.x + panel.width,
+      );
+    }
+    await right();
+    await step.waitFor();
+    assert.notEqual(await viewport(), initial);
+    await inspectSource();
+    assert.match(await counter.innerText(), /1 \/ 18/);
+    await tab.keyboard.press("Escape");
+    await manual.waitFor({ state: "hidden" });
+    assert.equal(await viewport(), initial);
+    await activate(action(ru.board.zoomIn));
+    if (!touch) {
+      const zoomed = await viewport();
+      // Pick actual empty canvas. A fixed point can hit a card at the
+      // new zoom and exercise drag auto-pan instead of panning the map.
+      const gap = await map.locator(".vue-flow__pane").evaluate((el) => {
+        for (let y = 160; y < innerHeight - 150; y += 24) {
+          for (let x = 90; x < innerWidth - 150; x += 24) {
+            if (document.elementFromPoint(x, y) === el) return { x, y };
+          }
+        }
+      });
+      assert(gap);
+      await tab.mouse.move(gap.x, gap.y);
+      await tab.mouse.down();
+      await tab.mouse.move(gap.x + 33, gap.y + 36, { steps: 8 });
+      await tab.mouse.up();
+      assert.notEqual(await viewport(), zoomed);
+      assert.equal((await read(graph.id)).revision, 2);
+    }
+    const custom = await viewport();
+    assert.notEqual(custom, initial);
+    await right();
+    await step.waitFor();
+    await viewport();
+    await inspectSource();
+    await right();
+    await step.waitFor();
+    assert.match(await counter.innerText(), /2 \/ 18/);
+    assert.match(await step.innerText(), /КАКОЙ РЕЗУЛЬТАТ ОН ПОКАЖЕТ/i);
+    await viewport();
+    await inspectSource();
+    if (touch) await activate(action(ru.boards.overview));
+    else await tab.keyboard.press("Escape");
+    await manual.waitFor({ state: "hidden" });
+    assert.equal(await viewport(), custom);
+    const switchTo = async (target) => {
+      await activate(action(ru.boards.switch));
+      await activate(tab.locator(".s-work__picker a[href='/ru/boards/" + target + "']"));
+      await tab.waitForURL(origin + "/ru/boards/" + target);
+    };
+    await switchTo(other.id);
+    await action(ru.boards.first).waitFor();
+    await switchTo(graph.id);
+    await source.waitFor();
+    assert.equal(await viewport(), custom);
+    await tab.reload();
+    await source.waitFor();
+    assert.equal(await viewport(), custom);
+    assert.equal(await tab.locator(".s-work__detail").count(), 0);
+  }
+  for (const [width, height] of [
+    [936, 720],
+    [1404, 1080],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+    await detour(page);
+  }
+  const phone = await page
+    .context()
+    .browser()
+    .newContext({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+      storageState: await page.context().storageState(),
+    });
+  try {
+    const tab = await phone.newPage();
+    tab.setDefaultTimeout(7500);
+    await localRequests(tab);
+    await detour(tab, true);
+  } finally {
+    await phone.close();
+  }
+  // A real drag near the edge also pans the map. The new camera must
+  // survive step entry and exit even though the user did not drag the pane.
+  const beforeAutoPan = await settled();
+  const moving = await scene.locator(".as-folder").boundingBox();
+  await page.mouse.move(Math.min(moving.x + 20, page.viewportSize().width - 20), moving.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(page.viewportSize().width - 5, moving.y + 64, { steps: 5 });
+  await page.waitForFunction(
+    (initial) =>
+      document.querySelector(".vue-flow__transformationpane")?.style.transform !== initial,
+    beforeAutoPan,
+  );
+  await page.mouse.up();
+  await status();
+  assert.equal((await read(graph.id)).revision, 3);
+  const dragged = await settled();
+  await page.keyboard.press("ArrowRight");
+  await frame.locator(".s-work__detail.is-step").waitFor();
+  await settled();
+  await page.keyboard.press("Escape");
+  assert.equal(await settled(), dragged);
   for (let i = 0; i < 21; i++) await post("", { name: "Одно название", requestId: randomUUID() });
   await visit("/boards");
   await button(en.boards.more).click();

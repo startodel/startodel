@@ -1106,6 +1106,14 @@
     "blocked": "blocked"
   },
   "boards": {
+    "question": "Question",
+    "step": "Step",
+    "decision": "Decision",
+    "source": "Source",
+    "finding": "Finding",
+    "outcome": "Outcome",
+    "connections": "Connections on this board",
+    "privateNote": "Private note",
     "mine": "My boards",
     "intro": "Only visible to you",
     "details": "Details",
@@ -1146,8 +1154,6 @@
     "first": "Add the first note",
     "noRoom": "Pan back to the board before adding a note.",
     "close": "Close details",
-    "inspect": "Source and notes",
-    "noDetails": "No source or notes yet.",
     "outline": "Board outline",
     "steps": "Step by step",
     "cards": "Cards and connections"

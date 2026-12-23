@@ -86,7 +86,6 @@ const positions = computed(
         const box = shape && {
           width: shape.width,
           height: shape.height,
-          radius: shape.stop ? (shape.role === "decision" ? 44 : 30) : undefined,
         };
         return [id, { x: n.position.x, y: n.position.y, ...box }] as const;
       }),
@@ -94,8 +93,10 @@ const positions = computed(
 );
 const routes = computed(() => boardRoutes(props.edges, positions.value));
 function release({ node }: NodeDragEvent) {
-  if (!props.readonly)
-    emit("move", node.data.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) });
+  if (props.readonly) return;
+  // A card held at the viewport edge can pan the map during its drag.
+  if (store.value) emit("viewport", store.value.getViewport());
+  emit("move", node.data.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) });
 }
 function nudge(event: KeyboardEvent, item: BoardItem) {
   if (props.readonly || !event.shiftKey) return;
@@ -111,6 +112,22 @@ function nudge(event: KeyboardEvent, item: BoardItem) {
   event.stopPropagation();
   emit("move", item.id, { x: item.position.x + delta[0]!, y: item.position.y + delta[1]! });
 }
+// Vue Flow emits viewport-change-end only for direct gestures. For
+// programmatic transitions remember the destination, never a tween frame.
+function setCamera(
+  flow: VueFlowStore,
+  target: BoardPoint & { zoom: number },
+  motion: { duration: number; interpolate?: "linear" },
+) {
+  emit("viewport", target);
+  void flow.setViewport(target, motion);
+}
+function changeZoom(direction: "zoomIn" | "zoomOut") {
+  const flow = store.value;
+  if (!flow) return;
+  void flow[direction]({ duration: 0 });
+  emit("viewport", flow.getViewport());
+}
 function focusItem(event: FocusEvent, { position, id }: BoardItem) {
   const { width, height } = sizeOf(id);
   if (!(event.target instanceof Element) || !event.target.matches(":focus-visible")) return;
@@ -125,8 +142,10 @@ function focusItem(event: FocusEvent, { position, id }: BoardItem) {
     top < (props.workspace ? 86 : 8) ||
     left + width * zoom > size.width - 8 ||
     top + height * zoom > size.height - 64
-  )
+  ) {
     void flow.setCenter(position.x + width / 2, position.y + height / 2, { zoom, duration: 0 });
+    emit("viewport", flow.getViewport());
+  }
 }
 function fit(initial = false) {
   const flow = store.value;
@@ -148,7 +167,8 @@ function fit(initial = false) {
   const start = items[0]!.position;
   // Leave the outside turn and the offsets of stacked pages inside the view.
   const margin = props.workspace && props.edges.length && !small ? 14 * zoom : 0;
-  void flow.setViewport(
+  setCamera(
+    flow,
     {
       x:
         w * zoom > room.width
@@ -163,8 +183,8 @@ function fit(initial = false) {
     { duration: 0 },
   );
 }
-// Only explicit step navigation changes the camera. Ordinary selections,
-// remounts and document refreshes retain the local viewport.
+// A step frames its target in the space beside or above the explanation.
+// The caller can also reveal an inspected target or restore the overview.
 watch(
   () => props.cameraRequest,
   (request) => {
@@ -177,7 +197,7 @@ watch(
       interpolate: "linear" as const,
     };
     if (!("targetId" in request)) {
-      if (request.restore) void flow.setViewport(request.restore, motion);
+      if (request.restore) setCamera(flow, request.restore, motion);
       else fit();
       return;
     }
@@ -193,17 +213,30 @@ watch(
     const room = flow.dimensions.value;
     const narrow = room.width <= 784;
     const topInset = narrow ? 114 : 90;
-    const availableWidth = room.width - (narrow ? 32 : 96);
+    const availableWidth = room.width - request.right - (narrow ? 32 : 64);
     const availableHeight = room.height - topInset - request.bottom;
     const zoom = Math.max(0.15, Math.min(1.24, availableWidth / width, availableHeight / height));
-    void flow.setViewport(
+    // Keep context on the Board side of an outer target. This avoids a
+    // large empty band when the first or last row is in focus.
+    const spare = Math.max(0, availableHeight - height * zoom);
+    const above = (top - Math.min(...props.nodes.map((item) => item.position.y))) * zoom;
+    const below =
+      (Math.max(...props.nodes.map((item) => item.position.y + sizeOf(item.id).height)) -
+        top -
+        height) *
+      zoom;
+    const offset = Math.max(
+      spare * 0.25,
+      Math.min(
+        spare * 0.75,
+        spare / 2 + Math.max(0, spare / 2 - below) - Math.max(0, spare / 2 - above),
+      ),
+    );
+    setCamera(
+      flow,
       {
-        x: room.width / 2 - (left + width / 2) * zoom,
-        y:
-          topInset +
-          availableHeight -
-          Math.min(20, Math.max(0, availableHeight - height * zoom) / 2) -
-          (top + height) * zoom,
+        x: (room.width - request.right) / 2 - (left + width / 2) * zoom,
+        y: topInset + offset - top * zoom,
         zoom,
       },
       motion,
@@ -242,7 +275,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :min-zoom="0.15"
     :max-zoom="3"
     @pane-ready="store = $event"
-    @viewport-change="placed && emit('viewport', $event)"
+    @viewport-change-end="placed && emit('viewport', $event)"
     @node-drag-stop="release"
   >
     <template #node-item="{ data }">
@@ -264,7 +297,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         v-if="routes.has(data.id)"
         :edge="data"
         :workspace="workspace"
-        :start-stop="shapes?.get(data.from)?.stop"
+        :origin="shapes?.get(data.from)?.role"
         :destination="shapes?.get(data.to)?.role"
         :quiet="workspace && (stepping || path.size > 0) && !path.has(data.id)"
         :route="routes.get(data.id)!"
@@ -277,8 +310,8 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <UiZoomControls
         :zoom="zoom"
         :fit-label="$t('board.fit')"
-        @zoom-out="store?.zoomOut({ duration: 0 })"
-        @zoom-in="store?.zoomIn({ duration: 0 })"
+        @zoom-out="changeZoom('zoomOut')"
+        @zoom-in="changeZoom('zoomIn')"
         @fit="fit()"
       />
     </Panel>
@@ -310,7 +343,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
   mask-image: linear-gradient(transparent 62px, black 86px);
 }
 .s-root .s-board-scene.is-stepping .is-quiet:not(.is-selected, :hover, :focus-visible) {
-  opacity: 0.18;
+  opacity: 0.47;
 }
 @media (prefers-reduced-motion: no-preference) {
   .s-root .s-board-scene.is-stepping :is(.s-board-node, .s-board-edge) {

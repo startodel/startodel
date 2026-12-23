@@ -359,6 +359,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackProgramme: "UiTrackOverview",
     UiTrackPracticeRows: "UiTrackPractice",
     UiTrackTrace: "UiTrackMap",
+    UiBoardInspector: "UiBoardWorkspace",
     UiBoardNode: "UiBoardCanvas",
     UiBoardEdge: "UiBoardCanvas",
     // The column of Blocks with the parts list beside it.

@@ -13,6 +13,8 @@ defineEmits<{ select: [] }>();
 // always show the complete explanation, including subsequent paragraphs.
 const caption = computed(() => props.item.content.explanation.split(/\r?\n/, 1)[0]);
 const symbols: Record<string, IconName> = {
+  goal: "goal",
+  plan: "track",
   folder: "search",
   pages: "lesson",
   list: "list",
@@ -23,7 +25,7 @@ const symbols: Record<string, IconName> = {
   repair: "review",
   parallel: "globe",
   conditional: "exercise",
-  example: "code",
+  example: "terminal",
   heading: "comment",
 };
 </script>
@@ -37,7 +39,6 @@ const symbols: Record<string, IconName> = {
       {
         'is-selected': selected,
         'is-active': active,
-        'is-stop': shape?.stop,
         'is-quiet': quiet,
         'is-workspace': shape,
       },
@@ -47,40 +48,49 @@ const symbols: Record<string, IconName> = {
     @click="$emit('select')"
   >
     <template v-if="shape">
+      <!-- Paper silhouettes share the footprint used to attach connections. -->
       <svg
-        v-if="shape.role === 'goal'"
+        v-if="shape.role === 'folder'"
+        class="s-board-node__face"
         aria-hidden="true"
-        class="s-board-node__target"
-        viewBox="0 0 52 52"
-      >
-        <circle cx="25" cy="27" r="21" />
-        <circle cx="25" cy="27" r="13" />
-        <circle cx="25" cy="27" r="4" fill="currentColor" />
-        <path d="M25 27L47 5H40M47 5V12" />
-      </svg>
-      <svg
-        v-else-if="shape.role === 'plan'"
-        aria-hidden="true"
-        class="s-board-node__plan"
-        viewBox="0 0 128 34"
+        viewBox="0 0 244 126"
       >
         <path
-          d="M9 17H23C40 17 34 6 53 6H73C92 6 89 17 105 17H119M23 17C40 17 34 28 53 28H73C92 28 89 17 105 17"
+          class="s-board-node__tab"
+          d="M1 22V7Q1 -6 15 -6H77Q84 -6 89 0L102 13H229Q243 13 243 28V104H1Z"
         />
-        <circle cx="9" cy="17" r="5" />
-        <circle cx="62" cy="6" r="5" />
-        <circle cx="62" cy="28" r="5" />
-        <circle cx="119" cy="17" r="5" fill="currentColor" />
+        <rect x="1" y="12" width="242" height="114" rx="14" />
+      </svg>
+      <svg
+        v-else-if="shape.role === 'list'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        viewBox="0 0 224 132"
+      >
+        <path d="M15 1H209Q223 1 223 15V118C151 94 77 154 1 119V15Q1 1 15 1Z" />
+      </svg>
+      <svg
+        v-else-if="shape.role === 'decision'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        viewBox="0 0 206 132"
+      >
+        <path
+          d="M31 1H175Q182 1 185 9L204 59Q207 66 204 73L185 123Q182 131 175 131H31Q24 131 21 123L2 73Q-1 66 2 59L21 9Q24 1 31 1Z"
+        />
       </svg>
       <span
-        v-else-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
+        v-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
         class="s-board-node__caption"
       >
         <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
         {{ shape.caption ?? caption }}
       </span>
       <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
-        <UiIcon :name="symbols[shape.role]!" :size="26" />
+        <UiIcon
+          :name="symbols[shape.role]!"
+          :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
+        />
       </span>
       <span class="s-board-node__copy">
         <strong>{{ item.content.label }}</strong>
@@ -148,7 +158,7 @@ const symbols: Record<string, IconName> = {
   z-index: -1;
 }
 .s-board-node:not(.is-note, .is-workspace)::before,
-.is-workspace:is(.as-goal, .as-plan, .as-folder, .as-pages)::before {
+.is-workspace:not(.as-heading, .as-note, .as-list, .as-folder, .as-decision)::before {
   content: "";
 }
 .s-board-node__copy {
@@ -269,34 +279,43 @@ const symbols: Record<string, IconName> = {
   outline: 3px solid var(--s-stone);
   outline-offset: 6px;
 }
+
 .is-workspace {
-  --s-board-title: 25px;
+  --s-board-title: 24px;
   flex-direction: column;
-  gap: 6px;
-  padding: 0;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 16px;
+}
+.is-workspace::before {
+  border-width: 1.35px;
+  box-shadow: var(--s-shadow-lift);
 }
 .is-quiet:not(:focus-visible, :hover, .is-selected) {
   opacity: 0.6;
 }
 .is-workspace strong {
-  font-weight: 635;
-  line-height: 1.25;
-  letter-spacing: -0.033em;
-}
-.is-workspace .s-board-node__copy {
-  gap: 5px;
-}
-.s-board-node__sub {
-  color: var(--s-muted);
-  font: 430 17px/1.4 var(--s-font-read);
-  letter-spacing: -0.018em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.032em;
 }
 .is-workspace .s-board-node__copy {
   max-width: 100%;
   grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.s-board-node__sub {
+  color: var(--s-muted);
+  font: 445 16px/1.32 var(--s-font-read);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-board-node__symbol {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
 }
 .s-board-node__caption,
 .s-board-node__action {
@@ -304,58 +323,40 @@ const symbols: Record<string, IconName> = {
   align-items: center;
   gap: 7px;
   color: var(--accent);
-  font: 520 12px/1.4 var(--s-font-mono);
+  font: 560 12px/1.4 var(--s-font-mono);
   letter-spacing: 0.024em;
   max-width: 100%;
   max-height: 2.8em;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+.s-board-node__caption {
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
 .as-heading,
 .as-example,
 .as-note {
-  --accent: var(--s-copper);
   text-align: left;
   align-items: flex-start;
-  gap: 10px;
 }
 .as-heading {
-  --s-board-title: 41px;
+  --s-board-title: 39px;
+  --accent: var(--s-copper);
   justify-content: flex-start;
   border-radius: 0;
+  gap: 8px;
+  padding: 0;
 }
 .as-heading .s-board-node__caption {
   font-size: 13px;
+  letter-spacing: 0.055em;
 }
 .as-heading strong {
-  font-weight: 620;
-  letter-spacing: -0.039em;
+  font-weight: 640;
+  line-height: 1.25;
+  letter-spacing: -0.036em;
   -webkit-line-clamp: 1;
-}
-.as-example,
-.as-note {
-  --s-board-title: 23px;
-  padding-left: 12px;
-}
-.as-example strong,
-.as-note strong {
-  font-weight: 550;
-  font-style: italic;
-  line-height: 1.35;
-  letter-spacing: -0.026em;
-}
-.as-example strong {
-  -webkit-line-clamp: 3;
-}
-.as-example {
-  padding-top: 6px;
-  gap: 6px;
-}
-.s-board-node__caption {
-  flex-shrink: 0;
-}
-.as-example .s-board-node__copy {
-  gap: 0;
 }
 @media (width <= 44rem) {
   .as-heading {
@@ -366,11 +367,14 @@ const symbols: Record<string, IconName> = {
     -webkit-line-clamp: 2;
   }
 }
-.s-board-node__action {
-  color: var(--s-stone);
-  font-weight: 485;
-  font-size: 13px;
-  margin-top: 5px;
+.as-note {
+  --s-board-title: 23px;
+}
+.as-note strong {
+  font-weight: 550;
+  font-style: italic;
+  line-height: 1.35;
+  letter-spacing: -0.026em;
 }
 .as-note .s-board-node__sub {
   white-space: normal;
@@ -380,148 +384,146 @@ const symbols: Record<string, IconName> = {
   overflow-wrap: anywhere;
 }
 .as-goal,
-.as-repair {
-  flex-direction: row;
-  gap: 14px;
-  text-align: left;
+.as-outcome,
+.as-repair,
+.as-parallel {
+  border-radius: var(--s-radius-pill);
 }
 .as-goal {
-  --paper: var(--s-solid);
-  --rule: transparent;
-  border-radius: 64px 18px 18px 64px;
-  color: var(--s-on-solid);
-  padding: 0 12px 0 22px;
+  --paper: var(--s-selected);
+  --accent: var(--s-copper);
 }
-.as-goal::before {
-  box-shadow: var(--s-shadow-lift);
+.as-outcome {
+  --paper: var(--s-success);
+  --accent: var(--s-sage);
 }
-.as-goal .s-board-node__sub {
-  color: inherit;
-  font-size: 16px;
+.as-goal::before,
+.as-outcome::before {
+  border: 2px solid var(--accent);
 }
-.s-board-node__target,
-.s-board-node__plan {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.s-board-node__target {
-  width: 47px;
-  height: 47px;
-  color: light-dark(var(--s-mastery-2), var(--s-on-mastery-2));
-  stroke-width: 2.4;
-}
-.s-board-node__plan {
-  width: 112px;
-  color: var(--s-copper);
-  stroke-width: 2.1;
-  fill: var(--s-raised);
-}
-.s-board-node__symbol {
-  color: var(--accent);
-  display: grid;
-  place-items: center;
-  flex: none;
+.as-outcome .s-board-node__symbol {
+  width: 30px;
+  height: 30px;
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: 50%;
 }
 .as-folder,
 .as-conditional {
   --accent: var(--s-blue);
 }
-.as-parallel {
-  --accent: var(--s-plum);
-}
 .as-folder {
-  --paper: color-mix(in srgb, var(--accent) 5%, var(--s-raised));
-  --rule: color-mix(in srgb, var(--accent) 46%, var(--s-raised));
-  padding-top: 18px;
+  padding-top: 10px;
 }
-.as-folder::before {
-  top: 22px;
+.s-board-node__face {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--paper);
+  stroke: var(--rule);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 5px 5px color-mix(in srgb, var(--s-ink) 7%, transparent));
 }
-.as-folder::after {
-  content: "";
-  z-index: -2;
-  bottom: 50%;
-  background: color-mix(in srgb, var(--accent) 19%, var(--s-raised));
-  clip-path: polygon(0 0, 36% 0, 45% 28%, 100% 28%, 100% 100%, 0 100%);
-}
-.as-pages,
-.as-assessment,
-.as-review {
-  --accent: var(--s-leaf);
+.s-board-node__tab {
+  fill: color-mix(in srgb, var(--s-blue) 19%, var(--s-raised));
+  stroke: color-mix(in srgb, var(--s-blue) 35%, var(--s-raised));
 }
 .as-pages::before {
   box-shadow:
-    var(--s-shadow-contact),
+    var(--s-shadow-lift),
     5px -5px var(--paper),
     6px -6px var(--rule),
     11px -11px var(--paper),
     12px -12px var(--rule);
 }
-.is-stop {
-  justify-content: flex-start;
-  gap: 13px;
-  --s-board-title: 24px;
+.as-conditional::before {
+  border: 1.65px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--s-raised));
+  box-shadow: var(--s-shadow-contact);
 }
-.is-stop .s-board-node__symbol {
-  width: 60px;
-  height: 60px;
-  background: var(--s-surface);
-  border: 2.5px solid var(--accent);
-  border-radius: 50%;
+.as-parallel {
+  --accent: var(--s-plum);
+}
+.as-parallel::before {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--s-raised));
+  background: color-mix(in srgb, var(--accent) 6%, var(--s-raised));
+  box-shadow: var(--s-shadow-contact);
+}
+.as-list,
+.as-review,
+.as-assessment,
+.as-repair {
+  --s-board-title: 22px;
+}
+.as-list {
+  padding-bottom: 6px;
+}
+.as-review,
+.as-assessment {
+  --accent: var(--s-leaf);
 }
 .as-decision {
-  --accent: var(--s-ochre);
-}
-.as-decision .s-board-node__symbol {
-  position: relative;
-  width: 88px;
-  border: 0;
-  border-radius: 0;
-  clip-path: polygon(0 50%, 18% 0, 82% 0, 100% 50%, 82% 100%, 18% 100%);
-  background: var(--accent);
-}
-.as-decision .s-board-node__symbol::before {
-  content: "";
-  position: absolute;
-  inset: 2.6px 3px;
-  clip-path: inherit;
-  background: var(--s-warning);
-}
-.as-decision .s-icon {
-  z-index: 1;
-}
-.as-outcome {
-  --accent: var(--s-sage);
-}
-.as-outcome .s-board-node__symbol {
-  color: var(--s-success);
-  background: var(--accent);
-}
-.as-outcome strong {
-  color: var(--accent);
-  font-weight: 695;
+  --paper: var(--s-selected);
+  --rule: var(--s-stone);
+  padding-inline: 18px;
 }
 .as-repair {
   --accent: var(--s-oxide);
+  --paper: var(--s-error);
+  --rule: var(--accent);
+  gap: 5px;
 }
 .as-repair strong {
   color: var(--accent);
 }
-.as-repair .s-board-node__symbol {
-  width: 49px;
-  height: 49px;
-  border-radius: 50%;
-  background: var(--s-error);
+.as-repair .s-board-node__copy {
+  gap: 5px;
 }
-.is-workspace:is(.is-stop, .is-note):is(:hover, .is-selected) {
-  outline: 0;
+.as-repair::before {
+  box-shadow: none;
 }
-.is-workspace:is(.is-stop, .is-note):is(:hover, .is-selected) strong {
-  color: var(--s-copper);
-  text-decoration: underline;
-  text-underline-offset: 6px;
+.as-example {
+  --accent: var(--s-ochre);
+  --paper: var(--s-warning);
+  --s-board-title: 21px;
+  padding: 16px 21px;
+  gap: 9px;
+  border-radius: 6px;
+}
+.as-example::before {
+  box-shadow: none;
+  border: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 25px), calc(100% - 25px) 100%, 0 100%);
+}
+.as-example::after {
+  content: "";
+  inset: auto 0 0 auto;
+  width: 25px;
+  height: 25px;
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--s-gold) 25%, var(--s-warning));
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  border-radius: 5px 0 0;
+}
+.as-example strong {
+  font-weight: 560;
+  line-height: 1.3;
+  letter-spacing: -0.023em;
+  -webkit-line-clamp: 3;
+}
+.s-board-node__action {
+  font-weight: 510;
+  letter-spacing: normal;
+}
+.is-workspace:hover:not(.is-selected) {
+  outline-color: var(--s-stone);
+}
+.is-workspace.is-selected {
+  outline: 2.5px solid var(--s-copper);
+  outline-offset: 5px;
 }
 </style>

@@ -71,24 +71,74 @@ watch(
       }, 1800);
   },
 );
-const route = ref<"all" | "sequence" | "repair">("all");
+const route = ref<BoardScene["edges"][number]["kind"]>();
 const routes = computed(() =>
-  (["all", "sequence", "repair"] as const).filter(
-    (key) => key === "all" || props.scene.edges.some((e) => e.kind === key),
+  (["sequence", "conditional", "parallel", "repair"] as const).filter((key) =>
+    props.scene.edges.some((e) => e.kind === key),
   ),
 );
 const step = computed(() => props.scene.steps.findIndex((s) => s.id === view.value.focus?.stepId));
 const explanation = useTemplateRef("explanation");
-const currentStep = computed(() => props.scene.steps[step.value]);
-// A saved note, a move or a document refresh can change selection or remove
-// a step without going through the step controls.
+// An inspection is a detour from a saved step. Keep the step ID and the
+// pre-step viewport until the Owner explicitly returns to the overview.
+const currentStep = computed(() => {
+  const active = props.scene.steps[step.value];
+  return !view.value.focus?.inspecting && active?.targetId === view.value.selected
+    ? active
+    : undefined;
+});
+const west = ref(false);
+const captionShown = ref(false);
 watch(
-  [currentStep, () => view.value.selected],
-  ([active, id]) => {
-    if (view.value.focus && (!active || active.targetId !== id)) view.value.focus = undefined;
+  selected,
+  () => {
+    const node = stage.value?.querySelector(".s-board-node.is-selected");
+    const caption =
+      node?.querySelector(".s-board-node__sub") ?? node?.querySelector(".s-board-node__caption");
+    captionShown.value =
+      !!caption &&
+      caption.scrollWidth <= caption.clientWidth &&
+      caption.scrollHeight <= caption.clientHeight + 2;
   },
-  { immediate: true },
+  { flush: "post" },
 );
+const manual = computed(() => !!selected.value && !currentStep.value && !draft.value);
+async function placeInspector() {
+  const paper = explanation.value;
+  const room = stage.value?.getBoundingClientRect();
+  const anchor = stage.value?.querySelector(".s-board-scene .is-selected");
+  if (!room || !paper || !anchor) return;
+  const box = anchor.getBoundingClientRect();
+  west.value = box.left + box.width / 2 > room.left + room.width / 2;
+  await nextTick();
+  const camera = view.value.viewport;
+  if (!camera || !manual.value || paper !== explanation.value) return;
+  // Keep a visible target on the opposite side. A link inside the inspector
+  // can take the reader to a card outside the current viewport.
+  const bounds = paper.getBoundingClientRect();
+  const narrow = room.width <= 784;
+  const left = !narrow && west.value ? bounds.right + 16 : room.left + 12;
+  const right = !narrow && !west.value ? bounds.left - 16 : room.right - 12;
+  const top = room.top + (narrow ? 106 : 80);
+  // Reserve the sheet's maximum height up front so disclosing sources or
+  // opening connections never covers the selected card on touch screens.
+  const bottom = narrow
+    ? bounds.bottom -
+      Math.min(
+        room.height * (view.value.focus ? 0.44 : 0.6),
+        room.height - (view.value.focus ? 296 : 224),
+      ) -
+      12
+    : room.bottom - 76;
+  const shift = (lo: number, hi: number, start: number, end: number) =>
+    end - start > hi - lo
+      ? (lo + hi - start - end) / 2
+      : Math.max(lo - start, Math.min(0, hi - end));
+  const dx = shift(left, right, box.left, box.right);
+  const dy = shift(top, bottom, box.top, box.bottom);
+  if (dx || dy)
+    cameraRequest.value = { restore: { x: camera.x + dx, y: camera.y + dy, zoom: camera.zoom } };
+}
 // Follow only an explicit connection between consecutive targets. An edge
 // step always frames its own two endpoints, including reverse and repair edges.
 const connection = computed(() => {
@@ -109,20 +159,16 @@ const connection = computed(() => {
     if (adjacent) return adjacent;
   }
 });
-const activePath = computed(() =>
-  currentStep.value
-    ? connection.value
-      ? [connection.value.id]
-      : []
-    : props.scene.edges.filter((edge) => edge.kind === route.value).map((edge) => edge.id),
-);
-const endpoints = computed(() => {
-  const edge = connection.value;
-  return edge && currentStep.value?.targetId === edge.id
-    ? [edge.from, edge.to]
-        .map((id) => props.scene.nodes.find((n) => n.id === id)?.content.label)
-        .join(" → ")
-    : undefined;
+const activePath = computed(() => {
+  if (currentStep.value) return connection.value ? [connection.value.id] : [];
+  const target = selected.value;
+  return props.scene.edges
+    .filter((edge) =>
+      target
+        ? edge.id === target.id || edge.from === target.id || edge.to === target.id
+        : edge.kind === route.value,
+    )
+    .map((edge) => edge.id);
 });
 async function frameStep() {
   const target = currentStep.value;
@@ -134,12 +180,13 @@ async function frameStep() {
     !explanation.value
   )
     return;
+  const stageBox = stage.value.getBoundingClientRect();
+  const card = explanation.value.getBoundingClientRect();
+  const narrow = stageBox.width <= 784;
   cameraRequest.value = {
     targetId: connection.value?.id ?? target.targetId,
-    bottom:
-      stage.value.getBoundingClientRect().bottom -
-      explanation.value.getBoundingClientRect().top +
-      20,
+    right: narrow ? 0 : stageBox.right - card.left,
+    bottom: narrow ? stageBox.bottom - card.top + 20 : 88,
   };
 }
 function focusStep(index: number) {
@@ -157,14 +204,22 @@ function advance(delta: number) {
   focusStep(step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count);
 }
 function overview() {
-  if (view.value.focus) cameraRequest.value = { restore: view.value.focus.overview };
+  if (view.value.focus) {
+    view.value.viewport = view.value.focus.overview;
+    cameraRequest.value = { restore: view.value.viewport };
+  }
   view.value.focus = undefined;
   view.value.selected = undefined;
 }
-const source = computed(() => {
-  const evidence = props.details?.evidence;
-  return evidence && evidence.kind !== "editorial" ? evidence.source : undefined;
-});
+// Fetch only for a deliberate inspection. Step navigation never opens
+// private notes or fetches source metadata.
+watch(
+  [manual, selected],
+  ([open]) => {
+    if (open && !props.details && !locked.value) emit("inspect");
+  },
+  { flush: "post" },
+);
 const valid = computed(() => {
   const d = draft.value;
   return d?.kind === "rename" ? !!d.name.trim() : !!d?.label.trim() && !!d.explanation.trim();
@@ -196,7 +251,12 @@ function key(event: KeyboardEvent) {
 function select(id?: string) {
   outline.value = false;
   if (!id) return overview();
+  if (view.value.focus) view.value.focus.inspecting = true;
   view.value.selected = id;
+  void nextTick(() => {
+    explanation.value?.focus({ preventScroll: true });
+    void placeInspector();
+  });
 }
 watch(
   () => draft.value?.kind,
@@ -233,7 +293,7 @@ function navigateSteps(event: KeyboardEvent) {
       (target !== document.body && !workspace.value?.contains(target)))
   )
     return;
-  if (event.key === "Escape" && selected.value) return overview();
+  if (event.key === "Escape" && (view.value.focus || selected.value)) return overview();
   if (!props.scene.steps.length || (event.key !== "ArrowLeft" && event.key !== "ArrowRight"))
     return;
   event.preventDefault();
@@ -252,6 +312,7 @@ async function toggleFull() {
   }
 }
 onMounted(() => {
+  if (manual.value) emit("inspect");
   supported.value = !!document.fullscreenEnabled;
   syncFull();
   document.addEventListener("fullscreenchange", syncFull);
@@ -476,64 +537,53 @@ onBeforeUnmount(() => {
       </div>
       <section
         v-else-if="selected && !draft"
-        :key="selected.id"
+        :key="currentStep ? 'step:' + currentStep.id : selected.id"
         ref="explanation"
+        tabindex="-1"
         class="s-work__paper s-work__detail"
-        :class="{ 'is-step': currentStep }"
+        :class="{
+          'is-step': currentStep,
+          'is-manual': manual,
+          'is-west': west && manual,
+          'has-steps': view.focus,
+        }"
         aria-live="polite"
         :aria-label="selected.content.label"
       >
-        <small v-if="endpoints" class="s-label">{{ endpoints }}</small>
-        <small v-if="currentStep && currentStep.label !== selected.content.label" class="s-label">{{
-          currentStep.label
-        }}</small>
-        <div class="s-work__heading">
-          <h2>{{ selected.content.label }}</h2>
-          <UiButton
-            variant="ghost"
-            size="sm"
-            icon="x"
-            :label="$t('boards.close')"
-            @click="select()"
-          />
-        </div>
-        <p class="s-work__explanation">{{ selected.content.explanation }}</p>
-        <div v-if="details" class="s-work__evidence">
-          <p v-if="source">
-            {{
-              details.evidence.kind === "instruction"
-                ? $t("boardScene.instruction")
-                : $t("boardScene.observation")
-            }}
-          </p>
-          <p v-if="source?.kind === 'git'">
-            {{ source.repository }} · {{ source.commit }}<br />{{ source.path }} ·
-            {{ source.line }}
-          </p>
-          <p v-else-if="source?.kind === 'web'">
-            {{ source.url }}<br />{{ source.date }} {{ source.locator }}
-          </p>
-          <p v-if="details.presenterNote">{{ details.presenterNote }}</p>
-          <p v-if="!source && !details.presenterNote">{{ $t("boards.noDetails") }}</p>
-        </div>
-        <UiButton v-else size="sm" variant="ghost" icon="info" @click="$emit('inspect')">{{
-          detailsFailed ? $t("common.retry") : $t("boards.inspect")
-        }}</UiButton>
+        <UiBoardInspector
+          :scene="scene"
+          :item="selected"
+          :caption-shown="captionShown"
+          :step="currentStep"
+          :details="details"
+          :details-failed="detailsFailed"
+          @retry="$emit('inspect')"
+          @follow="select"
+          @close="overview"
+        />
       </section>
-      <div v-if="!currentStep && routes.length > 2" class="s-work__routes">
+      <div
+        v-if="!selected && routes.length > 1"
+        class="s-work__routes"
+        role="group"
+        :aria-label="$t('boards.all')"
+      >
         <button
           v-for="r in routes"
           :key="r"
           type="button"
           :aria-pressed="route === r"
-          @click="route = r"
+          :class="'is-' + r"
+          @click="route = route === r ? undefined : r"
         >
           {{
-            r === "all"
-              ? $t("boards.all")
-              : r === "sequence"
-                ? $t("boards.sequence")
-                : $t("boards.repair")
+            r === "sequence"
+              ? $t("boards.sequence")
+              : r === "repair"
+                ? $t("boards.repair")
+                : r === "parallel"
+                  ? $t("boardScene.parallel")
+                  : $t("boardScene.conditional")
           }}
         </button>
       </div>
@@ -650,7 +700,7 @@ onBeforeUnmount(() => {
   border-radius: 0;
   background-image: radial-gradient(
     circle,
-    color-mix(in srgb, var(--s-grid) 50%, transparent) 0.9px,
+    color-mix(in srgb, var(--s-grid) 72%, transparent) 1px,
     transparent 1.15px
   );
 }
@@ -658,7 +708,6 @@ onBeforeUnmount(() => {
 .s-work__title,
 .s-work__tools,
 .s-work__pill,
-.s-work__heading,
 .s-work__actions,
 .s-work__foot,
 .s-work__foot span,
@@ -812,35 +861,41 @@ onBeforeUnmount(() => {
   --_h: 46px;
 }
 .s-work__routes {
+  display: grid;
   position: absolute;
-  right: 9.5%;
-  top: max(86px, 11.8%);
-  gap: 19px;
+  top: max(88px, 10.5%);
+  right: 5%;
+  grid-template-columns: repeat(2, auto);
+  gap: 0 22px;
 }
 .s-work__routes button {
-  font: 480 12px/1.4 var(--s-font-mono);
-  gap: 7px;
   color: var(--s-muted);
-  padding: 10px 0;
+  font: 480 12px/1.25 var(--s-font-mono);
+  gap: 10px;
+  min-height: 28px;
 }
 .s-work__routes button::before {
   content: "";
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border: 1.6px solid currentColor;
-  border-radius: 50%;
+  width: 37px;
+  border-top: 2px solid var(--s-deep);
 }
-.s-work__routes button[aria-pressed="true"] {
-  font-weight: 650;
-  color: var(--s-copper);
+.s-work__routes .is-conditional::before {
+  border-top: 2px dashed var(--s-blue);
 }
-.s-work__routes button[aria-pressed="true"]::before {
-  background: currentColor;
+.s-work__routes .is-parallel::before {
+  border-top: 4px double var(--s-plum);
 }
+.s-work__routes .is-repair::before {
+  border-color: var(--s-oxide);
+  height: 9px;
+  border-left: 2px solid var(--s-oxide);
+  border-top-left-radius: 9px;
+}
+.s-work__routes button[aria-pressed="true"],
 .s-work__routes button:hover {
   text-decoration: underline;
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
+  color: var(--s-copper);
 }
 .s-work__feedback {
   position: absolute;
@@ -884,37 +939,21 @@ onBeforeUnmount(() => {
   font: 520 var(--s-text-2xl)/1.3 var(--s-font-read);
 }
 .s-work__detail {
-  left: auto;
-  top: auto;
-  right: var(--s-4);
-  bottom: 4.5rem;
+  inset: calc(88px + env(safe-area-inset-top)) var(--pad) auto auto;
   translate: 0;
-  max-height: min(45%, 22rem);
-  width: min(21rem, 100% - var(--s-6));
-  padding: var(--s-4);
+  max-height: calc(100% - 185px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  width: min(390px, 100% - var(--s-8));
+  padding: var(--s-6);
   gap: var(--s-2);
+  border-radius: 20px;
+  box-shadow: var(--s-shadow-float);
+  user-select: text;
 }
-.s-work__detail > .s-button {
-  justify-self: start;
-  white-space: normal;
-}
-.s-work__heading {
-  justify-content: space-between;
-}
-.s-work__heading h2 {
-  font: 600 var(--s-text-lg)/1.3 var(--s-font-read);
-}
-.s-work__detail p {
-  white-space: pre-wrap;
-  font: 400 var(--s-text-md)/1.5 var(--s-font-read);
-}
-.s-work__evidence {
-  border-top: 1px solid var(--s-line);
-  padding-top: var(--s-2);
-}
-.s-work__evidence p {
-  font: 450 var(--s-text-xs)/1.6 var(--s-font-mono);
-  color: var(--s-muted);
+.s-work__detail.is-west {
+  left: var(--pad);
+  right: auto;
 }
 .s-work__picker {
   display: grid;
@@ -978,7 +1017,7 @@ onBeforeUnmount(() => {
   .s-work__routes {
     scale: 0.72;
     transform-origin: top right;
-    right: 9%;
+    right: 5%;
   }
 }
 @media (width <= 49rem) {
@@ -1024,15 +1063,19 @@ onBeforeUnmount(() => {
   .s-work__routes {
     display: none;
   }
-  .s-work__detail {
-    max-height: 34%;
+  .s-work__detail:is(.is-west, .is-step, .is-manual) {
+    inset: auto var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: min(60%, 100% - 224px);
+    padding: var(--s-5);
+  }
+  .s-work__detail.has-steps:is(.is-manual, .is-step) {
+    bottom: calc(8rem + env(safe-area-inset-bottom));
+    max-height: min(44%, 100% - 296px);
   }
   .s-work__steps {
     width: max-content;
     bottom: calc(var(--pad) + 60px + env(safe-area-inset-bottom));
-  }
-  .s-work__detail {
-    bottom: 8rem;
   }
 }
 @media (width <= 34rem) {
@@ -1067,44 +1110,6 @@ onBeforeUnmount(() => {
 
   .s-work__bar:has(.s-work__add) .s-work__title {
     max-width: calc(100% - 136px);
-  }
-}
-.s-work__detail.is-step {
-  inset: auto auto calc(max(5.25rem, 23vh - 45px) + env(safe-area-inset-bottom)) 50%;
-  translate: -50% 0;
-  width: min(42rem, 100% - var(--s-6));
-  max-height: 46%;
-  padding: var(--s-4) var(--s-6);
-  gap: var(--s-1);
-  box-shadow: var(--s-shadow-contact);
-  border-color: var(--s-divider);
-}
-.is-step .s-work__heading h2 {
-  font: 620 24px/1.26 var(--s-font-read);
-  letter-spacing: -0.03em;
-}
-.is-step .s-work__explanation {
-  font: 430 18px/1.5 var(--s-font-read);
-  text-wrap: pretty;
-}
-.is-step > .s-label {
-  color: var(--s-copper);
-}
-.is-step > .s-button {
-  color: var(--s-muted);
-  padding-inline: 0;
-}
-@media (width <= 49rem) {
-  .s-work__detail.is-step {
-    bottom: calc(8rem + env(safe-area-inset-bottom));
-    padding: var(--s-3) var(--s-4);
-    max-height: 40%;
-  }
-  .is-step .s-work__heading h2 {
-    font-size: 20px;
-  }
-  .is-step .s-work__explanation {
-    font-size: 16px;
   }
 }
 </style>

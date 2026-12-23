@@ -6,7 +6,7 @@ const props = defineProps<{
   active?: boolean;
   workspace?: boolean;
   quiet?: boolean;
-  startStop?: boolean;
+  origin?: string;
   destination?: string;
   selected?: boolean;
 }>();
@@ -56,10 +56,7 @@ const label = computed(() => {
     <path class="s-board-edge__hit" :d="route.path" :stroke-width="route.hitWidth" />
     <path class="s-board-edge__line" :d="route.path" />
     <path v-if="edge.kind === 'parallel'" class="s-board-edge__gap" :d="route.path" />
-    <g
-      v-if="!startStop || route.start.y !== route.end.y"
-      :transform="`translate(${route.start.x} ${route.start.y})`"
-    >
+    <g :transform="`translate(${route.start.x} ${route.start.y})`">
       <rect
         v-if="!workspace && edge.content.evidence.kind === 'instruction'"
         x="-3"
@@ -96,7 +93,7 @@ const label = computed(() => {
         edge.kind === 'repair' &&
         edge.content.label.length <= 14 &&
         Math.abs(route.start.y - route.end.y) > 62 &&
-        startStop
+        origin === 'decision'
       "
       :x="route.start.x + 13"
       :y="route.start.y + 42"
