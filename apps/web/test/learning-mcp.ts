@@ -25,6 +25,7 @@ import {
   lessonCharChange,
   lessonCharCounts,
   lessonTextLength,
+  quizQuestionHash,
   trackCheckIssueCodes,
 } from "@startodel/core";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
@@ -153,6 +154,315 @@ export function learningMcpTests(
         error: `Track slug "${track.slug}" is already used by @${login}`,
       });
     });
+
+    test("a bilingual Lesson edit takes two calls and never publishes a stale Translation", async () => {
+      const { call, user } = await connect();
+      const author = forUser(environment().db, user.id);
+      const quiz = (prompt: string, options: string[]) => ({
+        id: "index",
+        type: "quiz",
+        questions: [{ prompt, options, correctIndex: options.length - 1 }],
+      });
+      const original = { title: "Поиск", blocks: [quiz("Какой индекс?", ["А", "Б"])] };
+      const english = {
+        language: "en",
+        title: "Lookup",
+        blocks: [quiz("Which index?", ["A", "B"])],
+      };
+      const source = { blocks: [quiz("Какое дерево использует ByteView?", ["А", "Б", "В"])] };
+      const translation = {
+        ...english,
+        blocks: [quiz("Which tree uses ByteView?", ["A", "B", "C"])],
+      };
+      async function seed(slug: string) {
+        const topic = await author.upsertTopic({ slug, title: "Индексы", language: "ru" });
+        const { id } = (await author.createLesson({ topicId: topic.id, ...original }))!;
+        await author.updateLesson(id, english, "en");
+        await author.recordQuizAttempt(id, "index", [1], "ui");
+        return id;
+      }
+      const calls: boolean[] = [];
+      function update(id: string, expectedRevision: number, patch: object, dryRun: boolean) {
+        calls.push(dryRun);
+        return call("update_lesson", { id, expectedRevision, ...patch, dryRun });
+      }
+      const read = (id: string) => call("get_lesson", { id, language: "en" });
+      const legacy = await seed("legacy");
+      await update(legacy, 1, source, true);
+      await update(legacy, 1, source, false);
+      expect(await read(legacy)).toMatchObject({ revision: 2, translation: "stale" });
+      await update(legacy, 2, translation, true);
+      await update(legacy, 2, translation, false);
+      expect(await read(legacy)).toMatchObject({ revision: 2, translation: "up_to_date" });
+      expect(calls.splice(0)).toEqual([true, false, true, false]);
+
+      const { id: trackId } = await call("create_track", { title: "Индексы", language: "ru" });
+      await call("update_track", { id: trackId, availableLanguages: ["ru", "en"] });
+      const id = await seed("indexes");
+      await call("attach_topics_to_track", { trackId, slugs: ["indexes"] });
+      const issues = async () =>
+        (await call("check_track", { trackId })).issues.filter(
+          (issue: { lessonId?: string }) => issue.lessonId === id,
+        );
+      const untaught = expect.objectContaining({
+        code: "quiz_term_not_taught",
+        blockId: "index",
+        patchPath: "questions[0].prompt",
+        untaughtTerms: [{ term: "ByteView" }],
+      });
+      expect(await issues()).not.toContainEqual(untaught);
+      const before = await read(id);
+      const old = await call("get_lesson", { id });
+      // Valid against the old Quiz only. Never sign it against the proposed original.
+      for (const dryRun of [true, false]) {
+        const staleQuiz = { ...english, expectedHash: before.translationHash };
+        expect(
+          (
+            await call(
+              "update_lesson",
+              {
+                id,
+                expectedRevision: 1,
+                ...source,
+                translation: staleQuiz,
+                dryRun,
+              },
+              true,
+            )
+          ).error,
+        ).toMatch(/correctIndex|3 options/);
+      }
+      const preview = await update(id, 1, { ...source, translation }, true);
+      expect(preview).toMatchObject({
+        dryRun: true,
+        revision: 1,
+        updatedAt: old.updatedAt,
+        warnings: ["Block index, question 1: 1 answer will become outdated"],
+        pair: {
+          revision: 2,
+          sourceRevision: 2,
+          previousHash: before.translationHash,
+          sourceHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+          language: "en",
+          status: "up_to_date",
+          changedQuestions: [
+            {
+              blockId: "index",
+              questionIndex: 0,
+              affectedAnswers: 1,
+              beforeHash: quizQuestionHash(old.blocks[0].questions[0]),
+            },
+          ],
+        },
+      });
+      expect(preview.diagnostics).toEqual([
+        { trackId, issues: expect.arrayContaining([untaught]) },
+      ]);
+      expect(preview.diagnostics[0].issues).not.toContainEqual(
+        expect.objectContaining({ code: "translation_stale" }),
+      );
+      expect(await read(id)).toEqual(before);
+      expect(await call("get_lesson", { id })).toEqual(old);
+      const saved = await update(
+        id,
+        1,
+        {
+          ...source,
+          translation: { ...translation, expectedHash: preview.pair.previousHash },
+        },
+        false,
+      );
+      expect(saved.pair).toEqual(preview.pair);
+      expect(saved).not.toHaveProperty("diagnostics");
+      expect(preview.diagnostics).toEqual([{ trackId, issues: await issues() }]);
+      expect(saved.pair.changedQuestions[0].afterHash).toBe(
+        quizQuestionHash(saved.blocks[0].questions[0]),
+      );
+      expect(calls).toEqual([true, false]);
+      expect(await read(id)).toMatchObject({
+        revision: 2,
+        translation: "up_to_date",
+        translationHash: saved.pair.translationHash,
+        blocks: [
+          { id: "index", questions: [{ prompt: "Which tree uses ByteView?", correctIndex: 2 }] },
+        ],
+      });
+      const replaced = await call("update_lesson", {
+        id,
+        expectedRevision: 2,
+        dryRun: true,
+        blocks: [{ ...source.blocks[0], id: "other" }],
+        translation: { ...translation, blocks: [{ ...translation.blocks[0], id: "other" }] },
+      });
+      expect(replaced.pair.changedQuestions).toMatchObject([
+        { blockId: "index", afterHash: null, affectedAnswers: 0 },
+        { blockId: "other", beforeHash: null, affectedAnswers: 0 },
+      ]);
+    });
+
+    function queuedWriters(gate: Pick<Database["$client"], "query">, count: number) {
+      return vi.waitFor(
+        async () => {
+          const { rows } = await gate.query(
+            `with recursive queue(pid) as (
+              select pg_backend_pid()
+              union
+              select l.pid from pg_locks l join queue q on q.pid = any(pg_blocking_pids(l.pid))
+              where not l.granted
+            ) select count(*)::int - 1 as waiting from queue`,
+          );
+          expect(rows[0].waiting).toBe(count);
+        },
+        { timeout: 5000 },
+      );
+    }
+
+    test("a bilingual Lesson edit rejects invalid, foreign and stale pairs and rolls back a database failure", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      await call("upsert_topics", { topics: [{ slug: "keys", title: "Ключи", language: "ru" }] });
+      const block = { type: "theory", id: "key", markdown: "Поле" };
+      const { id } = await call("create_lesson", { topic: "keys", title: "Ключ", blocks: [block] });
+      const read = () => call("get_lesson", { id, language: "en" });
+      const initial = await read();
+      const link = { type: "link", id: "docs", url: "https://example.com", title: "Документация" };
+      const term = { id: "term", term: "Ключ", definition: "Имя поля" };
+      const translation = {
+        language: "en",
+        title: "Key",
+        expectedHash: initial.translationHash,
+        terms: [{ id: term.id, term: "Key", definition: "Field name" }],
+        blocks: [
+          { ...block, markdown: "Field" },
+          { ...link, title: "Docs" },
+        ],
+      };
+      const pair = { id, expectedRevision: 1, blocks: [block, link], terms: [term], translation };
+      const original = await call("get_lesson", { id });
+      for (const dryRun of [true, false]) {
+        const input = { ...pair, dryRun };
+        expect(await other.call("update_lesson", input, true)).toEqual({ error: "Not found" });
+        for (const invalid of [
+          { language: "en" },
+          { expectedRevision: undefined },
+          { expectedRevision: 2 },
+          { blocks: [{ ...block, id: undefined }] },
+          { terms: [{ ...term, id: undefined }] },
+          { blocks: [block] },
+          { translation: { ...translation, language: "ru" } },
+          { translation: { ...translation, terms: [] } },
+          { translation: { ...translation, blocks: [block] } },
+          { translation: { ...translation, blocks: [block, { ...link, id: "foreign" }] } },
+          {
+            translation: {
+              ...translation,
+              blocks: [block, { ...link, url: "https://other.example" }],
+            },
+          },
+        ]) {
+          expect((await call("update_lesson", { ...input, ...invalid }, true)).error).toBeTruthy();
+        }
+        for (const invalid of [
+          { blocks: [block, block] },
+          { translation: { ...translation, userId: other.user.id } },
+          { translation: { ...translation, language: "fr" } },
+          { translation: { ...translation, blocks: [block, { ...link, url: undefined }] } },
+        ]) {
+          expect(
+            (await client.callTool({ name: "update_lesson", arguments: { ...input, ...invalid } }))
+              .isError,
+          ).toBe(true);
+        }
+        // PostgreSQL rejects a NUL in text on the second write, after the original UPDATE.
+        expect(
+          await call(
+            "update_lesson",
+            { ...input, translation: { ...translation, title: "bad\0text" } },
+            true,
+          ),
+        ).toEqual({ error: "Tool operation failed" });
+      }
+      expect(await call("get_lesson", { id })).toEqual(original);
+      expect(await read()).toEqual(initial);
+      const preview = await call("update_lesson", { ...pair, dryRun: true });
+      expect(preview.pair.previousHash).toBe(initial.translationHash);
+      expect(
+        (
+          await call(
+            "update_lesson",
+            { ...pair, translation: { ...translation, expectedHash: undefined } },
+            true,
+          )
+        ).error,
+      ).toContain("expectedHash");
+      await call("update_lesson", { id, language: "en", title: "Newer" });
+      for (const dryRun of [true, false]) {
+        expect((await call("update_lesson", { ...pair, dryRun }, true)).error).toContain(
+          "expectedHash",
+        );
+      }
+      expect(await call("get_lesson", { id })).toEqual(original);
+      expect(await read()).toMatchObject({ title: "Newer", revision: 1 });
+      const fresh = { ...translation, expectedHash: (await read()).translationHash };
+      await call("update_lesson", { ...pair, translation: fresh });
+      expect(await read()).toMatchObject({
+        terms: translation.terms,
+        blocks: translation.blocks,
+        revision: 2,
+      });
+    }, 15000);
+
+    test("two bilingual Lesson writers serialize while readers see a coherent pair", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "one", title: "Один", language: "ru" }] });
+      const { id } = await call("create_lesson", { topic: "one", title: "Один", blocks: [] });
+      await call("update_lesson", { id, language: "en", title: "One" });
+      const read = () => call("get_lesson", { id, language: "en" });
+      const before = await read();
+      const write = (title: string, english: string, error: boolean) =>
+        call(
+          "update_lesson",
+          {
+            id,
+            expectedRevision: 1,
+            title,
+            translation: {
+              language: "en",
+              title: english,
+              blocks: [],
+              expectedHash: before.translationHash,
+            },
+          },
+          error,
+        );
+      const gate = await environment().db.$client.connect();
+      let first, second;
+      try {
+        await gate.query("begin");
+        await gate.query(
+          "select lesson_id from lesson_translations where lesson_id=$1 for update",
+          [id],
+        );
+        first = write("Два", "Two", false);
+        await queuedWriters(gate, 1);
+        second = write("Три", "Three", true);
+        await queuedWriters(gate, 2);
+        expect(await read()).toEqual(before);
+        expect(await call("get_lesson", { id })).toMatchObject({ title: "Один", revision: 1 });
+      } finally {
+        await gate.query("rollback");
+        gate.release();
+      }
+      const [winner, late] = await Promise.all([first, second]);
+      expect(winner).toMatchObject({ title: "Два", revision: 2 });
+      expect(late.error).toContain("at revision 2");
+      expect(await read()).toMatchObject({
+        title: "Two",
+        translation: "up_to_date",
+        revision: 2,
+        translationHash: winner.pair.translationHash,
+      });
+    }, 15000);
 
     test("Lesson edits warn about exactly the existing answers whose Question Hash will change", async () => {
       const { call, user } = await connect();
@@ -2043,29 +2353,14 @@ export function learningMcpTests(
           learner.call("submit_exercise_attempt", { ...target, answer: "Athens" }, deleteFirst);
         const gate = await environment().db.$client.connect();
         // Queue two real MCP requests behind this Track, in a known order, without sleeps.
-        const queued = (count: number) =>
-          vi.waitFor(
-            async () => {
-              const { rows } = await gate.query(
-                `with recursive queue(pid) as (
-                  select pg_backend_pid()
-                  union
-                  select l.pid from pg_locks l join queue q on q.pid = any(pg_blocking_pids(l.pid))
-                  where not l.granted
-                ) select count(*)::int - 1 as waiting from queue`,
-              );
-              expect(rows[0].waiting).toBe(count);
-            },
-            { timeout: 5000 },
-          );
         let first, second;
         try {
           await gate.query("begin");
           await gate.query("select id from tracks where id=$1 for update", [ref.trackId]);
           first = deleteFirst ? remove() : submit();
-          await queued(1);
+          await queuedWriters(gate, 1);
           second = deleteFirst ? submit() : remove();
-          await queued(2);
+          await queuedWriters(gate, 2);
         } finally {
           await gate.query("rollback");
           gate.release();
@@ -3339,6 +3634,118 @@ export function learningMcpTests(
         exerciseText,
       };
     }
+
+    test("a bilingual Lesson edit preserves Enrollment history and invalidates only the changed original evidence", async () => {
+      const client = await runnerClient();
+      const { call, author, app, appSecret, fake } = client;
+      const { verify, inspect, grade, score, audit, ref, lessonId, trackId } = await flagshipTrack(
+        client,
+        { initiallyRepaired: true },
+      );
+      await verify();
+      const runId = await inspect();
+      await grade(runId, true);
+      await call("finish_audit_run", { runId, rubric: flagship.strong });
+      const { db } = environment();
+      const owner = baseForUser(db, author.user.id, undefined, undefined, appSecret);
+      const invited = (await owner.setTrackVisibility(trackId, "invite", true))!;
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(db, learner.user.id);
+      const [invite] = (await owner.issueInviteCodes(trackId, { count: 2, label: "Study" }))!;
+      await reader.enrollTrack((await owner.getPublicHandle())!, invited.slug, invite!.code);
+      await reader.markLessonRead(lessonId);
+      await reader.recordQuizAttempt(lessonId, "check", [0], "ui");
+      const history = async () => ({
+        invitations: await owner.listInviteCodes(trackId),
+        track: await owner.getTrack(trackId),
+        attempts: (
+          await db.$client.query("select * from quiz_attempts where lesson_id=$1", [lessonId])
+        ).rows,
+        progress: (
+          await db.$client.query("select * from lesson_progress where lesson_id=$1", [lessonId])
+        ).rows,
+      });
+      const state = await history();
+      expect(state.attempts).toHaveLength(1);
+      expect(state.progress).toHaveLength(1);
+      const original = flagship.defaultsLesson(true);
+      const translated = flagship.defaultsLesson(true, true);
+      const read = { lessonId, language: "ru" };
+      const translation = { language: "ru", title: "Повторы", blocks: translated };
+      const args = { lessonId, expectedRevision: 1, blocks: original, translation };
+      const preview = await call("update_lesson", { ...args, dryRun: true });
+      expect(preview.pair).toMatchObject({ revision: 1, changedQuestions: [] });
+      const expectedHash = preview.pair.previousHash;
+      const saved = await call("update_lesson", {
+        ...args,
+        translation: { ...translation, expectedHash },
+      });
+      expect(saved.revision).toBe(1);
+      expect(await score()).toMatchObject({
+        overallScore: 100,
+        editorial: { lessonCounts: { current: 4 } },
+      });
+      expect((await call("check_track", ref)).outputChecks.cached).toBe(1);
+      const updatedCode = original[0].code.replace("0;", "1;");
+      const changed = {
+        lessonId,
+        expectedRevision: 1,
+        blocks: [
+          { ...original[0], code: updatedCode, expectedOutput: "1\n" },
+          original[1],
+          original[2],
+        ],
+        translation: {
+          ...translation,
+          blocks: [{ ...translated[0], code: updatedCode }, translated[1], translated[2]],
+          expectedHash: saved.pair.translationHash,
+        },
+      };
+      for (const dryRun of [true, false])
+        expect(await learner.call("update_lesson", { ...changed, dryRun }, true)).toEqual({
+          error: "Not found",
+        });
+      const calls = fake.requests.length;
+      const priorAudit = await audit();
+      await call("update_lesson", { ...changed, dryRun: true });
+      expect(await history()).toEqual(state);
+      expect(await audit()).toEqual(priorAudit);
+      expect(await score()).toMatchObject({ overallScore: 100 });
+      const applied = await call("update_lesson", changed);
+      expect(fake.requests).toHaveLength(calls);
+      expect((await audit()).lessons[1]!.blocks[0]!.level).toBe("unchecked");
+      expect(await score()).toMatchObject({
+        editorial: { lessonCounts: { current: 1, stale: 3 }, trackStatus: "stale" },
+      });
+      expect((await owner.verifications.summary(trackId))!.codeBlockOutputs.unverified).toBe(1);
+      fake.replies.push({ stdout: "1\n" });
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 0,
+        matched: 1,
+      });
+      const shown = await learner.call("get_lesson", read);
+      expect(shown).toMatchObject({
+        revision: 2,
+        title: translation.title,
+        translation: "up_to_date",
+      });
+      expect(shown).not.toHaveProperty("translationHash");
+      expect(shown.blocks[0]).not.toHaveProperty("expectedOutput");
+      const undone = await call("update_lesson", {
+        ...args,
+        expectedRevision: 2,
+        translation: { ...translation, expectedHash: applied.pair.translationHash },
+      });
+      expect(undone.pair).toMatchObject({
+        revision: 3,
+        sourceRevision: 3,
+        sourceHash: saved.pair.sourceHash,
+      });
+      expect((await audit()).lessons[1]!.blocks[0]!.level).toBe("green");
+      expect((await audit()).lessons[1]!.rubric.status).toBe("stale");
+      expect((await owner.verifications.summary(trackId))!.codeBlockOutputs.unverified).toBe(1);
+      expect(await history()).toEqual(state);
+    }, 30000);
 
     test("an Exercise Translation preserves original Track grades and optimistic concurrency", async () => {
       const client = await runnerClient();

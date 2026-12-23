@@ -1,7 +1,8 @@
-import { enrolledTrack } from "./enrollment.ts";
+import { enrolledTrack, readableLesson } from "./enrollment.ts";
 import {
   applyLessonTranslation,
   applyTermTranslation,
+  canonicalHash,
   type LessonTerms,
   type QuizTranslationFallback,
   type ReadingLanguages,
@@ -21,7 +22,7 @@ import { createHash } from "node:crypto";
 import { or, and, eq, inArray, getTableColumns, sql, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
-import type { Transaction } from "./owned.ts";
+import { visibleTo, type Transaction } from "./owned.ts";
 import {
   lessons,
   lessonTranslations,
@@ -495,6 +496,14 @@ export async function saveTopicTranslation(
     });
 }
 
+// Translation-only edits leave the Lesson revision alone. Bind paired edits to
+// the actual overlay, including missing text, without hashing presentation fallbacks.
+export function lessonTranslationHash(row?: LessonTranslationText) {
+  if (!row) return canonicalHash({ translation: null });
+  const { language, sourceRevision, title, summary, terms, blocks } = row;
+  return canonicalHash({ language, sourceRevision, title, summary, terms, blocks });
+}
+
 /** Return the previous Translation so a guarded edit can compare both presentations. */
 export async function saveLessonTranslation(
   db: Db,
@@ -509,6 +518,7 @@ export async function saveLessonTranslation(
     terms?: LessonTranslationTerms;
     block?: { id: string; value: LessonTranslationBlocks[string] };
   },
+  pair?: { expectedHash?: string; requireHash: boolean },
 ) {
   const tag = languageTag(language);
   const [existing] = await db
@@ -522,6 +532,14 @@ export async function saveLessonTranslation(
       ),
     )
     .for("update");
+  if (
+    pair &&
+    (pair.requireHash || pair.expectedHash !== undefined) &&
+    pair.expectedHash !== lessonTranslationHash(existing)
+  )
+    throw new RangeError(
+      "Missing or stale translation.expectedHash. Reread the Translation and preview again.",
+    );
   const title = patch.title === undefined ? (existing?.title ?? null) : patch.title;
   const summary = patch.summary === undefined ? (existing?.summary ?? null) : patch.summary;
   const terms = patch.terms ?? existing?.terms ?? {};
@@ -571,6 +589,25 @@ export async function saveLessonTranslation(
 
 export function translationsForUser(db: Connection, userId: string) {
   return {
+    // Both SELECTs must see the same commit, even if an author replaces the
+    // original and Translation between them.
+    getPresentedLesson(id: string, language?: string) {
+      return db.transaction(
+        async (tx) => {
+          const [row] = await tx.select().from(lessons).where(readableLesson(userId, id));
+          if (!row) return;
+          if (language) assertRequestedLanguage(language, [row.language]);
+          const original = visibleTo(userId, row);
+          if (!language || language === row.language) return withStatus(original, language, null);
+          const [overlay] = await lessonTranslationRows(tx, userId, [id], language);
+          return {
+            ...presentLessonText(original, language, overlay, []),
+            ...(row.userId === userId && { translationHash: lessonTranslationHash(overlay) }),
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
     presentTrack<T extends TrackText>(track: T, language?: string) {
       if (language) assertRequestedLanguage(language, [track.language]);
       return presentTracks(db, userId, [track], language).then((rows) => rows[0]!);
