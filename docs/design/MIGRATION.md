@@ -157,7 +157,7 @@ The app layout adds My boards to the rail and narrow top bar. [Board list](/desi
 
 ### `/boards/[id]`
 
-The focus layout gives [Board workspace](/design/screens/board-workspace) the entire viewport. `UiBoardWorkspace` uses the controlled [Board canvas](BOARD.md). Presentation hides controls, without changing access.
+The focus layout gives [Board workspace](/design/screens/board-workspace) the entire viewport. `UiBoardWorkspace` uses the controlled [Board canvas](BOARD.md). Step navigation and the overview share the same controls.
 
 ### `/grills`
 

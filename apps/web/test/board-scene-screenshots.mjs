@@ -97,10 +97,7 @@ export async function checkBoardScene({ page, visit, directory }) {
   assert.deepEqual(await goal.boundingBox(), anchor);
   assert.deepEqual(await checkLanes(), lanes);
   await scene.locator(".s-zoom-controls button").last().click();
-  await specimen.getByRole("button", { name: "Hide controls" }).click();
-  assert.equal(await scene.locator(".s-zoom-controls").count(), 0);
-  assert.equal(await note.count(), 0);
-  await specimen.getByRole("button", { name: "Show controls" }).click();
+  assert.equal(await scene.locator(".s-zoom-controls").count(), 1);
   await page.setViewportSize({ width: 390, height: 844 });
   await visit("/ru/design/components#specimen-board-scene");
   await goal.waitFor();

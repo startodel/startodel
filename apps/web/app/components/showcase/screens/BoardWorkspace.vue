@@ -67,12 +67,9 @@ const scene = ref<BoardScene>({
 const view = ref<BoardView>({});
 const draft = ref<BoardDraft>();
 const details = ref(false);
-watch(
-  () => view.value.selected,
-  () => {
-    details.value = false;
-  },
-);
+watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
+  details.value = false;
+});
 function edit(kind: BoardDraft["kind"]) {
   draft.value =
     kind === "rename" ? { kind, name: scene.value.name } : { kind, label: "", explanation: "" };

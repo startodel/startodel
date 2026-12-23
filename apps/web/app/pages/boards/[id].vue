@@ -39,17 +39,14 @@ const detailsFailed = ref(false);
 const viewKey = user.value!.id + ":" + id;
 const views = useState<Record<string, BoardView>>("board-views", () => ({}));
 const view = ref<BoardView>(views.value[viewKey] ?? {});
-// Only camera coordinates and selection survive a remount in this tab.
+// Only camera coordinates, step position and selection survive a remount in this tab.
 if (import.meta.client) views.value[viewKey] = view.value;
 let inspection = 0;
-watch(
-  () => view.value.selected,
-  () => {
-    inspection++;
-    details.value = undefined;
-    detailsFailed.value = false;
-  },
-);
+watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
+  inspection++;
+  details.value = undefined;
+  detailsFailed.value = false;
+});
 async function inspect() {
   const target = view.value.selected;
   const token = ++inspection;

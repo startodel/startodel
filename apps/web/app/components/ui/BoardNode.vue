@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { IconName } from "../../ui-types/icons";
 import type { BoardItem, BoardShape } from "../../ui-types/board-scene";
-defineProps<{
+const props = defineProps<{
   item: BoardItem;
   shape?: BoardShape;
   quiet?: boolean;
@@ -9,6 +9,9 @@ defineProps<{
   active?: boolean;
 }>();
 defineEmits<{ select: [] }>();
+// An authored first line can be a short caption. Selection and step focus
+// always show the complete explanation, including subsequent paragraphs.
+const caption = computed(() => props.item.content.explanation.split(/\r?\n/, 1)[0]);
 const symbols: Record<string, IconName> = {
   folder: "search",
   pages: "lesson",
@@ -73,15 +76,8 @@ const symbols: Record<string, IconName> = {
         v-else-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
         class="s-board-node__caption"
       >
-        <UiIcon
-          :name="
-            item.content.evidence.kind === 'observation' && shape.caption
-              ? 'code'
-              : symbols[shape.role]!
-          "
-          :size="18"
-        />
-        {{ shape.caption ?? item.content.explanation }}
+        <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
+        {{ shape.caption ?? caption }}
       </span>
       <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
         <UiIcon :name="symbols[shape.role]!" :size="26" />
@@ -91,7 +87,7 @@ const symbols: Record<string, IconName> = {
         <span
           v-if="shape.role !== 'heading' && shape.role !== 'example'"
           class="s-board-node__sub"
-          >{{ item.content.explanation }}</span
+          >{{ caption }}</span
         >
         <span v-else-if="shape.role === 'example'" class="s-board-node__action"
           >{{ $t("boards.details") }} <UiIcon name="arrow-right"

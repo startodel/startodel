@@ -13,6 +13,7 @@ import {
   boardShapes,
   boardRoutes,
   type BoardItem,
+  type BoardCameraRequest,
   type BoardLink,
   displayContent,
   type BoardPoint,
@@ -25,7 +26,8 @@ const props = defineProps<{
   selected?: string;
   activePath?: readonly string[];
   readonly?: boolean;
-  clean?: boolean;
+  cameraRequest?: BoardCameraRequest;
+  stepping?: boolean;
   workspace?: boolean;
   initialViewport?: BoardPoint & { zoom: number };
 }>();
@@ -137,8 +139,8 @@ function fit(initial = false) {
   const room = flow.dimensions.value;
   const small = room.width < 700;
   const pad = props.workspace ? (small ? 16 : 54) : 24;
-  const clear = props.workspace ? (props.clean ? 48 : small ? 110 : 92) : 24;
-  const usable = room.height - (props.clean || props.workspace ? 0 : 56);
+  const clear = props.workspace ? (small ? 110 : 92) : 24;
+  const usable = room.height - (props.workspace ? 0 : 56);
   const zoom = Math.max(
     initial ? (props.workspace ? (small ? 0.8 : 0.6) : 0.85) : 0.15,
     Math.min(1, (room.width - 2 * pad) / w, (usable - 2 * clear) / h),
@@ -161,6 +163,53 @@ function fit(initial = false) {
     { duration: 0 },
   );
 }
+// Only explicit step navigation changes the camera. Ordinary selections,
+// remounts and document refreshes retain the local viewport.
+watch(
+  () => props.cameraRequest,
+  (request) => {
+    const flow = store.value;
+    if (!flow || !request) return;
+    const motion = {
+      duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 360,
+      // Interpolate the transform directly. This bounds zoom between the
+      // endpoint scales even when the next step is far across the Board.
+      interpolate: "linear" as const,
+    };
+    if (!("targetId" in request)) {
+      if (request.restore) void flow.setViewport(request.restore, motion);
+      else fit();
+      return;
+    }
+    const link = props.edges.find((e) => e.id === request.targetId);
+    const items = props.nodes.filter((n) =>
+      link ? n.id === link.from || n.id === link.to : n.id === request.targetId,
+    );
+    if (!items.length) return;
+    const left = Math.min(...items.map((n) => n.position.x));
+    const top = Math.min(...items.map((n) => n.position.y));
+    const width = Math.max(...items.map((n) => n.position.x + sizeOf(n.id).width)) - left;
+    const height = Math.max(...items.map((n) => n.position.y + sizeOf(n.id).height)) - top;
+    const room = flow.dimensions.value;
+    const narrow = room.width <= 784;
+    const topInset = narrow ? 114 : 90;
+    const availableWidth = room.width - (narrow ? 32 : 96);
+    const availableHeight = room.height - topInset - request.bottom;
+    const zoom = Math.max(0.15, Math.min(1.24, availableWidth / width, availableHeight / height));
+    void flow.setViewport(
+      {
+        x: room.width / 2 - (left + width / 2) * zoom,
+        y:
+          topInset +
+          availableHeight -
+          Math.min(20, Math.max(0, availableHeight - height * zoom) / 2) -
+          (top + height) * zoom,
+        zoom,
+      },
+      motion,
+    );
+  },
+);
 const populated = computed(() => !!props.nodes.length);
 let placed = false;
 watch(
@@ -178,6 +227,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 <template>
   <VueFlow
     class="s-board-scene s-grid"
+    :class="{ 'is-stepping': stepping }"
     :aria-label="label"
     :nodes="nodes"
     :edges="edges"
@@ -200,7 +250,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <UiBoardNode
         :item="data"
         :shape="shapes?.get(data.id)"
-        :quiet="workspace && path.size > 0 && !activeNodes.has(data.id)"
+        :quiet="workspace && (stepping || path.size > 0) && !activeNodes.has(data.id)"
         :active="activeNodes.has(data.id)"
         :selected="selected === data.id"
         @select="emit('select', data.id)"
@@ -216,14 +266,14 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         :workspace="workspace"
         :start-stop="shapes?.get(data.from)?.stop"
         :destination="shapes?.get(data.to)?.role"
-        :quiet="workspace && path.size > 0 && !path.has(data.id)"
+        :quiet="workspace && (stepping || path.size > 0) && !path.has(data.id)"
         :route="routes.get(data.id)!"
         :active="path.has(data.id)"
         :selected="selected === data.id"
         @select="emit('select', data.id)"
       />
     </template>
-    <Panel v-if="!clean" position="bottom-left">
+    <Panel position="bottom-left">
       <UiZoomControls
         :zoom="zoom"
         :fit-label="$t('board.fit')"
@@ -254,5 +304,17 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 }
 .s-root .s-board-scene .vue-flow__edge {
   pointer-events: none;
+}
+/* Let distant content fade before it crosses the floating controls. */
+.s-root .s-board-scene.is-stepping .vue-flow__viewport {
+  mask-image: linear-gradient(transparent 62px, black 86px);
+}
+.s-root .s-board-scene.is-stepping .is-quiet:not(.is-selected, :hover, :focus-visible) {
+  opacity: 0.18;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .s-root .s-board-scene.is-stepping :is(.s-board-node, .s-board-edge) {
+    transition: opacity 180ms var(--s-ease);
+  }
 }
 </style>

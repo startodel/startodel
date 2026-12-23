@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { NavUser } from "../../ui-types/nav";
-import type { BoardPoint } from "../../ui-types/board-scene";
+import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
 import {
   notePosition,
   type BoardDetails,
@@ -40,7 +40,7 @@ const stage = useTemplateRef("stage");
 const title = useTemplateRef("title");
 const label = useTemplateRef("label");
 const rename = useTemplateRef("rename");
-const present = ref(false);
+const cameraRequest = shallowRef<BoardCameraRequest>();
 const switching = ref(false);
 const outline = ref(false);
 const fullscreen = ref(false);
@@ -72,19 +72,94 @@ watch(
   },
 );
 const route = ref<"all" | "sequence" | "repair">("all");
-const activePath = computed(() =>
-  props.scene.edges.filter((edge) => edge.kind === route.value).map((edge) => edge.id),
-);
 const routes = computed(() =>
   (["all", "sequence", "repair"] as const).filter(
     (key) => key === "all" || props.scene.edges.some((e) => e.kind === key),
   ),
 );
-const step = computed(() => props.scene.steps.findIndex((s) => s.targetId === view.value.selected));
+const step = computed(() => props.scene.steps.findIndex((s) => s.id === view.value.focus?.stepId));
+const explanation = useTemplateRef("explanation");
+const currentStep = computed(() => props.scene.steps[step.value]);
+// A saved note, a move or a document refresh can change selection or remove
+// a step without going through the step controls.
+watch(
+  [currentStep, () => view.value.selected],
+  ([active, id]) => {
+    if (view.value.focus && (!active || active.targetId !== id)) view.value.focus = undefined;
+  },
+  { immediate: true },
+);
+// Follow only an explicit connection between consecutive targets. An edge
+// step always frames its own two endpoints, including reverse and repair edges.
+const connection = computed(() => {
+  const id = currentStep.value?.targetId;
+  if (!id) return;
+  const edge = props.scene.edges.find((e) => e.id === id);
+  if (edge) return edge;
+  // Repeated steps on one target share the same frame and related edge.
+  for (const direction of [-1, 1]) {
+    let index = step.value + direction;
+    while (props.scene.steps[index]?.targetId === id) index += direction;
+    const other = props.scene.steps[index]?.targetId;
+    const adjacent = props.scene.edges.find(
+      (e) =>
+        (e.from === id && (e.id === other || e.to === other)) ||
+        (e.to === id && (e.id === other || e.from === other)),
+    );
+    if (adjacent) return adjacent;
+  }
+});
+const activePath = computed(() =>
+  currentStep.value
+    ? connection.value
+      ? [connection.value.id]
+      : []
+    : props.scene.edges.filter((edge) => edge.kind === route.value).map((edge) => edge.id),
+);
+const endpoints = computed(() => {
+  const edge = connection.value;
+  return edge && currentStep.value?.targetId === edge.id
+    ? [edge.from, edge.to]
+        .map((id) => props.scene.nodes.find((n) => n.id === id)?.content.label)
+        .join(" → ")
+    : undefined;
+});
+async function frameStep() {
+  const target = currentStep.value;
+  await nextTick();
+  if (
+    !target ||
+    target.targetId !== currentStep.value?.targetId ||
+    !stage.value ||
+    !explanation.value
+  )
+    return;
+  cameraRequest.value = {
+    targetId: connection.value?.id ?? target.targetId,
+    bottom:
+      stage.value.getBoundingClientRect().bottom -
+      explanation.value.getBoundingClientRect().top +
+      20,
+  };
+}
+function focusStep(index: number) {
+  const next = props.scene.steps[index];
+  if (!next || draft.value || locked.value) return;
+  const sameTarget = currentStep.value?.targetId === next.targetId;
+  const overview = view.value.focus ? view.value.focus.overview : view.value.viewport;
+  view.value.focus = { stepId: next.id, overview: overview && { ...overview } };
+  view.value.selected = next.targetId;
+  outline.value = false;
+  if (!sameTarget) void frameStep();
+}
 function advance(delta: number) {
   const count = props.scene.steps.length;
-  const next = step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count;
-  select(props.scene.steps[next]?.targetId);
+  focusStep(step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count);
+}
+function overview() {
+  if (view.value.focus) cameraRequest.value = { restore: view.value.focus.overview };
+  view.value.focus = undefined;
+  view.value.selected = undefined;
 }
 const source = computed(() => {
   const evidence = props.details?.evidence;
@@ -120,6 +195,7 @@ function key(event: KeyboardEvent) {
 }
 function select(id?: string) {
   outline.value = false;
+  if (!id) return overview();
   view.value.selected = id;
 }
 watch(
@@ -135,6 +211,34 @@ watch(
 watch(switching, (open) => {
   if (open && !props.list.items.length) emit("load");
 });
+function navigateSteps(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    draft.value ||
+    props.waiting ||
+    locked.value ||
+    switching.value ||
+    outline.value
+  )
+    return;
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    (target.closest("input,textarea,select,[contenteditable],[role=dialog],[role=menu]") ||
+      (target !== document.body && !workspace.value?.contains(target)))
+  )
+    return;
+  if (event.key === "Escape" && selected.value) return overview();
+  if (!props.scene.steps.length || (event.key !== "ArrowLeft" && event.key !== "ArrowRight"))
+    return;
+  event.preventDefault();
+  advance(event.key === "ArrowLeft" ? -1 : 1);
+}
 function syncFull() {
   fullscreen.value = !!document.fullscreenElement;
 }
@@ -147,23 +251,20 @@ async function toggleFull() {
     fullError.value = true;
   }
 }
-function escape(event: KeyboardEvent) {
-  if (event.key === "Escape" && present.value) present.value = false;
-}
 onMounted(() => {
   supported.value = !!document.fullscreenEnabled;
   syncFull();
   document.addEventListener("fullscreenchange", syncFull);
-  document.addEventListener("keydown", escape);
+  document.addEventListener("keydown", navigateSteps);
 });
 onBeforeUnmount(() => {
   clearTimeout(savedTimer);
   document.removeEventListener("fullscreenchange", syncFull);
-  document.removeEventListener("keydown", escape);
+  document.removeEventListener("keydown", navigateSteps);
 });
 </script>
 <template>
-  <main ref="workspace" class="s-work" :class="{ 'is-presenting': present }">
+  <main ref="workspace" class="s-work">
     <div class="s-work__bar">
       <NuxtLinkLocale
         class="s-work__brand"
@@ -174,133 +275,118 @@ onBeforeUnmount(() => {
         <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
         <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />
       </NuxtLinkLocale>
-      <template v-if="!present">
-        <div class="s-work__links">
-          <UiButton
-            :to="samplePath ?? '/boards'"
-            icon="chevron-left"
+      <div class="s-work__links">
+        <UiButton
+          :to="samplePath ?? '/boards'"
+          icon="chevron-left"
+          variant="ghost"
+          size="sm"
+          :label="$t('boards.mine')"
+          >{{ $t("boards.mine") }}</UiButton
+        >
+      </div>
+      <div v-if="draft?.kind === 'rename'" class="s-work__title" @keydown.stop="key">
+        <UiInput
+          ref="title"
+          v-model="draft.name"
+          :aria-label="$t('boards.name')"
+          maxlength="100"
+          :disabled="locked"
+        />
+        <UiButton
+          variant="primary"
+          icon="check"
+          :disabled="locked || !valid"
+          :label="$t('common.save')"
+          :title="$t('common.save')"
+          @click="save"
+        />
+        <UiButton
+          variant="ghost"
+          icon="x"
+          :disabled="locked"
+          :label="$t('common.cancel')"
+          :title="$t('common.cancel')"
+          @click="$emit('cancel')"
+        />
+      </div>
+      <div v-else class="s-work__title">
+        <h1 :title="scene.name">{{ scene.name }}</h1>
+        <button
+          type="button"
+          ref="rename"
+          class="s-work__rename"
+          :aria-label="$t('boards.rename')"
+          :title="$t('boards.rename')"
+          :disabled="locked || !!draft"
+          @click="$emit('edit', 'rename')"
+        >
+          <UiIcon name="exercise" />
+        </button>
+      </div>
+      <UiPopover v-model:open="switching" :title="$t('boards.switch')" align="start">
+        <template #trigger
+          ><UiButton
             variant="ghost"
             size="sm"
-            :label="$t('boards.mine')"
-            >{{ $t("boards.mine") }}</UiButton
+            icon="chevron-down"
+            :label="$t('boards.switch')"
+            :title="$t('boards.switch')"
+        /></template>
+        <div class="s-work__picker">
+          <NuxtLinkLocale
+            v-for="item in list.items"
+            :key="item.id"
+            :to="samplePath ?? '/boards/' + item.id"
+            :aria-current="item.id === scene.id ? 'page' : undefined"
+            @click="switching = false"
           >
+            <span>{{ item.name }}</span><small class="s-label">#{{ item.id.slice(-6) }}</small>
+          </NuxtLinkLocale>
+          <UiSkeletonList v-if="list.loading" />
+          <UiButton v-else-if="list.more" block @click="$emit('load')">{{
+            list.failed ? $t("common.retry") : $t("boards.more")
+          }}</UiButton>
         </div>
-        <div v-if="draft?.kind === 'rename'" class="s-work__title" @keydown.stop="key">
-          <UiInput
-            ref="title"
-            v-model="draft.name"
-            :aria-label="$t('boards.name')"
-            maxlength="100"
-            :disabled="locked"
-          />
+      </UiPopover>
+      <div class="s-work__tools">
+        <UiButton
+          v-if="scene.nodes.length"
+          size="sm"
+          icon="plus"
+          class="s-work__add"
+          :label="$t('boards.note')"
+          :disabled="locked || !!draft"
+          @click="$emit('edit', 'note')"
+          >{{ $t("boards.note") }}</UiButton
+        >
+        <div class="s-work__pill">
           <UiButton
-            variant="primary"
-            icon="check"
-            :disabled="locked || !valid"
-            :label="$t('common.save')"
-            :title="$t('common.save')"
-            @click="save"
-          />
-          <UiButton
-            variant="ghost"
-            icon="x"
-            :disabled="locked"
-            :label="$t('common.cancel')"
-            :title="$t('common.cancel')"
-            @click="$emit('cancel')"
-          />
-        </div>
-        <div v-else class="s-work__title">
-          <h1 :title="scene.name">{{ scene.name }}</h1>
-          <button
-            type="button"
-            ref="rename"
-            class="s-work__rename"
-            :aria-label="$t('boards.rename')"
-            :title="$t('boards.rename')"
-            :disabled="locked || !!draft"
-            @click="$emit('edit', 'rename')"
-          >
-            <UiIcon name="exercise" />
-          </button>
-        </div>
-        <UiPopover v-model:open="switching" :title="$t('boards.switch')" align="start">
-          <template #trigger
-            ><UiButton
-              variant="ghost"
-              size="sm"
-              icon="chevron-down"
-              :label="$t('boards.switch')"
-              :title="$t('boards.switch')"
-          /></template>
-          <div class="s-work__picker">
-            <NuxtLinkLocale
-              v-for="item in list.items"
-              :key="item.id"
-              :to="samplePath ?? '/boards/' + item.id"
-              :aria-current="item.id === scene.id ? 'page' : undefined"
-              @click="switching = false"
-            >
-              <span>{{ item.name }}</span><small class="s-label">#{{ item.id.slice(-6) }}</small>
-            </NuxtLinkLocale>
-            <UiSkeletonList v-if="list.loading" />
-            <UiButton v-else-if="list.more" block @click="$emit('load')">{{
-              list.failed ? $t("common.retry") : $t("boards.more")
-            }}</UiButton>
-          </div>
-        </UiPopover>
-        <div class="s-work__tools">
-          <UiButton
-            v-if="scene.nodes.length"
             size="sm"
-            icon="plus"
-            class="s-work__add"
-            :label="$t('boards.note')"
-            :disabled="locked || !!draft"
-            @click="$emit('edit', 'note')"
-            >{{ $t("boards.note") }}</UiButton
+            variant="ghost"
+            :label="$t('nav.theme')"
+            :title="$t('nav.theme')"
+            @click="toggleTheme"
           >
-          <div class="s-work__pill">
-            <UiButton
-              size="sm"
-              variant="ghost"
-              :label="$t('nav.theme')"
-              :title="$t('nav.theme')"
-              @click="toggleTheme"
-            >
-              <UiIcon class="s-work__light" name="moon" :size="18" />
-              <UiIcon class="s-work__dark" name="sun" :size="18" />
-            </UiButton>
-            <UiLanguageSwitcher variant="inline" compact :before-switch="beforeSwitch" />
-            <UiButton
-              size="sm"
-              variant="ghost"
-              class="s-work__present"
-              icon="eye-off"
-              :label="$t('boards.present')"
-              :disabled="status !== 'saved' || !!draft"
-              @click="present = true"
-              >{{ $t("boards.present") }}</UiButton
-            >
-            <UiButton
-              v-if="supported"
-              size="sm"
-              variant="ghost"
-              icon="fit"
-              :aria-pressed="fullscreen"
-              :label="fullscreen ? $t('boards.window') : $t('boards.full')"
-              :title="fullscreen ? $t('boards.window') : $t('boards.full')"
-              @click="toggleFull"
-            />
-          </div>
-          <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
+            <UiIcon class="s-work__light" name="moon" :size="18" />
+            <UiIcon class="s-work__dark" name="sun" :size="18" />
+          </UiButton>
+          <UiLanguageSwitcher variant="inline" compact :before-switch="beforeSwitch" />
+          <UiButton
+            v-if="supported"
+            size="sm"
+            variant="ghost"
+            icon="fit"
+            :aria-pressed="fullscreen"
+            :label="fullscreen ? $t('boards.window') : $t('boards.full')"
+            :title="fullscreen ? $t('boards.window') : $t('boards.full')"
+            @click="toggleFull"
+          />
         </div>
-      </template>
-      <UiButton v-else icon="x" size="sm" @click="present = false">{{
-        $t("boards.exit")
-      }}</UiButton>
+        <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
+      </div>
     </div>
-    <div v-if="!present && (waiting || status !== 'saved' || fullError)" class="s-work__feedback">
+    <div v-if="waiting || status !== 'saved' || fullError" class="s-work__feedback">
       <UiNotice v-if="fullError" tone="warning" :title="$t('boards.noFull')"
         ><template #actions
           ><UiButton icon="x" :label="$t('common.cancel')" @click="fullError = false" /></template
@@ -351,164 +437,195 @@ onBeforeUnmount(() => {
         :label="scene.name"
         :nodes="scene.nodes"
         :edges="scene.edges"
-        :selected="present ? undefined : view.selected"
+        :selected="view.selected"
         :active-path="activePath"
-        :clean="present"
-        :readonly="present || locked || !!draft"
+        :camera-request="cameraRequest"
+        :stepping="!!currentStep"
+        :readonly="locked || !!draft"
         :initial-viewport="view.viewport"
         @viewport="view.viewport = $event"
         @select="select"
         @move="(id, p) => $emit('move', id, p)"
       />
-      <template v-if="!present">
-        <div
-          v-if="draft?.kind === 'note'"
-          class="s-work__paper s-work__compose"
-          @keydown.stop="key"
-        >
-          <UiField :label="$t('boards.note')"
-            ><UiInput ref="label" v-model="draft.label" :disabled="locked" maxlength="64" required
-          /></UiField>
-          <UiField :label="$t('boards.explanation')"
-            ><UiTextarea
-              v-model="draft.explanation"
-              :disabled="locked"
-              maxlength="400"
-              :rows="3"
-              required
-          /></UiField>
-          <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')" />
-          <div class="s-work__actions">
-            <UiButton variant="primary" :disabled="locked || !valid" @click="save">{{
-              $t("common.save")
-            }}</UiButton>
-            <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel')">{{
-              $t("common.cancel")
-            }}</UiButton>
-          </div>
-        </div>
-        <div v-else-if="!scene.nodes.length" class="s-work__start">
-          <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
-            $t("boards.first")
+      <div v-if="draft?.kind === 'note'" class="s-work__paper s-work__compose" @keydown.stop="key">
+        <UiField :label="$t('boards.note')"
+          ><UiInput ref="label" v-model="draft.label" :disabled="locked" maxlength="64" required
+        /></UiField>
+        <UiField :label="$t('boards.explanation')"
+          ><UiTextarea
+            v-model="draft.explanation"
+            :disabled="locked"
+            maxlength="400"
+            :rows="3"
+            required
+        /></UiField>
+        <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')" />
+        <div class="s-work__actions">
+          <UiButton variant="primary" :disabled="locked || !valid" @click="save">{{
+            $t("common.save")
+          }}</UiButton>
+          <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel')">{{
+            $t("common.cancel")
           }}</UiButton>
         </div>
-        <aside v-else-if="selected && !draft" class="s-work__paper s-work__detail">
-          <div class="s-work__heading">
-            <h2>{{ selected.content.label }}</h2>
-            <UiButton
-              variant="ghost"
-              size="sm"
-              icon="x"
-              :label="$t('boards.close')"
-              @click="select()"
-            />
-          </div>
-          <p>{{ selected.content.explanation }}</p>
-          <div v-if="details" class="s-work__evidence">
-            <p v-if="source?.kind === 'git'">
-              {{ source.repository }} · {{ source.commit }}<br />{{ source.path }} ·
-              {{ source.line }}
-            </p>
-            <p v-else-if="source?.kind === 'web'">
-              {{ source.url }}<br />{{ source.date }} {{ source.locator }}
-            </p>
-            <p v-if="details.presenterNote">{{ details.presenterNote }}</p>
-            <p v-if="!source && !details.presenterNote">{{ $t("boards.noDetails") }}</p>
-          </div>
-          <UiButton v-else size="sm" variant="ghost" icon="info" @click="$emit('inspect')">{{
-            detailsFailed ? $t("common.retry") : $t("boards.inspect")
-          }}</UiButton>
-        </aside>
-        <div v-if="routes.length > 2" class="s-work__routes">
-          <button
-            v-for="r in routes"
-            :key="r"
-            type="button"
-            :aria-pressed="route === r"
-            @click="route = r"
-          >
+      </div>
+      <div v-else-if="!scene.nodes.length" class="s-work__start">
+        <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
+          $t("boards.first")
+        }}</UiButton>
+      </div>
+      <section
+        v-else-if="selected && !draft"
+        :key="selected.id"
+        ref="explanation"
+        class="s-work__paper s-work__detail"
+        :class="{ 'is-step': currentStep }"
+        aria-live="polite"
+        :aria-label="selected.content.label"
+      >
+        <small v-if="endpoints" class="s-label">{{ endpoints }}</small>
+        <small v-if="currentStep && currentStep.label !== selected.content.label" class="s-label">{{
+          currentStep.label
+        }}</small>
+        <div class="s-work__heading">
+          <h2>{{ selected.content.label }}</h2>
+          <UiButton
+            variant="ghost"
+            size="sm"
+            icon="x"
+            :label="$t('boards.close')"
+            @click="select()"
+          />
+        </div>
+        <p class="s-work__explanation">{{ selected.content.explanation }}</p>
+        <div v-if="details" class="s-work__evidence">
+          <p v-if="source">
             {{
-              r === "all"
-                ? $t("boards.all")
-                : r === "sequence"
-                  ? $t("boards.sequence")
-                  : $t("boards.repair")
+              details.evidence.kind === "instruction"
+                ? $t("boardScene.instruction")
+                : $t("boardScene.observation")
             }}
-          </button>
+          </p>
+          <p v-if="source?.kind === 'git'">
+            {{ source.repository }} · {{ source.commit }}<br />{{ source.path }} ·
+            {{ source.line }}
+          </p>
+          <p v-else-if="source?.kind === 'web'">
+            {{ source.url }}<br />{{ source.date }} {{ source.locator }}
+          </p>
+          <p v-if="details.presenterNote">{{ details.presenterNote }}</p>
+          <p v-if="!source && !details.presenterNote">{{ $t("boards.noDetails") }}</p>
         </div>
-        <div v-if="scene.steps.length" class="s-work__steps s-work__pill">
-          <UiButton
-            size="sm"
-            variant="ghost"
-            icon="arrow-left"
-            :label="$t('boards.previousStep')"
-            @click="advance(-1)"
-          />
-          <UiButton size="sm" variant="ghost" @click="step < 0 ? advance(1) : select()">{{
-            step < 0 ? $t("boards.steps") : step + 1 + " / " + scene.steps.length
-          }}</UiButton>
-          <UiButton
-            size="sm"
-            variant="ghost"
-            icon="arrow-right"
-            :label="$t('boards.nextStep')"
-            @click="advance(1)"
-          />
-        </div>
-        <div class="s-work__foot">
-          <span
-            v-if="status === 'saved' && !draft"
-            class="s-label"
-            :class="{ 's-sr': !justSaved }"
-            role="status"
-            ><UiIcon name="check" :size="14" />{{ $t("boards.saved") }}</span
+        <UiButton v-else size="sm" variant="ghost" icon="info" @click="$emit('inspect')">{{
+          detailsFailed ? $t("common.retry") : $t("boards.inspect")
+        }}</UiButton>
+      </section>
+      <div v-if="!currentStep && routes.length > 2" class="s-work__routes">
+        <button
+          v-for="r in routes"
+          :key="r"
+          type="button"
+          :aria-pressed="route === r"
+          @click="route = r"
+        >
+          {{
+            r === "all"
+              ? $t("boards.all")
+              : r === "sequence"
+                ? $t("boards.sequence")
+                : $t("boards.repair")
+          }}
+        </button>
+      </div>
+      <div
+        v-if="scene.steps.length"
+        class="s-work__steps s-work__pill"
+        role="group"
+        :aria-label="$t('boards.steps')"
+      >
+        <UiButton
+          size="sm"
+          variant="ghost"
+          icon="arrow-left"
+          :label="$t('boards.previousStep')"
+          :disabled="!!draft || locked"
+          @click="advance(-1)"
+        />
+        <UiButton
+          size="sm"
+          variant="ghost"
+          :label="step < 0 ? $t('boards.steps') : $t('boards.overview')"
+          :disabled="!!draft || locked"
+          @click="step < 0 ? advance(1) : overview()"
+        >
+          <template v-if="step < 0">{{ $t("boards.steps") }}</template>
+          <template v-else
+            >{{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length }}</template
           >
-          <UiPopover
-            v-if="scene.nodes.length"
-            v-model:open="outline"
-            side="top"
-            align="end"
-            :title="$t('boards.outline')"
-          >
-            <template #trigger
-              ><UiButton
-                size="sm"
-                class="s-work__outline"
-                icon="list"
-                :label="$t('boards.outline')"
-                :title="$t('boards.outline')"
-            /></template>
-            <div class="s-work__picker">
-              <template v-if="scene.steps.length">
-                <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
-                <button
-                  v-for="s in scene.steps"
-                  :key="s.id"
-                  type="button"
-                  @click="select(s.targetId)"
+        </UiButton>
+        <UiButton
+          size="sm"
+          variant="ghost"
+          icon="arrow-right"
+          :label="$t('boards.nextStep')"
+          :disabled="!!draft || locked"
+          @click="advance(1)"
+        />
+      </div>
+      <div class="s-work__foot">
+        <span
+          v-if="status === 'saved' && !draft"
+          class="s-label"
+          :class="{ 's-sr': !justSaved }"
+          role="status"
+          ><UiIcon name="check" :size="14" />{{ $t("boards.saved") }}</span
+        >
+        <UiPopover
+          v-if="scene.nodes.length"
+          v-model:open="outline"
+          side="top"
+          align="end"
+          :title="$t('boards.outline')"
+        >
+          <template #trigger
+            ><UiButton
+              size="sm"
+              class="s-work__outline"
+              icon="list"
+              :label="$t('boards.outline')"
+              :title="$t('boards.outline')"
+          /></template>
+          <div class="s-work__picker">
+            <template v-if="scene.steps.length">
+              <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
+              <button
+                v-for="(s, index) in scene.steps"
+                :key="s.id"
+                type="button"
+                :disabled="!!draft || locked"
+                @click="focusStep(index)"
+              >
+                {{ s.label }}
+              </button>
+            </template>
+            <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
+            <div v-for="n in scene.nodes" :key="n.id">
+              <button type="button" @click="select(n.id)">{{ n.content.label }}</button>
+              <button
+                v-for="e in scene.edges.filter((edge) => edge.from === n.id)"
+                :key="e.id"
+                type="button"
+                @click="select(e.id)"
+              >
+                <UiIcon name="arrow-right" /><span
+                  >{{ e.content.label }} ·
+                  {{ scene.nodes.find((node) => node.id === e.to)?.content.label }}</span
                 >
-                  {{ s.label }}
-                </button>
-              </template>
-              <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
-              <div v-for="n in scene.nodes" :key="n.id">
-                <button type="button" @click="select(n.id)">{{ n.content.label }}</button>
-                <button
-                  v-for="e in scene.edges.filter((edge) => edge.from === n.id)"
-                  :key="e.id"
-                  type="button"
-                  @click="select(e.id)"
-                >
-                  <UiIcon name="arrow-right" /><span
-                    >{{ e.content.label }} ·
-                    {{ scene.nodes.find((node) => node.id === e.to)?.content.label }}</span
-                  >
-                </button>
-              </div>
+              </button>
             </div>
-          </UiPopover>
-        </div>
-      </template>
+          </div>
+        </UiPopover>
+      </div>
     </section>
   </main>
 </template>
@@ -836,10 +953,6 @@ onBeforeUnmount(() => {
 .s-work__picker p {
   padding: var(--s-2);
 }
-.is-presenting .s-work__bar {
-  justify-content: space-between;
-  top: 10px;
-}
 @media (width <= 70rem) {
   .s-work__tools {
     gap: var(--s-2);
@@ -851,8 +964,7 @@ onBeforeUnmount(() => {
     max-width: calc(100vw - 645px);
   }
   .s-work__links :deep(.s-button__text),
-  .s-work__tools :deep(.s-work__add .s-button__text),
-  .s-work__tools :deep(.s-work__present .s-button__text) {
+  .s-work__tools :deep(.s-work__add .s-button__text) {
     display: none;
   }
   .s-work__tools .s-work__add {
@@ -901,10 +1013,7 @@ onBeforeUnmount(() => {
   .s-work__links::before {
     display: none;
   }
-  .s-work__bar:not(:has(.s-work__tools)) {
-    flex-wrap: nowrap;
-  }
-  .s-work__bar:has(.s-work__tools)::after {
+  .s-work__bar::after {
     content: "";
     order: 1;
     flex-basis: 100%;
@@ -955,11 +1064,47 @@ onBeforeUnmount(() => {
     padding: 0;
     width: var(--s-control-sm);
   }
-  .s-work__tools :deep(.s-button[aria-pressed]) {
-    display: none;
-  }
+
   .s-work__bar:has(.s-work__add) .s-work__title {
     max-width: calc(100% - 136px);
+  }
+}
+.s-work__detail.is-step {
+  inset: auto auto calc(max(5.25rem, 23vh - 45px) + env(safe-area-inset-bottom)) 50%;
+  translate: -50% 0;
+  width: min(42rem, 100% - var(--s-6));
+  max-height: 46%;
+  padding: var(--s-4) var(--s-6);
+  gap: var(--s-1);
+  box-shadow: var(--s-shadow-contact);
+  border-color: var(--s-divider);
+}
+.is-step .s-work__heading h2 {
+  font: 620 24px/1.26 var(--s-font-read);
+  letter-spacing: -0.03em;
+}
+.is-step .s-work__explanation {
+  font: 430 18px/1.5 var(--s-font-read);
+  text-wrap: pretty;
+}
+.is-step > .s-label {
+  color: var(--s-copper);
+}
+.is-step > .s-button {
+  color: var(--s-muted);
+  padding-inline: 0;
+}
+@media (width <= 49rem) {
+  .s-work__detail.is-step {
+    bottom: calc(8rem + env(safe-area-inset-bottom));
+    padding: var(--s-3) var(--s-4);
+    max-height: 40%;
+  }
+  .is-step .s-work__heading h2 {
+    font-size: 20px;
+  }
+  .is-step .s-work__explanation {
+    font-size: 16px;
   }
 }
 </style>

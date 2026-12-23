@@ -8,7 +8,11 @@ export type BoardListing = {
   loading: boolean;
   failed: boolean;
 };
-export type BoardView = { selected?: string; viewport?: BoardPoint & { zoom: number } };
+export type BoardView = {
+  selected?: string;
+  viewport?: BoardPoint & { zoom: number };
+  focus?: { stepId: string; overview?: BoardPoint & { zoom: number } };
+};
 export type BoardDraft =
   | { kind: "rename"; name: string }
   | { kind: "note"; label: string; explanation: string };

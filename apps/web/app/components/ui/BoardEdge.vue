@@ -25,7 +25,9 @@ const label = computed(() => {
     conditional: t("boardScene.conditional"),
     repair: t("boardScene.repair"),
   }[relation];
-  return [content.label, type, kind, content.explanation].join(". ");
+  return [content.label, type, props.workspace ? undefined : kind, content.explanation]
+    .filter(Boolean)
+    .join(". ");
 });
 </script>
 <template>
@@ -59,14 +61,17 @@ const label = computed(() => {
       :transform="`translate(${route.start.x} ${route.start.y})`"
     >
       <rect
-        v-if="edge.content.evidence.kind === 'instruction'"
+        v-if="!workspace && edge.content.evidence.kind === 'instruction'"
         x="-3"
         y="-3"
         width="6"
         height="6"
         rx="1"
       />
-      <path v-else-if="edge.content.evidence.kind === 'observation'" d="M0 -4L4 0L0 4L-4 0Z" />
+      <path
+        v-else-if="!workspace && edge.content.evidence.kind === 'observation'"
+        d="M0 -4L4 0L0 4L-4 0Z"
+      />
       <circle v-else r="3.5" />
     </g>
     <path

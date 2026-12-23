@@ -28,7 +28,7 @@ const screens: ScreenInfo[] = [
     title: "Board workspace",
     group: "Learning",
     route: "/boards/:id",
-    note: "Read, arrange and present a Board.",
+    note: "Arrange cards and follow saved steps.",
   },
   {
     id: "track-reset",

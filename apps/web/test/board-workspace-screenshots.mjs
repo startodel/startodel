@@ -276,7 +276,7 @@ export async function checkBoardWorkspace({
   const content = (label, explanation, kind = "editorial") => ({
     label,
     explanation,
-    presenterNote: "Presenter canary",
+    presenterNote: "Private note canary",
     evidence: kind === "editorial" ? { kind } : { kind, source: reference },
   });
   const card = (id, kind, x, y, label, explanation, evidence) => ({
@@ -299,26 +299,119 @@ export async function checkBoardWorkspace({
   // question is a free-standing node, not an editor title or a template.
   const cards = [
     card("heading", "question", 14, 0, question, "Вопрос зрителя"),
-    card("goal", "question", 20, 142, "Цель ученика", "Что нужно уметь?"),
-    card("sources", "source", 354, 136, "Источники", "Сверить факты и версию", "instruction"),
-    card("repo", "note", 353, 361, "Репозиторий", "От вызова до теста", "observation"),
-    card("plan", "step", 683, 140, "План трека", "Связать темы по порядку"),
-    card("lang", "note", 683, 361, "Перевод", "По согласованию"),
-    card("lessons", "finding", 1012, 140, "Уроки", "Объяснить на примере"),
-    card("task", "note", 1012, 361, "Практика", "Отдельное задание"),
-    card("pre", "step", 1045, 548, "Сверка с планом", "Все цели раскрыты?"),
-    card("cold", "step", 788, 548, "Холодный аудит", "Без готовых ответов"),
-    card("rubric", "step", 530, 548, "Оценка уроков", "По пяти критериям"),
-    card("checks", "decision", 272, 548, "Проверки", "Структура, код, задания"),
-    card("repair", "note", 479, 756, "Исправления", "Новый пример для аудита"),
-    card("ready", "outcome", 14, 548, "Трек готов", "Доступ у автора"),
+    card(
+      "goal",
+      "question",
+      20,
+      142,
+      "Цель ученика",
+      "Что нужно уметь?\nКакой результат ученик сможет показать сам? Например, объяснить порядок вывода в Node.js.",
+    ),
+    card(
+      "sources",
+      "source",
+      354,
+      136,
+      "Источники",
+      "Сверить факты и версию\nНа чём основано объяснение? Для Node.js можно сверить документацию с кодом или заметками к выпуску.",
+      "instruction",
+    ),
+    card(
+      "repo",
+      "note",
+      353,
+      361,
+      "Репозиторий",
+      "От вызова до теста\nУченик изучает конкретный проект? Тогда агент фиксирует коммит и прослеживает один вызов до теста.",
+      "observation",
+    ),
+    card(
+      "plan",
+      "step",
+      683,
+      140,
+      "План трека",
+      "Связать темы по порядку\nЧто нужно знать раньше? Сначала стоит показать, когда заканчивается синхронный код.",
+    ),
+    card(
+      "lang",
+      "note",
+      683,
+      361,
+      "Перевод",
+      "По согласованию\nПока ученик решает, нужен ли перевод, агент пишет уроки на основном языке.",
+    ),
+    card(
+      "lessons",
+      "finding",
+      1012,
+      140,
+      "Уроки",
+      "Объяснить на примере\nЕсли поменять строки местами, что изменится в выводе и почему?",
+    ),
+    card(
+      "task",
+      "note",
+      1012,
+      361,
+      "Практика",
+      "Отдельное задание\nА если пропустить задание? Следующий урок всё равно должен быть понятен.",
+    ),
+    card(
+      "pre",
+      "step",
+      1045,
+      548,
+      "Сверка с планом",
+      "Все цели раскрыты?\nМожно заполнить все темы и всё же упустить главное. Где ученик сам объясняет результат?",
+    ),
+    card(
+      "cold",
+      "step",
+      788,
+      548,
+      "Холодный аудит",
+      "Без готовых ответов\nОтветы скрыты. Условие изменилось. Можно ли объяснить результат, опираясь на пройденное?",
+    ),
+    card(
+      "rubric",
+      "step",
+      530,
+      548,
+      "Оценка уроков",
+      "По пяти критериям\nЗа что поставлена оценка? Какой фрагмент урока её подтверждает?",
+    ),
+    card(
+      "checks",
+      "decision",
+      272,
+      548,
+      "Проверки",
+      "Структура, код, задания\nПрограмма выдаёт верный ответ. Достаточно ли этого, чтобы понять её работу?",
+    ),
+    card(
+      "repair",
+      "note",
+      479,
+      756,
+      "Исправления",
+      "Новый пример для аудита\nЕсли ученик споткнулся о таймер, возможно, пропуск был ещё в объяснении очередей.",
+    ),
+    card(
+      "ready",
+      "outcome",
+      14,
+      548,
+      "Трек готов",
+      "Доступ у автора\nКак понять, что трек готов? По каждой цели есть доказательства, проверки пройдены, пробелы устранены.",
+    ),
     card(
       "example",
       "note",
       14,
       349,
       "Почему таймер на 0 мс сработает последним?",
-      "Node.js · Event loop",
+      "Node.js · Event loop\nТаймер записан первым. Какая буква появится в консоли первой и почему?",
     ),
   ];
   const links = [
@@ -439,7 +532,7 @@ export async function checkBoardWorkspace({
       "sequence",
       "goal",
       "example",
-      "Пример из эфира",
+      "Пример с таймером",
       "Ученик сможет объяснить порядок вывода. Пример с Node.js выбран для этой доски.",
     ),
   ];
@@ -462,6 +555,8 @@ export async function checkBoardWorkspace({
     ops: [
       ...cards.filter((n) => extra.has(n.id)),
       ...links.filter((e) => extra.has(e.to)),
+      { op: "addFocusStep", id: "learner", targetId: "goal", label: "Кто будет учиться?" },
+      { op: "addFocusStep", id: "result", targetId: "goal", label: "Какой результат он покажет?" },
       { op: "addFocusStep", id: "one", targetId: "goal-sources", label: "Какие факты нужны?" },
       { op: "addFocusStep", id: "two", targetId: "sources-plan", label: "Сначала факты" },
       ...cards.slice(1).map((n) => ({
@@ -472,7 +567,63 @@ export async function checkBoardWorkspace({
       })),
     ],
   });
-  assert.doesNotMatch(await ssr(graphPath), /source-canary|Presenter canary/);
+  assert.doesNotMatch(await ssr(graphPath), /source-canary|Private note canary/);
+  const pane = scene.locator(".vue-flow__transformationpane");
+  const settled = async () =>
+    pane.evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          let transform = el.style.transform,
+            stable = 0;
+          const frame = () => {
+            if (transform === el.style.transform) stable++;
+            else {
+              transform = el.style.transform;
+              stable = 0;
+            }
+            if (stable >= 4) resolve(transform);
+            else requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+  async function checkStep(item) {
+    const detail = frame.locator(".s-work__detail.is-step");
+    await detail.waitFor();
+    assert.equal(await detail.locator("h2").innerText(), item.content.label);
+    assert.equal(
+      await detail.locator(".s-work__explanation").textContent(),
+      item.content.explanation,
+    );
+    assert.doesNotMatch(await detail.innerText(), /source-canary|Private note canary/);
+    await settled();
+    assert(
+      await detail.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return (
+          el.scrollHeight <= el.clientHeight + 1 &&
+          box.left >= 0 &&
+          box.right <= innerWidth &&
+          box.bottom <= innerHeight
+        );
+      }),
+      "The authored explanation fits in the visible area",
+    );
+    const note = await detail.boundingBox();
+    for (const id of item.from ? [item.from, item.to] : [item.id]) {
+      const node = scene
+        .locator(".s-board-node")
+        .filter({ hasText: cards.find((n) => n.id === id).content.label });
+      const box = await node.boundingBox();
+      assert(
+        box.x >= 0 &&
+          box.y >= 68 &&
+          box.x + box.width <= page.viewportSize().width + 1 &&
+          box.y + box.height <= note.y,
+        JSON.stringify({ id, box, note }),
+      );
+    }
+  }
   const checkWidth = async () => {
     assert(
       await page.evaluate(
@@ -498,7 +649,10 @@ export async function checkBoardWorkspace({
       [360, 800, "dark"],
     ]) {
       await page.setViewportSize({ width, height });
-      await page.emulateMedia({ colorScheme: theme });
+      await page.emulateMedia({
+        colorScheme: theme,
+        reducedMotion: theme === "dark" ? "reduce" : "no-preference",
+      });
       await visit(prefix + "/dashboard");
       await checkWidth();
       const entry = page
@@ -528,6 +682,59 @@ export async function checkBoardWorkspace({
       assert.equal(await caption.innerText(), "Node.js · Event loop");
       assert(await caption.evaluate((el) => el.clientHeight >= 16));
       await screen("editor-" + version);
+      assert.equal(
+        await frame.getByRole("button", { name: /^(Эфир|Present|Exit presentation)$/ }).count(),
+        0,
+      );
+      if (lang === "ru" && (width === 1404 || width === 936 || width === 360)) {
+        const original = await camera();
+        await pane.evaluate((el) => {
+          window.cameraFrames = [];
+          const observe = new MutationObserver(() => window.cameraFrames.push(el.style.transform));
+          observe.observe(el, { attributes: true, attributeFilter: ["style"] });
+        });
+        // No prior focus, click, Enter or inspection is required to read a step.
+        await page.keyboard.press("ArrowRight");
+        await checkStep(cards[1]);
+        const counter = frame.locator(".s-work__steps");
+        const note = frame.locator(".s-work__detail.is-step");
+        assert.match(await counter.innerText(), /1 \/ 18/);
+        assert.match(await note.innerText(), /Кто будет учиться/);
+        const samples = await page.evaluate(() => new Set(window.cameraFrames).size);
+        if (theme === "dark") assert(samples <= 1, "Reduced motion changes the camera immediately");
+        else assert(samples > 1, "The camera has intermediate positions");
+        const first = await camera();
+        assert.notEqual(first, original);
+        await page.keyboard.press("ArrowRight");
+        await checkStep(cards[1]);
+        assert.match(await counter.innerText(), /2 \/ 18/);
+        assert.match(await note.innerText(), /Какой результат он покажет/);
+        assert.equal(await camera(), first);
+        await screen("step-" + version);
+        await page.keyboard.press("ArrowRight");
+        await checkStep(links[0]);
+        assert.match(await counter.innerText(), /3 \/ 18/);
+        await screen("connection-" + version);
+        await page.keyboard.press("ArrowLeft");
+        await checkStep(cards[1]);
+        assert.match(await counter.innerText(), /2 \/ 18/);
+        assert.match(await note.innerText(), /Какой результат он покажет/);
+        assert.equal(await camera(), first);
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("ArrowRight");
+        await checkStep(links[3]);
+        if (theme === "dark") {
+          for (const card of cards.slice(1)) {
+            await page.keyboard.press("ArrowRight");
+            await checkStep(card);
+          }
+          assert.match(await counter.innerText(), /18 \/ 18/);
+        }
+        assert.equal(await frame.locator(".s-account,.s-lang,.s-zoom-controls").count(), 3);
+        await page.keyboard.press("Escape");
+        assert.equal(await settled(), original);
+        assert.equal(await scene.locator(".is-selected").count(), 0);
+      }
       if (width === 360) {
         // A text glyph can extend a few pixels beyond its CSS line box.
         // Clamping a line would cost a whole line height.
@@ -544,6 +751,11 @@ export async function checkBoardWorkspace({
         await box(copy.boards.name).fill("Т".repeat(100));
         await checkWidth();
         await box(copy.boards.name).press("Escape");
+        const initialCamera = await camera();
+        await button(copy.boards.previousStep).click();
+        await scene.locator(".as-example.is-selected").waitFor();
+        await button(copy.boards.overview).click();
+        assert.equal(await settled(), initialCamera);
         if (lang === "en") {
           await button(copy.nav.theme).click();
           await page.locator("html[data-theme=light]").waitFor();
@@ -555,28 +767,37 @@ export async function checkBoardWorkspace({
         await button(copy.boards.repair).click();
         assert.equal(await scene.locator(".s-board-edge.is-active").count(), 2);
         await button(copy.boards.all).click();
-        await button(copy.boards.nextStep).click();
-        await scene.locator(".s-board-edge.is-selected").waitFor();
+        const fullMap = await camera();
+        await scene.locator(".as-goal").click();
+        await button(copy.boards.steps).waitFor();
+        assert.equal(await frame.locator(".s-work__detail.is-step").count(), 0);
+        assert.equal(await camera(), fullMap);
         await button(copy.boards.close).click();
+        await button(copy.boards.steps).press("Enter");
+        await checkStep(cards[1]);
+        await button(copy.boards.nextStep).click();
+        await checkStep(cards[1]);
+        await button(copy.boards.nextStep).click();
+        await checkStep(links[0]);
+        await button(copy.boards.previousStep).press("Enter");
+        await checkStep(cards[1]);
+        await button(copy.boards.overview).press("Enter");
+        assert.equal(await settled(), fullMap);
         await button(copy.boards.outline).click();
         await page
           .locator(".s-work__picker button")
           .getByText("Сначала факты", { exact: true })
           .click();
         await scene.locator(".s-board-edge.is-selected").waitFor();
+        await button(copy.boards.close).click();
+        assert.equal(await settled(), fullMap);
         await scene.locator(".s-board-node.is-source").click();
         await button(copy.boards.inspect).click();
-        await page.getByText("Presenter canary").waitFor();
-        assert.doesNotMatch(await scene.innerText(), /source-canary|Presenter canary/);
-        await button(copy.boards.present).click();
-        await button(copy.boards.exit).waitFor();
-        assert.equal(
-          await page.locator(".s-work__detail,.s-account,.s-lang,.s-zoom-controls").count(),
-          0,
-        );
-        await screen("presenter");
-        await page.keyboard.press("Escape");
-        await button(copy.boards.present).waitFor();
+        await page.getByText("Private note canary").waitFor();
+        assert.doesNotMatch(await scene.innerText(), /source-canary|Private note canary/);
+        await button(copy.boards.close).click();
+        assert.equal(await frame.locator(".s-work__detail").count(), 0);
+        assert.equal((await read(graph.id)).revision, 2);
         if (await button(copy.boards.full).isVisible()) {
           await button(copy.boards.full).click();
           await button(copy.boards.window).waitFor();

@@ -10,7 +10,7 @@ const screens = [
   {
     screen: "board-workspace",
     component: "UiBoardWorkspace",
-    note: "Follow connections, move cards and present the Board.",
+    note: "Follow connections and move cards on a Board.",
   },
 ];
 const nodes = ref<BoardItem[]>([
@@ -152,7 +152,6 @@ function move(id: string, position: BoardItem["position"]) {
   const node = nodes.value.find((item) => item.id === id);
   if (node) node.position = position;
 }
-const clean = ref(false);
 const added = ref(false);
 function add() {
   added.value = true;
@@ -214,22 +213,18 @@ function add() {
     >
       <div>
         <UiButton icon="plus" :disabled="added" @click="add">Add branch</UiButton>
-        <UiButton :icon="clean ? 'eye' : 'eye-off'" variant="ghost" @click="clean = !clean">{{
-          clean ? "Show controls" : "Hide controls"
-        }}</UiButton>
       </div>
       <UiBoardCanvas
         label="From a request to a Lesson"
         :nodes="nodes"
         :edges="edges"
         :selected="selected"
-        :clean="clean"
         :active-path="['scope', 'read', 'verify']"
         @move="move"
         @select="selected = $event"
       />
       <UiNotice
-        v-if="detail && !clean"
+        v-if="detail"
         :title="detail.label"
         :icon="
           detail.evidence.kind === 'instruction'

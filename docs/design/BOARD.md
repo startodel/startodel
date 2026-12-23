@@ -8,16 +8,16 @@ Open `/design/components#specimen-board-scene` with the design showcase enabled.
 
 - Pass `nodes` with stable IDs, top-left world positions and content. In the default specimen each footprint is 228 × 108. Use `kind` to indicate a question, step, decision, source, finding, outcome or free note. The source folder, finding stack, decision hexagon and outcome capsule retain the same placement footprint. Short display labels get two lines of Literata. Always offer the full label and explanation on selection.
 - Pass `edges` with stable IDs, `from`, `to` and content. Use `kind` to distinguish a sequence, conditional branch, parallel work or repair. Vue Flow supplies live positions. The renderer tries facing ports and rounded detours around occupied rectangles. Edges between the same pair share a route with separate ports and lanes in stable ID order, including reverse edges. Each lane has its own hit area and accessible label. Select it to read its explanation. Overlapping endpoints and crowded crossings may still need a human move.
-- Content carries plain text `label`, `explanation` and `evidence.kind`. In the default specimen a book and square port indicate an instruction, code and a diamond indicate an observation, a pencil and circle indicate an editorial explanation. Keep the original evidence with the caller. Resolve the selection against that collection to show its source. Never infer a relationship from evidence, wording, language or an ID. The renderer projects only display fields into Vue Flow. Presenter notes and source metadata stay outside its node and edge data.
+- Content carries plain text `label`, `explanation` and `evidence.kind`. In the default specimen a book and square port indicate an instruction, code and a diamond indicate an observation, a pencil and circle indicate an editorial explanation. Keep the original evidence with the caller. Resolve the selection against that collection to show its source. Never infer a relationship from evidence, wording, language or an ID. The renderer projects only display fields into Vue Flow. Private notes and source metadata stay outside its node and edge data.
 - `activePath` contains edge IDs. It emphasizes a route independently of the selected node or edge. Pass a unique node or edge ID as `selected` and handle the ID emitted by `select`. A focus step can supply its `targetId` without changing layout or camera. Use the same ordered data to offer a text view with outgoing links in a workspace.
 
 ## Interaction
 
 Apply `move(id, position)` to local state on pointer release or Shift plus an arrow key. Keep objects keyed by ID. Insert new groups at their accepted coordinates without remounting the canvas. If a group needs automatic placement, run Dagre on the new group outside this component. Never send paths, DOM or viewport data as content.
 
-The initial view fits once, with a readable lower zoom bound. The fit control explicitly requests an overview. Use Tab, Enter and Space to inspect elements. The focus ring is stone and route emphasis also changes line weight. Viewport changes are immediate. Line weight transitions respect reduced motion.
+The initial view fits once, with a readable lower zoom bound. The fit control explicitly requests an overview. Use Tab, Enter and Space to inspect elements. The focus ring is stone and route emphasis also changes line weight. Initial placement and fit are immediate. Step transitions and line weight changes respect reduced motion.
 
-`readonly` suppresses movement. `clean` removes the zoom controls. Neither prop provides privacy or access control. Keep presenter-only information outside the audience document and remove any inspector, source and note views in the containing screen.
+`readonly` suppresses movement. Keep private information outside the canvas.
 
 ## Checks
 
@@ -25,13 +25,13 @@ Run `pnpm exec vp test run apps/web/test/board-scene.test.ts`. With the [browser
 
 ## Owner workspace
 
-Open **My boards** in the cabinet. A new Board starts empty. Add a note with a label and an explanation, then drag it or focus it and press Shift with an arrow key. The pencil beside the title opens inline editing. Enter saves and Escape cancels. The outline lists focus steps, cards and their outgoing connections. Presentation hides the controls, inspector and account. It does not change who has access.
+Open **My boards** in the cabinet. A new Board starts empty. Add a note with a label and an explanation, then drag it or focus it and press Shift with an arrow key. The pencil beside the title opens inline editing. Enter saves and Escape cancels. The outline lists focus steps, cards and their outgoing connections. Press the left or right arrow on the canvas or use the previous and next buttons. Each step frames a saved card or both ends of a connection and shows the authored text immediately. Track the step ID separately from the graph selection. Consecutive steps may refer to the same target without moving the camera. Opening a card in the overview leaves the step sequence inactive. **Overview** or Escape returns to the previous camera. The controls remain available throughout.
 
 The `workspace` option uses the same canvas, edges and nodes with footprints from `boardShapes`. A standalone question is a movable heading. Connected questions, sources, plans and findings use distinctive silhouettes. Branch notes show the text of the incoming connection. Review steps, decisions and outcomes attach horizontal connections to their symbols and leave clearance for the captions beneath. Selection always gives access to the full explanation. The route controls emphasize sequence or repair edges without changing the saved graph. No graph or narrative is generated for an empty Board.
 
 The saved Board list contains summaries only. Show an ID suffix for repeated names. The grid icon represents the Board type. It does not preview the contents.
 
-The workspace projects the Session read into display data before hydration. Only explicit inspection fetches the source and presenter note for display. Keep these inert. The tab keeps a viewport and selection per Owner and Board. Pass that viewport as `initialViewport` on remount and listen for `viewport` to remember subsequent pans and zooms. Do not apply a new camera on receipt of a revision.
+The workspace projects the Session read into display data before hydration. Only explicit inspection fetches the source and private note for display. Keep these inert. The tab keeps a viewport, selection and step position per Owner and Board. Pass that viewport as `initialViewport` on remount and listen for `viewport` to remember subsequent pans and zooms. Do not apply a new camera on receipt of a revision.
 
 A pending write owns its Board ID, request ID, base revision and operation until reconciliation. Retry an uncertain POST unchanged. After a receipt, retry only the GET. A conflicting title keeps the draft beside the saved name until the Owner discards or resubmits it. Switching Boards, changing language and signing out wait for pending writes.
 

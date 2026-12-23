@@ -1,5 +1,8 @@
 /** Display inputs only. A source stays with the caller, which owns the inspector. */
 export type BoardPoint = { x: number; y: number };
+export type BoardCameraRequest =
+  | { targetId: string; bottom: number }
+  | { restore?: BoardPoint & { zoom: number } };
 export type BoardContent = {
   label: string;
   explanation: string;
@@ -337,7 +340,13 @@ export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLi
           return { role: "repair", width: 338, height: 90 };
         const branch = into.find((e) => e.kind === "conditional" || e.kind === "parallel");
         if (branch)
-          return { role: branch.kind, caption: branch.content.label, width: 248, height: 112 };
+          return {
+            role: branch.kind,
+            caption: branch.content.label,
+            returning: out.some((e) => e.kind === "conditional"),
+            width: 248,
+            height: 112,
+          };
         if (into.length) return { role: "example", width: 266, height: 136 };
         return { role: "note", ...boardFootprint };
       }
@@ -350,5 +359,6 @@ export type BoardShape = {
   width: number;
   height: number;
   caption?: string;
+  returning?: boolean;
   stop?: boolean;
 };
