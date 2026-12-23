@@ -3,7 +3,13 @@ import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, forUser } from "@startodel/db";
-import type { ProbeChallenge, ProbeProposal, ProbeReceipts } from "@startodel/core";
+import type {
+  EvidenceEntry,
+  EvidenceWrite,
+  ProbeChallenge,
+  ProbeProposal,
+  ProbeReceipts,
+} from "@startodel/core";
 import * as schema from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
@@ -395,5 +401,499 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     );
     expect(new Set(packets.map((p) => p!.caseId)).size).toBe(5);
     expect(Buffer.byteLength(JSON.stringify(packets))).toBeLessThan(6000);
+  });
+
+  type Freeze = Extract<EvidenceEntry, { operation: "freeze" }>;
+  type Assessment = Extract<EvidenceEntry, { operation: "adjudicate" }>;
+  const response = "  I can bound the delay only if this file uses that pool.\r\n\n";
+  const variant = {
+    stem: "All three slots are busy until 55, 85 and 120. A file arrives at 15, with callback at 79. What wait is forced?",
+    problemFacts: "The clock is shared. The file is ordinary.",
+    acceptance: "If shared, wait at least 40. An exact dispatch does not follow.",
+  };
+  async function answer(receipt: Receipt, supported = false) {
+    const blind = (await packet(receipt))!;
+    const { snapshot } = (await validity(receipt))!.proposal;
+    const lesson = blind.learner.lessons.at(-1)!;
+    const block = lesson.blocks[0]!;
+    const span = {
+      lessonRef: lesson.ref,
+      ref: block.ref,
+      field: "markdown",
+      start: 0,
+      text: block.fields.markdown!,
+    };
+    const entry: Freeze = {
+      operation: "freeze",
+      versionId: receipt.versionId,
+      challengeId: receipt.challengeId!,
+      snapshot,
+      isolation: "reported_fresh",
+      response: supported
+        ? "Sharing forces a wait until the first release. No exact start follows."
+        : response,
+      parts: [
+        {
+          number: 1,
+          finding: supported ? "supported" : "unsupported",
+          citations: [span],
+          missingLink: supported ? undefined : "Does the file consume one of those slots?",
+        },
+      ],
+    };
+    return { entry, caseId: blind.caseId, span };
+  }
+  function assess(first: number, judgment: Assessment["judgment"]): Assessment {
+    return {
+      operation: "adjudicate",
+      first,
+      partId: part.partId,
+      judgment,
+      reasoning: "Test the capacity argument conditional on membership.",
+      counterargument: "A free independent facility would change the lower bound.",
+    };
+  }
+  const gap = (): Assessment["judgment"] => ({
+    kind: "teaching_gap",
+    target: { lessonId, blockId: "first", at: "block" },
+    failedCondition: "Derive the lower bound for an ordinary file.",
+  });
+  const save = (caseId: string, entry: EvidenceEntry, retryKey: string = randomUUID()) =>
+    author.recordProbeEvidence({ trackId, caseId, entry, retryKey });
+  const register = async (caseId?: string, issuesOnly = false) =>
+    (await author.getProbeEvidence({ trackId, caseId, issuesOnly }))!.events;
+  const status = async (caseId: string) => (await register(caseId, true))[0]!.issue!;
+  async function openGap(language?: string) {
+    const receipt = await eligible(language);
+    const { entry, caseId } = await answer(receipt);
+    const first = (await save(caseId, entry))!.ordinal;
+    const issue = (await save(caseId, assess(first, gap())))!.ordinal;
+    const repair = async (): Promise<Extract<EvidenceEntry, { operation: "repair" }>> => ({
+      operation: "repair",
+      issue,
+      snapshot: (await proposal(language)).snapshot,
+      change: "Identify the shared facility for ordinary files.",
+      variant,
+    });
+    return { caseId, first, issue, repair, receipt };
+  }
+  async function support(probe: Receipt) {
+    const checked = (await check([challenge(probe)]))[0]!;
+    const { caseId, entry } = await answer(checked, true);
+    const first = (await save(caseId, entry))!.ordinal;
+    const supported = assess(first, { kind: "supported" });
+    const assessment = (await save(caseId, supported))!.ordinal;
+    return { caseId, first, assessment, supported, checked };
+  }
+
+  test("first means first across races, retries, foreign references and exact UTF-16 spans", async () => {
+    await author.updateLesson(lessonId, { blocks: blocks("📎 File work") });
+    const receipt = await eligible();
+    const { caseId, entry, span } = await answer(receipt);
+    const record: EvidenceWrite = { trackId, caseId, entry, retryKey: "first" };
+    expect(await save(caseId, assess(1, gap()))).toBeUndefined();
+    expect(await save(randomUUID(), entry)).toBeUndefined();
+    expect(await save(caseId, { ...entry, challengeId: randomUUID() })).toBeUndefined();
+    await expect(save(caseId, { ...entry, snapshot: "a".repeat(64) })).rejects.toThrow("snapshot");
+    const citation = { ...span, start: 3, text: "File" };
+    for (const bad of [
+      { start: 2 },
+      { field: "__proto__" },
+      { lessonRef: span.ref },
+      { ref: span.lessonRef },
+      { text: "file" },
+    ]) {
+      await expect(
+        save(caseId, {
+          ...entry,
+          parts: [{ ...entry.parts[0]!, citations: [{ ...citation, ...bad }] }],
+        }),
+      ).rejects.toThrow("visible span");
+    }
+    entry.parts[0]!.citations = [citation];
+    const [a, b] = await Promise.all([
+      author.recordProbeEvidence(record),
+      author.recordProbeEvidence(record),
+    ]);
+    expect(a).toEqual(b);
+    expect(a!.ordinal).toBe(1);
+    await expect(save(caseId, { ...entry, response: response.trim() }, "first")).rejects.toThrow(
+      "Retry",
+    );
+    await expect(save(caseId, entry)).rejects.toThrow("frozen");
+    expect(await register(caseId)).toMatchObject([
+      { entry: { response }, binding: { sources: [{ lessonId, blockId: "first" }] } },
+    ]);
+    const other = forUser(db, otherId);
+    const foreign = await other.createTrack({ title: "Another" });
+    const shared = await author.createTrack({ title: "Same Lessons" });
+    await author.attachTopics(shared.id, ["pool"]);
+    const [stored] = await db
+      .select()
+      .from(schema.probeEvidence)
+      .where(eq(schema.probeEvidence.userId, userId));
+    for (const [owner, id] of [
+      [otherId, trackId],
+      [otherId, foreign.id],
+      [userId, shared.id],
+    ] as const) {
+      const wrong = forUser(db, owner);
+      expect(await wrong.recordProbeEvidence({ ...record, trackId: id })).toBeUndefined();
+      expect(await wrong.getProbeEvidence({ trackId: id, caseId })).toBeUndefined();
+      await expect(
+        db.insert(schema.probeEvidence).values({ ...stored!, userId: owner, trackId: id }),
+      ).rejects.toMatchObject({ cause: { code: "23503" } });
+    }
+    const second = await answer(await eligible());
+    const race = await Promise.allSettled([
+      save(second.caseId, second.entry),
+      save(second.caseId, { ...second.entry, response: "Another answer" }),
+    ]);
+    expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await register(second.caseId)).toHaveLength(1);
+  });
+
+  test("a gap survives new versions, hidden or unrelated edits and regrading, and reopens on contrary evidence", async () => {
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Jobs in this pool wait for a free slot."),
+    });
+    const { caseId, first, issue, receipt, repair } = await openGap();
+    await expect(save(caseId, await repair())).rejects.toThrow("changed");
+    await save(caseId, assess(first, { kind: "reviewer_error" }));
+    await propose([{ ...(await proposal()), predecessorId: receipt.versionId }]);
+    expect((await register(caseId))[0]).toMatchObject({
+      superseded: true,
+      eligible: false,
+      entry: { response },
+    });
+    await author.updateLesson(lessonId, { title: "New title" });
+    await expect(save(caseId, await repair())).rejects.toThrow("visibly");
+    expect((await status(caseId)).status).toBe("open");
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Ordinary file jobs share the same pool and wait for a free slot."),
+    });
+    const plan = await repair();
+    await expect(
+      save(caseId, { ...plan, variant: { ...variant, stem: " " + part.stem.toUpperCase() } }),
+    ).rejects.toThrow("distinct");
+    const [one, two] = await Promise.all([save(caseId, plan, "fix"), save(caseId, plan, "fix")]);
+    expect(one).toEqual(two);
+    const [again, held] = one!.probes!;
+    expect((await validity(again!))!.proposal.parts).toEqual([part]);
+    expect((await validity(held!))!.proposal.parts).toEqual([{ ...part, ...variant }]);
+    expect((await status(caseId)).checks.map((c) => c.status)).toEqual(["pending", "pending"]);
+    await support(again!);
+    expect(await status(caseId)).toMatchObject({
+      status: "open",
+      checks: [{ status: "supported" }, { status: "pending" }],
+    });
+    const success = await support(held!);
+    expect(await status(caseId)).toMatchObject({ status: "rechecked", latestRepair: one!.ordinal });
+    const page = (await author.getProbeEvidence({ trackId }))!;
+    expect(page.nextAfter).toBe(5);
+    expect(
+      (await author.getProbeEvidence({ trackId, after: page.nextAfter }))!.events.map(
+        (e) => e.ordinal,
+      ),
+    ).toEqual([6, 7, 8]);
+    expect((await register(caseId, true))[0]).toMatchObject({
+      ordinal: issue,
+      entry: { judgment: gap() },
+      stale: "snapshot_changed",
+    });
+    await save(success.caseId, assess(success.first, { kind: "reviewer_error" }));
+    await save(success.caseId, success.supported);
+    expect(await status(caseId)).toMatchObject({
+      status: "open",
+      checks: [{ status: "supported" }, { status: "contrary" }],
+    });
+    await check([challenge(again!, "uncertain")]);
+    expect((await status(caseId)).checks[0]!.status).toBe("invalid");
+    expect(await save(caseId, plan, "fix")).toEqual(one);
+    expect((await register(caseId))[0]!.entry).toMatchObject({ response });
+  });
+
+  test("defects retire a version, preserve objections and require an unchanged passage for the revised case", async () => {
+    const base = await proposal();
+    const stem = "İpek sees three busy workers. When is a slot first available?";
+    const [invalid] = await propose([
+      { ...base, parts: [{ ...part, stem }] },
+      // A revision can reuse a question from a different proposal.
+      { ...base, parts: [{ ...part, ...variant }] },
+    ]);
+    const [checked] = await check([challenge(invalid!)]);
+    const { caseId, entry } = await answer(checked!);
+    entry.parts[0]!.objection = "Three busy workers permit total capacities three or four.";
+    const first = (await save(caseId, entry))!.ordinal;
+    const issue = (await save(
+      caseId,
+      assess(first, {
+        kind: "probe_defect",
+        failedCondition: "Occupancy does not imply capacity.",
+      }),
+    ))!.ordinal;
+    await expect(packet(checked!)).rejects.toThrow("unavailable");
+    expect((await validity(checked!))!.disputed).toBe(true);
+    expect((await check([challenge(invalid!)]))[0]!.eligible).toBe(false);
+    const revision: EvidenceEntry = {
+      operation: "revise",
+      issue,
+      change: "Specify total capacity.",
+      revision: variant,
+    };
+    await expect(
+      save(caseId, { ...revision, revision: { ...variant, stem: stem.toLowerCase() } }),
+    ).rejects.toThrow("distinct question");
+    const [newProbe] = (await save(caseId, revision))!.probes!;
+    expect((await validity(newProbe!))!.proposal.predecessorId).toBe(invalid!.versionId);
+    const result = await support(newProbe!);
+    expect((await status(caseId)).status).toBe("rechecked");
+    await save(result.caseId, assess(result.first, { kind: "disagreement" }));
+    expect((await status(caseId)).status).toBe("open");
+    expect((await status(result.caseId)).status).toBe("suspended");
+    await author.updateLesson(lessonId, { title: "Changed" });
+    await expect(save(caseId, revision)).rejects.toThrow("unchanged");
+  });
+
+  test("partial and exposed responses preserve observations but cannot establish absence", async () => {
+    for (const isolation of ["unknown", "self_review", "contaminated", "reported_fresh"] as const) {
+      const { caseId, entry } = await answer(
+        await eligible(isolation === "reported_fresh" ? "fr" : undefined),
+      );
+      const first = (await save(caseId, { ...entry, isolation }))!.ordinal;
+      await expect(save(caseId, assess(first, gap()))).rejects.toThrow(/complete|isolation/);
+      await save(caseId, assess(first, { kind: "insufficient" }));
+      expect((await register(caseId))[0]!.eligible).toBe(false);
+      expect((await status(caseId)).status).toBe("open");
+    }
+  });
+
+  test("Translation-only repairs require the right language and go stale on edit and restoration", async () => {
+    await author.updateTrack(trackId, {
+      availableLanguages: ["en", "ru"],
+      translation: { language: "ru", title: "Трек", description: "Текст", audience: "Начинающие" },
+    });
+    await author.updateTopic(topicId, { language: "ru", title: "Пул" });
+    const translate = (s: string) =>
+      author.updateLesson(lessonId, { title: "Шаг", blocks: blocks(s) }, "ru");
+    await translate("Пул");
+    const original = await eligible();
+    const { caseId, repair } = await openGap("ru");
+    const revised = "Файлы используют тот же пул.";
+    await translate(revised);
+    const plan = await repair();
+    await expect(save(caseId, { ...plan, snapshot: (await proposal()).snapshot })).rejects.toThrow(
+      "language",
+    );
+    const tests = (await save(caseId, plan))!.probes!;
+    for (const test of tests) await support(test);
+    expect((await status(caseId)).status).toBe("rechecked");
+    await translate("Правка");
+    await translate(revised);
+    expect((await status(caseId)).checks.map((c) => c.status)).toEqual(["invalid", "invalid"]);
+    expect(await packet(original)).toBeDefined();
+    expect((await status(caseId)).status).toBe("open");
+  });
+
+  test("an unsupported CPU extension leaves a cited metrics decision intact", async () => {
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Loop p99 samples timer delay. ELU is active time divided by total time."),
+    });
+    const metric = {
+      ...part,
+      partId: "delay",
+      aim: "Distinguish two metrics",
+      stem: "Can export time triple while p99 falls?",
+      problemFacts: "Equal windows. Export from 180 to 540 ms, p99 from 20 to 10.",
+      principle: "Timer delay is not request latency.",
+      acceptance: "Yes. These are different measurements.",
+    };
+    const cpu = {
+      ...metric,
+      partId: "cpu",
+      scope: "extension" as const,
+      stem: "Can ELU of .92 coexist with 35 ms CPU in 2.5 seconds?",
+      principle: "Waiting outside the event provider counts as active time.",
+      acceptance: "Yes, synchronous waiting suffices.",
+    };
+    const [version] = await propose([{ ...(await proposal()), parts: [metric, cpu] }]);
+    const validation = challenge(version!);
+    validation.parts = [metric, cpu].map((p) => ({
+      ...validation.parts[0]!,
+      partId: p.partId,
+      principle: p.principle,
+    }));
+    const [reviewed] = await check([validation]);
+    const { caseId, entry } = await answer(reviewed!, true);
+    entry.response =
+      "Yes, the timer is a different observation. The passage gives no relation between ELU and CPU.";
+    await expect(save(caseId, entry)).rejects.toThrow("every numbered");
+    entry.parts.push({
+      number: 2,
+      finding: "unsupported",
+      citations: [],
+      missingLink: "What counts as active?",
+    });
+    const first = (await save(caseId, entry))!.ordinal;
+    await expect(save(caseId, assess(first, gap()))).rejects.toThrow("part");
+    await expect(save(caseId, { ...assess(first, gap()), partId: "delay" })).rejects.toThrow(
+      "unsupported",
+    );
+    await save(caseId, {
+      ...assess(first, { kind: "supported" }),
+      partId: "delay",
+      reasoning: "A task duration need not match timer p99.",
+      counterargument: "A single slow export need not delay the loop.",
+    });
+    await save(caseId, {
+      ...assess(first, gap()),
+      partId: "cpu",
+      judgment: {
+        kind: "teaching_gap",
+        target: { lessonId, blockId: "first", at: "block" },
+        failedCondition: cpu.stem,
+      },
+      reasoning: "The numerator is undefined.",
+      counterargument: "The arithmetic alone gives 2300 ms active.",
+    });
+    expect(await register(caseId)).toMatchObject([
+      { ordinal: first },
+      { eligible: true, entry: { partId: "delay", judgment: { kind: "supported" } } },
+      { entry: { partId: "cpu", judgment: { kind: "teaching_gap" } }, issue: { status: "open" } },
+    ]);
+  });
+
+  test("concurrent edit before freeze, obsolete proposals and a later dispute cannot be laundered", async () => {
+    const old = await answer(await eligible());
+    const client = await db.$client.connect();
+    let changed = false;
+    try {
+      const connection = new Proxy(client, {
+        get(target, key) {
+          if (key !== "query") return Reflect.get(target, key);
+          return async (query: { text: string }, params: unknown[]) => {
+            if (
+              !changed &&
+              query.text.includes('from "tracks"') &&
+              query.text.includes("for update")
+            ) {
+              changed = true;
+              await author.updateLesson(lessonId, { blocks: blocks("Only pool jobs must wait.") });
+            }
+            return target.query(query, params);
+          };
+        },
+      });
+      const concurrent = forUser(drizzle({ client: connection, schema }), userId);
+      await expect(
+        concurrent.recordProbeEvidence({
+          trackId,
+          caseId: old.caseId,
+          entry: old.entry,
+          retryKey: "stale",
+        }),
+      ).rejects.toThrow("current");
+      expect(changed).toBe(true);
+    } finally {
+      client.release();
+    }
+    expect(await register()).toEqual([]);
+    const newer = await answer(await eligible());
+    await propose([{ ...(await proposal()), predecessorId: newer.entry.versionId }]);
+    await expect(save(newer.caseId, newer.entry)).rejects.toThrow("current");
+    const { caseId, receipt, first } = await openGap();
+    await check([challenge(receipt, "defect")]);
+    await save(caseId, assess(first, { kind: "disagreement" }));
+    expect((await status(caseId)).status).toBe("suspended");
+    expect((await register(caseId))[0]).toMatchObject({
+      eligible: false,
+      disputed: true,
+      entry: { response },
+    });
+  });
+
+  test("held-out stems exclude answered questions across Unicode case and spacing", async () => {
+    // Run this same state machine under both C and C.utf8. The old mixed
+    // comparison missed Cyrillic under C and dotted I under both locales.
+    const prior = [
+      "Сколько минимум времени займёт ожидание?",
+      "İpek submits a local read. How long must it wait?",
+      "After submission, can the step start at 18?",
+    ];
+    const base = await proposal();
+    const versions = await propose(prior.map((stem) => ({ ...base, parts: [{ ...part, stem }] })));
+    for (const version of versions) await support(version);
+
+    await author.updateLesson(lessonId, { blocks: blocks("Jobs wait for a free slot.") });
+    const { caseId, repair, issue } = await openGap();
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Ordinary file jobs share the same pool."),
+    });
+    const plan = await repair();
+    for (const stem of [
+      ...prior,
+      "  СКОЛЬКО\tМИНИМУМ  времени займёт ожидание? ",
+      "i\u0307pek submits a local read. How long must it wait?",
+      "\uFEFFＡfter\u00a0submission, can the step start at 18?",
+    ]) {
+      queries.length = 0;
+      await expect(
+        save(caseId, { ...plan, variant: { ...variant, stem } }, "repair"),
+      ).rejects.toThrow("held out");
+      expect(
+        queries.filter((q) => q.includes("jsonb_array_elements") && q.includes("probe_versions")),
+      ).toHaveLength(1);
+      expect(queries.join(" ")).not.toMatch(/\binsert\b/i);
+    }
+    expect(await status(caseId)).toEqual({ status: "open", checks: [] });
+    const saved = (await save(caseId, plan, "repair"))!;
+    expect(saved.ordinal).toBe(issue + 1);
+    const [again, held] = saved.probes!;
+    await support(again!);
+    expect((await status(caseId)).status).toBe("open");
+    await support(held!);
+    expect((await status(caseId)).status).toBe("rechecked");
+  });
+
+  test("rechecks cannot use an old stem, skip challenge or keep support after a prerequisite changes", async () => {
+    const topic = await author.upsertTopic({ slug: "prior", title: "Earlier", language: "en" });
+    await author.attachTopics(trackId, [topic.slug]);
+    await author.addEdge(topic.id, topicId);
+    const prior = (await author.createLesson({
+      topicId: topic.id,
+      title: "First",
+      blocks: blocks("Jobs need slots."),
+    }))!;
+    await author.updateLesson(lessonId, { blocks: blocks("Jobs wait for slots.") });
+    const { caseId, repair } = await openGap();
+    const reused = { ...variant, stem: "What if another facility has free slots?" };
+    await propose([{ ...(await proposal()), parts: [{ ...part, ...reused }] }]);
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Files and all other jobs share the same slots."),
+    });
+    const plan = await repair();
+    await expect(save(caseId, { ...plan, variant: reused })).rejects.toThrow("held out");
+    const { probes } = (await save(caseId, plan))!;
+    await expect(save(caseId, plan)).rejects.toThrow("already registered");
+    expect(await packet({ ...probes![0]!, challengeId: randomUUID() })).toBeUndefined();
+    for (const test of probes!) await support(test);
+    queries.length = 0;
+    expect((await status(caseId)).status).toBe("rechecked");
+    expect(queries.filter((q) => q.includes("jsonb_object_agg"))).toHaveLength(1);
+    expect(queries.length).toBeLessThan(25);
+    await author.updateLesson(prior.id, { blocks: blocks("Other rules apply.") });
+    expect((await status(caseId)).status).toBe("open");
+    expect((await status(caseId)).checks.map((c) => c.status)).toEqual(["invalid", "invalid"]);
+  });
+
+  test("a frozen event with a broken commitment cannot authorize a later judgment", async () => {
+    const { caseId, entry } = await answer(await eligible(), true);
+    const first = (await save(caseId, entry))!.ordinal;
+    await db
+      .update(schema.probeEvidence)
+      .set({ entry: { ...entry, response: "Rewritten" } })
+      .where(eq(schema.probeEvidence.userId, userId));
+    await expect(save(caseId, assess(first, { kind: "supported" }))).rejects.toThrow("commitment");
+    await expect(register(caseId)).rejects.toThrow("commitment");
   });
 });

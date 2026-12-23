@@ -6,6 +6,14 @@ const digest = z.string().regex(/^[0-9a-f]{64}$/);
 // Unicode scalar strings without NUL.
 const text = (max = 1200) =>
   NonemptyText.max(max).refine((s) => !s.includes("\0") && s.isWellFormed(), "Invalid text");
+export { text as probeText };
+export const ProbeClaim = z.strictObject({
+  kind: z.literal("claim"),
+  ref: z.string().regex(/^[0-9a-f]{24}$/),
+  field: text(100),
+  start: z.int().nonnegative(),
+  text: text(),
+});
 const partId = BlockId;
 const target = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -13,13 +21,7 @@ const target = z.discriminatedUnion("kind", [
     position: z.int().min(0).max(7),
     text: text(160),
   }),
-  z.strictObject({
-    kind: z.literal("claim"),
-    ref: z.string().regex(/^[0-9a-f]{24}$/),
-    field: text(100),
-    start: z.int().nonnegative(),
-    text: text(),
-  }),
+  ProbeClaim,
 ]);
 
 export const ProbeProposal = z.strictObject({

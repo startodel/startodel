@@ -347,6 +347,113 @@ export function lessonReviewHttpTests(
       expect(rejection.isError).toBe(true);
       expect(JSON.stringify(rejection)).not.toMatch(/Private|Hidden/);
     }
+    // The question refers to TCP. The subtype bridge is still beyond the cutoff.
+    const record = "record_probe_evidence",
+      history = "get_probe_evidence";
+    for (const tool of [record, history]) {
+      expect(tools.find((t) => t.name === tool)).toMatchObject({
+        annotations: { readOnlyHint: tool === history },
+        inputSchema: { type: "object", additionalProperties: false },
+        outputSchema: { type: "object", additionalProperties: false },
+      });
+    }
+    const original = (await call(write, propose("gap", { ...proposal, parts: [core] })))
+      .receipts[0];
+    const dispatchCase = async (key: string, version: typeof original) => {
+      const { challengeId } = (await call(write, review(key, version, [attempt]))).receipts[0];
+      const ids = { versionId: version.versionId, challengeId };
+      const packet = await call(send, { trackId, ...ids });
+      expect(JSON.stringify(packet)).not.toMatch(
+        /Hidden|Private|missingLink|failedCondition|judgment/,
+      );
+      return { ...ids, caseId: packet.caseId, lesson: packet.learner.lessons[0] };
+    };
+    const cold = await dispatchCase("case", original);
+    const lookupCase = { trackId, caseId: cold.caseId };
+    const citation = {
+      lessonRef: cold.lesson.ref,
+      ref: cold.lesson.blocks[0].ref,
+      field: "markdown",
+      start: 2,
+      text: "network socket",
+    };
+    const response = "  Only if TCP is a network socket.\r\n";
+    const freeze = {
+      operation: "freeze",
+      versionId: cold.versionId,
+      challengeId: cold.challengeId,
+      snapshot: late.admin.snapshot,
+      response,
+      isolation: "reported_fresh",
+      parts: [
+        { number: 1, finding: "unsupported", citations: [citation], missingLink: "TCP subtype" },
+      ],
+    };
+    const seen = [
+      "Сколько направлений у TCP-соединения?",
+      "İpek opens a TCP connection. Can a message arrive before she sends a request?",
+    ];
+    for (const [i, stem] of seen.entries()) {
+      const prior = propose("prior-" + i, { ...proposal, parts: [{ ...core, stem }] });
+      const { versionId, challengeId, caseId } = await dispatchCase(
+        "check-prior-" + i,
+        (await call(write, prior)).receipts[0],
+      );
+      await call(record, {
+        trackId,
+        caseId,
+        retryKey: "answered-" + i,
+        entry: { ...freeze, versionId, challengeId },
+      });
+    }
+    const firstArgs = { ...lookupCase, retryKey: "freeze", entry: freeze };
+    const bad = await call(
+      record,
+      {
+        ...firstArgs,
+        entry: {
+          ...freeze,
+          parts: [{ ...freeze.parts[0], citations: [{ ...citation, text: "HiddenFuture" }] }],
+        },
+      },
+      true,
+    );
+    expect(bad.error).toMatch(/visible span/);
+    expect(JSON.stringify(bad)).not.toMatch(/Hidden|Private/);
+    const first = await call(record, firstArgs);
+    expect(await call(record, firstArgs)).toEqual(first);
+    expect((await call(record, { ...firstArgs, retryKey: "replace" }, true)).error).toMatch(
+      /frozen/,
+    );
+    const adjudicate = {
+      operation: "adjudicate",
+      first: first.ordinal,
+      partId: core.partId,
+      judgment: {
+        kind: "teaching_gap",
+        failedCondition: "Apply the independent directions rule to TCP.",
+        target: { lessonId: lesson.id, blockId: "question", at: "before" },
+      },
+      reasoning: "The rule is present but its applicability is missing.",
+      counterargument: "A network programmer may already know the subtype.",
+    };
+    const gap = await call(record, { ...lookupCase, retryKey: "judge", entry: adjudicate });
+    expect((await call(history, lookupCase)).events).toMatchObject([
+      { ordinal: first.ordinal, entry: { response }, eligible: true },
+      { ordinal: gap.ordinal, issue: { status: "open" } },
+    ]);
+    for (const [tool, args] of [
+      [record, firstArgs],
+      [history, lookupCase],
+    ] as const) {
+      expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      expect(await call(tool, { ...args, trackId: other.track.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect((await client.callTool({ name: tool, arguments: { ...args, userId } })).isError).toBe(
+        true,
+      );
+    }
     await call(write, review("later", only, [{ ...attempt, decision: "defect" }]));
     expect(await call(write, valid)).toEqual(decision);
     expect((await call(send, dispatch, true)).error).toMatch(/unavailable/);
@@ -378,6 +485,76 @@ export function lessonReviewHttpTests(
     expect(control.learner).toEqual(early.learner);
     expect(JSON.stringify(control.learner)).toContain("one kind of network socket");
     expect((await call(resume, lookup)).stale).toBe("snapshot_changed");
+    const afterEdit = await state();
+    const repairArgs = {
+      ...lookupCase,
+      retryKey: "repair",
+      entry: {
+        operation: "repair",
+        issue: gap.ordinal,
+        snapshot: early.admin.snapshot,
+        change: "Move the subtype bridge before the question.",
+        variant: {
+          stem: "Can a TCP socket receive an independent notification before sending its next request?",
+          problemFacts: "One open connection.",
+          acceptance: "Accept independent inbound data.",
+        },
+      },
+    };
+    for (const stem of seen) {
+      const entry = { ...repairArgs.entry, variant: { ...repairArgs.entry.variant, stem } };
+      expect((await call(record, { ...repairArgs, entry }, true)).error).toMatch(/held out/);
+    }
+    const repair = await call(record, repairArgs);
+    expect(repair.ordinal).toBe(gap.ordinal + 1);
+    expect(repair.probes).toHaveLength(2);
+    for (const [index, probe] of repair.probes.entries()) {
+      const testCase = await dispatchCase("challenge-" + index, probe);
+      const ref = { trackId, caseId: testCase.caseId };
+      const again = await call(record, {
+        ...ref,
+        retryKey: "freeze-" + index,
+        entry: {
+          ...freeze,
+          snapshot: early.admin.snapshot,
+          versionId: testCase.versionId,
+          challengeId: testCase.challengeId,
+          response: "Yes. TCP is a network socket and the directions are independent.",
+          parts: [
+            {
+              number: 1,
+              finding: "supported",
+              citations: [
+                citation,
+                {
+                  ...citation,
+                  ref: testCase.lesson.blocks[2].ref,
+                  start: 0,
+                  text: "A TCP socket is one kind of network socket.",
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await call(record, {
+        ...ref,
+        retryKey: "judge-" + index,
+        entry: {
+          ...adjudicate,
+          first: again.ordinal,
+          judgment: { kind: "supported" },
+          reasoning: "Both inferences are now grounded.",
+        },
+      });
+      const issues = await call(history, { trackId, issuesOnly: true });
+      expect(issues.events).toMatchObject([
+        { ordinal: gap.ordinal, eligible: false, issue: { status: index ? "rechecked" : "open" } },
+      ]);
+    }
+    expect(await call(record, firstArgs)).toEqual(first);
+    expect((await call(history, lookupCase)).events[0].entry.response).toBe(response);
+    expect(await state()).toEqual(afterEdit);
   }, 30000);
 
   test("Lesson review through Streamable HTTP masks answers at the chosen reader boundary", async () => {

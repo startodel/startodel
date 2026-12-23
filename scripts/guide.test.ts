@@ -544,7 +544,13 @@ test("whole-Track review challenges every Lesson and revisits downstream effects
   expect(audit).toMatch(/still returns options, Code Notes/);
   for (const chapter of [audit, rebuild, workflow("lessons-and-blocks")])
     expect(chapter).toContain("get_lesson_review_view");
-  for (const tool of ["record_probe_validity", "get_probe_validity", "get_probe_packet"]) {
+  for (const tool of [
+    "record_probe_validity",
+    "get_probe_validity",
+    "get_probe_packet",
+    "record_probe_evidence",
+    "get_probe_evidence",
+  ]) {
     expect(audit).toContain(tool);
     expect(rebuild).toContain(tool);
   }
