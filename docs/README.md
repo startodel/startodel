@@ -75,3 +75,4 @@
 - [ADR 0066. Separate a first reading from the author’s Lesson export](adr/0066-lesson-review-view.md)
 - [ADR 0067. Challenge a question before assessing teaching](adr/0067-probe-validity.md)
 - [ADR 0068. Preserve a blind response through adjudication and repair](adr/0068-probe-evidence.md)
+- [ADR 0069. Resume a teaching review across the Track](adr/0069-track-teaching-review.md)

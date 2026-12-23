@@ -153,6 +153,29 @@ async function authorGuide(
       tools: ["list_flags", "resolve_flag"],
     });
   }
+  if (audits.hasLessonContent) {
+    nextSteps.push({
+      id: "content-audit",
+      kind: "teaching_review",
+      title: "Trace the teaching across Lessons and Topics",
+      trackId,
+      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge changed cases before blind dispatch, freeze before judging, then recheck repairs. Review Track Exercises separately. Report unresolved evidence even with a perfect scorecard. This is advisory.",
+      tools: [
+        "read_guide",
+        "get_track_graph",
+        "get_track_content",
+        "list_track_probes",
+        "get_probe_evidence",
+        "get_lesson_review_view",
+        "record_probe_validity",
+        "get_probe_validity",
+        "get_probe_packet",
+        "record_probe_evidence",
+        "list_track_exercises",
+        "get_track_exercise",
+      ],
+    });
+  }
   const { subject, missingTopicFlows, firstMissingTopicId, missingTrackFlow } = audits;
   if (subject === "more") {
     nextSteps.push({
@@ -235,7 +258,7 @@ async function authorGuide(
       kind: "editorial_readiness",
       title: "Check editorial readiness for flagship",
       trackId,
-      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). If the list is empty, keep the current grades. For missing, stale or weak grades, do a cold read with get_lesson_review_view before consulting solutions, then check current grades in get_track_audit. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
+      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). An empty list cannot establish teaching support. Compare the cold read and open issues with current grades in get_track_audit. Reassess weak, stale, missing or contradicted findings. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
       tools: [
         "get_track_scorecard",
         "get_lesson_review_view",

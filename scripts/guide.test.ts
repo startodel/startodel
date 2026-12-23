@@ -1,5 +1,6 @@
 import {
   AuditRubric,
+  ProbeWrite,
   LessonRubricEntry,
   BlockInput,
   LessonBlockInputs,
@@ -31,6 +32,7 @@ test("the first 512 characters of MCP instructions carry the complete authoring 
     /get_guide.*create_track.*upsert_topics.*add_edges.*attach_topics_to_track.*create_lesson.*every Topic.*check_track/i,
   );
   expect(prefix).toContain("one observable outcome per Lesson");
+  expect(prefix).toContain("teaching-review");
   expect(prefix).toMatch(/how many Topics.*ready-to-paste/i);
 });
 
@@ -212,6 +214,10 @@ test("every worked reference payload passes its content write schema", () => {
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
     for (const [, , json] of fences) {
       const payload = JSON.parse(json);
+      if (id === "references/teaching-review") {
+        expect(ProbeWrite.parse(payload).batch.operation).toBe("propose");
+        continue;
+      }
       if (id === "references/flagship-standard") {
         const schema = "lessonId" in payload ? LessonRubricEntry : AuditRubric;
         expect(() => schema.parse(payload)).not.toThrow();

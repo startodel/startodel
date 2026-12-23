@@ -378,6 +378,41 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     await expect(packet(first!)).rejects.toThrow("unavailable");
   });
 
+  test("the private index pages through every challenge and rejects a mixed scan", async () => {
+    const [version] = await propose([await proposal()]);
+    for (let i = 0; i < 6; i++) await check([challenge(version!)]);
+    queries.length = 0;
+    const first = (await author.listTrackProbes({ trackId }))!;
+    expect(first.rows.map((r) => r.ordinal)).toEqual([1, 2, 3, 4, 5]);
+    expect(first.rows.every((r) => r.step === "unfrozen")).toBe(true);
+    expect(queries.filter((q) => q.includes("jsonb_object_agg"))).toHaveLength(1);
+    expect(queries.length).toBeLessThanOrEqual(18);
+    expect(queries.join(" ")).not.toMatch(
+      /\b(insert|update|delete|audit_runs|runner_verifications)\b/i,
+    );
+    expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThan(4000);
+    const cursor = first.nextCursor!;
+    const resume = () => author.listTrackProbes({ trackId, cursor });
+    expect((await resume())!.rows.map((r) => r.ordinal)).toEqual([6]);
+    await expect(
+      author.listTrackProbes({ trackId, cursor: { ...cursor, ordinal: 2 } }),
+    ).rejects.toThrow("Restart");
+    const another = await author.createTrack({ title: "Another Track", language: "en" });
+    await author.attachTopics(another.id, ["pool"]);
+    expect((await author.listTrackProbes({ trackId: another.id }))!.rows).toEqual([]);
+    await expect(author.listTrackProbes({ trackId: another.id, cursor })).rejects.toThrow(
+      "Restart",
+    );
+    expect(await forUser(db, otherId).listTrackProbes({ trackId, cursor })).toBeUndefined();
+    await check([challenge(version!, "uncertain")]);
+    await expect(resume()).rejects.toThrow("Restart");
+    expect(
+      (await author.listTrackProbes({ trackId }))!.rows.every(
+        (r) => r.disputed && r.step === "history",
+      ),
+    ).toBe(true);
+  });
+
   test("five cases share dependencies and one prefix on each write, then dispatch separately", async () => {
     const entry = await proposal();
     queries.length = 0;
@@ -661,6 +696,13 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
         await eligible(isolation === "reported_fresh" ? "fr" : undefined),
       );
       const first = (await save(caseId, { ...entry, isolation }))!.ordinal;
+      expect(
+        (await author.listTrackProbes({ trackId }))!.rows.find((r) => r.caseId === caseId),
+      ).toMatchObject({
+        first,
+        step: "limited",
+        partial: isolation === "reported_fresh",
+      });
       await expect(save(caseId, assess(first, gap()))).rejects.toThrow(/complete|isolation/);
       await save(caseId, assess(first, { kind: "insufficient" }));
       expect((await register(caseId))[0]!.eligible).toBe(false);
@@ -688,8 +730,15 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     const tests = (await save(caseId, plan))!.probes!;
     for (const test of tests) await support(test);
     expect((await status(caseId)).status).toBe("rechecked");
+    const scan = (await author.listTrackProbes({ trackId }))!.scan;
     await translate("Правка");
     await translate(revised);
+    const restored = (await author.listTrackProbes({ trackId }))!;
+    expect(restored.scan).not.toBe(scan);
+    expect(restored.rows.find((row) => row.versionId === tests[0]!.versionId)).toMatchObject({
+      step: "history",
+      stale: "translation_changed",
+    });
     expect((await status(caseId)).checks.map((c) => c.status)).toEqual(["invalid", "invalid"]);
     expect(await packet(original)).toBeDefined();
     expect((await status(caseId)).status).toBe("open");

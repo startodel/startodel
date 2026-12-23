@@ -1,3 +1,4 @@
+import { runTeachingReview } from "./teaching-review-http";
 import { exerciseAuditHasher } from "../../../packages/db/src/track-exercise-audits.ts";
 import {
   referenceBody,
@@ -7534,6 +7535,23 @@ export function learningMcpTests(
         const references = skill.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [];
         expect(references).toContain("get_guide");
         for (const reference of references) expect(names, folder).toContain(reference);
+        if (
+          [
+            "startodel-build-track",
+            "startodel-build-track-from-repo",
+            "startodel-rebuild-track",
+            "startodel-content-audit",
+          ].includes(folder)
+        ) {
+          expect(skill).toContain("](references/teaching-review.md)");
+          const reference = await readFile(
+            join(skills, folder, "references/teaching-review.md"),
+            "utf8",
+          );
+          expect(reference).toBe(sections.find((s) => s.id === "references/teaching-review")!.body);
+          for (const name of reference.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? [])
+            expect(names, folder).toContain(name);
+        }
       }
     });
 
@@ -7565,6 +7583,7 @@ export function learningMcpTests(
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
         ["lesson-design", "references/lesson-design", "reference"],
+        ["teaching-review", "references/teaching-review", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
       ] as const) {
@@ -7645,6 +7664,7 @@ export function learningMcpTests(
         "list_lessons",
         "list_topics",
         "list_track_exercises",
+        "list_track_probes",
         "list_tracks",
         "read_guide",
         "read_track_exercise",
@@ -7653,6 +7673,11 @@ export function learningMcpTests(
         "validate_exercise",
       ]);
     });
+
+    test("teaching review resumes matched controls, linked retests and independent practice across Topics", async () => {
+      const { call } = await connect();
+      await runTeachingReview(call);
+    }, 30000);
 
     test("an author can use the worked progression and cold read through MCP", async () => {
       const { call, client } = await connect();
@@ -7952,6 +7977,7 @@ export function learningMcpTests(
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
+        "references/teaching-review",
         "references/worker-threads",
       ];
       expect(resources.map((r) => r.uri).sort()).toEqual(
@@ -8557,7 +8583,8 @@ export function learningMcpTests(
         totalTopics: 2,
         emptyTopics: 0,
         next: [],
-        message: "Every Topic has Lessons. Run check_track.",
+        message:
+          "Every Topic has Lessons. Use get_guide in author mode for this Track. Follow teaching-review across Topics before grading and check_track.",
       });
     });
 
@@ -8808,6 +8835,20 @@ export function learningMcpTests(
       expect(steps).toMatchObject([
         {
           id: "content-audit",
+          kind: "teaching_review",
+          trackId,
+          tools: expect.arrayContaining([
+            "list_track_probes",
+            "get_probe_evidence",
+            "get_lesson_review_view",
+            "get_probe_validity",
+            "get_probe_packet",
+            "record_probe_validity",
+            "record_probe_evidence",
+          ]),
+        },
+        {
+          id: "content-audit",
           kind: "editorial_readiness",
           trackId,
           tools: [
@@ -8822,8 +8863,8 @@ export function learningMcpTests(
         },
         { trackId, tools: ["check_track"] },
       ]);
-      expect(steps[0].why).toMatch(/editorial\.issues.*nextActions/);
-      expect(steps[0].why).toMatch(/cold read.*solutions.*fresh Audit Run.*Track rubric/i);
+      expect(steps[1].why).toMatch(/editorial\.issues.*nextActions/);
+      expect(steps[1].why).toMatch(/cold read.*fresh Audit Run.*Track rubric/i);
 
       const weak = await inspect("weak");
       expect(weak.editorial).toMatchObject({
@@ -8838,7 +8879,8 @@ export function learningMcpTests(
       expect((await inspect("strong")).editorial.issues).toEqual([]);
       const passing = await guide();
       expect(passing).toEqual(steps);
-      expect(passing[0].why).toMatch(/if .*empty.*keep .*current grades/i);
+      expect(passing[0].why).toMatch(/teaching-review.*challenge.*freeze.*perfect scorecard/i);
+      expect(passing[1].why).toContain("cannot establish teaching support");
     }, 30000);
 
     test("a historical Track rubric survives the owner MCP round trip without earning credit", async () => {
@@ -9049,7 +9091,7 @@ export function learningMcpTests(
       for (let i = 0; i < 5; i++) {
         await call("create_lesson", { topic: "plans", title: `Draft ${i}`, blocks: [] });
       }
-      expect((await guide()).nextSteps[0]).toMatchObject({
+      expect((await guide()).nextSteps[1]).toMatchObject({
         kind: "lesson_flow",
         lessonId,
         why: expect.stringMatching(/stale/i),
@@ -9066,6 +9108,7 @@ export function learningMcpTests(
         "finish_audit_run",
       ];
       expect((await guide()).nextSteps).toMatchObject([
+        { kind: "teaching_review", trackId },
         {
           id: "content-audit",
           kind: "topic_flow",
@@ -9088,6 +9131,7 @@ export function learningMcpTests(
       });
       await call("finish_audit_run", { runId: next.id });
       expect((await guide()).nextSteps).toMatchObject([
+        { kind: "teaching_review", trackId },
         { kind: "editorial_readiness", trackId },
         { trackId, tools: ["check_track"] },
       ]);
@@ -9128,6 +9172,7 @@ export function learningMcpTests(
       const editorial = { kind: "editorial_readiness", trackId };
       const start = ["get_track_audit", "get_track_content", "start_audit_run"];
       expect((await guide()).nextSteps).toMatchObject([
+        { kind: "teaching_review", trackId },
         {
           ...issue,
           subjectIssues: 1,
@@ -9148,6 +9193,7 @@ export function learningMcpTests(
         audits: [{ ...topicFlow, level: "green" }],
       });
       expect((await guide()).nextSteps).toMatchObject([
+        { kind: "teaching_review", trackId },
         {
           ...issue,
           subjectIssues: 0,
@@ -9162,7 +9208,11 @@ export function learningMcpTests(
         audits: [{ ...targetBlock, level: "green" }],
       });
       await call("finish_audit_run", { runId: next.id });
-      expect((await guide()).nextSteps).toMatchObject([editorial, check]);
+      expect((await guide()).nextSteps).toMatchObject([
+        { kind: "teaching_review", trackId },
+        editorial,
+        check,
+      ]);
     });
 
     test("get_guide drops stale flows and changed or removed Blocks from current findings", async () => {
