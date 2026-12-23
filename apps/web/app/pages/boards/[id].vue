@@ -12,7 +12,7 @@ import {
 
 definePageMeta({ layout: "focus", boardWorkspace: true });
 const id = String(useRoute().params.id);
-if (!isUuid(id)) throw createError({ statusCode: 404 });
+
 const { user } = useUserSession();
 const { t } = useI18n();
 const logout = useLogout();
@@ -24,9 +24,12 @@ const {
   error,
   refresh,
 } = await useAsyncData("board:" + id, async () =>
-  boardScene(await fetchBoard(path, { retry: 0, timeout: 15000 })),
+  isUuid(id) ? boardScene(await fetchBoard(path, { retry: 0, timeout: 15000 })) : null,
 );
-if (error.value?.statusCode === 404) throw createError({ statusCode: 404 });
+// Render the same private 404 for invalid, absent and foreign IDs. Nuxt's global
+// error renderer replaces the private no-store header on an unhandled 404.
+const missing = computed(() => !isUuid(id) || error.value?.statusCode === 404);
+if (import.meta.server && missing.value) setResponseStatus(useRequestEvent()!, 404);
 const { list, load } = useBoardList();
 const draft = ref<BoardDraft>();
 const status = ref<BoardStatus>("saved");
@@ -223,8 +226,12 @@ async function commit(batch: BoardBatch): Promise<boolean> {
 }
 </script>
 <template>
+  <main v-if="missing" class="s-page s-stack">
+    <h1 class="s-title">{{ $t("common.notFound") }}</h1>
+    <UiButton to="/boards">{{ $t("boards.mine") }}</UiButton>
+  </main>
   <UiBoardWorkspace
-    v-if="scene && user"
+    v-else-if="scene && user"
     v-model:draft="draft"
     v-model:view="view"
     :scene="scene"

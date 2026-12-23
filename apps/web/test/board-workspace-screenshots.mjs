@@ -93,6 +93,9 @@ export async function checkBoardWorkspace({
   assert.deepEqual(creations[1], creations[0]);
   assert.equal((await (await request.get(api)).json()).items.length, 1);
   assert.equal(await page.locator(".s-shell").count(), 0);
+  await scene.waitFor();
+  await button(ru.boards.first).waitFor();
+  await screen("blank");
   await button(ru.boards.first).click();
   const label = "Что уже знает ученик?";
   await box(ru.boards.note).fill(label);
@@ -176,7 +179,7 @@ export async function checkBoardWorkspace({
   await rename.click();
   await input.fill("   ");
   assert(await button(ru.common.save).isDisabled());
-  const next = "Как собрать учебный трек?";
+  const next = "Цикл событий в Node.js";
   await input.fill(next);
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   assert.equal((await read(id)).revision, 3);
@@ -205,7 +208,7 @@ export async function checkBoardWorkspace({
   assert.equal(await node.getAttribute("aria-pressed"), "true");
   assert.equal(await frame.locator("h1").innerText(), next);
   assert.equal((await read(id)).revision, 4);
-  const other = await post("", { name: "Вторая доска", requestId: randomUUID() });
+  const other = await post("", { name: "Холодный аудит урока", requestId: randomUUID() });
   const picker = async (target) => {
     await button(en.boards.switch).click();
     await page.locator(".s-work__picker a[href='/boards/" + target + "']").click();
@@ -284,86 +287,191 @@ export async function checkBoardWorkspace({
     y,
     content: content(label, explanation, evidence),
   });
-  const edge = (id, kind, from, to, label) => ({
+  const edge = (id, kind, from, to, label, explanation) => ({
     op: "addEdge",
     id,
     kind,
     from,
     to,
-    content: content(label, "Переходим к следующему шагу объяснения."),
+    content: content(label, explanation),
   });
+  // Persist the reference scene using only native operations. The large
+  // question is a free-standing node, not an editor title or a template.
+  const cards = [
+    card("heading", "question", 14, 0, question, "Вопрос зрителя"),
+    card("goal", "question", 20, 142, "Цель ученика", "Что нужно уметь?"),
+    card("sources", "source", 354, 136, "Источники", "Сверить факты и версию", "instruction"),
+    card("repo", "note", 353, 361, "Репозиторий", "От вызова до теста", "observation"),
+    card("plan", "step", 683, 140, "План трека", "Связать темы по порядку"),
+    card("lang", "note", 683, 361, "Перевод", "По согласованию"),
+    card("lessons", "finding", 1012, 140, "Уроки", "Объяснить на примере"),
+    card("task", "note", 1012, 361, "Практика", "Отдельное задание"),
+    card("pre", "step", 1045, 548, "Сверка с планом", "Все цели раскрыты?"),
+    card("cold", "step", 788, 548, "Холодный аудит", "Без готовых ответов"),
+    card("rubric", "step", 530, 548, "Оценка уроков", "По пяти критериям"),
+    card("checks", "decision", 272, 548, "Проверки", "Структура, код, задания"),
+    card("repair", "note", 479, 756, "Исправления", "Новый пример для аудита"),
+    card("ready", "outcome", 14, 548, "Трек готов", "Доступ у автора"),
+    card(
+      "example",
+      "note",
+      14,
+      349,
+      "Почему таймер на 0 мс сработает последним?",
+      "Node.js · Event loop",
+    ),
+  ];
+  const links = [
+    edge(
+      "goal-sources",
+      "sequence",
+      "goal",
+      "sources",
+      "Какие факты нужны?",
+      "Цель определяет, что агент проверит в источниках до составления плана.",
+    ),
+    edge(
+      "sources-repo",
+      "conditional",
+      "sources",
+      "repo",
+      "Если изучают проект",
+      "Только для задачи, привязанной к конкретной кодовой базе, нужна зафиксированная ревизия.",
+    ),
+    edge(
+      "repo-plan",
+      "conditional",
+      "repo",
+      "plan",
+      "Ссылки на код",
+      "Проверенные пути и коммит попадут в источники трека. Дальше действует общий порядок.",
+    ),
+    edge(
+      "sources-plan",
+      "sequence",
+      "sources",
+      "plan",
+      "Сначала факты",
+      "Агент сверяет утверждения, затем сохраняет источники вместе с полным планом.",
+    ),
+    edge(
+      "plan-lang",
+      "parallel",
+      "plan",
+      "lang",
+      "Параллельно",
+      "Можно писать оригинал, пока ученик решает, нужен ли перевод. Приложение само не переводит.",
+    ),
+    edge(
+      "plan-lessons",
+      "sequence",
+      "plan",
+      "lessons",
+      "План сохранён",
+      "Сначала весь граф тем. Затем уроки по порядку, если ученик не попросил сначала показать план.",
+    ),
+    edge(
+      "lessons-task",
+      "conditional",
+      "lessons",
+      "task",
+      "По желанию",
+      "Для самостоятельной практики агент создаёт отдельное задание после нужных уроков. Оно не блокирует обучение.",
+    ),
+    edge(
+      "lessons-pre",
+      "sequence",
+      "lessons",
+      "pre",
+      "Читаем по порядку",
+      "Агент сверяет все сохранённые уроки с целями. Одного подсчёта заполненных тем недостаточно.",
+    ),
+    edge(
+      "pre-cold",
+      "sequence",
+      "pre",
+      "cold",
+      "Взгляд ученика",
+      "После авторской сверки рецензент читает материал с учётом знаний ученика и скрывает ответы.",
+    ),
+    edge(
+      "cold-rubric",
+      "sequence",
+      "cold",
+      "rubric",
+      "Сначала объяснение",
+      "До выставления оценок рецензент решает изменённый пример и объясняет причину. Затем сверяет ключи, блоки и переходы.",
+    ),
+    edge(
+      "rubric-checks",
+      "sequence",
+      "rubric",
+      "checks",
+      "Итоговая сверка",
+      "Здесь объединены итоговые проверки. Структуру можно проверять и раньше. Оценки уроков и проверка кода отвечают на разные вопросы.",
+    ),
+    edge(
+      "checks-repair",
+      "repair",
+      "checks",
+      "repair",
+      "Есть пробел",
+      "Недочёт может обнаружиться на любом этапе. На доске все возвраты для краткости собраны в одну петлю.",
+    ),
+    edge(
+      "repair-cold",
+      "repair",
+      "repair",
+      "cold",
+      "Новый аудит",
+      "После правки нужно перечитать изменённый материал и зависимые уроки. Новая проверка проводится на другом случае.",
+    ),
+    edge(
+      "checks-ready",
+      "sequence",
+      "checks",
+      "ready",
+      "Всё проверено",
+      "Готовность подтверждают по каждой цели. Все ошибки исправлены, предупреждения разобраны. Доступ меняется отдельно.",
+    ),
+    edge(
+      "goal-example",
+      "sequence",
+      "goal",
+      "example",
+      "Пример из эфира",
+      "Ученик сможет объяснить порядок вывода. Пример с Node.js выбран для этой доски.",
+    ),
+  ];
+  const graphPath = "/boards/" + graph.id;
+  const extra = new Set(["task", "lang", "example"]);
+  const initial = cards.filter((n) => !extra.has(n.id));
+  const firstLinks = links.filter((e) => !extra.has(e.to));
   await post("/" + graph.id + "/changes", {
     requestId: randomUUID(),
     baseRevision: 0,
+    ops: [...initial, ...firstLinks],
+  });
+  await visit("/ru" + graphPath);
+  await scene.locator(".s-board-node.as-goal").waitFor();
+  assert.equal(await scene.locator(".s-board-node").count(), 12);
+  await screen("twelve-ru-936");
+  await post("/" + graph.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: 1,
     ops: [
-      card("goal", "question", 0, 0, "Чему научиться?", "Начинаем с вопроса ученика."),
-      card(
-        "source",
-        "source",
-        312,
-        0,
-        "Открыть руководство",
-        "Сверяемся с правилами построения трека.",
-        "instruction",
-      ),
-      card(
-        "proof",
-        "finding",
-        624,
-        0,
-        "Проверить примеры",
-        "Сравниваем примеры с работающим кодом.",
-        "observation",
-      ),
-      card(
-        "exercise",
-        "step",
-        0,
-        180,
-        "Выбрать задание",
-        "Выбираем проверяемый результат.",
-        "instruction",
-      ),
-      card(
-        "topics",
-        "decision",
-        312,
-        180,
-        "Хватит ли основ?",
-        "Проверяем, знакомы ли ученику необходимые темы.",
-      ),
-      card(
-        "gap",
-        "note",
-        624,
-        180,
-        "Если нет — добавить тему",
-        "Вставляем короткое объяснение перед заданием.",
-      ),
-      card(
-        "plan",
-        "step",
-        0,
-        360,
-        "Связать темы",
-        "Указываем, что нужно изучить раньше.",
-        "observation",
-      ),
-      card("lesson", "outcome", 312, 360, "Первый урок готов", "Возвращаемся к цели ученика."),
-      edge("find", "sequence", "goal", "source", "Уточнить правила"),
-      edge("verify", "sequence", "source", "proof", "Сверить пример"),
-      edge("split", "parallel", "source", "topics", "Проверить пробелы"),
-      edge("need", "conditional", "topics", "gap", "Не хватает основ"),
-      edge("return", "repair", "gap", "proof", "Дополнить примеры"),
-      edge("yes", "sequence", "topics", "exercise", "Основы знакомы"),
-      edge("choose", "sequence", "exercise", "plan", "Проверить порядок"),
-      edge("start", "sequence", "plan", "lesson", "Собрать урок"),
-      { op: "addFocusStep", id: "one", targetId: "find", label: "Уточнить правила" },
-      { op: "addFocusStep", id: "two", targetId: "verify", label: "Сверить пример" },
-      { op: "addFocusStep", id: "three", targetId: "topics", label: "Проверить пробелы" },
+      ...cards.filter((n) => extra.has(n.id)),
+      ...links.filter((e) => extra.has(e.to)),
+      { op: "addFocusStep", id: "one", targetId: "goal-sources", label: "Какие факты нужны?" },
+      { op: "addFocusStep", id: "two", targetId: "sources-plan", label: "Сначала факты" },
+      ...cards.slice(1).map((n) => ({
+        op: "addFocusStep",
+        id: "focus-" + n.id,
+        targetId: n.id,
+        label: n.content.label,
+      })),
     ],
   });
-  const graphPath = "/boards/" + graph.id;
   assert.doesNotMatch(await ssr(graphPath), /source-canary|Presenter canary/);
   const checkWidth = async () => {
     assert(
@@ -383,6 +491,8 @@ export async function checkBoardWorkspace({
     const copy = lang === "ru" ? ru : en;
     for (const [width, height, theme] of [
       [1404, 1080, "light"],
+      [1404, 1080, "dark"],
+      [936, 720, "light"],
       [936, 720, "dark"],
       [390, 844, "light"],
       [360, 800, "dark"],
@@ -399,23 +509,54 @@ export async function checkBoardWorkspace({
       await link.waitFor();
       await checkWidth();
       if (width < 400) assert.equal(await page.locator(".s-tabbar__item").count(), 6);
-      await screen("index-" + lang + "-" + width);
+      const version = lang + "-" + width + "-" + theme;
+      await screen("index-" + version);
       await link.click();
-      await scene.locator(".s-board-node.is-question").waitFor();
+      await scene.locator(".s-board-node.as-goal").waitFor();
       await checkWidth();
-      assert.equal(await scene.locator(".s-board-edge").count(), 8);
-      await screen("editor-" + lang + "-" + width);
+      assert.equal(await scene.locator(".s-board-edge").count(), 15);
+      assert.equal(await scene.locator(".s-board-node").count(), 15);
+      assert.equal(await scene.locator(".as-heading strong").innerText(), question);
+      assert.equal(await scene.locator(".s-board-node__kind").count(), 0);
+      assert.equal(await scene.evaluate((el) => el.getBoundingClientRect().top), 0);
+      assert(
+        await scene
+          .locator(".as-example strong")
+          .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+      );
+      await screen("editor-" + version);
       if (width === 360) {
+        assert(
+          await scene
+            .locator(".as-heading strong")
+            .evaluate(
+              (el) =>
+                el.getBoundingClientRect().right <= innerWidth &&
+                el.scrollHeight <= el.clientHeight + 1,
+            ),
+        );
         await button(copy.boards.rename).click();
         await box(copy.boards.name).fill("Т".repeat(100));
         await checkWidth();
         await box(copy.boards.name).press("Escape");
+        if (lang === "en") {
+          await button(copy.nav.theme).click();
+          await page.locator("html[data-theme=light]").waitFor();
+          await button(copy.nav.theme).click();
+          await page.locator("html[data-theme=dark]").waitFor();
+        }
       }
-      if (lang === "ru" && width === 1404) {
+      if (lang === "ru" && width === 1404 && theme === "light") {
+        await button(copy.boards.repair).click();
+        assert.equal(await scene.locator(".s-board-edge.is-active").count(), 2);
+        await button(copy.boards.all).click();
+        await button(copy.boards.nextStep).click();
+        await scene.locator(".s-board-edge.is-selected").waitFor();
+        await button(copy.boards.close).click();
         await button(copy.boards.outline).click();
         await page
           .locator(".s-work__picker button")
-          .getByText("Сверить пример", { exact: true })
+          .getByText("Сначала факты", { exact: true })
           .click();
         await scene.locator(".s-board-edge.is-selected").waitFor();
         await scene.locator(".s-board-node.is-source").click();

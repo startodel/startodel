@@ -1,5 +1,5 @@
 import type { BoardDocument } from "@startodel/core";
-import { boardFootprint, displayContent, type BoardPoint } from "./board-scene";
+import { boardFootprint, boardShapes, displayContent, type BoardPoint } from "./board-scene";
 
 export type BoardSummary = { id: string; name: string; updatedAt: string };
 export type BoardListing = {
@@ -50,8 +50,13 @@ export function boardScene({
 export type BoardScene = ReturnType<typeof boardScene>;
 
 // Look for a free footprint around the centre of the current view without moving existing cards.
-export function notePosition(nodes: BoardScene["nodes"], centre: BoardPoint) {
+export function notePosition(
+  nodes: BoardScene["nodes"],
+  centre: BoardPoint,
+  edges: BoardScene["edges"] = [],
+) {
   const { width, height } = boardFootprint;
+  const shapes = boardShapes(nodes, edges);
   for (let ring = 0; ring <= 10; ring++) {
     for (let i = -ring; i <= ring; i++)
       for (let j = -ring; j <= ring; j++) {
@@ -60,10 +65,15 @@ export function notePosition(nodes: BoardScene["nodes"], centre: BoardPoint) {
         const y = Math.round(centre.y - height / 2) + j * (height + 56);
         if (Math.abs(x) > 50000 || Math.abs(y) > 50000) continue;
         if (
-          nodes.every(
-            ({ position: p }) =>
-              Math.abs(p.x - x) >= width + 16 || Math.abs(p.y - y) >= height + 16,
-          )
+          nodes.every(({ id, position: p }) => {
+            const box = shapes.get(id)!;
+            return (
+              x + width + 16 <= p.x ||
+              p.x + box.width + 16 <= x ||
+              y + height + 16 <= p.y ||
+              p.y + box.height + 16 <= y
+            );
+          })
         )
           return { x, y };
       }

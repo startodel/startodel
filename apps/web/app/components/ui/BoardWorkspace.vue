@@ -50,11 +50,42 @@ const locked = computed(() => ["saving", "uncertain", "refresh"].includes(props.
 const selected = computed(() =>
   [...props.scene.nodes, ...props.scene.edges].find((item) => item.id === view.value.selected),
 );
-const activePath = computed(() =>
-  props.scene.edges
-    .filter((edge) => props.scene.steps.some((step) => step.targetId === edge.id))
-    .map((edge) => edge.id),
+const theme = useTheme();
+function toggleTheme() {
+  const dark =
+    theme.value === "auto"
+      ? matchMedia("(prefers-color-scheme: dark)").matches
+      : theme.value === "dark";
+  theme.value = dark ? "light" : "dark";
+}
+const justSaved = ref(false);
+let savedTimer: ReturnType<typeof setTimeout>;
+watch(
+  () => props.status,
+  (now, before) => {
+    justSaved.value = before === "saving" && now === "saved";
+    clearTimeout(savedTimer);
+    if (justSaved.value)
+      savedTimer = setTimeout(() => {
+        justSaved.value = false;
+      }, 1800);
+  },
 );
+const route = ref<"all" | "sequence" | "repair">("all");
+const activePath = computed(() =>
+  props.scene.edges.filter((edge) => edge.kind === route.value).map((edge) => edge.id),
+);
+const routes = computed(() =>
+  (["all", "sequence", "repair"] as const).filter(
+    (key) => key === "all" || props.scene.edges.some((e) => e.kind === key),
+  ),
+);
+const step = computed(() => props.scene.steps.findIndex((s) => s.targetId === view.value.selected));
+function advance(delta: number) {
+  const count = props.scene.steps.length;
+  const next = step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count;
+  select(props.scene.steps[next]?.targetId);
+}
 const source = computed(() => {
   const evidence = props.details?.evidence;
   return evidence && evidence.kind !== "editorial" ? evidence.source : undefined;
@@ -68,10 +99,14 @@ function save() {
   if (!valid.value || locked.value) return;
   if (draft.value?.kind === "rename") return emit("save");
   const { x, y, zoom } = view.value.viewport ?? { x: 0, y: 0, zoom: 1 };
-  const position = notePosition(props.scene.nodes, {
-    x: (stage.value!.clientWidth / 2 - x) / zoom,
-    y: (stage.value!.clientHeight / 2 - y) / zoom,
-  });
+  const position = notePosition(
+    props.scene.nodes,
+    {
+      x: (stage.value!.clientWidth / 2 - x) / zoom,
+      y: (stage.value!.clientHeight / 2 - y) / zoom,
+    },
+    props.scene.edges,
+  );
   noRoom.value = !position;
   if (position) emit("save", position);
 }
@@ -122,51 +157,33 @@ onMounted(() => {
   document.addEventListener("keydown", escape);
 });
 onBeforeUnmount(() => {
+  clearTimeout(savedTimer);
   document.removeEventListener("fullscreenchange", syncFull);
   document.removeEventListener("keydown", escape);
 });
 </script>
 <template>
   <main ref="workspace" class="s-work" :class="{ 'is-presenting': present }">
-    <header class="s-work__bar">
+    <div class="s-work__bar">
       <NuxtLinkLocale
         class="s-work__brand"
         :to="samplePath ?? '/dashboard'"
         :aria-label="$t('nav.dashboard')"
         :title="$t('nav.dashboard')"
       >
-        <UiLogo variant="tile" :size="30" /><span>{{ $t("boards.brand") }}</span>
+        <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
+        <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />
       </NuxtLinkLocale>
       <template v-if="!present">
         <div class="s-work__links">
-          <UiButton :to="samplePath ?? '/boards'" icon="arrow-left" variant="ghost" size="sm">{{
-            $t("boards.mine")
-          }}</UiButton>
-          <UiPopover v-model:open="switching" :title="$t('boards.switch')" align="start">
-            <template #trigger
-              ><UiButton
-                variant="ghost"
-                size="sm"
-                icon="chevron-down"
-                :label="$t('boards.switch')"
-                :title="$t('boards.switch')"
-            /></template>
-            <div class="s-work__picker">
-              <NuxtLinkLocale
-                v-for="item in list.items"
-                :key="item.id"
-                :to="samplePath ?? '/boards/' + item.id"
-                :aria-current="item.id === scene.id ? 'page' : undefined"
-                @click="switching = false"
-              >
-                <span>{{ item.name }}</span><small class="s-label">#{{ item.id.slice(-6) }}</small>
-              </NuxtLinkLocale>
-              <UiSkeletonList v-if="list.loading" />
-              <UiButton v-else-if="list.more" block @click="$emit('load')">{{
-                list.failed ? $t("common.retry") : $t("boards.more")
-              }}</UiButton>
-            </div>
-          </UiPopover>
+          <UiButton
+            :to="samplePath ?? '/boards'"
+            icon="chevron-left"
+            variant="ghost"
+            size="sm"
+            :label="$t('boards.mine')"
+            >{{ $t("boards.mine") }}</UiButton
+          >
         </div>
         <div v-if="draft?.kind === 'rename'" class="s-work__title" @keydown.stop="key">
           <UiInput
@@ -207,43 +224,82 @@ onBeforeUnmount(() => {
             <UiIcon name="exercise" />
           </button>
         </div>
+        <UiPopover v-model:open="switching" :title="$t('boards.switch')" align="start">
+          <template #trigger
+            ><UiButton
+              variant="ghost"
+              size="sm"
+              icon="chevron-down"
+              :label="$t('boards.switch')"
+              :title="$t('boards.switch')"
+          /></template>
+          <div class="s-work__picker">
+            <NuxtLinkLocale
+              v-for="item in list.items"
+              :key="item.id"
+              :to="samplePath ?? '/boards/' + item.id"
+              :aria-current="item.id === scene.id ? 'page' : undefined"
+              @click="switching = false"
+            >
+              <span>{{ item.name }}</span><small class="s-label">#{{ item.id.slice(-6) }}</small>
+            </NuxtLinkLocale>
+            <UiSkeletonList v-if="list.loading" />
+            <UiButton v-else-if="list.more" block @click="$emit('load')">{{
+              list.failed ? $t("common.retry") : $t("boards.more")
+            }}</UiButton>
+          </div>
+        </UiPopover>
         <div class="s-work__tools">
           <UiButton
             v-if="scene.nodes.length"
             size="sm"
             icon="plus"
+            class="s-work__add"
+            :label="$t('boards.note')"
             :disabled="locked || !!draft"
             @click="$emit('edit', 'note')"
             >{{ $t("boards.note") }}</UiButton
           >
-          <UiButton
-            size="sm"
-            variant="ghost"
-            icon="play"
-            :disabled="status !== 'saved' || !!draft"
-            @click="present = true"
-            >{{ $t("boards.present") }}</UiButton
-          >
-          <UiButton
-            v-if="supported"
-            size="sm"
-            variant="ghost"
-            icon="fit"
-            :aria-pressed="fullscreen"
-            :label="fullscreen ? $t('boards.window') : $t('boards.full')"
-            :title="fullscreen ? $t('boards.window') : $t('boards.full')"
-            @click="toggleFull"
-          />
-        </div>
-        <div class="s-work__account">
-          <UiLanguageSwitcher variant="inline" :before-switch="beforeSwitch" />
+          <div class="s-work__pill">
+            <UiButton
+              size="sm"
+              variant="ghost"
+              :label="$t('nav.theme')"
+              :title="$t('nav.theme')"
+              @click="toggleTheme"
+            >
+              <UiIcon class="s-work__light" name="moon" :size="18" />
+              <UiIcon class="s-work__dark" name="sun" :size="18" />
+            </UiButton>
+            <UiLanguageSwitcher variant="inline" compact :before-switch="beforeSwitch" />
+            <UiButton
+              size="sm"
+              variant="ghost"
+              class="s-work__present"
+              icon="eye-off"
+              :label="$t('boards.present')"
+              :disabled="status !== 'saved' || !!draft"
+              @click="present = true"
+              >{{ $t("boards.present") }}</UiButton
+            >
+            <UiButton
+              v-if="supported"
+              size="sm"
+              variant="ghost"
+              icon="fit"
+              :aria-pressed="fullscreen"
+              :label="fullscreen ? $t('boards.window') : $t('boards.full')"
+              :title="fullscreen ? $t('boards.window') : $t('boards.full')"
+              @click="toggleFull"
+            />
+          </div>
           <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
         </div>
       </template>
       <UiButton v-else icon="x" size="sm" @click="present = false">{{
         $t("boards.exit")
       }}</UiButton>
-    </header>
+    </div>
     <div v-if="!present && (waiting || status !== 'saved' || fullError)" class="s-work__feedback">
       <UiNotice v-if="fullError" tone="warning" :title="$t('boards.noFull')"
         ><template #actions
@@ -291,10 +347,11 @@ onBeforeUnmount(() => {
     </div>
     <section ref="stage" class="s-work__stage">
       <UiBoardCanvas
+        workspace
         :label="scene.name"
         :nodes="scene.nodes"
         :edges="scene.edges"
-        :selected="view.selected"
+        :selected="present ? undefined : view.selected"
         :active-path="activePath"
         :clean="present"
         :readonly="present || locked || !!draft"
@@ -331,14 +388,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div v-else-if="!scene.nodes.length" class="s-work__start">
-          <h2>{{ $t("boards.blank") }}</h2>
-          <UiButton
-            variant="primary"
-            icon="plus"
-            :disabled="locked"
-            @click="$emit('edit', 'note')"
-            >{{ $t("boards.first") }}</UiButton
-          >
+          <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
+            $t("boards.first")
+          }}</UiButton>
         </div>
         <aside v-else-if="selected && !draft" class="s-work__paper s-work__detail">
           <div class="s-work__heading">
@@ -367,8 +419,48 @@ onBeforeUnmount(() => {
             detailsFailed ? $t("common.retry") : $t("boards.inspect")
           }}</UiButton>
         </aside>
+        <div v-if="routes.length > 2" class="s-work__routes">
+          <button
+            v-for="r in routes"
+            :key="r"
+            type="button"
+            :aria-pressed="route === r"
+            @click="route = r"
+          >
+            {{
+              r === "all"
+                ? $t("boards.all")
+                : r === "sequence"
+                  ? $t("boards.sequence")
+                  : $t("boards.repair")
+            }}
+          </button>
+        </div>
+        <div v-if="scene.steps.length" class="s-work__steps s-work__pill">
+          <UiButton
+            size="sm"
+            variant="ghost"
+            icon="arrow-left"
+            :label="$t('boards.previousStep')"
+            @click="advance(-1)"
+          />
+          <UiButton size="sm" variant="ghost" @click="step < 0 ? advance(1) : select()">{{
+            step < 0 ? $t("boards.steps") : step + 1 + " / " + scene.steps.length
+          }}</UiButton>
+          <UiButton
+            size="sm"
+            variant="ghost"
+            icon="arrow-right"
+            :label="$t('boards.nextStep')"
+            @click="advance(1)"
+          />
+        </div>
         <div class="s-work__foot">
-          <span v-if="status === 'saved' && !draft" class="s-label" role="status"
+          <span
+            v-if="status === 'saved' && !draft"
+            class="s-label"
+            :class="{ 's-sr': !justSaved }"
+            role="status"
             ><UiIcon name="check" :size="14" />{{ $t("boards.saved") }}</span
           >
           <UiPopover
@@ -381,6 +473,7 @@ onBeforeUnmount(() => {
             <template #trigger
               ><UiButton
                 size="sm"
+                class="s-work__outline"
                 icon="list"
                 :label="$t('boards.outline')"
                 :title="$t('boards.outline')"
@@ -421,56 +514,113 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .s-work {
+  --pad: 22px;
   position: relative;
-  display: flex;
-  flex-direction: column;
   height: var(--s-shell-height, 100dvh);
   min-height: 25rem;
-  background: var(--s-bg);
   color: var(--s-ink);
-  overflow: auto;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+  overflow: hidden;
+  background: var(--s-surface);
+}
+.s-work__stage {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+.s-work__stage :deep(.s-board-scene) {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--s-grid) 50%, transparent) 0.9px,
+    transparent 1.15px
+  );
 }
 .s-work__bar,
+.s-work__title,
+.s-work__tools,
+.s-work__pill,
 .s-work__heading,
 .s-work__actions,
-.s-work__links,
-.s-work__tools,
-.s-work__account,
-.s-work__title,
-.s-work__brand,
 .s-work__foot,
-.s-work__foot span {
+.s-work__foot span,
+.s-work__routes,
+.s-work__routes button {
   display: flex;
   align-items: center;
   gap: var(--s-1);
 }
 .s-work__bar {
-  padding: var(--s-2) var(--s-4);
-  gap: var(--s-3);
-  border-bottom: 1px solid var(--s-line);
+  position: absolute;
+  inset: calc(var(--pad) + env(safe-area-inset-top)) calc(var(--pad) + env(safe-area-inset-right))
+    auto calc(var(--pad) + env(safe-area-inset-left));
+  z-index: 2;
+  min-height: 46px;
+  pointer-events: none;
+  gap: 0;
+}
+.s-work__bar > * {
+  pointer-events: auto;
+  flex: none;
 }
 .s-work__brand {
-  gap: var(--s-2);
-  color: var(--s-ink);
-  font: 560 var(--s-text-sm)/1.4 var(--s-font-mono);
-  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: 135px;
+  margin-right: var(--s-4);
+}
+.s-work__brand img {
+  width: 100%;
+  height: auto;
+}
+.s-work__dark {
+  display: none;
+}
+:global(html[data-theme="dark"] .s-work__dark) {
+  display: inline-block;
+}
+:global(html[data-theme="dark"] .s-work__light) {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme]) .s-work__light) {
+    display: none;
+  }
+  :global(html:not([data-theme]) .s-work__dark) {
+    display: inline-block;
+  }
 }
 .s-work__links {
-  gap: 0;
+  position: relative;
+  margin-right: var(--s-2);
+}
+.s-work__links::before {
+  content: "";
+  position: absolute;
+  height: 18px;
+  top: 50%;
+  translate: 0 -50%;
+  border-left: 1px solid var(--s-divider);
+}
+.s-work__links :deep(.s-button) {
+  color: var(--s-muted);
 }
 .s-work__title {
   min-width: 0;
+  flex: 0 1 auto;
+  max-width: clamp(124px, 100vw - 856px, 375px);
+}
+.s-work__title:has(.s-input) {
   flex: 1;
-  padding-inline: var(--s-3);
-  border-left: 1px solid var(--s-line);
+  max-width: 28rem;
 }
 .s-work__title h1 {
-  font: 560 var(--s-text-xl)/1.45 var(--s-font-read);
+  font: 490 12px/1.55 var(--s-font-mono);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .s-work__title .s-input {
   flex: 1;
@@ -480,46 +630,113 @@ onBeforeUnmount(() => {
   flex: none;
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  color: var(--s-stone);
+  width: var(--s-control-sm);
+  height: var(--s-control-sm);
+  color: var(--s-muted);
   border-radius: var(--s-radius-pill);
 }
 .s-work__rename:hover {
   background: var(--s-hover);
+  color: var(--s-copper);
 }
-.s-work__account {
+.s-work__tools {
   margin-left: auto;
+  gap: 14px;
+}
+.s-work__pill,
+.s-work__stage :deep(.s-zoom-controls),
+.s-work__outline,
+.s-work__tools .s-work__add {
+  padding: 4px;
+  border: 1px solid var(--s-line);
+  box-shadow: var(--s-shadow-lift);
+  border-radius: var(--s-radius-pill);
+  background: var(--s-raised);
+  gap: 1px;
+}
+.s-work__tools .s-work__add {
+  min-height: 44px;
   gap: var(--s-2);
+  padding: 0 17px;
+  color: var(--s-copper);
+  font-weight: 590;
 }
-.s-work__feedback {
-  display: grid;
-  min-width: 0;
-  gap: var(--s-2);
-  padding: var(--s-2);
-  overflow-wrap: anywhere;
-  flex: none;
+.s-work__tools .s-work__add:hover {
+  background: var(--s-hover);
 }
-.s-work__stage {
-  position: relative;
-  isolation: isolate;
-  flex: 1;
-  min-height: 25rem;
+.s-work__stage :deep(.vue-flow__panel.bottom.left) {
+  margin: 0;
+  bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+  left: var(--pad);
 }
-.s-work__stage :deep(.s-board-scene) {
-  position: absolute;
-  inset: 0;
-  border-radius: 0;
+.s-work__stage :deep(.s-zoom-controls button) {
+  border-radius: var(--s-radius-pill);
 }
+.s-work__stage :deep(.s-zoom-controls button:last-child) {
+  margin-left: var(--s-2);
+}
+.s-work__steps,
 .s-work__foot {
   position: absolute;
-  bottom: var(--s-3);
-  right: var(--s-4);
+  bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+}
+.s-work__steps {
+  left: 50%;
+  translate: -50% 0;
+}
+.s-work__foot {
+  right: var(--pad);
   gap: var(--s-3);
 }
 .s-work__foot span {
-  padding: var(--s-1);
   background: var(--s-surface);
+}
+.s-work__outline {
+  --_h: 46px;
+}
+.s-work__routes {
+  position: absolute;
+  right: 9.5%;
+  top: max(86px, 11.8%);
+  gap: 19px;
+}
+.s-work__routes button {
+  font: 480 12px/1.4 var(--s-font-mono);
+  gap: 7px;
+  color: var(--s-muted);
+  padding: 10px 0;
+}
+.s-work__routes button::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1.6px solid currentColor;
+  border-radius: 50%;
+}
+.s-work__routes button[aria-pressed="true"] {
+  font-weight: 650;
+  color: var(--s-copper);
+}
+.s-work__routes button[aria-pressed="true"]::before {
+  background: currentColor;
+}
+.s-work__routes button:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.s-work__feedback {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--pad) + 54px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  gap: var(--s-2);
+  width: min(42rem, 100% - var(--s-6));
+  max-height: 40%;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 .s-work__paper,
 .s-work__start {
@@ -619,83 +836,130 @@ onBeforeUnmount(() => {
 .s-work__picker p {
   padding: var(--s-2);
 }
-.s-work.is-presenting .s-work__bar {
-  position: absolute;
-  inset: env(safe-area-inset-top) 0 auto;
-  z-index: 1;
+.is-presenting .s-work__bar {
   justify-content: space-between;
-  border: 0;
-  pointer-events: none;
+  top: 10px;
 }
-.is-presenting .s-work__bar > * {
-  pointer-events: auto;
+@media (width <= 70rem) {
+  .s-work__tools {
+    gap: var(--s-2);
+  }
+  .s-work__brand {
+    margin-right: var(--s-2);
+  }
+  .s-work__title {
+    max-width: calc(100vw - 645px);
+  }
+  .s-work__links :deep(.s-button__text),
+  .s-work__tools :deep(.s-work__add .s-button__text),
+  .s-work__tools :deep(.s-work__present .s-button__text) {
+    display: none;
+  }
+  .s-work__tools .s-work__add {
+    width: 44px;
+    padding: 0;
+  }
+  .s-work__links :deep(.s-button) {
+    padding: 0;
+    width: 44px;
+  }
+  .s-work__routes {
+    scale: 0.72;
+    transform-origin: top right;
+    right: 9%;
+  }
 }
-.is-presenting .s-work__brand {
-  background: var(--s-surface);
-  padding-right: var(--s-2);
-}
-@media (width < 72rem) {
+@media (width <= 49rem) {
+  .s-work {
+    --pad: 10px;
+  }
   .s-work__bar {
     flex-wrap: wrap;
-    gap: var(--s-1) var(--s-2);
   }
-  .s-work__title {
-    order: 4;
-    flex-basis: 60%;
-    padding: 0;
-    border: none;
+  .s-work__brand {
+    width: 104px;
   }
   .s-work__tools {
-    order: 5;
+    order: 1;
   }
-}
-@media (width < 50rem) {
-  .s-work__bar {
-    padding: var(--s-1) var(--s-2);
-  }
-  .s-work__account {
-    gap: 0;
+  .s-work__links,
+  .s-work__title,
+  .s-work__bar > :deep(.s-button) {
+    order: 2;
   }
   .s-work__title {
-    flex-basis: 100%;
+    flex: 1;
+    max-width: none;
+  }
+  .s-work__title:has(.s-input) {
+    max-width: none;
   }
   .s-work__links {
-    order: 5;
+    margin-left: 0;
+    margin-right: 0;
   }
-  .s-work__tools {
-    margin-left: auto;
+  .s-work__links::before {
+    display: none;
   }
-  .s-work__tools :deep(.s-button),
-  .s-work__links :deep(.s-button) {
-    padding-inline: var(--s-2);
+  .s-work__bar:not(:has(.s-work__tools)) {
+    flex-wrap: nowrap;
+  }
+  .s-work__bar:has(.s-work__tools)::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .s-work__feedback {
+    top: calc(var(--pad) + 105px + env(safe-area-inset-top));
+  }
+  .s-work__routes {
+    display: none;
   }
   .s-work__detail {
     max-height: 34%;
   }
+  .s-work__steps {
+    width: max-content;
+    bottom: calc(var(--pad) + 60px + env(safe-area-inset-bottom));
+  }
+  .s-work__detail {
+    bottom: 8rem;
+  }
 }
-@media (width < 30rem) {
+@media (width <= 34rem) {
+  .s-work {
+    --pad: 6px;
+  }
+  .s-work__brand {
+    width: 93px;
+    margin: 0;
+  }
   .s-work__tools {
+    gap: 2px;
+  }
+  .s-work__tools .s-work__add {
+    position: absolute;
+    right: 0;
+    top: 54px;
+    width: 40px;
+    min-height: 40px;
+  }
+  .s-work__bar:has(.s-work__add) > :deep(.s-button) {
+    margin-right: 44px;
+  }
+  .s-work__tools .s-work__pill {
+    padding: 2px;
     gap: 0;
   }
-  .s-work__tools :deep(.s-button:has(.s-button__text)) {
-    gap: var(--s-1);
+  .s-work__tools :deep(.s-button) {
+    padding: 0;
+    width: var(--s-control-sm);
   }
-  .s-work__links :deep(.s-button__text) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .s-work__tools :deep(.s-button[aria-pressed]) {
+    display: none;
   }
-  .s-work__links :deep(.s-button) {
-    min-width: 2.75rem;
-  }
-  .s-work__foot {
-    right: var(--s-2);
-    gap: var(--s-1);
-  }
-  .s-work__foot span {
-    font-size: var(--s-text-xs);
+  .s-work__bar:has(.s-work__add) .s-work__title {
+    max-width: calc(100% - 136px);
   }
 }
 </style>

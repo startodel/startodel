@@ -8,7 +8,7 @@ const props = withDefaults(
   defineProps<{
     /** menu fits a top bar or a footer. inline shows every language and fits settings. */
     variant?: "menu" | "inline";
-    /** Icon only, for the narrow navigation rail. */
+    /** Icon only in a menu, language codes in an inline control. */
     compact?: boolean;
     /** A workspace can finish a pending save before navigating or writing the preference. */
     beforeSwitch?: () => Promise<boolean>;
@@ -57,6 +57,7 @@ function remember(code: string) {
   <nav
     v-if="variant === 'inline' && options.length > 1"
     class="s-lang"
+    :class="{ 's-lang--compact': compact }"
     :aria-label="$t('nav.language')"
   >
     <NuxtLinkLocale
@@ -66,10 +67,12 @@ function remember(code: string) {
       :locale="o.locale"
       class="s-lang__option"
       :lang="o.code"
+      :aria-label="compact ? o.name : undefined"
+      :title="compact ? o.name : undefined"
       :hreflang="o.code"
       :aria-current="o.code === active ? 'true' : undefined"
       @click.capture="choose($event, o)"
-      >{{ o.name }}</NuxtLinkLocale
+      >{{ compact ? o.code.toUpperCase() : o.name }}</NuxtLinkLocale
     >
   </nav>
   <UiMenu
@@ -148,5 +151,25 @@ function remember(code: string) {
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
+}
+.s-root .s-lang--compact,
+.s-root .s-lang--compact .s-lang__option {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.s-root .s-lang--compact .s-lang__option {
+  font: 490 var(--s-text-xs)/1 var(--s-font-mono);
+  justify-content: center;
+  min-width: var(--s-control-sm);
+  border-radius: var(--s-radius-pill);
+}
+.s-root .s-lang--compact .s-lang__option[aria-current] {
+  color: var(--s-copper);
+  font-weight: 650;
+}
+.s-root .s-lang--compact .s-lang__option:hover {
+  background: var(--s-hover);
 }
 </style>

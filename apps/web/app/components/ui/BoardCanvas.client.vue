@@ -10,6 +10,7 @@ import {
 import "@vue-flow/core/dist/style.css";
 import {
   boardFootprint,
+  boardShapes,
   boardRoutes,
   type BoardItem,
   type BoardLink,
@@ -25,6 +26,7 @@ const props = defineProps<{
   activePath?: readonly string[];
   readonly?: boolean;
   clean?: boolean;
+  workspace?: boolean;
   initialViewport?: BoardPoint & { zoom: number };
 }>();
 const emit = defineEmits<{
@@ -33,7 +35,12 @@ const emit = defineEmits<{
   move: [id: string, position: BoardPoint];
 }>();
 const store = shallowRef<VueFlowStore>();
-const { width, height } = boardFootprint;
+const shapes = computed(() =>
+  props.workspace ? boardShapes(props.nodes, props.edges) : undefined,
+);
+function sizeOf(id: string) {
+  return shapes.value?.get(id) ?? boardFootprint;
+}
 const nodes = computed(() =>
   props.nodes.map((item) => ({
     id: "item-" + item.id,
@@ -45,7 +52,7 @@ const nodes = computed(() =>
       position: { x: item.position.x, y: item.position.y },
       content: displayContent(item.content),
     },
-    style: { width: width + "px", height: height + "px" },
+    style: { width: sizeOf(item.id).width + "px", height: sizeOf(item.id).height + "px" },
   })),
 );
 const edges = computed(() =>
@@ -71,10 +78,16 @@ const activeNodes = computed(
 const positions = computed(
   () =>
     new Map(
-      store.value?.nodes.value.map((n) => [
-        n.data.id as string,
-        { x: n.position.x, y: n.position.y },
-      ]),
+      store.value?.nodes.value.map((n) => {
+        const id = n.data.id as string;
+        const shape = shapes.value?.get(id);
+        const box = shape && {
+          width: shape.width,
+          height: shape.height,
+          radius: shape.stop ? (shape.role === "decision" ? 44 : 30) : undefined,
+        };
+        return [id, { x: n.position.x, y: n.position.y, ...box }] as const;
+      }),
     ),
 );
 const routes = computed(() => boardRoutes(props.edges, positions.value));
@@ -96,7 +109,8 @@ function nudge(event: KeyboardEvent, item: BoardItem) {
   event.stopPropagation();
   emit("move", item.id, { x: item.position.x + delta[0]!, y: item.position.y + delta[1]! });
 }
-function focusItem(event: FocusEvent, position: BoardPoint) {
+function focusItem(event: FocusEvent, { position, id }: BoardItem) {
+  const { width, height } = sizeOf(id);
   if (!(event.target instanceof Element) || !event.target.matches(":focus-visible")) return;
   const flow = store.value;
   if (!flow) return;
@@ -106,7 +120,7 @@ function focusItem(event: FocusEvent, position: BoardPoint) {
     top = y + position.y * zoom;
   if (
     left < 8 ||
-    top < 8 ||
+    top < (props.workspace ? 86 : 8) ||
     left + width * zoom > size.width - 8 ||
     top + height * zoom > size.height - 64
   )
@@ -114,25 +128,34 @@ function focusItem(event: FocusEvent, position: BoardPoint) {
 }
 function fit(initial = false) {
   const flow = store.value;
-  const points = nodes.value.map((n) => n.position);
-  if (!flow || !points.length) return;
-  const xs = points.map((p) => p.x),
-    ys = points.map((p) => p.y);
-  const left = Math.min(...xs),
-    top = Math.min(...ys);
-  const w = Math.max(...xs) - left + width,
-    h = Math.max(...ys) - top + height;
-  const room = flow.dimensions.value,
-    usable = room.height - (props.clean ? 0 : 56);
+  const items = props.nodes;
+  if (!flow || !items.length) return;
+  const left = Math.min(...items.map((n) => n.position.x));
+  const top = Math.min(...items.map((n) => n.position.y));
+  const w = Math.max(...items.map((n) => n.position.x + sizeOf(n.id).width)) - left;
+  const h = Math.max(...items.map((n) => n.position.y + sizeOf(n.id).height)) - top;
+  const room = flow.dimensions.value;
+  const small = room.width < 700;
+  const pad = props.workspace ? (small ? 16 : 54) : 24;
+  const clear = props.workspace ? (props.clean ? 48 : small ? 110 : 92) : 24;
+  const usable = room.height - (props.clean || props.workspace ? 0 : 56);
   const zoom = Math.max(
-    initial ? 0.85 : 0.15,
-    Math.min(1, (room.width - 48) / w, (usable - 48) / h),
+    initial ? (props.workspace ? (small ? 0.8 : 0.6) : 0.85) : 0.15,
+    Math.min(1, (room.width - 2 * pad) / w, (usable - 2 * clear) / h),
   );
-  const start = points[0]!;
+  const start = items[0]!.position;
+  // Leave the outside turn and the offsets of stacked pages inside the view.
+  const margin = props.workspace && props.edges.length && !small ? 14 * zoom : 0;
   void flow.setViewport(
     {
-      x: w * zoom > room.width ? 24 - start.x * zoom : (room.width - w * zoom) / 2 - left * zoom,
-      y: h * zoom > usable ? 24 - start.y * zoom : (usable - h * zoom) / 2 - top * zoom,
+      x:
+        w * zoom > room.width
+          ? pad - start.x * zoom
+          : (room.width - w * zoom) / 2 - left * zoom - margin,
+      y:
+        h * zoom > usable - clear * 2
+          ? clear - start.y * zoom
+          : (usable - h * zoom) / 2 - top * zoom - margin * 0.75,
       zoom,
     },
     { duration: 0 },
@@ -176,11 +199,13 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <Handle type="target" :position="Position.Left" />
       <UiBoardNode
         :item="data"
+        :shape="shapes?.get(data.id)"
+        :quiet="workspace && path.size > 0 && !activeNodes.has(data.id)"
         :active="activeNodes.has(data.id)"
         :selected="selected === data.id"
         @select="emit('select', data.id)"
         @keydown="nudge($event, data)"
-        @focus="focusItem($event, data.position)"
+        @focus="focusItem($event, data)"
       />
       <Handle type="source" :position="Position.Right" />
     </template>
@@ -188,6 +213,10 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <UiBoardEdge
         v-if="routes.has(data.id)"
         :edge="data"
+        :workspace="workspace"
+        :start-stop="shapes?.get(data.from)?.stop"
+        :destination="shapes?.get(data.to)?.role"
+        :quiet="workspace && path.size > 0 && !path.has(data.id)"
         :route="routes.get(data.id)!"
         :active="path.has(data.id)"
         :selected="selected === data.id"

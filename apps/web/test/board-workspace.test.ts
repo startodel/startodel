@@ -1,4 +1,5 @@
 import { expect, test } from "vite-plus/test";
+import { boardShapes, boardRoute, boardRoutes } from "../app/ui-types/board-scene";
 import { boardScene, notePosition } from "../app/ui-types/board-workspace";
 
 test("the Board projection keeps stable IDs and display data without Owner-only fields", () => {
@@ -38,4 +39,52 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
   expect(notePosition([], centre)).toEqual({ x: -12, y: 14 });
   expect(notePosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
   expect(notePosition([], { x: 100000, y: 100000 })).toBeUndefined();
+});
+
+test("owner layouts distinguish free questions and reserve their full world footprint", () => {
+  const content = {
+    label: "Any title",
+    explanation: "Any caption",
+    evidence: { kind: "editorial" as const },
+  };
+  const question = { id: "opaque", kind: "question" as const, position: { x: 0, y: 0 }, content };
+  const note = { id: "x", kind: "note" as const, position: { x: 430, y: 310 }, content };
+  const nodes = [question, note];
+  const edge = { id: "path", from: question.id, to: note.id, kind: "parallel" as const, content };
+  const free = boardShapes(nodes, []);
+  expect(free.get(question.id)?.role).toBe("heading");
+  const point = notePosition([question], { x: 530, y: 55 })!;
+  expect(point.x >= free.get(question.id)!.width || point.y >= 96 || point.y + 108 <= 0).toBe(true);
+  const connected = boardShapes(nodes, [edge]);
+  expect(connected.get(question.id)?.role).toBe("goal");
+  expect(connected.get(note.id)).toMatchObject({ role: "parallel", caption: edge.content.label });
+  expect(question.position).toEqual({ x: 0, y: 0 });
+});
+
+test("connections use the symbol ports, clear captions and separate a returning branch", () => {
+  const start = { x: 400, y: 550, width: 236, height: 138, radius: 44 };
+  const end = { x: 140, y: 550, width: 236, height: 138, radius: 30 };
+  const pass = boardRoute(start, end, [start, end]);
+  expect(pass.start).toEqual({ x: 474, y: 580 });
+  expect(pass.end).toEqual({ x: 288, y: 580 });
+  const fix = { x: 605, y: 760, width: 338, height: 90 };
+  const loop = boardRoute(start, fix, [start, end, fix]);
+  expect(loop.start.y).toBe(start.y + start.height);
+  const positions = new Map([
+    ["a", { x: 354, y: 136, width: 246, height: 140 }],
+    ["b", { x: 353, y: 361, width: 248, height: 112 }],
+    ["c", { x: 683, y: 140, width: 248, height: 132 }],
+    ["d", { x: 683, y: 361, width: 248, height: 112 }],
+  ]);
+  const paths = boardRoutes(
+    [
+      { id: "direct", from: "a", to: "c", kind: "sequence" },
+      { id: "return", from: "b", to: "c", kind: "conditional" },
+    ],
+    positions,
+  );
+  expect(paths.get("direct")!.end.x).toBe(683);
+  expect(paths.get("return")!.start).toEqual({ x: 601, y: 417 });
+  expect(paths.get("return")!.end.y).toBe(272);
+  expect(paths.get("return")!.end.x).toBeLessThan(807);
 });

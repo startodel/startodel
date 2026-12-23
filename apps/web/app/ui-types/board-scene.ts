@@ -32,11 +32,11 @@ export type BoardRoute = {
   hitWidth: number;
 };
 
-const { width, height } = boardFootprint;
-const right = (p: BoardPoint) => p.x + width;
-const bottom = (p: BoardPoint) => p.y + height;
+type Box = BoardPoint & { width?: number; height?: number; radius?: number };
+const right = (p: Box) => p.x + (p.width ?? boardFootprint.width);
+const bottom = (p: Box) => p.y + (p.height ?? boardFootprint.height);
 const length = (a: BoardPoint, b: BoardPoint) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-function intersects(a: BoardPoint, b: BoardPoint, p: BoardPoint, pad: number) {
+function intersects(a: BoardPoint, b: BoardPoint, p: Box, pad: number) {
   return (
     Math.max(a.x, b.x) > p.x - pad &&
     Math.min(a.x, b.x) < right(p) + pad &&
@@ -71,19 +71,27 @@ function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
  * Prefer facing ports. A blocked run can leave by either side and return on a
  * clear lane. Only the best local detour is used, never a change to node positions.
  */
-function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[], radius: number) {
+function routePoints(a: Box, b: Box, boxes: readonly Box[], radius: number, branch = false) {
   const gutter = 16 + radius,
     outside = 20 + radius;
-  const ax = a.x + width / 2,
-    ay = a.y + height / 2,
-    bx = b.x + width / 2,
-    by = b.y + height / 2;
+  const ax = (a.x + right(a)) / 2,
+    ay = a.radius ? a.y + 30 : (a.y + bottom(a)) / 2,
+    bx = (b.x + right(b)) / 2,
+    by = b.radius ? b.y + 30 : (b.y + bottom(b)) / 2;
+  const sideA = (x: number) => ax + Math.sign(x - ax) * (a.radius ?? ax - a.x);
+  const sideB = (x: number) => bx + Math.sign(x - bx) * (b.radius ?? bx - b.x);
+  const inputX = branch && b.width && ax !== bx ? bx + Math.sign(ax - bx) * b.width * 0.32 : bx;
   let best: BoardPoint[] = [];
   let score = Infinity;
   function consider(path: BoardPoint[]) {
     const points = path.filter((p, i) => !i || length(path[i - 1]!, p) > 0);
     if (points.length < 2) return;
+    // A branch rejoining the main path should avoid its incoming side port.
     let cost = 0;
+    if (branch && ay !== by) {
+      if (points.at(-1)!.y === by) cost += 160;
+      if (points[0]!.x === ax) cost += 120;
+    }
     for (let i = 1; i < points.length; i++) {
       const p = points[i - 1]!,
         q = points[i]!;
@@ -100,9 +108,9 @@ function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[],
     score = cost;
   }
   function horizontal(x: number) {
-    const start = x < ax ? a.x : right(a),
-      end = x < bx ? b.x : right(b);
-    if (Math.abs(x - ax) < width / 2 + 8 || Math.abs(x - bx) < width / 2 + 8) return;
+    const start = sideA(x),
+      end = sideB(x);
+    if (Math.abs(x - ax) < ax - a.x + 8 || Math.abs(x - bx) < bx - b.x + 8) return;
     consider([
       { x: start, y: ay },
       { x, y: ay },
@@ -113,28 +121,69 @@ function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[],
   function vertical(y: number) {
     const start = y < ay ? a.y : bottom(a),
       end = y < by ? b.y : bottom(b);
-    if (Math.abs(y - ay) < height / 2 + 8 || Math.abs(y - by) < height / 2 + 8) return;
+    if ((y > a.y - 8 && y < bottom(a) + 8) || (y > b.y - 8 && y < bottom(b) + 8)) return;
     consider([
       { x: ax, y: start },
       { x: ax, y },
-      { x: bx, y },
-      { x: bx, y: end },
+      { x: inputX, y },
+      { x: inputX, y: end },
     ]);
   }
-  if (Math.abs(ax - bx) > width && ay === by)
+  if (Math.abs(ax - bx) > ax - a.x + bx - b.x && ay === by)
     consider([
-      { x: ax < bx ? right(a) : a.x, y: ay },
-      { x: ax < bx ? b.x : right(b), y: by },
+      { x: sideA(bx), y: ay },
+      { x: sideB(ax), y: by },
     ]);
-  else if (Math.abs(ay - by) > height && ax === bx)
+  else if ((bottom(a) < b.y || bottom(b) < a.y) && ax === bx)
     consider([
       { x: ax, y: ay < by ? bottom(a) : a.y },
       { x: bx, y: ay < by ? b.y : bottom(b) },
     ]);
   else {
-    horizontal((ax + bx) / 2);
-    vertical((ay + by) / 2);
+    const x = ax < bx ? (right(a) + b.x) / 2 : (right(b) + a.x) / 2;
+    const y = ay < by ? (bottom(a) + b.y) / 2 : (bottom(b) + a.y) / 2;
+    horizontal(x);
+    vertical(y);
+    // When the source already has a vertical incoming connection, a return
+    // can use the gutter between the two columns before approaching the target.
+    if (
+      branch &&
+      Math.abs(x - ax) > ax - a.x + 8 &&
+      Math.abs(x - bx) > bx - b.x + 8 &&
+      (bottom(a) + 16 < b.y || bottom(b) + 16 < a.y)
+    )
+      consider([
+        { x: sideA(bx), y: ay },
+        { x, y: ay },
+        { x, y },
+        { x: inputX, y },
+        { x: inputX, y: by < ay ? bottom(b) : b.y },
+      ]);
   }
+  // For a diagonal connection, a single elbow can reach the side of
+  // a symbol while keeping the route clear of the caption below it.
+  if (
+    a.width &&
+    b.width &&
+    (ax < b.x - 8 || ax > right(b) + 8) &&
+    (by < a.y - 8 || by > bottom(a) + 8)
+  )
+    consider([
+      { x: ax, y: ay < by ? bottom(a) : a.y },
+      { x: ax, y: by },
+      { x: sideB(ax), y: by },
+    ]);
+  if (
+    a.width &&
+    b.width &&
+    (inputX < a.x - 8 || inputX > right(a) + 8) &&
+    (ay < b.y - 8 || ay > bottom(b) + 8)
+  )
+    consider([
+      { x: sideA(bx), y: ay },
+      { x: inputX, y: ay },
+      { x: inputX, y: by < ay ? bottom(b) : b.y },
+    ]);
   if (score >= 1_000_000) {
     // A shifted neighbour can use part of the centre lane. Try the gutters on
     // both rectangles before the outside of the group.
@@ -167,7 +216,7 @@ function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[],
           Math.max(...all.map(bottom)) + outside,
         ]) {
           consider([
-            { x: x < ax ? a.x : right(a), y: ay },
+            { x: sideA(x), y: ay },
             { x, y: ay },
             { x, y },
             { x: bx, y },
@@ -178,7 +227,7 @@ function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[],
             { x: ax, y },
             { x, y },
             { x, y: by },
-            { x: x < bx ? b.x : right(b), y: by },
+            { x: sideB(x), y: by },
           ]);
         }
       }
@@ -195,7 +244,7 @@ function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[],
       ];
 }
 
-export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[]): BoardRoute {
+export function boardRoute(a: Box, b: Box, boxes: readonly Box[]): BoardRoute {
   return rounded(routePoints(a, b, boxes, 0));
 }
 
@@ -212,8 +261,8 @@ function lane(points: BoardPoint[], dx: number, dy: number) {
 }
 
 export function boardRoutes(
-  links: readonly Pick<BoardLink, "id" | "from" | "to">[],
-  positions: ReadonlyMap<string, BoardPoint>,
+  links: readonly (Pick<BoardLink, "id" | "from" | "to"> & Partial<Pick<BoardLink, "kind">>)[],
+  positions: ReadonlyMap<string, Box>,
 ) {
   const routes = new Map<string, BoardRoute>();
   const boxes = [...positions.values()];
@@ -226,7 +275,11 @@ export function boardRoutes(
       b = positions.get(first.to);
     if (!a || !b) continue;
     if (group.length === 1) {
-      routes.set(first.id, boardRoute(a, b, boxes));
+      const branch =
+        !!b.width &&
+        first.kind === "conditional" &&
+        links.some((e) => e.to === first.to && e.kind === "sequence");
+      routes.set(first.id, rounded(routePoints(a, b, boxes, 0, branch)));
       continue;
     }
     const gaps = group.length - 1;
@@ -250,3 +303,52 @@ export function boardRoutes(
   }
   return routes;
 }
+
+// Presentation is derived solely from native kinds and the connections the
+// author saved. There is no template, keyword matching or inferred edge.
+export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLink[]) {
+  const sources = new Map(nodes.map((n) => [n.id, n.kind]));
+  const incoming = Map.groupBy(edges, (e) => e.to);
+  const outgoing = Map.groupBy(edges, (e) => e.from);
+  function shape(item: BoardItem): BoardShape {
+    const into = incoming.get(item.id) ?? [];
+    const out = outgoing.get(item.id) ?? [];
+    const stop = { width: 236, height: 138, stop: true };
+    switch (item.kind) {
+      case "question":
+        return !into.length && !out.length
+          ? { role: "heading", width: 815, height: 96 }
+          : { role: "goal", width: 254, height: 128 };
+      case "source":
+        return { role: "folder", width: 246, height: 140 };
+      case "finding":
+        return { role: "pages", width: 248, height: 132 };
+      case "step":
+        if (into.some((e) => e.kind === "repair")) return { ...stop, role: "review" };
+        if (out.some((e) => sources.get(e.to) === "decision"))
+          return { ...stop, role: "assessment" };
+        if (into.some((e) => sources.get(e.from) === "finding")) return { ...stop, role: "list" };
+        return { role: "plan", width: 248, height: 132 };
+      case "decision":
+      case "outcome":
+        return { ...stop, role: item.kind };
+      case "note": {
+        if (into.some((e) => e.kind === "repair"))
+          return { role: "repair", width: 338, height: 90 };
+        const branch = into.find((e) => e.kind === "conditional" || e.kind === "parallel");
+        if (branch)
+          return { role: branch.kind, caption: branch.content.label, width: 248, height: 112 };
+        if (into.length) return { role: "example", width: 266, height: 136 };
+        return { role: "note", ...boardFootprint };
+      }
+    }
+  }
+  return new Map(nodes.map((n) => [n.id, shape(n)]));
+}
+export type BoardShape = {
+  role: string;
+  width: number;
+  height: number;
+  caption?: string;
+  stop?: boolean;
+};
