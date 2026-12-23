@@ -137,6 +137,17 @@ export async function runTeachingReview(call: Call) {
   expect(baseline.subjects.trackFlow.level).toBe("yellow");
   expect(baseline.exercises[0].level).toBe("yellow");
 
+  // Extend the matched pilot by one prerequisite so a distant edit can
+  // invalidate a Worker check without touching either end of its local join.
+  await call("upsert_topics", { topics: [{ slug: "clock", title: "Elapsed time" }] });
+  await call("add_edges", { edges: [{ from: "clock", to: "dispatch" }] });
+  await call("attach_topics_to_track", { ...track, slugs: ["clock", ...slugs] });
+  const clock = await call("create_lesson", {
+    topic: "clock",
+    title: "One timeline",
+    language: "en",
+    blocks: [{ id: "elapsed", type: "theory", markdown: "All timestamps use a common clock." }],
+  });
   const index = async (cursor?: TrackProbePage["nextCursor"]) =>
     TrackProbePage.parse(await call("list_track_probes", { ...track, cursor }));
   async function rows() {
@@ -171,7 +182,7 @@ export async function runTeachingReview(call: Call) {
     const view = () => call("get_lesson_review_view", { ...track, ...selector });
     const before = await view();
     expect(before.admin.partial).toBe(false);
-    expect(before.learner.lessons).toHaveLength(i + 1);
+    expect(before.learner.lessons).toHaveLength(i + 2);
     const target = { kind: "objective" as const, position: i % 3, text: c.objective };
     const part = {
       partId: "decision",
@@ -321,7 +332,18 @@ export async function runTeachingReview(call: Call) {
     const { caseId, issue } = await evaluate(versionId);
     expect((await rows()).find((r) => r.caseId === caseId)?.step).toBe("inspect");
     expect((await history(caseId)).at(-1)?.issue?.status).toBe("open");
-    expect(await score()).toEqual(technical);
+    const measured = await score();
+    expect(measured.dimensions).toEqual(technical.dimensions);
+    expect(measured.teaching).toMatchObject({
+      flagshipHeld: i !== 2,
+      core: { openGaps: Number(i !== 2) },
+      extension: { openGaps: Number(i === 2) },
+    });
+    expect(measured.teaching[part.scope].preview[0]).toMatchObject({
+      caseId,
+      ordinal: issue,
+      partId: proposal.parts.at(-1)!.partId,
+    });
     const checkpoint = await index();
     const change = {
       lessonId,
@@ -339,6 +361,7 @@ export async function runTeachingReview(call: Call) {
       JSON.parse(JSON.stringify(before.learner).replace(c.weak, c.strong)),
     );
     expect((await lookup(versionId)).stale).toBe("snapshot_changed");
+    expect((await rows()).find((r) => r.caseId === caseId)?.step).toBe("history");
     const { probes } = await append(caseId, {
       operation: "repair",
       issue,
@@ -355,9 +378,12 @@ export async function runTeachingReview(call: Call) {
         n ? c.variant : proposal.parts.at(-1)!.stem,
       );
       await evaluate(probe.versionId);
-      expect((await history(caseId)).find((e) => e.ordinal === issue)?.issue?.status).toBe(
-        n ? "rechecked" : "open",
-      );
+      const derived = (await history(caseId)).find((e) => e.ordinal === issue)!.issue!;
+      expect(derived.status).toBe(n ? "rechecked" : "open");
+      const { teaching } = await score();
+      expect(teaching.flagshipHeld).toBe(!n && i !== 2);
+      expect(teaching[part.scope].openGaps).toBe(0);
+      if (!n) expect(teaching[part.scope].preview[0]).toMatchObject(derived);
     }
     // A linked repair of an extension cannot refresh a stale core case.
     if (i === 2)
@@ -435,8 +461,54 @@ export async function runTeachingReview(call: Call) {
   expect(result.subjects.trackFlow).toMatchObject({ checked: true, level: "yellow" });
   expect(result.exercises[0].level).toBe("green");
   expect(result.latestRubric).toBeNull();
+  const reviewed = await call("get_track_scorecard", track);
+  expect(reviewed.teaching).toMatchObject({
+    originalReview: "partial",
+    frozenCases: 16,
+    core: { rechecked: 4, staleSupport: 1 },
+    extension: { rechecked: 1 },
+    continuity: { track: { yellow: 1 } },
+    exercises: { green: 1 },
+    coverage: "not_established",
+    flagshipHeld: false,
+  });
+  expect(reviewed.tier).not.toBe("flagship");
   expect(await index()).toEqual(checkpoint);
   expect((await call("get_guide", { track: trackId, mode: "author" })).nextSteps[0].kind).toBe(
     "teaching_review",
+  );
+
+  // The final held-out answer cannot be rescued by appending another
+  // favorable judgment after a contrary one.
+  const last = events.at(-1)!;
+  if (last.entry.operation !== "adjudicate") throw new Error("Missing transfer check.");
+  for (const kind of ["insufficient", "supported"])
+    await append(last.caseId, {
+      ...last.entry,
+      judgment: { kind },
+      reasoning: "Reconsider whether the receiver edit actually distinguishes the alternatives.",
+    });
+  const contrary = (await call("get_track_scorecard", track)).teaching;
+  expect(contrary.core.recheckRequired).toBe(1);
+  expect(contrary.core.preview[0].checks[1].status).toBe("contrary");
+
+  await call("edit_lesson_blocks", {
+    lessonId: clock.id,
+    expectedRevision: clock.revision,
+    ops: [
+      {
+        op: "patch",
+        blockId: "elapsed",
+        set: { markdown: "Read times in milliseconds since startup." },
+      },
+    ],
+  });
+  const changed = await call("get_track_scorecard", track);
+  expect(changed.teaching.core).toMatchObject({ openGaps: 0, recheckRequired: 4, rechecked: 0 });
+  const worker = changed.teaching.core.preview[2];
+  expect(worker.target.lessonId).toBe(lessons[3].id);
+  expect(worker.checks.map((c: { status: string }) => c.status)).toEqual(["invalid", "invalid"]);
+  expect(worker).toMatchObject(
+    (await history(worker.caseId)).find((e) => e.ordinal === worker.ordinal)!.issue!,
   );
 }

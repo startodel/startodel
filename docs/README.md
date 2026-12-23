@@ -76,3 +76,4 @@
 - [ADR 0067. Challenge a question before assessing teaching](adr/0067-probe-validity.md)
 - [ADR 0068. Preserve a blind response through adjudication and repair](adr/0068-probe-evidence.md)
 - [ADR 0069. Resume a teaching review across the Track](adr/0069-track-teaching-review.md)
+- [ADR 0070. Keep an open core teaching gap visible in flagship eligibility](adr/0070-flagship-teaching-evidence.md)

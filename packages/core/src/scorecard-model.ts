@@ -1,3 +1,4 @@
+import type { collectTeaching, TeachingEvidence } from "./scorecard-teaching.ts";
 import type { AuditRubric, LessonRubricResult, RubricAxis } from "./content-audit.ts";
 import type { LessonBlocks, LessonTerms, StoredExercise } from "./content.ts";
 import type { TrackCheckReport } from "./track-check.ts";
@@ -36,6 +37,7 @@ export const SCORECARD_CAPS = {
   flagship_needs_second_language: 94,
   language_not_available: 94,
   flagship_needs_rubrics: 94,
+  flagship_needs_teaching_recheck: 94,
 } as const;
 export type Cap = keyof typeof SCORECARD_CAPS;
 export const targetKinds = [
@@ -92,6 +94,7 @@ export type TrackScorecardInput = {
   targetLanguages: readonly string[];
   unpublishedLanguages?: readonly string[];
   singleLanguageRequested?: boolean;
+  teaching?: TeachingEvidence;
 };
 export interface EditorialIssue {
   code: string;
@@ -118,6 +121,7 @@ export interface NextAction extends Partial<EditorialIssue> {
 export type TrackScorecard = {
   trackId: string;
   scorecardVersion: 1;
+  teaching: ReturnType<typeof collectTeaching>;
   tier: "draft" | "invite_ready" | "flagship";
   overallScore: number;
   uncappedScore: number;

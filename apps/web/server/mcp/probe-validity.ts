@@ -23,7 +23,7 @@ export function registerProbeValidity(register: Register, data: UserData) {
   );
   register(
     "record_probe_validity",
-    "Owner only. Commit one batch of 1–5 proposals or append challenges on your Track with a new retryKey. For propose, copy the selector and admin.snapshot from get_lesson_review_view. Anchor each aim to an original Topic Objective (zero-based position and text) or a visible Lesson claim (Block ref, field, UTF-16 start and text). Only stems and allowedPriors go to the evaluator with the reading. For challenge, use the versionId and commitment and address every part in order with a competing reading. See content-audit for isolation and dispute rules. Reusing the same key and payload replays the original receipts. Advisory only.",
+    "Owner only. Commit one batch of 1–5 proposals or append challenges on your Track with a new retryKey. For propose, copy the selector and admin.snapshot from get_lesson_review_view. Anchor each aim to an original Topic Objective (zero-based position and text) or a visible Lesson claim (Block ref, field, UTF-16 start and text). Only stems and allowedPriors go to the evaluator with the reading. For challenge, use the versionId and commitment and address every part in order with a competing reading. See content-audit for isolation and dispute rules. Reusing the same key and payload replays the original receipts. Unresolved core teaching gaps hold flagship. See get_track_scorecard.",
     ProbeWrite,
     (args) => data.recordProbeValidity(args),
     { readOnlyHint: false, destructiveHint: false },
