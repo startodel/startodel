@@ -47,14 +47,15 @@ test("one empty Topic tells the client to write its Lesson", async () => {
   });
 });
 
-test("one Topic with Lessons tells the client to run check_track", async () => {
+test("populated Topics lead to the teaching review before check_track", async () => {
   expect(await authoringHint(data({ totalTopics: 1, emptyTopics: 0, next: [] }), track.id)).toEqual(
     {
       track,
       totalTopics: 1,
       emptyTopics: 0,
       next: [],
-      message: "Every Topic has Lessons. Run check_track.",
+      message:
+        "Every Topic has Lessons. Use get_guide in author mode for this Track. Follow teaching-review across Topics before grading and check_track.",
     },
   );
 });

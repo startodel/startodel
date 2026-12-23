@@ -172,7 +172,8 @@ export function lessonReviewHttpTests(
       resume = "get_probe_validity",
       send = "get_probe_packet";
     const tools = (await client.listTools()).tools;
-    for (const tool of [write, resume, send]) {
+    const indexName = "list_track_probes";
+    for (const tool of [write, resume, send, indexName]) {
       expect(tools.find((t) => t.name === tool)).toMatchObject({
         annotations: { readOnlyHint: tool !== write },
         inputSchema: { type: "object", additionalProperties: false },
@@ -306,6 +307,23 @@ export function lessonReviewHttpTests(
     const decision = await call(write, valid);
     expect(decision.receipts[0].eligible).toBe(true);
     const dispatch = { ...lookup, challengeId: decision.receipts[0].challengeId };
+    const index = await call(indexName, { trackId });
+    expect(index.rows).toHaveLength(5);
+    expect(index.rows.filter((row: { step: string }) => row.step === "limited")).toHaveLength(3);
+    expect(index.rows).toContainEqual(
+      expect.objectContaining({
+        versionId: old.versionId,
+        step: "history",
+        disputed: true,
+        superseded: true,
+      }),
+    );
+    expect(index.rows).toContainEqual(
+      expect.objectContaining({ challengeId: dispatch.challengeId, step: "unfrozen" }),
+    );
+    expect(JSON.stringify(index)).not.toMatch(
+      /Hidden|PrivateCriteria|PrivateAlternative|PrivateBridge/,
+    );
     const blind = await call(send, dispatch);
     expect(await call(send, dispatch)).toEqual(blind);
     expect(blind).toEqual({
@@ -325,6 +343,7 @@ export function lessonReviewHttpTests(
       proposal: { parts: [core] },
     });
     for (const [tool, args] of [
+      [indexName, { trackId }],
       [write, split],
       [write, valid],
       [resume, lookup],

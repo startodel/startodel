@@ -5,12 +5,22 @@ import {
   ProbeProposal,
   ProbeReceipts,
   ProbeWrite,
+  TrackProbes,
+  TrackProbePage,
 } from "@startodel/core";
 import { z } from "zod";
 import { id, type Register, type UserData } from "./register";
 import { reviewLearner } from "./track-content";
 
 export function registerProbeValidity(register: Register, data: UserData) {
+  register(
+    "list_track_probes",
+    "Private Owner index for resuming a Track teaching review. Read up to five challenges including proposals without a challenge (ordinal 0). Pass nextCursor as cursor before making changes. Restart after edits or new records. Use get_probe_validity for each version and get_probe_evidence for all judgments and linked repairs. Dispatch only a verified get_probe_packet and never repeat a lost first response. See read_guide with name teaching-review. No verdict or score.",
+    TrackProbes,
+    (args) => data.listTrackProbes(args),
+    { readOnlyHint: true },
+    TrackProbePage,
+  );
   register(
     "record_probe_validity",
     "Owner only. Commit one batch of 1–5 proposals or append challenges on your Track with a new retryKey. For propose, copy the selector and admin.snapshot from get_lesson_review_view. Anchor each aim to an original Topic Objective (zero-based position and text) or a visible Lesson claim (Block ref, field, UTF-16 start and text). Only stems and allowedPriors go to the evaluator with the reading. For challenge, use the versionId and commitment and address every part in order with a competing reading. See content-audit for isolation and dispute rules. Reusing the same key and payload replays the original receipts. Advisory only.",

@@ -314,6 +314,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         "get_probe_validity",
         "get_probe_evidence",
         "get_probe_packet",
+        "list_track_probes",
       ]),
     );
     expect(learnerNames).toEqual(expect.arrayContaining(Object.values(SCORECARD_TOOLS)));
@@ -344,7 +345,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 86, owner: 94 } as const;
+    const expectedCount = { learner: 87, owner: 95 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

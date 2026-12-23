@@ -156,7 +156,7 @@ export async function reviewBatch(db: Connection, owner: string, trackId: string
   const route = { track, external, internal, versions };
   const languages = new Map<string, Awaited<ReturnType<typeof reviewLanguage>>>();
   const views = new Map<string, Awaited<ReturnType<typeof review>>>();
-  return async (input: Omit<LessonReviewRequest, "trackId">) => {
+  const read = async (input: Omit<LessonReviewRequest, "trackId">) => {
     const { lessonId, blockId, side, language } = input;
     const requestedLanguage = language ?? track.language;
     const key = canonicalHash({ lessonId, blockId, side, requestedLanguage });
@@ -170,6 +170,7 @@ export async function reviewBatch(db: Connection, owner: string, trackId: string
     }
     return views.get(key);
   };
+  return Object.assign(read, { route });
 }
 
 async function reviewLanguage(

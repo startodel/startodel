@@ -1,3 +1,4 @@
+import { listTrackProbes } from "./track-probes.ts";
 import { evidenceForOwner } from "./probe-evidence.ts";
 import { probesForOwner } from "./probe-validity.ts";
 import { boardsForOwner } from "./boards.ts";
@@ -25,7 +26,12 @@ import { grillsForUser } from "./grills.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
-import { DEFAULT_TIME_ZONE, ProfilePatch, resolveTimeZone } from "@startodel/core";
+import {
+  DEFAULT_TIME_ZONE,
+  ProfilePatch,
+  resolveTimeZone,
+  type TrackProbes,
+} from "@startodel/core";
 import { catalogForUser } from "./catalog.ts";
 import { readingForUser } from "./reading.ts";
 import { translationsForUser } from "./translations.ts";
@@ -87,6 +93,7 @@ export function forUser(
   const mastery = masteryForUser(db, userId, zone);
   return {
     boards: boardsForOwner(db, userId),
+    listTrackProbes: (input: TrackProbes) => listTrackProbes(db, userId, input),
     ...probesForOwner(db, userId),
     ...evidenceForOwner(db, userId),
     ...trackScorecards(db, userId, auditHash),

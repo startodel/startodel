@@ -107,3 +107,50 @@ export const ProbeReceipts = z.strictObject({
     .max(5),
 });
 export type ProbeReceipts = z.infer<typeof ProbeReceipts>;
+
+// An index into the private histories, never a summary verdict. One row per
+// challenge (or the proposal alone), so even a single version can span pages.
+const probeCursor = z.strictObject({
+  versionId: z.guid(),
+  ordinal: z.int().nonnegative().max(2147483647),
+  binding: digest,
+});
+export const TrackProbes = z.strictObject({ trackId: z.guid(), cursor: probeCursor.optional() });
+export type TrackProbes = z.infer<typeof TrackProbes>;
+export const TrackProbePage = z.strictObject({
+  scan: digest,
+  rows: z
+    .array(
+      z.strictObject({
+        ...ProbeProposal.pick({ lessonId: true, blockId: true, side: true, language: true }).shape,
+        versionId: z.guid(),
+        ordinal: probeCursor.shape.ordinal,
+        challengeId: z.guid().optional(),
+        caseId: z.guid().optional(),
+        first: z.int().positive().optional(),
+        partial: z.boolean(),
+        disputed: z.boolean(),
+        superseded: z.boolean(),
+        stale: z.string().optional(),
+        parts: z
+          .array(
+            ProbeProposal.shape.parts.element
+              .pick({
+                partId: true,
+                scope: true,
+                aim: true,
+              })
+              .extend({
+                objectivePosition: z.int().nonnegative().optional(),
+                hasJudgment: z.boolean(),
+              }),
+          )
+          .min(1)
+          .max(6),
+        step: z.enum(["history", "limited", "challenge", "unfrozen", "adjudicate", "inspect"]),
+      }),
+    )
+    .max(5),
+  nextCursor: probeCursor.optional(),
+});
+export type TrackProbePage = z.infer<typeof TrackProbePage>;

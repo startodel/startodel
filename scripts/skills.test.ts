@@ -101,6 +101,7 @@ test("Build skills install all references and both audit and rebuild include wor
             "references/exercise-quality.md",
             "references/flagship-standard.md",
             "references/lesson-design.md",
+            "references/teaching-review.md",
           ]
         : [];
     expect([...new Set(references)].sort()).toEqual(expected);
