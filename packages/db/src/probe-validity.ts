@@ -14,10 +14,11 @@ import {
   probeVersions as versions,
   probeChallenges as checks,
   probeRetries as retries,
+  probeEvidence as evidence,
 } from "./schema.ts";
 
-type Reader = NonNullable<Awaited<ReturnType<typeof reviewBatch>>>;
-type Reading = NonNullable<Awaited<ReturnType<Reader>>>;
+export type Reader = NonNullable<Awaited<ReturnType<typeof reviewBatch>>>;
+export type Reading = NonNullable<Awaited<ReturnType<Reader>>>;
 type Version = typeof versions.$inferInsert;
 type Challenge = typeof checks.$inferInsert;
 const protocol = 1;
@@ -26,7 +27,7 @@ function digest(kind: string, value: object) {
   return canonicalHash({ kind: "probe:" + kind, protocol, value });
 }
 
-function proposalHash({
+export function proposalHash({
   userId,
   trackId,
   id,
@@ -105,7 +106,7 @@ function scope(
 
 // A negative finding on any part suspends the entire version, including
 // packets issued before the objection. Never choose a favorable latest row.
-async function states(db: Connection, owner: string, trackId: string, ids: string[]) {
+export async function states(db: Connection, owner: string, trackId: string, ids: string[]) {
   const rows = await db
     .select()
     .from(versions)
@@ -114,7 +115,12 @@ async function states(db: Connection, owner: string, trackId: string, ids: strin
     .select({
       id: checks.versionId,
       last: max(checks.ordinal),
-      disputed: sql<boolean>`bool_or(${checks.disputed})`,
+      disputed: sql<boolean>`bool_or(${checks.disputed}) or ${checks.versionId} in (
+        select ${evidence.versionId} from ${evidence}
+        where ${evidence.userId} = ${owner} and ${evidence.trackId} = ${trackId}
+        and ${inArray(evidence.versionId, ids)}
+        and ${evidence.entry}->'judgment'->>'kind' in ('probe_defect', 'disagreement')
+      )`,
     })
     .from(checks)
     .where(and(scope(checks, owner, trackId), inArray(checks.versionId, ids)))
@@ -139,7 +145,7 @@ async function states(db: Connection, owner: string, trackId: string, ids: strin
   );
 }
 
-async function current(read: Reader, row: Version) {
+export async function current(read: Reader, row: Version) {
   if (row.exposure.protocol !== protocol) return { stale: "protocol_changed" } as const;
   if (proposalHash(row) !== row.commitment) return { stale: "commitment_mismatch" } as const;
   try {
@@ -155,6 +161,60 @@ async function current(read: Reader, row: Version) {
     if (error instanceof RangeError) return { stale: "source_unavailable" } as const;
     throw error;
   }
+}
+
+// A repair uses the same constructor in the enclosing evidence transaction.
+// Only the caller supplies and verifies predecessor links.
+export async function propose(
+  tx: Connection,
+  userId: string,
+  trackId: string,
+  read: Reader,
+  entries: ProbeProposal[],
+  result: ProbeReceipts,
+) {
+  const rows: Version[] = [];
+  for (const proposal of entries) {
+    const reading = await read(proposal);
+    if (!reading) return;
+    const { admin, learner } = reading.view;
+    if (admin.snapshot !== proposal.snapshot)
+      throw new RangeError("Reading snapshot changed. Read the Lesson again.");
+    checkTargets(proposal, reading);
+    const version = {
+      userId,
+      trackId,
+      id: randomUUID(),
+      proposal,
+      predecessorId: proposal.predecessorId ?? null,
+      exposure: {
+        protocol,
+        audience: learner.audience,
+        partial: admin.partial,
+        issues: admin.issues,
+        translations: reading.translations,
+      },
+    };
+    const commitment = proposalHash(version);
+    rows.push({ ...version, commitment });
+    result.receipts.push({ versionId: version.id, commitment, eligible: false });
+  }
+  await tx.insert(versions).values(rows);
+  return true;
+}
+
+export function intactChallenge(check: Challenge, row: Version) {
+  return (
+    !!check.caseId &&
+    check.challenge.commitment === row.commitment &&
+    check.commitment === challengeHash(check)
+  );
+}
+
+export function verifiedPacket(check: Challenge, row: Version, reading: Reading) {
+  if (!intactChallenge(check, row)) return;
+  const blind = packet(check.caseId!, row.proposal, reading);
+  if (digest("packet", blind) === check.packetHash) return blind;
 }
 
 async function record(tx: Connection, userId: string, input: ProbeWrite) {
@@ -184,33 +244,7 @@ async function record(tx: Connection, userId: string, input: ProbeWrite) {
         .where(and(scope(versions, userId, trackId), inArray(versions.id, [...parents])));
       if (found.length !== parents.size) return;
     }
-    const rows: Version[] = [];
-    for (const proposal of batch.entries) {
-      const reading = await read(proposal);
-      if (!reading) return;
-      const { admin, learner } = reading.view;
-      if (admin.snapshot !== proposal.snapshot)
-        throw new RangeError("Reading snapshot changed. Read the Lesson again.");
-      checkTargets(proposal, reading);
-      const version = {
-        userId,
-        trackId,
-        id: randomUUID(),
-        proposal,
-        predecessorId: proposal.predecessorId ?? null,
-        exposure: {
-          protocol,
-          audience: learner.audience,
-          partial: admin.partial,
-          issues: admin.issues,
-          translations: reading.translations,
-        },
-      };
-      const commitment = proposalHash(version);
-      rows.push({ ...version, commitment });
-      result.receipts.push({ versionId: version.id, commitment, eligible: false });
-    }
-    await tx.insert(versions).values(rows);
+    if (!(await propose(tx, userId, trackId, read, batch.entries, result))) return;
   } else {
     const ids = batch.entries.map((entry) => entry.versionId);
     if (new Set(ids).size !== ids.length)
@@ -253,7 +287,7 @@ async function record(tx: Connection, userId: string, input: ProbeWrite) {
   return result;
 }
 
-const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
+export const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 export function probesForOwner(db: Connection, userId: string) {
   return {
     recordProbeValidity(input: ProbeWrite) {
@@ -299,8 +333,7 @@ export function probesForOwner(db: Connection, userId: string) {
             ordinal: c.ordinal,
             createdAt: c.createdAt.toISOString(),
             challenge: c.challenge,
-            eligible:
-              !disputed && !superseded && !stale && !!c.caseId && challengeHash(c) === c.commitment,
+            eligible: !disputed && !superseded && !stale && intactChallenge(c, row),
           })),
           nextAfter: end && end < last ? end : undefined,
         };
@@ -326,20 +359,13 @@ export function probesForOwner(db: Connection, userId: string) {
         const unavailable = new RangeError(
           "Probe packet unavailable. Check private validity history.",
         );
-        if (
-          disputed ||
-          superseded ||
-          !check.caseId ||
-          check.challenge.commitment !== row.commitment ||
-          check.commitment !== challengeHash(check)
-        )
-          throw unavailable;
+        if (disputed || superseded) throw unavailable;
         const read = await reviewBatch(tx, userId, trackId);
         if (!read) return;
         const { reading } = await current(read, row);
         if (!reading) throw unavailable;
-        const blind = packet(check.caseId, row.proposal, reading);
-        if (digest("packet", blind) !== check.packetHash) throw unavailable;
+        const blind = verifiedPacket(check, row, reading);
+        if (!blind) throw unavailable;
         return blind;
       }, snapshot);
     },

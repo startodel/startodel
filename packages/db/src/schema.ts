@@ -13,6 +13,8 @@ import type {
   ExerciseAssessment,
   ExerciseAssessmentMethod,
   ExerciseReport,
+  EvidenceBinding,
+  EvidenceEntry,
   ProbeChallenge,
   ProbeProposal,
   ProbeReceipts,
@@ -1081,6 +1083,7 @@ export const probeChallenges = pgTable(
       columns: [t.userId, t.trackId, t.versionId],
       foreignColumns: [probeVersions.userId, probeVersions.trackId, probeVersions.id],
     }).onDelete("cascade"),
+    unique("probe_case").on(t.userId, t.trackId, t.versionId, t.id, t.caseId),
     unique("probe_challenge_order").on(t.userId, t.trackId, t.versionId, t.ordinal),
     check("probe_challenge_packet", sql`(${t.caseId} is null) = (${t.packetHash} is null)`),
   ],
@@ -1098,6 +1101,59 @@ export const probeRetries = pgTable(
   (t) => [
     parentKey(t.userId, t.trackId, tracks),
     primaryKey({ columns: [t.userId, t.trackId, t.retryKey] }),
+  ],
+);
+
+// One immutable event per request. A Track lock orders evidence independently
+// of client clocks, server timestamp precision and concurrent retry attempts.
+export const probeEvidence = pgTable(
+  "probe_evidence",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    challengeId: uuid("challenge_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    parent: integer("parent"),
+    retryKey: text("retry_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    entry: jsonb("entry").$type<EvidenceEntry>().notNull(),
+    binding: jsonb("binding").$type<EvidenceBinding>().notNull(),
+    commitment: text("commitment").notNull(),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.trackId, t.ordinal] }),
+    foreignKey({
+      name: "evidence_case",
+      columns: [t.userId, t.trackId, t.versionId, t.challengeId, t.caseId],
+      foreignColumns: [
+        probeChallenges.userId,
+        probeChallenges.trackId,
+        probeChallenges.versionId,
+        probeChallenges.id,
+        probeChallenges.caseId,
+      ],
+    }).onDelete("cascade"),
+    unique("evidence_retry").on(t.userId, t.trackId, t.retryKey),
+    unique("evidence_history").on(t.userId, t.trackId, t.caseId, t.ordinal),
+    foreignKey({
+      name: "evidence_parent",
+      columns: [t.userId, t.trackId, t.caseId, t.parent],
+      foreignColumns: [t.userId, t.trackId, t.caseId, t.ordinal],
+    }),
+    check(
+      "evidence_order",
+      sql`(${t.parent} is null) = (${t.entry}->>'operation' = 'freeze') and ${t.parent} < ${t.ordinal}`,
+    ),
+    uniqueIndex("evidence_first")
+      .on(t.userId, t.trackId, t.caseId)
+      .where(sql`${t.parent} is null`),
+    index("evidence_version").on(t.userId, t.trackId, t.versionId, t.ordinal),
+    index("evidence_children").on(t.userId, t.trackId, t.parent, t.ordinal),
   ],
 );
 

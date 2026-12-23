@@ -1,3 +1,4 @@
+import { evidenceForOwner } from "./probe-evidence.ts";
 import { probesForOwner } from "./probe-validity.ts";
 import { boardsForOwner } from "./boards.ts";
 import { lessonReviewView, type LessonReviewRequest } from "./lesson-review-view.ts";
@@ -87,6 +88,7 @@ export function forUser(
   return {
     boards: boardsForOwner(db, userId),
     ...probesForOwner(db, userId),
+    ...evidenceForOwner(db, userId),
     ...trackScorecards(db, userId, auditHash),
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),

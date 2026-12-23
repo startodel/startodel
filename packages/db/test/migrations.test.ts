@@ -36,6 +36,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "oauth_requests",
       "page_visits",
       "probe_challenges",
+      "probe_evidence",
       "probe_retries",
       "probe_versions",
       "profiles",

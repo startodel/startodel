@@ -91,3 +91,4 @@ export * from "./runner.ts";
 export * from "./exercise-results.ts";
 export { projectReviewLesson } from "./lesson-review-view.ts";
 export * from "./probe-validity.ts";
+export * from "./probe-evidence.ts";
