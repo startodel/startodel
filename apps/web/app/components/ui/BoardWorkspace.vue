@@ -88,20 +88,9 @@ const currentStep = computed(() => {
     : undefined;
 });
 const west = ref(false);
-const captionShown = ref(false);
-watch(
-  selected,
-  () => {
-    const node = stage.value?.querySelector(".s-board-node.is-selected");
-    const caption =
-      node?.querySelector(".s-board-node__sub") ?? node?.querySelector(".s-board-node__caption");
-    captionShown.value =
-      !!caption &&
-      caption.scrollWidth <= caption.clientWidth &&
-      caption.scrollHeight <= caption.clientHeight + 2;
-  },
-  { flush: "post" },
-);
+const sheet = useTemplateRef("sheet");
+// The wrapper has a layout box only when the inspector docks below the map.
+const bottomSheet = () => sheet.value?.getClientRects()[0];
 const manual = computed(() => !!selected.value && !currentStep.value && !draft.value);
 async function placeInspector() {
   const paper = explanation.value;
@@ -116,20 +105,13 @@ async function placeInspector() {
   // Keep a visible target on the opposite side. A link inside the inspector
   // can take the reader to a card outside the current viewport.
   const bounds = paper.getBoundingClientRect();
-  const narrow = room.width <= 784;
-  const left = !narrow && west.value ? bounds.right + 16 : room.left + 12;
-  const right = !narrow && !west.value ? bounds.left - 16 : room.right - 12;
-  const top = room.top + (narrow ? 106 : 80);
-  // Reserve the sheet's maximum height up front so disclosing sources or
-  // opening connections never covers the selected card on touch screens.
-  const bottom = narrow
-    ? bounds.bottom -
-      Math.min(
-        room.height * (view.value.focus ? 0.44 : 0.6),
-        room.height - (view.value.focus ? 296 : 224),
-      ) -
-      12
-    : room.bottom - 76;
+  const dock = bottomSheet();
+  const left = !dock && west.value ? bounds.right + 16 : room.left + 12;
+  const right = !dock && !west.value ? bounds.left - 16 : room.right - 12;
+  const top = room.top + (room.width <= 784 ? 106 : 80);
+  // Use the same reserved area as the scrollable sheet even before
+  // opening a disclosure or receiving the authenticated details.
+  const bottom = dock ? dock.top - 12 : room.bottom - 76;
   const shift = (lo: number, hi: number, start: number, end: number) =>
     end - start > hi - lo
       ? (lo + hi - start - end) / 2
@@ -182,11 +164,11 @@ async function frameStep() {
     return;
   const stageBox = stage.value.getBoundingClientRect();
   const card = explanation.value.getBoundingClientRect();
-  const narrow = stageBox.width <= 784;
+  const dock = bottomSheet();
   cameraRequest.value = {
     targetId: connection.value?.id ?? target.targetId,
-    right: narrow ? 0 : stageBox.right - card.left,
-    bottom: narrow ? stageBox.bottom - card.top + 20 : 88,
+    right: dock ? 0 : stageBox.right - card.left,
+    bottom: dock ? stageBox.bottom - card.top + 20 : 88,
   };
 }
 function focusStep(index: number) {
@@ -535,33 +517,32 @@ onBeforeUnmount(() => {
           $t("boards.first")
         }}</UiButton>
       </div>
-      <section
-        v-else-if="selected && !draft"
-        :key="currentStep ? 'step:' + currentStep.id : selected.id"
-        ref="explanation"
-        tabindex="-1"
-        class="s-work__paper s-work__detail"
-        :class="{
-          'is-step': currentStep,
-          'is-manual': manual,
-          'is-west': west && manual,
-          'has-steps': view.focus,
-        }"
-        aria-live="polite"
-        :aria-label="selected.content.label"
-      >
-        <UiBoardInspector
-          :scene="scene"
-          :item="selected"
-          :caption-shown="captionShown"
-          :step="currentStep"
-          :details="details"
-          :details-failed="detailsFailed"
-          @retry="$emit('inspect')"
-          @follow="select"
-          @close="overview"
-        />
-      </section>
+      <div v-else-if="selected && !draft" ref="sheet" class="s-work__sheet">
+        <section
+          :key="currentStep ? 'step:' + currentStep.id : selected.id"
+          ref="explanation"
+          tabindex="-1"
+          class="s-work__paper s-work__detail"
+          :class="{
+            'is-step': currentStep,
+            'is-manual': manual,
+            'is-west': west && manual,
+          }"
+          aria-live="polite"
+          :aria-label="selected.content.label"
+        >
+          <UiBoardInspector
+            :scene="scene"
+            :item="selected"
+            :step="currentStep"
+            :details="details"
+            :details-failed="detailsFailed"
+            @retry="$emit('inspect')"
+            @follow="select"
+            @close="overview"
+          />
+        </section>
+      </div>
       <div
         v-if="!selected && routes.length > 1"
         class="s-work__routes"
@@ -684,7 +665,7 @@ onBeforeUnmount(() => {
   --pad: 22px;
   position: relative;
   height: var(--s-shell-height, 100dvh);
-  min-height: 25rem;
+  min-height: min(25rem, 100dvh);
   color: var(--s-ink);
   overflow: hidden;
   background: var(--s-surface);
@@ -697,6 +678,7 @@ onBeforeUnmount(() => {
 .s-work__stage :deep(.s-board-scene) {
   position: absolute;
   inset: 0;
+  min-height: 0;
   border-radius: 0;
   background-image: radial-gradient(
     circle,
@@ -938,10 +920,14 @@ onBeforeUnmount(() => {
 .s-work__start h2 {
   font: 520 var(--s-text-2xl)/1.3 var(--s-font-read);
 }
+.s-work__sheet {
+  display: contents;
+}
 .s-work__detail {
   inset: calc(88px + env(safe-area-inset-top)) var(--pad) auto auto;
   translate: 0;
-  max-height: calc(100% - 185px);
+  max-height: calc(100% - 185px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  grid-template-columns: minmax(0, 1fr);
   overscroll-behavior: contain;
   scrollbar-width: thin;
   width: min(390px, 100% - var(--s-8));
@@ -1063,19 +1049,55 @@ onBeforeUnmount(() => {
   .s-work__routes {
     display: none;
   }
-  .s-work__detail:is(.is-west, .is-step, .is-manual) {
-    inset: auto var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom));
-    width: auto;
-    max-height: min(60%, 100% - 224px);
-    padding: var(--s-5);
-  }
-  .s-work__detail.has-steps:is(.is-manual, .is-step) {
-    bottom: calc(8rem + env(safe-area-inset-bottom));
-    max-height: min(44%, 100% - 296px);
+}
+@media (35rem <= width <= 49rem) and (height <= 32rem) {
+  .s-work__detail {
+    top: calc(112px + env(safe-area-inset-top));
+    width: min(54%, 340px);
+    max-height: calc(100% - 180px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: var(--pad);
   }
   .s-work__steps {
+    /* Clear the zoom controls when all three groups share the bottom row. */
+    left: max(50%, 22rem);
+  }
+}
+@media (width < 35rem), (width <= 49rem) and (height > 32rem) {
+  /* Let the actual step controls size their own row. No steps means
+     the row collapses. The lower toolbar remains available in either case. */
+  .s-work__stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: min(42%, max(34%, 220px + env(safe-area-inset-top))) minmax(
+        0,
+        1fr
+      ) auto calc(var(--pad) + 60px + env(safe-area-inset-bottom));
+  }
+  .s-work__sheet {
+    grid-area: 2/1;
+    display: grid;
+    grid-template: minmax(0, 1fr)/minmax(0, 1fr);
+    margin: 0 max(var(--s-2), env(safe-area-inset-right)) var(--s-3)
+      max(var(--s-2), env(safe-area-inset-left));
+    pointer-events: none;
+  }
+  .s-work__sheet .s-work__detail {
+    position: relative;
+    inset: auto;
+    width: auto;
+    min-height: 0;
+    max-height: 100%;
+    align-self: end;
+    padding: var(--s-5);
+    pointer-events: auto;
+  }
+  .s-work__steps {
+    position: static;
+    grid-area: 3/1;
+    translate: none;
+    z-index: 1;
+    justify-self: center;
     width: max-content;
-    bottom: calc(var(--pad) + 60px + env(safe-area-inset-bottom));
   }
 }
 @media (width <= 34rem) {

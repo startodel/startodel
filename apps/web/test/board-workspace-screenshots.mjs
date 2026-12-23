@@ -619,17 +619,12 @@ export async function checkBoardWorkspace({
     const detail = frame.locator(".s-work__detail.is-step");
     await detail.waitFor();
     assert.equal(await detail.locator("h2").innerText(), item.content.label);
-    const lines = item.content.explanation.split("\n");
-    if (lines.length > 1) {
-      const card = scene.locator(".s-board-node.is-selected");
-      assert((await card.textContent()).includes(lines.shift()));
-    }
     assert.equal(
       await detail
         .locator(".s-inspector__lead,.s-inspector__body")
         .allTextContents()
         .then((parts) => parts.join("\n")),
-      lines.join("\n"),
+      item.content.explanation,
     );
     assert.doesNotMatch(await detail.innerText(), /source-canary|Private note canary/);
     await settled();
@@ -1076,6 +1071,191 @@ export async function checkBoardWorkspace({
   await settled();
   await page.keyboard.press("Escape");
   assert.equal(await settled(), dragged);
+  // At fit zoom the first line fits inside its card, but renders at 5–7px.
+  // Both sentences must still appear in the inspector at normal text size.
+  await page.context().clearCookies({ name: "startodel-theme" });
+  const recipe = await post("", { name: "Снять с плиты", requestId: randomUUID() });
+  const firstLine = "Сначала погаси огонь.";
+  const secondLine = "Затем сними кастрюлю с плиты.";
+  const noteText = firstLine + "\n" + secondLine;
+  const recipeCard = card("stove", "note", 0, 0, "Как снять кастрюлю?", noteText, "instruction");
+  await post("/" + recipe.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: 0,
+    ops: [
+      recipeCard,
+      card("off", "outcome", 920, 0, "Готово", "Теперь можно подавать на стол."),
+      edge("then", "sequence", "stove", "off", "Порядок действий", "Проверь, что плита выключена."),
+    ],
+  });
+  const responsive = async (tab, width, height, theme, touch = false, steps = true) => {
+    await tab.setViewportSize({ width, height });
+    await tab.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await tab.goto(origin + "/ru/boards/" + recipe.id);
+    await tab.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+    const map = tab.locator(".s-board-scene");
+    const note = map.locator(".as-note");
+    const panel = tab.locator(".s-work__detail");
+    const controls = tab.locator(".s-work__steps");
+    const action = (name) => tab.getByRole("button", { name, exact: true });
+    const activate = (el) => (touch ? el.tap() : el.click());
+    const wait = () => settled(map.locator(".vue-flow__transformationpane"));
+    const capture = async (name) => {
+      await tab.evaluate(() => document.fonts.ready);
+      await tab.mouse.move(0, 0);
+      await tab.screenshot({
+        path: directory + "/boards-" + name + "-ru-" + width + "x" + height + "-" + theme + ".png",
+        animations: "disabled",
+      });
+    };
+    async function checkInspector(focused) {
+      await panel.getByRole("heading", { name: "Как снять кастрюлю?" }).waitFor();
+      assert.equal(await panel.evaluate((el) => el.classList.contains("is-step")), focused);
+      if (!focused) await panel.locator(".s-inspector__source").waitFor();
+      await wait();
+      const stats = await panel.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const controls = [
+          ...document.querySelectorAll(
+            ".s-work__steps,.s-zoom-controls,.s-work__outline,.s-work__bar",
+          ),
+        ];
+        const overlapping = controls
+          .filter((control) => {
+            const r = control.getBoundingClientRect();
+            return (
+              r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom
+            );
+          })
+          .map((el) => el.className);
+        const text = [...el.querySelectorAll(".s-inspector__lead,.s-inspector__body")];
+        const [zoom, pill] = [".s-zoom-controls", ".s-work__steps"].map((selector) =>
+          document.querySelector(selector)?.getBoundingClientRect(),
+        );
+        if (pill && zoom.right > pill.left && zoom.top < pill.bottom)
+          overlapping.push("zoom vs steps");
+        return {
+          overlapping,
+          inside:
+            box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,
+          lines: text.map((p) => p.textContent),
+          readable: text.every(
+            (p) =>
+              parseFloat(getComputedStyle(p).fontSize) >= 16 &&
+              p.getBoundingClientRect().top >= box.top - 1 &&
+              p.getBoundingClientRect().bottom <= box.bottom + 1,
+          ),
+        };
+      });
+      assert.deepEqual(stats.overlapping, [], "Inspector clear of persistent controls");
+      assert(stats.inside);
+      assert.deepEqual(stats.lines, [firstLine, secondLine]);
+      assert(
+        stats.readable,
+        "Both authored sentences are visible immediately at " + width + "x" + height,
+      );
+      assert.doesNotMatch(await panel.innerText(), /Private note canary/);
+    }
+    await note.waitFor();
+    await wait();
+    if (touch) await note.tap();
+    else await note.press("Enter");
+    await controls.waitFor({ state: steps ? "visible" : "detached" });
+    await tab.locator(".s-work__detail.is-manual").waitFor();
+    await checkInspector(false);
+    if (!steps) {
+      await tab.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      return;
+    }
+    await capture("thought-card");
+    const zoom = await wait();
+    await activate(action(ru.board.zoomOut));
+    assert.notEqual(await wait(), zoom);
+    await checkInspector(false);
+    const source = panel.locator(".s-inspector__source summary");
+    if (touch) await source.tap();
+    else await source.press("Enter");
+    await panel.getByText(guide.commit, { exact: true }).waitFor();
+    const connections = panel.locator("summary").filter({ hasText: ru.boards.connections });
+    if (touch) await connections.tap();
+    else await connections.press("Enter");
+    const relation = panel.locator(".s-inspector__links button");
+    await relation.waitFor();
+    // Scroll to the very end with the last disclosure, without revealing the note.
+    const last = panel.locator(".s-inspector__note");
+    await last.focus();
+    const disclosure = await last.boundingBox();
+    assert(
+      await panel.evaluate(
+        (el) =>
+          el.scrollWidth <= el.clientWidth + 1 &&
+          (el.scrollHeight <= el.clientHeight + 1 || el.scrollTop > 0),
+      ),
+    );
+    const bottom = await panel.boundingBox();
+    const pill = await controls.boundingBox();
+    assert(
+      disclosure.y >= bottom.y && disclosure.y + disclosure.height <= bottom.y + bottom.height + 1,
+    );
+    assert(
+      bottom.y + bottom.height <= pill.y ||
+        bottom.x >= pill.x + pill.width ||
+        bottom.x + bottom.width <= pill.x,
+    );
+    assert.doesNotMatch(await panel.innerText(), /Private note canary/);
+    if (width < 500) await capture("thought-disclosures");
+    await tab.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await tab.keyboard.press("ArrowRight");
+    await checkInspector(true);
+    await capture("thought-step");
+    const focused = await wait();
+    await activate(action(ru.board.zoomOut));
+    assert.notEqual(await wait(), focused);
+    await checkInspector(true);
+    await tab.keyboard.press("ArrowRight");
+    await panel.getByRole("heading", { name: "Готово" }).waitFor();
+    await tab.keyboard.press("ArrowLeft");
+    await checkInspector(true);
+    await activate(action(ru.boards.overview));
+    await panel.waitFor({ state: "hidden" });
+  };
+  await responsive(page, 360, 568, "light", false, false);
+  await post("/" + recipe.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: 1,
+    ops: [
+      { op: "addFocusStep", id: "first", targetId: "stove", label: "Безопасность" },
+      { op: "addFocusStep", id: "serve", targetId: "off", label: "На стол" },
+    ],
+  });
+  for (const [width, height] of [
+    [936, 720],
+    [1404, 1080],
+  ])
+    await responsive(page, width, height, "light");
+  const touchContext = await page
+    .context()
+    .browser()
+    .newContext({ hasTouch: true, storageState: await page.context().storageState() });
+  try {
+    const tab = await touchContext.newPage();
+    tab.setDefaultTimeout(7500);
+    await localRequests(tab);
+    for (const [width, height, theme] of [
+      [390, 844, "light"],
+      [360, 800, "dark"],
+      [360, 568, "light"],
+      [667, 375, "dark"],
+      [640, 360, "light"],
+      [568, 320, "dark"],
+    ])
+      await responsive(tab, width, height, theme, true);
+  } finally {
+    await touchContext.close();
+  }
+
   for (let i = 0; i < 21; i++) await post("", { name: "Одно название", requestId: randomUUID() });
   await visit("/boards");
   await button(en.boards.more).click();

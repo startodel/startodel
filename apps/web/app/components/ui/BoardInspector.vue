@@ -4,7 +4,6 @@ import type { BoardScene, BoardDetails } from "../../ui-types/board-workspace";
 const props = defineProps<{
   scene: BoardScene;
   step?: BoardScene["steps"][number];
-  captionShown: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
   item: BoardScene["nodes"][number] | BoardScene["edges"][number];
@@ -32,12 +31,10 @@ const type = computed(
       repair: t("boardScene.repair"),
     })[props.item.kind],
 );
-// Omit only a complete caption visible on the card. Preserve an elided
-// first line and single-paragraph explanations in full.
+// A caption on the zoomable canvas can be tiny or entirely out of view.
+// Keep the complete explanation here, independent of camera and selection.
 const copy = computed(() => {
-  const { explanation } = props.item.content;
-  const lines = explanation.split(/\r?\n/);
-  if (props.captionShown && lines[1]?.trim()) lines.shift();
+  const lines = props.item.content.explanation.split(/\r?\n/);
   return { lead: lines[0], body: lines.slice(1).join("\n") };
 });
 const source = computed(() => {
@@ -230,6 +227,8 @@ const showNote = ref(false);
 }
 .s-inspector__source code {
   display: inline-block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   max-width: 100%;
   padding: 3px 6px;
   margin: 2px 3px 2px 0;
