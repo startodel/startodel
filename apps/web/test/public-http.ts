@@ -704,8 +704,29 @@ export function publicHttpTests(
     const output = block.locator(".s-output pre");
     expect(await output.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(480);
     await output.hover();
+    // Revealing the result scrolls the dialog. Check the wheel target before sending one gesture.
+    await page.waitForFunction(
+      (el) => el.matches(":hover") && el.scrollHeight > el.clientHeight,
+      await output.elementHandle(),
+    );
+    const bodyTop = await body.evaluate((el) => el.scrollTop);
+    expect(await output.evaluate((el) => el.scrollTop)).toBe(0);
+    const movement = await output.evaluateHandle((el) => {
+      const events = { wheel: false, scrollEnd: false };
+      el.addEventListener(
+        "wheel",
+        (event) => {
+          events.wheel = event instanceof WheelEvent && event.isTrusted && event.deltaY > 0;
+        },
+        { once: true, passive: true },
+      );
+      el.addEventListener("scrollend", () => (events.scrollEnd = true), { once: true });
+      return events;
+    });
     await page.mouse.wheel(0, 150);
-    await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(() => movement.jsonValue()).toEqual({ wheel: true, scrollEnd: true });
+    expect(await output.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await body.evaluate((el) => el.scrollTop)).toBe(bodyTop);
     expect(await page.evaluate(() => scrollY)).toBe(pageY);
     expect((await next.boundingBox())!.y).toBe(before!.y);
     const close = block.getByRole("button", { name: ru.ui.close });
