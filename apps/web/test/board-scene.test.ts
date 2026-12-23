@@ -1,5 +1,10 @@
 import { expect, test } from "vite-plus/test";
-import { boardFootprint, boardRoute, displayContent } from "../app/ui-types/board-scene";
+import {
+  boardFootprint,
+  boardRoute,
+  boardRoutes,
+  displayContent,
+} from "../app/ui-types/board-scene";
 
 test("board routes meet the facing edges and reverse their arrows", () => {
   const a = { x: 24, y: -124 },
@@ -11,6 +16,46 @@ test("board routes meet the facing edges and reverse their arrows", () => {
   expect(forward.angle).toBe(0);
   expect(reverse.angle).toBe(180);
   expect(reverse.end).toEqual(forward.start);
+});
+
+test("each edge between two cards has a stable lane and its own arrow and hit area", () => {
+  const positions = new Map([
+    ["goal", { x: 24, y: 24 }],
+    ["commit", { x: 316, y: 24 }],
+  ]);
+  const edges = [
+    { id: "scope", from: "goal", to: "commit" },
+    { id: "release", from: "goal", to: "commit" },
+    { id: "update", from: "commit", to: "goal" },
+  ];
+  const routes = boardRoutes(edges, positions);
+  const forward = routes.get("scope")!,
+    other = routes.get("release")!,
+    back = routes.get("update")!;
+  expect(forward.angle).toBe(0);
+  expect(other.angle).toBe(0);
+  expect(back.angle).toBe(180);
+  expect(back.start.x).toBe(forward.end.x);
+  expect(back.end.x).toBe(forward.start.x);
+  for (const a of routes.values()) {
+    expect(a.start.y).toBe(a.end.y);
+    for (const b of routes.values()) {
+      if (a !== b)
+        expect(Math.abs(a.start.y - b.start.y)).toBeGreaterThanOrEqual(
+          (a.hitWidth + b.hitWidth) / 2,
+        );
+    }
+  }
+  positions.set("plan", { x: 316, y: 188 });
+  const added = boardRoutes(
+    [{ id: "draft", from: "commit", to: "plan" }, ...edges.slice().reverse()],
+    positions,
+  );
+  for (const [id, route] of routes) expect(added.get(id)).toEqual(route);
+  positions.set("commit", { x: 24, y: 188 });
+  const vertical = boardRoutes(edges, positions);
+  expect(new Set([...vertical.values()].map((route) => route.start.x)).size).toBe(3);
+  expect(vertical.get("update")!.angle).toBe(-90);
 });
 
 test("dragging an unrelated card into a lane reroutes without moving its endpoints", () => {

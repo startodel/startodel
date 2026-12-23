@@ -37,7 +37,7 @@ const label = computed(() => {
     @keydown.space.stop.prevent="$emit('select')"
   >
     <title>{{ label }}</title>
-    <path class="s-board-edge__hit" :d="route.path" />
+    <path class="s-board-edge__hit" :d="route.path" :stroke-width="route.hitWidth" />
     <path class="s-board-edge__line" :d="route.path" />
     <path v-if="edge.kind === 'parallel'" class="s-board-edge__gap" :d="route.path" />
     <g :transform="`translate(${route.start.x} ${route.start.y})`">
@@ -75,7 +75,6 @@ const label = computed(() => {
 }
 .s-board-edge__hit {
   stroke: transparent;
-  stroke-width: 24;
 }
 .s-board-edge__line {
   stroke-width: var(--weight);
@@ -106,11 +105,16 @@ const label = computed(() => {
   color: var(--s-copper);
   --weight: 3.5;
 }
+/* Follow the focused path. A rectangular SVG outline can enclose nearby edges. */
+.s-board-edge:focus {
+  outline: none;
+}
 .s-board-edge:focus-visible {
   color: var(--s-stone);
   --weight: 4.5;
-  outline: 2px solid currentColor;
-  outline-offset: 4px;
+}
+.s-board-edge:focus-visible .s-board-edge__hit {
+  stroke: color-mix(in srgb, var(--s-stone) 25%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   .s-board-edge__line {

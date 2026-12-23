@@ -24,21 +24,27 @@ export function displayContent({ label, explanation, evidence }: BoardContent): 
 }
 
 export const boardFootprint = { width: 228, height: 108 } as const;
-export type BoardRoute = { path: string; start: BoardPoint; end: BoardPoint; angle: number };
+export type BoardRoute = {
+  path: string;
+  start: BoardPoint;
+  end: BoardPoint;
+  angle: number;
+  hitWidth: number;
+};
 
 const { width, height } = boardFootprint;
 const right = (p: BoardPoint) => p.x + width;
 const bottom = (p: BoardPoint) => p.y + height;
 const length = (a: BoardPoint, b: BoardPoint) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-function intersects(a: BoardPoint, b: BoardPoint, p: BoardPoint) {
+function intersects(a: BoardPoint, b: BoardPoint, p: BoardPoint, pad: number) {
   return (
-    Math.max(a.x, b.x) > p.x - 5 &&
-    Math.min(a.x, b.x) < right(p) + 5 &&
-    Math.max(a.y, b.y) > p.y - 5 &&
-    Math.min(a.y, b.y) < bottom(p) + 5
+    Math.max(a.x, b.x) > p.x - pad &&
+    Math.min(a.x, b.x) < right(p) + pad &&
+    Math.max(a.y, b.y) > p.y - pad &&
+    Math.min(a.y, b.y) < bottom(p) + pad
   );
 }
-function rounded(points: BoardPoint[]): BoardRoute {
+function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
   const start = points[0]!,
     end = points.at(-1)!,
     prev = points.at(-2)!;
@@ -53,6 +59,7 @@ function rounded(points: BoardPoint[]): BoardRoute {
     path += " L" + trim(p, points[i - 1]!) + " Q" + xy(p) + " " + trim(p, points[i + 1]!);
   }
   return {
+    hitWidth,
     path: path + " L" + xy(end),
     start,
     end,
@@ -64,7 +71,9 @@ function rounded(points: BoardPoint[]): BoardRoute {
  * Prefer facing ports. A blocked run can leave by either side and return on a
  * clear lane. Only the best local detour is used, never a change to node positions.
  */
-export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[]): BoardRoute {
+function routePoints(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[], radius: number) {
+  const gutter = 16 + radius,
+    outside = 20 + radius;
   const ax = a.x + width / 2,
     ay = a.y + height / 2,
     bx = b.x + width / 2,
@@ -83,7 +92,7 @@ export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPo
       if (cost >= score) return;
       for (const box of boxes) {
         if ((box === a && i === 1) || (box === b && i === points.length - 1)) continue;
-        if (intersects(p, q, box)) cost += 1_000_000;
+        if (intersects(p, q, box, box === a || box === b ? 5 : 5 + radius)) cost += 1_000_000;
         if (cost >= score) return;
       }
     }
@@ -130,27 +139,32 @@ export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPo
     // A shifted neighbour can use part of the centre lane. Try the gutters on
     // both rectangles before the outside of the group.
     if (ax !== bx)
-      for (const y of [a.y - 16, b.y - 16, bottom(a) + 16, bottom(b) + 16]) vertical(y);
+      for (const y of [a.y - gutter, b.y - gutter, bottom(a) + gutter, bottom(b) + gutter])
+        vertical(y);
     if (ay !== by)
-      for (const x of [a.x - 16, b.x - 16, right(a) + 16, right(b) + 16]) horizontal(x);
+      for (const x of [a.x - gutter, b.x - gutter, right(a) + gutter, right(b) + gutter])
+        horizontal(x);
   }
   if (score >= 1_000_000) {
     const all = [a, b, ...boxes];
     if (ax !== bx) {
-      vertical(Math.min(...all.map((p) => p.y)) - 20);
-      vertical(Math.max(...all.map(bottom)) + 20);
+      vertical(Math.min(...all.map((p) => p.y)) - outside);
+      vertical(Math.max(...all.map(bottom)) + outside);
     }
     if (ay !== by) {
-      horizontal(Math.min(...all.map((p) => p.x)) - 20);
-      horizontal(Math.max(...all.map(right)) + 20);
+      horizontal(Math.min(...all.map((p) => p.x)) - outside);
+      horizontal(Math.max(...all.map(right)) + outside);
     }
     // Endpoints on opposite corners of a grid can both be boxed in along
     // the same axis. Enter the target on a perpendicular side in that case.
     if (score >= 1_000_000) {
-      for (const x of [Math.min(...all.map((p) => p.x)) - 20, Math.max(...all.map(right)) + 20]) {
+      for (const x of [
+        Math.min(...all.map((p) => p.x)) - outside,
+        Math.max(...all.map(right)) + outside,
+      ]) {
         for (const y of [
-          Math.min(...all.map((p) => p.y)) - 20,
-          Math.max(...all.map(bottom)) + 20,
+          Math.min(...all.map((p) => p.y)) - outside,
+          Math.max(...all.map(bottom)) + outside,
         ]) {
           consider([
             { x: x < ax ? a.x : right(a), y: ay },
@@ -170,15 +184,69 @@ export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPo
       }
     }
   }
-  return rounded(
-    best.length
-      ? best
-      : [
-          { x: right(a), y: ay },
-          { x: right(a) + 20, y: ay },
-          { x: right(a) + 20, y: a.y - 20 },
-          { x: bx, y: a.y - 20 },
-          { x: bx, y: b.y },
-        ],
-  );
+  return best.length
+    ? best
+    : [
+        { x: right(a), y: ay },
+        { x: right(a) + outside, y: ay },
+        { x: right(a) + outside, y: a.y - outside },
+        { x: bx, y: a.y - outside },
+        { x: bx, y: b.y },
+      ];
+}
+
+export function boardRoute(a: BoardPoint, b: BoardPoint, boxes: readonly BoardPoint[]): BoardRoute {
+  return rounded(routePoints(a, b, boxes, 0));
+}
+
+/** Offset each orthogonal run along its normal. At a bend use both adjoining normals. */
+function lane(points: BoardPoint[], dx: number, dy: number) {
+  return points.map((p, i) => {
+    const prev = points[i - 1] ?? p,
+      next = points[i + 1] ?? p;
+    return {
+      x: p.x + dx * Math.sign(prev.y - next.y),
+      y: p.y + dy * Math.sign(next.x - prev.x),
+    };
+  });
+}
+
+export function boardRoutes(
+  links: readonly Pick<BoardLink, "id" | "from" | "to">[],
+  positions: ReadonlyMap<string, BoardPoint>,
+) {
+  const routes = new Map<string, BoardRoute>();
+  const boxes = [...positions.values()];
+  const pairs = Map.groupBy(links, (e) => JSON.stringify([e.from, e.to].sort()));
+  for (const group of pairs.values()) {
+    // Only IDs within this pair determine lane order, including return paths.
+    group.sort((a, b) => (a.id < b.id ? -1 : 1));
+    const first = group[0]!;
+    const a = positions.get(first.from),
+      b = positions.get(first.to);
+    if (!a || !b) continue;
+    if (group.length === 1) {
+      routes.set(first.id, boardRoute(a, b, boxes));
+      continue;
+    }
+    const gaps = group.length - 1;
+    const spacing = Math.min(30, 72 / gaps);
+    const points = routePoints(a, b, boxes, (spacing * gaps) / 2);
+    // In a narrow gap, compress only the bends. Leave room for the arrow at each end.
+    const start = points[0]!,
+      turn = points[1]!;
+    const room = Math.min(length(start, turn), length(points.at(-2)!, points.at(-1)!));
+    const bend = points.length === 2 ? spacing : Math.min(spacing, (2 * (room - 6)) / gaps);
+    group.forEach((edge, i) => {
+      const slot = i - gaps / 2;
+      const row = lane(
+        points,
+        slot * (start.x === turn.x ? spacing : bend),
+        slot * (start.y === turn.y ? spacing : bend),
+      );
+      if (edge.from !== first.from) row.reverse();
+      routes.set(edge.id, rounded(row, Math.min(24, bend)));
+    });
+  }
+  return routes;
 }

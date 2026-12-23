@@ -10,7 +10,7 @@ import {
 import "@vue-flow/core/dist/style.css";
 import {
   boardFootprint,
-  boardRoute,
+  boardRoutes,
   type BoardItem,
   type BoardLink,
   displayContent,
@@ -67,18 +67,15 @@ const activeNodes = computed(
 );
 // Read the live drag positions. Never write a viewport or transient position into the document.
 const positions = computed(
-  () => new Map(store.value?.nodes.value.map((n) => [n.id, { x: n.position.x, y: n.position.y }])),
+  () =>
+    new Map(
+      store.value?.nodes.value.map((n) => [
+        n.data.id as string,
+        { x: n.position.x, y: n.position.y },
+      ]),
+    ),
 );
-const boxes = computed(() => [...positions.value.values()]);
-const routes = computed(() => {
-  const paths = new Map<string, ReturnType<typeof boardRoute>>();
-  for (const edge of edges.value) {
-    const from = positions.value.get(edge.source),
-      to = positions.value.get(edge.target);
-    if (from && to) paths.set(edge.id, boardRoute(from, to, boxes.value));
-  }
-  return paths;
-});
+const routes = computed(() => boardRoutes(props.edges, positions.value));
 function release({ node }: NodeDragEvent) {
   if (!props.readonly)
     emit("move", node.data.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) });
@@ -183,11 +180,11 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       />
       <Handle type="source" :position="Position.Right" />
     </template>
-    <template #edge-link="{ id, data }">
+    <template #edge-link="{ data }">
       <UiBoardEdge
-        v-if="routes.has(id)"
+        v-if="routes.has(data.id)"
         :edge="data"
-        :route="routes.get(id)!"
+        :route="routes.get(data.id)!"
         :active="path.has(data.id)"
         :selected="selected === data.id"
         @select="emit('select', data.id)"

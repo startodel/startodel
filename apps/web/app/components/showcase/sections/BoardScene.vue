@@ -66,6 +66,28 @@ const edges = ref<BoardLink[]>([
     },
   },
   {
+    id: "release",
+    from: "goal",
+    to: "commit",
+    kind: "conditional",
+    content: {
+      label: "Check a release",
+      explanation: "If the question names a release, follow its tag to the commit.",
+      evidence: { kind: "instruction" },
+    },
+  },
+  {
+    id: "update",
+    from: "commit",
+    to: "goal",
+    kind: "repair",
+    content: {
+      label: "Correct the question",
+      explanation: "If this revision predates the handler, ask which version the learner saw.",
+      evidence: { kind: "editorial" },
+    },
+  },
+  {
     id: "read",
     from: "commit",
     to: "trace",
