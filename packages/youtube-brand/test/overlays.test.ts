@@ -1,6 +1,6 @@
 import { loadImage } from "@napi-rs/canvas";
 import { readFileSync } from "node:fs";
-import { expect, test } from "vite-plus/test";
+import { beforeAll, describe, expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "../../../apps/web/test/browser.ts";
 import { overlayFile } from "../src/index.ts";
 import { createPen } from "../src/node/pen.ts";
@@ -23,12 +23,20 @@ test("the offline lower third embeds the complete light product logo byte for by
   expect(html).not.toMatch(/<img\b|class="word"/);
 });
 
-test.runIf(!!chromePath())(
-  "the OBS logo retains its aspect and the lesson stays in place",
-  async () => {
-    const browser = await chromium.launch({ executablePath: chromePath() });
+const executablePath = chromePath();
+describe.runIf(!!executablePath)("OBS in Chromium", () => {
+  let browser: Awaited<ReturnType<typeof chromium.launch>>;
+
+  // Wait once for the DevTools handshake. Let Playwright report its launch log
+  // before the hook deadline, outside either overlay's rendering budget.
+  beforeAll(async () => {
+    browser = await chromium.launch({ executablePath, timeout: 30_000 });
+    return () => browser.close();
+  }, 35_000);
+
+  test("the OBS logo retains its aspect and the lesson stays in place", async () => {
+    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     try {
-      const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
       await page.route("**/*", (route) => route.abort());
       await page.setContent(readFileSync(overlayFile("lower-third.html"), "utf8"));
       const bar = await page.locator(".bar").boundingBox();
@@ -42,18 +50,13 @@ test.runIf(!!chromePath())(
       const copy = await page.locator(".copy").boundingBox();
       expect(copy?.x).toBeCloseTo(335.2, 1);
     } finally {
-      await browser.close();
+      await page.close();
     }
-  },
-  30_000,
-);
+  }, 30_000);
 
-test.runIf(!!chromePath())(
-  "the OBS guide fills both canvases with content, widget and camera only",
-  async () => {
-    const browser = await chromium.launch({ executablePath: chromePath() });
+  test("the OBS guide fills both canvases with content, widget and camera only", async () => {
+    const page = await browser.newPage();
     try {
-      const page = await browser.newPage();
       await page.route("**/*", (route) =>
         route.request().resourceType() === "document"
           ? route.fulfill({ path: overlayFile("layout.html") })
@@ -85,8 +88,7 @@ test.runIf(!!chromePath())(
         }
       }
     } finally {
-      await browser.close();
+      await page.close();
     }
-  },
-  30_000,
-);
+  }, 30_000);
+});
