@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "vite-plus/test";
+import { chromePath, chromium } from "./browser";
 
 export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
@@ -130,6 +131,72 @@ export function boardHttpTests(
     await restart();
     await head(1);
   });
+
+  for (const suffix of ["/revision", ""]) {
+    test.runIf(!!chromePath())(
+      `live Board recovers from a stalled ${suffix ? "revision probe" : "document read"}`,
+      async () => {
+        const { origin, post, cookie, input } = await session();
+        const { id } = await (await post(root, input)).json();
+        const path = root + "/" + id;
+        const endpoint = origin + path + suffix;
+        const browser = await chromium.launch({ executablePath: chromePath() });
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => (release = resolve));
+        try {
+          const page = await browser.newPage();
+          const [name, value] = cookie.split("=");
+          await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+          const events = origin + path + "/events";
+          if (suffix) await page.route(events, (r) => r.abort(), { times: 1 });
+          const requests: string[] = [];
+          page.on("request", (r) => {
+            if (r.url().startsWith(origin + path)) requests.push(r.url());
+          });
+          let capture!: (revision: number) => void;
+          const captured = new Promise<number>((resolve) => (capture = resolve));
+          await page.route(
+            endpoint,
+            async (route) => {
+              const response = await route.fetch();
+              capture((await response.json()).revision);
+              await hold;
+              await route.fulfill({ response });
+            },
+            { times: 1 },
+          );
+          const add = async (base: number, label: string) => {
+            const response = await post(path + "/changes", batch(base, [node(label, base * 350)]));
+            expect(await response.json()).toEqual({ revision: base + 1 });
+          };
+          await page.goto(origin + "/boards/" + id);
+          await page.locator(".s-board-scene").waitFor();
+          if (!suffix) await add(0, "first");
+          const revision = suffix ? 0 : 1;
+          expect(await captured).toBe(revision);
+          // Keep the response pending. A rejected fetch would exercise a different path.
+          await Promise.all([
+            page.waitForEvent("requestfailed", {
+              predicate: (request) => request.url() === endpoint,
+              timeout: suffix ? 9000 : 19000,
+            }),
+            add(revision, "latest"),
+          ]);
+          expect(requests).toEqual([events, endpoint]);
+          const latest = page.locator(".s-board-node").filter({ hasText: "latest" });
+          await latest.waitFor({ timeout: 7000 });
+          expect(requests).toEqual([events, endpoint, ...(suffix ? [events] : []), origin + path]);
+          release();
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          expect(await latest.isVisible()).toBe(true);
+        } finally {
+          release();
+          await browser.close();
+        }
+      },
+      40000,
+    );
+  }
 
   test("private Board pages keep Owner-only details out of HTML in both locales", async () => {
     const { cookie, origin, post, input } = await session();

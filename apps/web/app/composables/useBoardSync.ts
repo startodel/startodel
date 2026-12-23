@@ -44,6 +44,20 @@ export function useBoardSync(
       let stream: EventSource | undefined;
       let backoff = 1000;
       let readDelay = 1000;
+      // ofetch skips its timeout when given a signal. Bound each read separately
+      // so a timeout can retry without cancelling this subscription.
+      async function read<T>(ms: number, get: (signal: AbortSignal) => Promise<T>) {
+        const request = new AbortController();
+        const abort = () => request.abort();
+        signal.addEventListener("abort", abort, { once: true });
+        const timer = window.setTimeout(abort, ms);
+        try {
+          return await get(request.signal);
+        } finally {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+        }
+      }
       function unavailable(error: unknown) {
         const status = (error as { status?: number }).status;
         if (status === 401 || status === 404) stop();
@@ -59,7 +73,7 @@ export function useBoardSync(
           return;
         reading = true;
         try {
-          const next = await $fetch(path, { signal, retry: 0, timeout: 15000 });
+          const next = await read(15000, (signal) => $fetch(path, { signal, retry: 0 }));
           readDelay = 1000;
           // A local save can finish while this GET is in flight.
           if (!signal.aborted && !busy() && next.revision > (revision() ?? -1)) accept(next);
@@ -93,7 +107,9 @@ export function useBoardSync(
         stream = undefined;
         if (signal.aborted) return;
         try {
-          const head = await $fetch(`${path}/revision`, { signal, retry: 0, timeout: 5000 });
+          const head = await read(5000, (signal) =>
+            $fetch(`${path}/revision`, { signal, retry: 0 }),
+          );
           hint(head.revision);
         } catch (error) {
           unavailable(error);

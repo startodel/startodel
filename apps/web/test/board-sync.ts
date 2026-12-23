@@ -106,12 +106,16 @@ export async function checkBoardSync(cookie: string, secret: string) {
     expect(await captured).toBe(2);
     const card = cards.filter({ hasText: "plan" });
     const box = (await card.boundingBox())!;
-    const saved = page.waitForRequest(a.origin + path + "/changes");
     await page.mouse.move(box.x + 45, box.y + 48);
     await page.mouse.down();
     await page.mouse.move(box.x + 91, box.y + 100, { steps: 8 });
-    await page.mouse.up();
-    expect((await saved).postDataJSON().baseRevision).toBe(1);
+    // The save starts on release. Time the request independently of the gesture.
+    const [saved] = await Promise.all([
+      page.waitForRequest(a.origin + path + "/changes"),
+      page.mouse.up(),
+    ]);
+    expect(saved.postDataJSON().baseRevision).toBe(1);
+    expect(saved.postDataJSON().ops[0]).toMatchObject({ op: "moveNode", id: "plan" });
     await cards.nth(2).waitFor();
     await page.getByText(en.boards.saved, { exact: true }).waitFor();
     const moved = await card.boundingBox();
