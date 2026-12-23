@@ -542,6 +542,10 @@ test("whole-Track review challenges every Lesson and revisits downstream effects
   const audit = workflow("content-audit");
   expect(audit).toContain('exclude: ["solutions"]');
   expect(audit).toMatch(/still returns options, Code Notes/);
+  for (const chapter of [audit, rebuild, workflow("lessons-and-blocks")])
+    expect(chapter).toContain("get_lesson_review_view");
+  expect(audit).toContain("admin.partial");
+  expect(audit).toContain("admin.snapshot");
   expect(audit).toMatch(/Without answer choices.*condition.*reason/);
   expect(audit).toMatch(/first confusing phrase or Block transition/);
   for (const chapter of ["build-track-technology", "rules", "rebuild-track", "content-audit"])

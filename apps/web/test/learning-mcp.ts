@@ -7613,6 +7613,7 @@ export function learningMcpTests(
         "get_grill_candidates",
         "get_guide",
         "get_lesson",
+        "get_lesson_review_view",
         "get_next_exercise_hint",
         "get_profile",
         "get_progress",
@@ -8802,6 +8803,7 @@ export function learningMcpTests(
           trackId,
           tools: [
             "get_track_scorecard",
+            "get_lesson_review_view",
             "get_track_audit",
             "get_track_content",
             "start_audit_run",
@@ -12410,6 +12412,7 @@ export function learningMcpTests(
           ["create_lesson", { topic, title: "X", blocks: [] }],
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
+          ["get_lesson_review_view", { trackId, lessonId, blockId: "quiz", side: "after" }],
           ["update_lesson", { lessonId, title: "X" }],
           [
             "update_lesson_block",
@@ -12579,6 +12582,7 @@ export function learningMcpTests(
         ["delete_topic", { id, ownerId: id }],
         ["update_topic", { title: "X" }],
         ["get_lesson", {}],
+        ["get_lesson_review_view", { trackId: id, lessonId: id, blockId: "x" }],
         ["update_lesson", { id, lessonId: randomUUID(), title: "X" }],
         ["update_lesson_block", { lessonId: id, blockId: "x", block: { type: "theory" } }],
         [

@@ -1,0 +1,621 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
+import { forUser, type Database } from "@startodel/db";
+import { expect, onTestFinished, test } from "vite-plus/test";
+import { chromePath, chromium } from "./browser";
+import { startBuiltServer } from "./built-server";
+import { fakeRunner } from "./fake-runner";
+
+const name = "get_lesson_review_view";
+const theory = (markdown: string) => ({ id: "same", type: "theory", markdown });
+const quiz = {
+  id: "question",
+  type: "quiz",
+  title: "HiddenQuizTitle",
+  questions: [
+    {
+      prompt: "FirstPrompt?",
+      code: { language: "js", source: "show(Snippet)\r\n" },
+      options: [
+        { text: "HiddenChoice", feedback: "HiddenFeedback" },
+        { text: "HiddenAlternative" },
+      ],
+      correctIndex: 1,
+      explanation: "HiddenReason",
+      variants: [{ prompt: "HiddenReask?", code: { language: "js", source: "HiddenVariant" } }],
+    },
+    { prompt: "HiddenSecond?", options: [{ text: "Left" }, { text: "Right" }], correctIndex: 0 },
+  ],
+};
+const program = {
+  type: "code",
+  language: "js",
+  runnable: true,
+  runtime: "node-26",
+  expectedOutput: "HiddenOutput",
+};
+const blocks = [
+  {
+    ...theory("Ordinary **rule**: [derive it](https://example.org/HiddenDestination)."),
+    title: "HiddenOutline",
+  },
+  {
+    ...program,
+    id: "predict",
+    code: "show(PredictionCode)",
+    prediction: "VisiblePrediction?",
+    explanation: "HiddenReveal",
+    notes: [{ line: 1, text: "HiddenNote" }],
+  },
+  {
+    ...program,
+    id: "group",
+    mode: "run-only",
+    title: "GroupTitle",
+    entry: "main.js",
+    explanation: "VisibleLead",
+    files: [
+      { path: "hidden.js", code: "HiddenOtherFile", notes: [{ line: 1, text: "HiddenFileNote" }] },
+      { path: "main.js", code: "show(EntryCode)", notes: [{ line: 1, text: "HiddenEntryNote" }] },
+    ],
+  },
+  {
+    id: "pair",
+    type: "comparison",
+    title: "HiddenExpand",
+    language: "text",
+    beforeTitle: "OldSide",
+    afterTitle: "NewSide",
+    before: "Earlier",
+    after: "Later",
+    labels: "bad-good",
+    explanation: "VisibleComparison",
+  },
+  {
+    id: "flow",
+    type: "diagram",
+    title: "VisibleGraph",
+    caption: "VisibleCaption",
+    source: "flowchart LR\n%% HiddenComment\nHiddenNode[Start] --> B[Finish]",
+  },
+  { id: "notice", type: "callout", title: "HiddenCallout", variant: "tip", markdown: "VisibleTip" },
+  {
+    id: "link",
+    type: "link",
+    title: "VisibleResource",
+    url: "https://www.example.org/HiddenPath",
+    note: "VisibleLinkNote",
+  },
+  {
+    id: "video",
+    type: "video",
+    title: "VisibleVideo",
+    url: "https://youtu.be/HiddenVideo",
+    note: "VisibleVideoNote",
+  },
+  quiz,
+  { id: "answer", type: "theory", markdown: "HiddenFutureAnswer" },
+];
+
+export function lessonReviewHttpTests(
+  env: () => { db: Database; origin: string; sessionSecret: string },
+  request: (path: string, cookie?: string) => Promise<Response>,
+  signIn: (name: string) => Promise<string>,
+) {
+  async function connect(login: string, origin = env().origin) {
+    const cookie = await signIn(login);
+    const { user, handle } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    await data.updateProfile({ onboardedAt: new Date() });
+    const { token } = await data.mcpTokens.create("Lesson review");
+    const client = new Client({ name: "review-test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+        requestInit: { headers: { authorization: "Bearer " + token } },
+      }),
+    );
+    onTestFinished(() => client.close());
+    async function call(tool: string, args: Record<string, unknown>, error = false) {
+      const result = CallToolResultSchema.parse(
+        await client.callTool({ name: tool, arguments: args }),
+      );
+      const content = result.content[0];
+      if (content?.type !== "text") throw new Error("Missing MCP JSON");
+      expect(result.isError ?? false, content.text).toBe(error);
+      const value = JSON.parse(content.text);
+      expect(result.structuredContent).toEqual(value);
+      return value;
+    }
+    const track = await data.createTrack({
+      title: "Feed " + login,
+      language: "en",
+      audience: "Basic JavaScript",
+    });
+    const topic = await data.upsertTopic({ slug: "feed", title: "Feed", language: "en" });
+    await data.attachTopics(track.id, [topic.slug]);
+    return { cookie, userId: user.id, track, topic, data, call, client, handle };
+  }
+
+  test("Lesson review through Streamable HTTP masks answers at the chosen reader boundary", async () => {
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...runner.env,
+    });
+    onTestFinished(() => app.close());
+    const { db } = env();
+    const { track, topic, data, cookie, userId, call, client, handle } = await connect(
+      "review-owner",
+      app.origin,
+    );
+    const other = await connect("review-other");
+    const tool = (await client.listTools()).tools.find((t) => t.name === name);
+    expect(tool?.annotations?.readOnlyHint).toBe(true);
+    const prior = (await data.createLesson({
+      topicId: topic.id,
+      title: "Prior",
+      blocks: [
+        theory("Earlier rule"),
+        quiz,
+        { type: "theory", id: "worked", markdown: "Earlier worked answer" },
+      ],
+      terms: [
+        {
+          id: "term",
+          term: "EarlierTerm",
+          definition: "EarlierDefinition",
+          aliases: ["HiddenAlias"],
+        },
+      ],
+    }))!;
+    const current = (await data.createLesson({
+      topicId: topic.id,
+      title: "Target",
+      summary: "HiddenSummary",
+      blocks,
+      terms: [{ id: "term", term: "TargetTerm", definition: "HiddenDefinition" }],
+    }))!;
+    await data.createLesson({
+      topicId: topic.id,
+      title: "HiddenLater",
+      blocks: [theory("HiddenLaterBody")],
+    });
+    const args = { trackId: track.id, lessonId: current.id, blockId: "question", side: "after" };
+    const state = async () =>
+      (
+        await db.$client.query(
+          `select
+      (select count(*) from lesson_progress where user_id=$1) progress,
+      (select count(*) from quiz_attempts where user_id=$1) attempts,
+      (select count(*) from audit_runs where owner_id=$1) audits,
+      (select count(*) from runner_verifications where owner_id=$1) checks,
+      (select count(*) from lesson_translations where user_id=$1) translations,
+      (select array_agg(xmin::text order by id) from lessons where user_id=$1) versions`,
+          [userId],
+        )
+      ).rows;
+    const start = await state();
+    const original = await call("get_track_content", { trackId: track.id, exclude: ["solutions"] });
+    const authorRead = JSON.stringify(original);
+    for (const secret of [
+      "HiddenNote",
+      "HiddenChoice",
+      "HiddenVariant",
+      "HiddenOtherFile",
+      "HiddenFutureAnswer",
+      "HiddenSummary",
+      "rubricHash",
+      "unchecked",
+    ])
+      expect(authorRead).toContain(secret);
+    expect(authorRead).not.toMatch(/HiddenOutput|HiddenFeedback|HiddenReason/);
+    const view = await call(name, args);
+    expect(await call(name, args)).toEqual(view);
+    expect(view.admin).toMatchObject({
+      ...args,
+      version: 1,
+      profile: "cold-narrow",
+      partial: false,
+      issues: [],
+      readingLanguage: "en",
+    });
+    expect(JSON.stringify(view)).not.toMatch(
+      /Hidden|correctIndex|feedback|expectedOutput|audit|unchecked|rubric|verification|userId/,
+    );
+    expect(JSON.stringify(view.learner)).not.toMatch(
+      /revision|snapshot|blockId|lessonId|translation|question"|"same"/,
+    );
+    expect(view.learner.audience).toBe("Basic JavaScript");
+    const [earlier, lesson] = view.learner.lessons;
+    expect(earlier).toMatchObject({
+      title: "Prior",
+      terms: [{ term: "EarlierTerm", definition: "EarlierDefinition" }],
+    });
+    expect(earlier.blocks[1].fields).toEqual({
+      "questions[0].prompt": "FirstPrompt?",
+      "questions[0].code.language": "js",
+      "questions[0].code.source": "show(Snippet)",
+    });
+    expect(earlier.blocks[2].fields.markdown).toBe("Earlier worked answer");
+    expect(lesson.terms).toEqual([]);
+    expect(lesson.blocks[0].ref).not.toBe(earlier.blocks[0].ref);
+    expect(view.admin.lessons[0].lessonId).toBe(prior.id);
+    expect(view.admin.lessons[1].blockIds[lesson.blocks[0].ref]).toBe("same");
+    expect(lesson.blocks.map((b: { fields: unknown }) => b.fields)).toEqual([
+      { markdown: "Ordinary rule: derive it." },
+      { prediction: "VisiblePrediction?", language: "js", code: "show(PredictionCode)" },
+      {
+        title: "GroupTitle",
+        entry: "main.js",
+        language: "js",
+        explanation: "VisibleLead",
+        code: "show(EntryCode)",
+      },
+      {
+        beforeTitle: "OldSide",
+        afterTitle: "NewSide",
+        before: "Earlier",
+        after: "Later",
+        labels: "bad-good",
+        explanation: "VisibleComparison",
+      },
+      { title: "VisibleGraph", caption: "VisibleCaption", source: "Start → Finish" },
+      { variant: "tip", markdown: "VisibleTip" },
+      { title: "VisibleResource", host: "example.org", note: "VisibleLinkNote" },
+      { title: "VisibleVideo", note: "VisibleVideoNote" },
+      earlier.blocks[1].fields,
+    ]);
+    const before = await call(name, { ...args, side: "before" });
+    expect(before.learner.lessons[1].blocks).toEqual(lesson.blocks.slice(0, -1));
+    expect(before.admin.snapshot).not.toBe(view.admin.snapshot);
+    const samePrefix = await call(name, { ...args, blockId: "video" });
+    expect(samePrefix.learner).toEqual(before.learner);
+    expect(samePrefix.admin.snapshot).not.toBe(before.admin.snapshot);
+    expect(
+      (await call(name, { ...args, blockId: "same", side: "before" })).learner.lessons[1].blocks,
+    ).toEqual([]);
+    expect(await call(name, { ...args, blockId: "absent" }, true)).toHaveProperty("error");
+    expect((await client.callTool({ name, arguments: { ...args, userId } })).isError).toBe(true);
+    expect(await other.call(name, args, true)).toEqual({ error: "Not found" });
+    expect(await other.call(name, { ...args, trackId: other.track.id }, true)).toEqual({
+      error: "Not found",
+    });
+    expect(await state()).toEqual(start);
+    expect(runner.requests).toEqual([]);
+
+    const api = await (await request("/api/lessons/" + current.id, cookie)).json();
+    expect(JSON.stringify(api.lesson)).toMatch(/HiddenChoice/);
+    expect(JSON.stringify(api.lesson)).not.toMatch(/correctIndex|HiddenOutput|HiddenFeedback/);
+    expect(api.lesson.blocks[8].questions[0].prompt).toBe(
+      lesson.blocks[8].fields["questions[0].prompt"],
+    );
+    if (chromePath()) {
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+        const [key, value] = cookie.split("=");
+        await page.context().addCookies([{ name: key!, value: value!, url: env().origin }]);
+        await page.goto(env().origin + "/lessons/" + current.id + "?track=" + track.slug);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const feed = await page.locator(".lesson__blocks").innerText();
+        for (const text of [
+          "VisiblePrediction?",
+          "EntryCode",
+          "VisibleLead",
+          "VisibleLinkNote",
+          "VisibleVideoNote",
+          "VisibleCaption",
+          "FirstPrompt?",
+          "Snippet",
+          "HiddenChoice",
+          "HiddenFutureAnswer",
+          "HiddenDefinition",
+        ])
+          expect(feed).toContain(text);
+        expect(feed).not.toMatch(
+          /HiddenNote|HiddenReveal|HiddenOtherFile|HiddenSecond|HiddenFeedback|HiddenOutline|HiddenReask/,
+        );
+      } finally {
+        await browser.close();
+      }
+    }
+    await data.setTrackVisibility(track.id, "public", true);
+    await other.data.enrollTrack(handle, track.slug);
+    expect(await other.call("get_lesson", { id: current.id })).toHaveProperty("blocks");
+    expect(await other.call(name, args, true)).toEqual({ error: "Not found" });
+  }, 45000);
+
+  test("Lesson review language follows visibility, current overlays and explicit fallbacks", async () => {
+    const { data, track, topic, call } = await connect("review-language");
+    const add = async (title: string) =>
+      (await data.createLesson({ topicId: topic.id, title, blocks: [theory(title)] }))!;
+    const first = await add("Earlier");
+    const last = await add("Target");
+    const args = { trackId: track.id, lessonId: last.id, blockId: "same", side: "after" };
+    const read = () => call(name, { ...args, language: "ru" });
+    const translate = (id: string, title: string) =>
+      data.updateLesson(id, { title, blocks: [theory(title)] }, "ru");
+    await translate(first.id, "Начало");
+    expect((await read()).admin).toMatchObject({
+      partial: true,
+      available: false,
+      visible: false,
+      readingLanguage: "en",
+      issues: ["language_unavailable"],
+    });
+    await data.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: {
+        language: "ru",
+        title: "Трек",
+        description: "Задача",
+        audience: "Основы языка",
+      },
+    });
+    const hidden = await read();
+    expect(hidden.admin).toMatchObject({
+      partial: true,
+      available: true,
+      visible: false,
+      issues: ["language_hidden"],
+    });
+    expect(JSON.stringify(hidden)).not.toContain("Начало");
+    await data.updateTopic(topic.id, { language: "ru", title: "Тема" });
+    const missing = await read();
+    expect(missing.admin).toMatchObject({
+      partial: true,
+      visible: true,
+      readingLanguage: "ru",
+      issues: ["language_fallback"],
+    });
+    expect(missing.admin.lessons[1].translation).toBe("missing");
+    expect(missing.learner.lessons[1].title).toBe("Target");
+    await data.updateLesson(last.id, { title: "Цель" }, "ru");
+    expect((await read()).admin.lessons[1].fallbacks[0]).toMatch(/\.markdown$/);
+    await translate(last.id, "Цель");
+    const fresh = await read();
+    expect(fresh.admin.partial).toBe(false);
+    expect(fresh.learner.audience).toBe("Основы языка");
+    const en = await call(name, args);
+    await translate(first.id, "Новое начало");
+    const revised = await read();
+    expect(revised.admin.snapshot).not.toBe(fresh.admin.snapshot);
+    expect(revised.admin.lessons[0].revision).toBe(fresh.admin.lessons[0].revision);
+    expect(await call(name, args)).toEqual(en);
+    await data.updateLesson(first.id, { title: "Original changed" });
+    const stale = await read();
+    expect(stale.admin).toMatchObject({ partial: true, issues: ["stale_translation"] });
+    expect(stale.admin.lessons[0].translation).toBe("stale");
+    expect(stale.learner.lessons[0].title).toBe("Новое начало");
+    expect(stale.admin.snapshot).not.toBe(revised.admin.snapshot);
+  });
+
+  test.runIf(!!chromePath())(
+    "Lesson review matches the reader's rendered diagrams and list counters across Translation edits",
+    async () => {
+      const { data, track, topic, call, cookie } = await connect("review-rendering");
+      await data.updateTrack(track.id, {
+        availableLanguages: ["en", "ru"],
+        translation: {
+          language: "ru",
+          title: "Трек",
+          description: "Задача",
+          audience: "Основы языка",
+        },
+      });
+      await data.updateTopic(topic.id, { language: "ru", title: "Тема" });
+      const content = (language: string, start: number, label: string, edges = 1) => {
+        const ru = language === "ru";
+        return {
+          title: ru ? "Шаги" : "Steps",
+          blocks: [
+            theory(
+              ru
+                ? `Номера команд\n\n${start}. Открыть\n${start + 1}. Закрыть`
+                : `Command numbers\n\n${start}. Open\n${start + 1}. Close`,
+            ),
+            {
+              id: "chart",
+              type: "diagram" as const,
+              title: ru ? "Схема" : "Flow",
+              caption: ru ? "Из очереди" : "From the queue",
+              source:
+                `flowchart LR\nA[${ru ? "Начало" : "Start"}] --> B[${label}]` +
+                "\nA --> B".repeat(edges - 1),
+            },
+          ],
+        };
+      };
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        ...content("en", 10, "queue.pop()"),
+      }))!;
+      const translate = (start: number, label: string, edges = 1) =>
+        data.updateLesson(lesson.id, content("ru", start, label, edges), "ru");
+      const args = { trackId: track.id, lessonId: lesson.id, blockId: "chart", side: "after" };
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      onTestFinished(() => browser.close());
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const [key, value] = cookie.split("=");
+      const { origin } = env();
+      await page.context().addCookies([{ name: key!, value: value!, url: origin }]);
+      const session = await page.context().newCDPSession(page);
+      async function inspect(language: string, start: number, drawn: boolean, edges = 1) {
+        await data.setReadingLanguage(track.id, language);
+        const view = await call(name, { ...args, language });
+        const ru = language === "ru";
+        await page.goto(
+          origin + (ru ? "/ru" : "") + "/lessons/" + lesson.id + "?track=" + track.slug,
+        );
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const chart = page.locator("#lesson-block-chart");
+        await chart.scrollIntoViewIfNeeded();
+        await chart.locator(".s-diagram__notice, .s-mermaid__image").waitFor();
+        expect(await chart.locator(".s-diagram__notice").count()).toBe(drawn ? 0 : 1);
+        const images = chart.locator(".s-mermaid__image");
+        expect(await images.count()).toBe(drawn ? 1 : 0);
+        if (drawn) {
+          const labels = await images.evaluate(async (image: HTMLImageElement) => {
+            await image.decode();
+            const svg = await (await fetch(image.src)).text();
+            const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+            return [...doc.querySelectorAll("text")].map((item) => item.textContent);
+          });
+          expect(labels).toEqual(expect.arrayContaining([ru ? "Начало" : "Start", "queue.pop()"]));
+        }
+        const { nodes } = await session.send("Accessibility.getFullAXTree");
+        const markers = nodes
+          .filter((n) => n.role?.value === "ListMarker")
+          .map((n) => n.name?.value.trim());
+        expect(markers).toEqual([start + ".", start + 1 + "."]);
+        const [list, diagram] = view.learner.lessons[0].blocks;
+        expect
+          .soft(list.fields.markdown)
+          .toBe(
+            ru
+              ? `Номера команд\n${start}. Открыть\n${start + 1}. Закрыть`
+              : `Command numbers\n${start}. Open\n${start + 1}. Close`,
+          );
+        expect.soft(diagram.fields).toEqual({
+          title: ru ? "Схема" : "Flow",
+          caption: ru ? "Из очереди" : "From the queue",
+          ...(drawn && {
+            source: Array(edges)
+              .fill((ru ? "Начало" : "Start") + " → queue.pop()")
+              .join("\n"),
+          }),
+        });
+        expect.soft(view.admin.partial).toBe(!drawn);
+        expect.soft(view.admin.issues).toEqual(drawn ? [] : ["unsupported_diagram"]);
+        return view;
+      }
+      const en = await inspect("en", 10, false);
+      await translate(10, "queue.pop()");
+      const failed = await inspect("ru", 10, false);
+      await translate(10, '"queue.pop()"');
+      const visible = await inspect("ru", 10, true);
+      await translate(20, '"queue.pop()"');
+      const renumbered = await inspect("ru", 20, true);
+      expect.soft(visible.admin.snapshot).not.toBe(failed.admin.snapshot);
+      expect.soft(renumbered.admin.snapshot).not.toBe(visible.admin.snapshot);
+      expect(renumbered.admin.lessons).toEqual(visible.admin.lessons);
+      await translate(20, '"queue.pop()"', 100);
+      const limit = await inspect("ru", 20, true, 100);
+      await translate(20, '"queue.pop()"', 101);
+      const over = await inspect("ru", 20, false);
+      expect.soft(over.admin.snapshot).not.toBe(limit.admin.snapshot);
+      expect(await call(name, { ...args, language: "en" })).toEqual(en);
+    },
+    45000,
+  );
+
+  test.runIf(!!chromePath())(
+    "Lesson review preserves the enrolled reader's inline labels across Translation edits",
+    async () => {
+      const { data, track, topic, call, handle } = await connect("review-inline");
+      await data.updateTrack(track.id, {
+        availableLanguages: ["en", "ru"],
+        translation: {
+          language: "ru",
+          title: "Трек",
+          description: "Задача",
+          audience: "Основы языка",
+        },
+      });
+      await data.updateTopic(topic.id, { language: "ru", title: "Тема" });
+      const a = "https://example.org/a";
+      const b = "https://example.org/b";
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Labels",
+        blocks: [theory(`![10](${a})![](${b})`)],
+      }))!;
+      await data.setTrackVisibility(track.id, "public", true);
+      const cookie = await signIn("review-enrolled");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const learner = forUser(env().db, user.id);
+      await learner.updateProfile({ onboardedAt: new Date() });
+      expect(await learner.enrollTrack(handle, track.slug)).toBeTruthy();
+
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      onTestFinished(() => browser.close());
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const [key, value] = cookie.split("=");
+      const { origin } = env();
+      await page.context().addCookies([{ name: key!, value: value!, url: origin }]);
+      const path = "/lessons/" + lesson.id + "?track=" + track.slug;
+      const args = { trackId: track.id, lessonId: lesson.id, blockId: "same", side: "after" };
+      async function read(language: string, expected: string, labels: string[]) {
+        const view = await call(name, { ...args, language });
+        await page.goto(origin + (language === "ru" ? "/ru" : "") + path);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const prose = page.locator("#lesson-block-same .s-prose");
+        const links = await prose.locator("a, code").allTextContents();
+        expect(links.map((label) => label.trim())).toEqual(labels);
+        // The DOM does not insert whitespace between adjacent styled runs.
+        expect((await prose.innerText()).replace(/\s/g, "")).toBe(
+          expected.replaceAll("~~", "").replace(/[[\]\s]/g, ""),
+        );
+        if (expected.includes("~~"))
+          expect(await prose.locator("s").allTextContents()).toEqual(["нет"]);
+        expect(view.admin.partial).toBe(false);
+        expect.soft(view.learner.lessons[0].blocks[0].fields.markdown).toBe(expected);
+        expect(JSON.stringify(view)).not.toMatch(/Hidden|example\.org/);
+        return view;
+      }
+      const en = await read("en", "[Image: 10][Image:]", ["Image: 10", "Image:"]);
+      await learner.setReadingLanguage(track.id, "ru");
+      const corpus: [string, string, string[]][] = [
+        [
+          `![10](${a})![21](${b})`,
+          "[Изображение: 10][Изображение: 21]",
+          ["Изображение: 10", "Изображение: 21"],
+        ],
+        [
+          `![102](${a})![1](${b})`,
+          "[Изображение: 102][Изображение: 1]",
+          ["Изображение: 102", "Изображение: 1"],
+        ],
+        [
+          `A![**10** и \`21\` &amp; *Я*](${a})![](${b})Z`,
+          "A[Изображение: 10 и 21 & Я][Изображение:]Z",
+          ["Изображение: 10 и 21 & Я", "Изображение:"],
+        ],
+        [`[\`x\`](${a})! A[](${b})B`, "x! AB", ["x", "x", ""]],
+        [`[+](${a})[21](${b})`, "+ 21", ["+", "21"]],
+        [`[10](${a})[21](${b})`, "10 21", ["10", "21"]],
+        [`[102](${a})[1](${b})`, "102 1", ["102", "1"]],
+        [`A\`10\`[**21**](${b})B`, "A 10 21 B", ["10", "21"]],
+        [`A\`102\`[**1**](${b})B`, "A 102 1 B", ["102", "1"]],
+        [
+          "<https://example.com> https://example.com/visible",
+          "https://example.com https://example.com/visible",
+          ["https://example.com", "https://example.com/visible"],
+        ],
+        ["*Текст* **и** ~~нет~~ &amp; \\*  \nА\nБ", "Текст и ~~нет~~ & *\nА\nБ", []],
+        [
+          `![**10**][img] [далее](${b})\n\n[img]: ${a}`,
+          "[Изображение: 10] далее",
+          ["Изображение: 10", "далее"],
+        ],
+      ];
+      const snapshots = new Set<string>();
+      let last;
+      for (const [markdown, expected, labels] of corpus) {
+        await data.updateLesson(lesson.id, { title: "Подписи", blocks: [theory(markdown)] }, "ru");
+        last = await read("ru", expected, labels);
+        snapshots.add(last.admin.snapshot);
+      }
+      expect.soft(snapshots.size).toBe(corpus.length);
+      const hidden = `![10][img] [далее](${a} "Hidden title")\n\n[img]: ${b} "Hidden hover"\n[unused]: ${a}/Hidden`;
+      await data.updateLesson(lesson.id, { blocks: [theory(hidden)] }, "ru");
+      expect(await read("ru", "[Изображение: 10] далее", ["Изображение: 10", "далее"])).toEqual(
+        last,
+      );
+      expect(await call(name, { ...args, language: "en" })).toEqual(en);
+    },
+    45000,
+  );
+}
