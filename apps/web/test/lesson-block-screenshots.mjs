@@ -56,15 +56,34 @@ async function checkBlockIndex(page, shot, locale, reader) {
 }
 
 async function checkFades(code, at, left, right) {
-  const fades = await code.evaluate(async (el, at) => {
-    el.scrollLeft = at * (el.scrollWidth - el.clientWidth);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    return ["::before", "::after"].map((side) => {
-      const style = getComputedStyle(el.parentElement, side);
-      return style.content !== "none" && style.backgroundImage.includes("linear-gradient");
-    });
-  }, at);
-  assert.deepEqual(fades, [left, right], "the code fades only at edges with more text");
+  const expected = [left, right];
+  const state = await code.evaluate(
+    async (el, { at, expected }) => {
+      const overflow = el.scrollWidth - el.clientWidth;
+      const target = Math.round(at * overflow);
+      el.scrollLeft = target;
+      // The offset changes before the scroll handler updates the viewport classes.
+      const deadline = performance.now() + 1000;
+      for (;;) {
+        const fades = ["::before", "::after"].map((side) => {
+          const style = getComputedStyle(el.parentElement, side);
+          return style.content !== "none" && style.backgroundImage.includes("linear-gradient");
+        });
+        const offset = el.scrollLeft;
+        if (
+          (offset === target && fades.every((fade, i) => fade === expected[i])) ||
+          performance.now() >= deadline
+        )
+          return { target, offset, overflow, classes: el.parentElement.className, fades };
+        await new Promise(requestAnimationFrame);
+      }
+    },
+    { at, expected },
+  );
+  const detail = JSON.stringify(state);
+  assert.equal(state.overflow > 0, left || right, "only the long example overflows " + detail);
+  assert.equal(state.offset, state.target, "the code reaches the requested position " + detail);
+  assert.deepEqual(state.fades, expected, "the code fades only at edges with more text " + detail);
 }
 
 async function checkTallDiagram(page) {
@@ -81,6 +100,10 @@ async function checkTallDiagram(page) {
     "the expanded drawing can use its full intrinsic height",
   );
   const fit = dialog.getByRole("button", { name: "Fit view" });
+  // The dialog slides into place. Measure the anchor in the same frame of reference as the wheel.
+  await page.waitForFunction((el) => !el.getAnimations().length, await dialog.elementHandle(), {
+    timeout: 2000,
+  });
   await fit.click();
   const fitted = await image.boundingBox();
   assert.ok(
