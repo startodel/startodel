@@ -159,7 +159,7 @@ async function authorGuide(
       kind: "teaching_review",
       title: "Trace the teaching across Lessons and Topics",
       trackId,
-      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge changed cases before blind dispatch, freeze before judging, then recheck repairs. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately.",
+      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge changed cases before blind dispatch, freeze before judging, then recheck repairs. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately even with a perfect scorecard.",
       tools: [
         "read_guide",
         "get_track_scorecard",
@@ -259,7 +259,7 @@ async function authorGuide(
       kind: "editorial_readiness",
       title: "Check editorial readiness for flagship",
       trackId,
-      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). Check teaching.core even when that list is empty. Follow historical issues to both current retests in get_probe_evidence. Compare the cold read and open issues with current grades in get_track_audit. Reassess weak, stale, missing or contradicted findings. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
+      why: "Read all editorial.issues in get_track_scorecard (nextActions previews at most 20). An empty list cannot establish teaching support. Check teaching.core. Follow historical issues to both current retests in get_probe_evidence. Compare the cold read and open issues with current grades in get_track_audit. Reassess weak, stale, missing or contradicted findings. After any repairs, start a fresh Audit Run. Reread the full originals, record affected Lesson rubrics and finish with a Track rubric only after reviewing the whole Track.",
       tools: [
         "get_track_scorecard",
         "get_lesson_review_view",
