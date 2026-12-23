@@ -55,7 +55,10 @@ export function learningMcpTests(
         name: null,
       });
       owners.push(user.id);
-      const data = forUser(db, user.id);
+      return connectAs(user, origin);
+    }
+    async function connectAs(user: Awaited<ReturnType<typeof signInWithGitHub>>, origin: string) {
+      const data = forUser(environment().db, user.id);
       const { token } = await data.mcpTokens.create("learning test");
       const client = new Client({ name: "learner", version: "1" });
       clients.push(client);
@@ -4714,8 +4717,115 @@ export function learningMcpTests(
       expect((await q()).rowCount).toBe(0);
     }, 15000);
 
+    test("Track verification persists two observed pauses with frequent or no MCP polling", async () => {
+      const { fake, app, call, ref, author } = await runnerFixture();
+      const jobs = forUser(environment().db, author.user.id).verificationJobs;
+      fake.retryAfterSeconds = 2;
+      let now = Date.now();
+      await app.setTime(now);
+      for (const poll of [true, false]) {
+        const offset = fake.requests.length;
+        fake.statusAt.set(offset + 1, 429);
+        fake.statusAt.set(offset + 2, 429);
+        const { jobId, summary } = await call("start_track_verification", {
+          ...ref,
+          recheck: true,
+        });
+        expect(summary.waits).toEqual({ count: 0, durationMs: 0, byReason: {} });
+        for (const elapsed of [2150, 2375]) {
+          const resumeAt = new Date(now + 2000).toISOString();
+          await vi.waitFor(
+            async () => expect((await jobs.get(jobId))?.summary.waiting?.resumeAt).toBe(resumeAt),
+            { timeout: 5000 },
+          );
+          if (poll) {
+            for (let i = 0; i < 3; i++)
+              expect((await call("get_track_verification", { jobId })).waiting).toEqual({
+                reason: "runner_rate_limited",
+                resumeAt,
+                retryAfterSeconds: 2,
+              });
+            expect(await call("start_track_verification", ref)).toMatchObject({
+              jobId,
+              deduplicated: true,
+            });
+          }
+          now += elapsed;
+          await app.setTime(now);
+        }
+        await vi.waitFor(async () => expect((await jobs.get(jobId))?.status).toBe("completed"), {
+          timeout: 5000,
+        });
+        expect(fake.requests).toHaveLength(offset + 3);
+        const terminal = await call("get_track_verification", { jobId });
+        expect(terminal).toMatchObject({
+          status: "completed",
+          waiting: null,
+          summary: { codeBlocks: { matched: 1, cached: 0 } },
+        });
+        expect(terminal.summary.waits).toEqual({
+          count: 2,
+          durationMs: 4525,
+          byReason: { runner_rate_limited: { count: 2, durationMs: 4525 } },
+        });
+        expect((await jobs.get(jobId))?.summary).toEqual(terminal.summary);
+        expect((await call("get_track_verification", ref)).summary).toEqual(terminal.summary);
+      }
+    }, 25000);
+
+    test("Track verification recovers a crashed worker once at its last heartbeat", async () => {
+      const { fake, app, call, ref, author } = await runnerFixture();
+      const { db, origin } = environment();
+      const jobs = forUser(db, author.user.id).verificationJobs;
+      const start = Date.now() - 600_000;
+      await app.setTime(start);
+      fake.retryAfterSeconds = 3;
+      fake.statusAt.set(1, 429);
+      fake.statusAt.set(2, 503);
+      const { jobId } = await call("start_track_verification", ref);
+      const resumeAt = new Date(start + 3000).toISOString();
+      const paused = (reason: string) =>
+        vi.waitFor(
+          async () =>
+            expect((await jobs.get(jobId))?.summary.waiting).toMatchObject({ reason, resumeAt }),
+          { timeout: 5000 },
+        );
+      await paused("runner_rate_limited");
+      // A retry can schedule another pause with exactly the same resumeAt.
+      await app.setTime(start + 1000);
+      await paused("runner_busy");
+      await app.close();
+      await db.$client.query(
+        "update track_verification_jobs set heartbeat_at=$3 where owner_id=$1 and id=$2",
+        [author.user.id, jobId, new Date(start + 1350)],
+      );
+      const other = await connect();
+      for (const name of ["get_track_verification", "cancel_track_verification"])
+        expect(await other.call(name, { jobId }, true)).toEqual({ error: "Not found" });
+      expect((await jobs.get(jobId))?.status).toBe("running");
+
+      const { call: read } = await connectAs(author.user, origin);
+      const [job, latest] = await Promise.all([
+        read("get_track_verification", { jobId }),
+        read("get_track_verification", ref),
+      ]);
+      expect(job).toMatchObject({ status: "failed", error: "server_restarted", waiting: null });
+      expect(job.summary.waits).toEqual({
+        count: 2,
+        durationMs: 1350,
+        partial: true,
+        byReason: {
+          runner_rate_limited: { count: 1, durationMs: 1000 },
+          runner_busy: { count: 1, durationMs: 350 },
+        },
+      });
+      expect(latest).toEqual(job);
+      expect((await read("cancel_track_verification", { jobId })).summary).toEqual(job.summary);
+      expect((await jobs.get(jobId))?.summary).toEqual(job.summary);
+    }, 15000);
+
     test("Track verification reports waiting while the Runner is rate limited or busy", async () => {
-      const { fake, call, ref } = await runnerFixture();
+      const { fake, app, call, ref } = await runnerFixture();
       const pause = async (
         status: 429 | 503,
         reason: "runner_rate_limited" | "runner_busy",
@@ -4759,7 +4869,18 @@ export function learningMcpTests(
       );
       fake.statusAt.clear();
       const busy = await pause(503, "runner_busy", 2);
-      expect((await call("cancel_track_verification", { jobId: busy })).waiting).toBeNull();
+      const { waiting } = await call("get_track_verification", { jobId: busy });
+      await app.setTime(Date.parse(waiting.resumeAt) - 1750);
+      const canceled = await call("cancel_track_verification", { jobId: busy });
+      expect(canceled).toMatchObject({ status: "canceled", waiting: null });
+      expect(canceled.summary.waits).toEqual({
+        count: 1,
+        durationMs: 250,
+        byReason: { runner_busy: { count: 1, durationMs: 250 } },
+      });
+      expect((await call("get_track_verification", { jobId: busy })).summary).toEqual(
+        canceled.summary,
+      );
       fake.statusAt.clear();
       const resumed = await call("start_track_verification", { ...ref, recheck: true });
       await vi.waitFor(
@@ -4767,9 +4888,24 @@ export function learningMcpTests(
           expect(await call("get_track_verification", { jobId: resumed.jobId })).toMatchObject({
             status: "completed",
             waiting: null,
+            summary: { waits: { count: 0, durationMs: 0, byReason: {} } },
           }),
         { timeout: 5000 },
       );
+      fake.status = 500;
+      const failed = await call("start_track_verification", { ...ref, recheck: true });
+      await vi.waitFor(async () =>
+        expect(await call("get_track_verification", { jobId: failed.jobId })).toMatchObject({
+          status: "failed",
+          error: "runner_unavailable",
+          waiting: null,
+          summary: { waits: { count: 0, durationMs: 0, byReason: {} } },
+        }),
+      );
+      expect((await call("check_track", ref)).outputChecks).toMatchObject({
+        cached: 1,
+        matched: 1,
+      });
     }, 40000);
 
     test("Track verification persists each target, resumes after a busy Step and cancels without losing progress", async () => {
@@ -4839,6 +4975,8 @@ export function learningMcpTests(
       expect(await call("cancel_track_verification", selector)).toMatchObject({
         status: "canceled",
         finishedAt: expect.any(String),
+        waiting: null,
+        summary: { waits: { count: 1, byReason: { runner_busy: { count: 1 } } } },
       });
       const retry = await call("start_track_verification", ref);
       await vi.waitFor(
@@ -5301,11 +5439,14 @@ export function learningMcpTests(
             [author.user.id, ref.trackId],
           ),
         ).rejects.toMatchObject({ code: "23505" });
-        expect(await call("get_track_verification", { jobId: stale.id })).toMatchObject({
+        const legacy = await call("get_track_verification", { jobId: stale.id });
+        expect(legacy).toMatchObject({
           status: "failed",
           error: "server_restarted",
           finishedAt: expect.any(String),
+          waiting: null,
         });
+        expect(legacy.summary).not.toHaveProperty("waits");
       }
       const fresh = await call("start_track_verification", ref);
       expect(fresh.deduplicated).toBe(false);
