@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { createDatabase, forUser } from "@startodel/db";
+import { users } from "@startodel/db/schema";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+
+const url = process.env.DATABASE_URL_TEST;
+const content = { label: "Plan", explanation: "Identify a goal", evidence: { kind: "editorial" } };
+const add = (id: string) => ({ op: "addNode", kind: "step", id, content, x: 10, y: 20 });
+const batch = (baseRevision: number, ...ops: unknown[]) => ({
+  baseRevision,
+  requestId: randomUUID(),
+  ops,
+});
+const insert =
+  "insert into board_changes(user_id,board_id,revision,base_revision,request_id,ops) values ($1,$2,1,0,$3,$4)";
+
+describe.skipIf(!url)("private Board storage", () => {
+  let db: ReturnType<typeof createDatabase>;
+  let owner: string, visitor: string;
+  let boards: ReturnType<typeof forUser>["boards"];
+  beforeEach(async () => {
+    db = createDatabase(url!);
+    const rows = await db
+      .insert(users)
+      .values(["owner", "visitor"].map((login) => ({ login, handle: randomUUID() })))
+      .returning();
+    owner = rows[0]!.id;
+    visitor = rows[1]!.id;
+    boards = forUser(db, owner).boards;
+  });
+  afterEach(async () => {
+    try {
+      await db.$client.query("delete from users where id=any($1)", [[owner, visitor]]);
+    } finally {
+      await db.$client.end();
+    }
+  });
+
+  test("creation and change receipts are scoped to the Owner and Board", async () => {
+    const input = { requestId: randomUUID(), name: "Plan" };
+    const [first, retry] = await Promise.all([boards.create(input), boards.create(input)]);
+    expect(retry).toEqual(first);
+    await expect(boards.create({ ...input, name: "Other" })).rejects.toThrow("REQUEST_REUSED");
+    const other = forUser(db, visitor).boards;
+    expect((await other.create(input)).id).not.toBe(first.id);
+    const second = await boards.create({ ...input, requestId: randomUUID() });
+    const change = batch(0, add("a"));
+    expect(await other.read(first.id)).toBeUndefined();
+    expect(await other.apply(first.id, change)).toBeUndefined();
+    await expect(
+      db.$client.query(insert, [visitor, first.id, randomUUID(), JSON.stringify(change.ops)]),
+    ).rejects.toMatchObject({ code: "23503" });
+    for (const board of [first, second]) {
+      const apply = () => boards.apply(board.id, change);
+      expect(await Promise.all([apply(), apply()])).toEqual([{ revision: 1 }, { revision: 1 }]);
+      await expect(boards.apply(board.id, { ...change, ops: [add("b")] })).rejects.toThrow(
+        "REQUEST_REUSED",
+      );
+    }
+    const fresh = createDatabase(url!);
+    try {
+      expect(await forUser(fresh, owner).boards.apply(first.id, change)).toEqual({ revision: 1 });
+    } finally {
+      await fresh.$client.end();
+    }
+    await db.$client.query("delete from users where id=$1", [owner]);
+    expect(
+      (await db.$client.query("select * from board_changes where user_id=$1", [owner])).rowCount,
+    ).toBe(0);
+    expect(await boards.read(first.id)).toBeUndefined();
+  });
+
+  test("a conflicting position loses the race while independent edits survive", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "Plan" });
+    await boards.apply(id, batch(0, add("a"), add("b")));
+    const move = (target: string, x: number) =>
+      boards.apply(id, batch(1, { op: "moveNode", id: target, x, y: 0 }));
+    const results = await Promise.allSettled([move("a", 100), move("a", 200), move("b", 300)]);
+    expect(
+      results
+        .slice(0, 2)
+        .map((r) => r.status)
+        .sort(),
+    ).toEqual(["fulfilled", "rejected"]);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "STALE", field: "a.position" },
+    });
+    expect(results[2].status).toBe("fulfilled");
+    const head = await boards.read(id);
+    expect(head?.revision).toBe(3);
+    expect(head?.document.nodes.map((n) => n.position.x)).toEqual([
+      results[0].status === "fulfilled" ? 100 : 200,
+      300,
+    ]);
+    const log = await db.$client.query(
+      "select revision from board_changes where user_id=$1 and board_id=$2 order by revision",
+      [owner, id],
+    );
+    expect(log.rows).toEqual([{ revision: 1 }, { revision: 2 }, { revision: 3 }]);
+  });
+
+  test("a failed history insert rolls back the document and revision", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "Plan" });
+    const before = await boards.read(id);
+    const change = batch(0, add("a"));
+    await db.$client.query(insert, [owner, id, randomUUID(), JSON.stringify(change.ops)]);
+    await expect(boards.apply(id, change)).rejects.toMatchObject({ cause: { code: "23505" } });
+    expect(await boards.read(id)).toEqual(before);
+  });
+});

@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  BoardDocument,
+  BoardBatch,
   AuditRubric,
   LessonRubric,
   BlockAudit,
@@ -1392,5 +1394,41 @@ export const oauthRefreshTokens = pgTable(
     uniqueIndex("oauth_refresh_current")
       .on(t.connectionId)
       .where(sql`${t.rotatedAt} is null`),
+  ],
+);
+
+export const boards = pgTable(
+  "boards",
+  {
+    ...ownedColumns(),
+    requestId: uuid("request_id").notNull(),
+    name: varchar("name", { length: 100 }).notNull(),
+    revision: integer("revision").notNull().default(0),
+    document: jsonb("document").$type<BoardDocument>().notNull(),
+  },
+  (t) => [
+    unique().on(t.userId, t.id),
+    unique().on(t.userId, t.requestId),
+    check("boards_revision", sql`${t.revision} >= 0`),
+    check("boards_document_v1", sql`${t.document} @> '{"v":1}'::jsonb`),
+  ],
+);
+
+export const boardChanges = pgTable(
+  "board_changes",
+  {
+    userId: owner(),
+    boardId: uuid("board_id").notNull(),
+    revision: integer("revision").notNull(),
+    requestId: uuid("request_id").notNull(),
+    baseRevision: integer("base_revision").notNull(),
+    ops: jsonb("ops").$type<BoardBatch["ops"]>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.boardId, t.revision] }),
+    unique().on(t.userId, t.boardId, t.requestId),
+    parentKey(t.userId, t.boardId, boards),
+    check("board_changes_base", sql`${t.baseRevision} >= 0 and ${t.baseRevision} < ${t.revision}`),
   ],
 );
