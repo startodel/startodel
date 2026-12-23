@@ -1,0 +1,135 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "vite-plus/test";
+
+export function boardHttpTests(
+  environment: () => { origin: string; publicOrigin: string },
+  signIn: (login: string) => Promise<string>,
+  rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
+) {
+  const root = "/api/boards";
+  async function session() {
+    const { origin, publicOrigin } = environment();
+    const cookie = await signIn("board-owner");
+    const headers = { cookie, origin: publicOrigin, "content-type": "application/json" };
+    const post = (path: string, body: unknown, override = {}) =>
+      fetch(origin + path, {
+        method: "POST",
+        headers: { ...headers, ...override },
+        body: JSON.stringify(body),
+      });
+
+    const input = { name: "Build a Track", requestId: randomUUID() };
+    return { cookie, input, origin, post };
+  }
+  const batch = (baseRevision: number, ops: unknown[]) => ({
+    requestId: randomUUID(),
+    baseRevision,
+    ops,
+  });
+  const content = (label: string) => ({
+    label,
+    note: "Private note for " + label,
+    evidence: { kind: "editorial" },
+  });
+  const node = (id: string, x: number) => ({ op: "addNode", id, content: content(id), x, y: 20 });
+  const edge = (from: string, to: string, kind = "sequence") => ({
+    op: "addEdge",
+    id: from + "-" + to,
+    from,
+    to,
+    kind,
+    content: content("Continue to " + to),
+  });
+  test("private Board writes require the Owner's Session and same origin", async () => {
+    const { input, origin, post } = await session();
+    const other = await signIn("board-visitor");
+    expect((await post(root, input, { cookie: "" })).status).toBe(401);
+    expect((await post(root, input, { origin: "https://other.example" })).status).toBe(403);
+    expect((await post(root, input, { "content-type": "text/plain" })).status).toBe(415);
+    expect((await post(root, { ...input, name: "a".repeat(65536) })).status).toBe(413);
+    expect((await post(root, { ...input, userId: randomUUID() })).status).toBe(400);
+    expect((await post(root, { ...input, visibility: "public" })).status).toBe(400);
+    const created = await (await post(root, input)).json();
+    expect(created).toEqual({ id: expect.any(String), name: input.name, revision: 0 });
+
+    const path = root + "/" + created.id;
+    const changes = path + "/changes";
+    const first = batch(0, [node("goal", 0)]);
+    for (const id of [created.id, randomUUID()]) {
+      const url = root + "/" + id;
+      expect((await fetch(origin + url, { headers: { cookie: other } })).status).toBe(404);
+      expect((await post(url + "/changes", first, { cookie: other })).status).toBe(404);
+    }
+    const { token } = await (
+      await post("/api/mcp-tokens", { name: "Existing account access" })
+    ).json();
+    const authorization = "Bearer " + token;
+    const { result } = await (await rpc("tools/list", {}, { authorization })).json();
+    const names = result.tools.map((tool: { name: string }) => tool.name);
+    expect(names).toContain("get_guide");
+    expect(names.join(" ")).not.toMatch(/(?:^|[ _])boards?(?:[ _]|$)/i);
+    expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
+    expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
+
+    expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
+  });
+
+  test("a private Board keeps a drag across a stale branch insertion and rejects a competing move", async () => {
+    const { cookie, input, origin, post } = await session();
+    const created = await (await post(root, input)).json();
+    const path = root + "/" + created.id;
+    const read = () => fetch(origin + path, { headers: { cookie } });
+    const changes = path + "/changes";
+    const ids = [
+      "goal",
+      "repo",
+      "sources",
+      "audience",
+      "plan",
+      "topics",
+      "edges",
+      "lessons",
+      "practice",
+      "audit",
+      "review",
+      "publish",
+    ];
+    for (let base = 0; base < 3; base++) {
+      const ops: unknown[] = [];
+      for (let i = base * 4; i < (base + 1) * 4; i++) {
+        ops.push(node(ids[i]!, i * 260));
+        if (i) ops.push(edge(ids[i - 1]!, ids[i]!));
+      }
+      expect(await (await post(changes, batch(base, ops))).json()).toEqual({ revision: base + 1 });
+      expect((await (await read()).json()).document.nodes).toHaveLength((base + 1) * 4);
+    }
+    const move = { op: "moveNode", id: "audit", x: 400, y: 180 };
+    const drag = batch(3, [move]);
+    expect(await (await post(changes, drag)).json()).toEqual({ revision: 4 });
+    const branch = batch(3, [
+      node("fix", 720),
+      edge("audit", "fix", "conditional"),
+      edge("fix", "review", "repair"),
+      { op: "addFocusStep", id: "step", label: "Resolve findings", targetId: "fix-review" },
+    ]);
+    expect(await (await post(changes, branch)).json()).toEqual({ revision: 5 });
+    const conflict = await post(changes, batch(3, [node("discard", 0), { ...move, x: 50 }]));
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({
+      code: "STALE",
+      currentRevision: 5,
+      field: "audit.position",
+    });
+    expect(await (await post(changes, drag)).json()).toEqual({ revision: 4 });
+    expect(await (await post(root, input)).json()).toEqual(created);
+    expect((await post(changes, { ...drag, baseRevision: 5 })).status).toBe(409);
+    const response = await read();
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const saved = await response.json();
+    expect(saved.revision).toBe(5);
+    expect(saved.document.nodes).toHaveLength(13);
+    expect(saved.document.nodes[9].position).toEqual({ x: 400, y: 180, manual: true, changed: 4 });
+    expect(saved.document.edges).toHaveLength(13);
+    expect(saved.document.focusSteps[0].targetId).toBe("fix-review");
+  });
+}

@@ -1,3 +1,4 @@
+import { boardsForOwner } from "./boards.ts";
 import { verificationJobsForOwner } from "./verification-jobs.ts";
 import { runnerVerificationsForOwner } from "./runner-verifications.ts";
 import { assertTrackDeletion, type DeleteTrackOptions } from "./delete-progress.ts";
@@ -82,6 +83,7 @@ export function forUser(
   const lessons = lessonsForUser(db, userId);
   const mastery = masteryForUser(db, userId, zone);
   return {
+    boards: boardsForOwner(db, userId),
     ...trackScorecards(db, userId, auditHash),
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),

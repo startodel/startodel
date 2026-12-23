@@ -421,6 +421,13 @@
       "when": 1797961607269,
       "tag": "0059_exercise_translation_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798033369735,
+      "tag": "0060_private_boards",
+      "breakpoints": true
     }
   ]
 }

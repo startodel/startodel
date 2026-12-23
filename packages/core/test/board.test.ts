@@ -1,0 +1,86 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "vite-plus/test";
+import { applyBoardBatch, BoardBatch, BoardCreate, BoardDocument } from "@startodel/core";
+
+const empty = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
+const content = {
+  label: "Read code",
+  note: "Follow the entry point",
+  evidence: { kind: "editorial" },
+};
+const node = (id: string) => ({ op: "addNode", id, x: 10, y: 0, content });
+const edge = { op: "addEdge", id: "ab", from: "a", to: "b", kind: "parallel", content };
+const step = { op: "addFocusStep", id: "step", targetId: "ab", label: "Check the link" };
+const batch = (baseRevision: number, ...ops: unknown[]) =>
+  BoardBatch.parse({ requestId: randomUUID(), baseRevision, ops });
+
+test("Board evidence distinguishes sourced claims from editorial notes on both nodes and edges", () => {
+  const source = {
+    repository: "startodel/startodel",
+    path: "docs/CONTEXT.md",
+    commit: "a".repeat(40),
+    line: 1,
+  };
+  for (const action of [node("a"), edge]) {
+    const write = (evidence: unknown) => batch(0, { ...action, content: { ...content, evidence } });
+    for (const kind of ["observation", "instruction"]) {
+      expect(() => write({ kind, source })).not.toThrow();
+      expect(() => write({ kind })).toThrow();
+      for (const path of ["../secret", "/absolute", "dir\\file", "a//b"])
+        expect(() => write({ kind, source: { ...source, path } })).toThrow();
+    }
+    expect(() => write({ kind: "editorial", source })).toThrow();
+  }
+});
+
+test("Board writes reject unsupported versions, forged state and out-of-bounds input", () => {
+  expect(BoardDocument.safeParse({ ...empty, v: 2 }).success).toBe(false);
+  for (const name of [" ", "a".repeat(101), "a\0b", "\udfff"])
+    expect(BoardCreate.safeParse({ name, requestId: randomUUID() }).success).toBe(false);
+  for (const invalid of [
+    { manual: true },
+    { created: 1 },
+    { y: -50001 },
+    { id: "__proto__" },
+    { userId: randomUUID() },
+  ])
+    expect(() => batch(0, { ...node("a"), ...invalid })).toThrow();
+  expect(() => batch(0, { op: "replace", document: empty })).toThrow();
+  expect(() => batch(0, { op: "setCamera", x: 1 })).toThrow();
+  expect(() => batch(0, ...Array(33).fill(node("a")))).toThrow();
+  const nodes = Array.from({ length: 80 }, (_, i) => ({
+    id: "n" + i,
+    content,
+    position: { x: 0, y: 0, manual: false, changed: 1 },
+    created: 1,
+  }));
+  const full = BoardDocument.parse({ ...empty, nodes });
+  expect(() => applyBoardBatch(full, 1, batch(1, node("overflow")))).toThrow(
+    "INVALID_GRAPH_OR_LIMIT",
+  );
+  const long = { ...content, note: "界".repeat(400) };
+  const edges = Array.from({ length: 160 }, (_, i) => ({
+    id: "e" + i,
+    from: "n0",
+    to: "n1",
+    kind: "sequence",
+    content: long,
+    created: 1,
+  }));
+  expect(BoardDocument.safeParse({ ...full, edges }).success).toBe(false);
+});
+
+test("Board references must exist at the base or earlier in this batch", () => {
+  const graph = applyBoardBatch(empty, 0, batch(0, node("a"), node("b"), edge, step));
+  expect(graph.edges[0]?.kind).toBe("parallel");
+  expect(() => applyBoardBatch(empty, 0, batch(0, edge))).toThrow("MISSING_TARGET");
+  expect(() => applyBoardBatch(graph, 1, batch(0, { ...edge, id: "ab2" }))).toThrow("STALE");
+  expect(() => applyBoardBatch(graph, 1, batch(2, node("c")))).toThrow("FUTURE_BASE");
+  expect(() => applyBoardBatch(graph, 1, batch(1, node("ab")))).toThrow("DUPLICATE_ID");
+  expect(() => applyBoardBatch(graph, 1, batch(1, { ...edge, id: "aa", to: "a" }))).toThrow(
+    "INVALID_GRAPH_OR_LIMIT",
+  );
+  const later = applyBoardBatch(graph, 1, batch(1, { ...step, id: "s2" }));
+  expect(() => applyBoardBatch(later, 2, batch(1, { ...step, id: "s3" }))).toThrow("STALE");
+  expect(graph.focusSteps).toHaveLength(1);
+});

@@ -5,6 +5,7 @@ import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { trackResetHttpTests } from "./track-reset-http";
+import { boardHttpTests } from "./boards-http";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash, randomBytes } from "node:crypto";
@@ -74,6 +75,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     await updated;
   }
   trackResetHttpTests(() => ({ db, origin, publicOrigin }), request, signIn, setServerTime, rpc);
+  boardHttpTests(() => ({ origin, publicOrigin }), signIn, rpc);
   analyticsHttpTests(() => db, request, signIn, rpc);
   exerciseAuditHttpTests(() => db, request, signIn, rpc, sessionSecret);
   enrollmentHttpTests(

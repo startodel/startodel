@@ -68,11 +68,16 @@ export async function mcpData(plaintext: string, issuer: string) {
       : [];
   function bind(userId: string, credential: McpCredential) {
     const host = new URL(issuer).host.replace(/^www\./, "");
+    // Neither an MCP Token nor a Connection grants access to private Boards.
+    const { boards: _boards, ...account } = forUser(
+      db,
+      userId,
+      undefined,
+      orderSeed(userId, config.appSecret),
+      config.appSecret,
+    );
     return {
-      data: {
-        ...forUser(db, userId, undefined, orderSeed(userId, config.appSecret), config.appSecret),
-        userId,
-      },
+      data: { ...account, userId },
       credential,
       platform: ownerIds.includes(userId)
         ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })

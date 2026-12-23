@@ -15,6 +15,8 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "audit_runs",
       "auth_rate_events",
       "block_audits",
+      "board_changes",
+      "boards",
       "email_challenges",
       "enrollments",
       "exercise_attempts",
