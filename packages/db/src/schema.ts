@@ -1403,6 +1403,8 @@ export const boards = pgTable(
     ...ownedColumns(),
     requestId: uuid("request_id").notNull(),
     name: varchar("name", { length: 100 }).notNull(),
+    creationName: varchar("creation_name", { length: 100 }),
+    nameRevision: integer("name_revision").notNull().default(0),
     revision: integer("revision").notNull().default(0),
     document: jsonb("document").$type<BoardDocument>().notNull(),
   },
@@ -1410,6 +1412,7 @@ export const boards = pgTable(
     unique().on(t.userId, t.id),
     unique().on(t.userId, t.requestId),
     check("boards_revision", sql`${t.revision} >= 0`),
+    check("boards_name_revision", sql`${t.nameRevision} between 0 and ${t.revision}`),
     check("boards_document_v1", sql`${t.document} @> '{"v":1}'::jsonb`),
   ],
 );

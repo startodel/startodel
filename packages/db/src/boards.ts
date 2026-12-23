@@ -1,4 +1,4 @@
-import { and, desc, eq, lt } from "drizzle-orm";
+import { and, desc, eq, lt, sql } from "drizzle-orm";
 import {
   applyBoardBatch,
   BoardBatch,
@@ -6,6 +6,7 @@ import {
   BoardCreate,
   BoardDocument,
   canonicalHash,
+  isBoardRename,
 } from "@startodel/core";
 import type { Connection } from "./index.ts";
 import { boards, boardChanges } from "./schema.ts";
@@ -26,7 +27,7 @@ export function boardsForOwner(db: Connection, userId: string) {
       if (created) return created;
 
       const [prior] = await db
-        .select(fields)
+        .select({ ...fields, name: sql<string>`coalesce(${boards.creationName}, ${boards.name})` })
         .from(boards)
         .where(and(own, eq(boards.requestId, requestId)));
       if (!prior) throw new Error("Missing Board creation receipt");
@@ -59,7 +60,11 @@ export function boardsForOwner(db: Connection, userId: string) {
       const { requestId, baseRevision, ops } = BoardBatch.parse(input);
       return db.transaction(async (tx) => {
         const [head] = await tx
-          .select({ revision: boards.revision, document: boards.document })
+          .select({
+            revision: boards.revision,
+            nameRevision: boards.nameRevision,
+            document: boards.document,
+          })
           .from(boards)
           .where(byId(id))
           .for("update");
@@ -85,13 +90,32 @@ export function boardsForOwner(db: Connection, userId: string) {
           return { revision: prior.revision };
         }
 
-        const document = applyBoardBatch(head.document, head.revision, {
-          requestId,
-          baseRevision,
-          ops,
-        });
         const revision = head.revision + 1;
-        await tx.update(boards).set({ document, revision, updatedAt: new Date() }).where(byId(id));
+        if (isBoardRename(ops)) {
+          if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
+          if (head.nameRevision > baseRevision)
+            throw new BoardConflict("STALE", head.revision, "name");
+          await tx
+            .update(boards)
+            .set({
+              name: ops[0].name,
+              creationName: sql`coalesce(${boards.creationName}, ${boards.name})`,
+              nameRevision: revision,
+              revision,
+              updatedAt: new Date(),
+            })
+            .where(byId(id));
+        } else {
+          const document = applyBoardBatch(head.document, head.revision, {
+            requestId,
+            baseRevision,
+            ops,
+          });
+          await tx
+            .update(boards)
+            .set({ document, revision, updatedAt: new Date() })
+            .where(byId(id));
+        }
         await tx
           .insert(boardChanges)
           .values({ userId, boardId: id, revision, requestId, baseRevision, ops });

@@ -67,8 +67,10 @@ const edge = {
 };
 const step = { id: key, label: text(64), targetId: key };
 
-export const BoardCreate = z.strictObject({ name: text(100), requestId });
-export const BoardBatch = z.strictObject({
+const name = text(100);
+const rename = z.strictObject({ op: z.literal("renameBoard"), name });
+export const BoardCreate = z.strictObject({ name, requestId });
+export const BoardGraphBatch = z.strictObject({
   requestId,
   baseRevision: revision,
   ops: z
@@ -83,7 +85,14 @@ export const BoardBatch = z.strictObject({
     .min(1)
     .max(32),
 });
+// A title is Board metadata. Do not mix it with edits to the versioned graph.
+export const BoardBatch = BoardGraphBatch.extend({
+  ops: z.union([z.tuple([rename]), BoardGraphBatch.shape.ops]),
+});
 export type BoardBatch = z.infer<typeof BoardBatch>;
+export function isBoardRename(ops: BoardBatch["ops"]): ops is [z.infer<typeof rename>] {
+  return ops.length === 1 && ops[0]?.op === "renameBoard";
+}
 
 const stamp = revision.positive();
 export const BoardDocument = z
@@ -134,7 +143,11 @@ export class BoardConflict extends Error {
 
 // Additions depend on the identity of their endpoints, never their positions.
 // Only a move touches an existing position. The caller holds the Board row lock.
-export function applyBoardBatch(current: BoardDocument, head: number, batch: BoardBatch) {
+export function applyBoardBatch(
+  current: BoardDocument,
+  head: number,
+  batch: z.infer<typeof BoardGraphBatch>,
+) {
   const { baseRevision, ops } = batch;
   if (baseRevision > head) throw new BoardConflict("FUTURE_BASE", head);
   const created = head + 1;

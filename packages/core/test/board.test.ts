@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "vite-plus/test";
-import { applyBoardBatch, BoardBatch, BoardCreate, BoardDocument } from "@startodel/core";
+import {
+  applyBoardBatch,
+  BoardBatch,
+  BoardCreate,
+  BoardDocument,
+  BoardGraphBatch,
+} from "@startodel/core";
 
 const empty = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
 const content = {
@@ -12,7 +18,7 @@ const node = (id: string) => ({ op: "addNode", kind: "step", id, x: 10, y: 0, co
 const edge = { op: "addEdge", id: "ab", from: "a", to: "b", kind: "parallel", content };
 const step = { op: "addFocusStep", id: "step", targetId: "ab", label: "Check the link" };
 const batch = (baseRevision: number, ...ops: unknown[]) =>
-  BoardBatch.parse({ requestId: randomUUID(), baseRevision, ops });
+  BoardGraphBatch.parse({ requestId: randomUUID(), baseRevision, ops });
 
 test("Board evidence distinguishes sourced claims from editorial notes on both nodes and edges", () => {
   const source = {
@@ -105,6 +111,23 @@ test("Board writes reject unsupported versions, forged state and out-of-bounds i
     created: 1,
   }));
   expect(BoardDocument.safeParse({ ...full, edges }).success).toBe(false);
+});
+
+test("rename is the sole operation and shares normalized Board creation names", () => {
+  const write = (...ops: unknown[]) =>
+    BoardBatch.parse({ requestId: randomUUID(), baseRevision: 0, ops });
+  const rename = (name: string) => ({ op: "renameBoard", name });
+  expect(write(rename("  Схема  ")).ops).toEqual([rename("Схема")]);
+  for (const name of [" ", "a".repeat(101), "a\0b", "\udfff"])
+    expect(() => write(rename(name))).toThrow();
+  for (const ops of [
+    [rename("A"), rename("B")],
+    [node("a"), rename("B")],
+    [rename("B"), node("a")],
+    [{ ...rename("A"), nameRevision: 1 }],
+    [{ ...rename("A"), userId: randomUUID() }],
+  ])
+    expect(() => write(...ops)).toThrow();
 });
 
 test("Board references must exist at the base or earlier in this batch", () => {

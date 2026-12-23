@@ -428,6 +428,13 @@
       "when": 1798033369735,
       "tag": "0060_private_boards",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798037763714,
+      "tag": "0061_board_title_receipts",
+      "breakpoints": true
     }
   ]
 }

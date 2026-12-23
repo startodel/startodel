@@ -5,6 +5,7 @@ export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
   signIn: (login: string) => Promise<string>,
   rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
+  restart: () => Promise<void>,
 ) {
   const root = "/api/boards";
   async function session(login = "board-owner") {
@@ -12,7 +13,7 @@ export function boardHttpTests(
     const cookie = await signIn(login);
     const headers = { cookie, origin: publicOrigin, "content-type": "application/json" };
     const post = (path: string, body: unknown, override = {}) =>
-      fetch(origin + path, {
+      fetch(environment().origin + path, {
         method: "POST",
         headers: { ...headers, ...override },
         body: JSON.stringify(body),
@@ -81,6 +82,61 @@ export function boardHttpTests(
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
 
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
+  });
+
+  test("renames preserve original receipts and detect title changes even after reversal", async () => {
+    const { cookie, input, post } = await session();
+    const created = await (await post(root, input)).json();
+    const path = root + "/" + created.id;
+    const changes = path + "/changes";
+    const rename = (name: string, base: number) => batch(base, [{ op: "renameBoard", name }]);
+    const read = async () =>
+      (await fetch(environment().origin + path, { headers: { cookie } })).json();
+    const change = rename("Draft", 0);
+    const visitor = await signIn("board-visitor");
+    expect((await post(changes, change, { cookie: visitor })).status).toBe(404);
+    expect((await post(changes, change, { cookie: "" })).status).toBe(401);
+    expect((await post(changes, change, { origin: "https://other.example" })).status).toBe(403);
+    expect((await post(changes, { ...change, ops: [...change.ops, node("x", 0)] })).status).toBe(
+      400,
+    );
+    const future = await post(changes, rename("Draft", 5));
+    expect(future.status).toBe(409);
+    expect(await future.json()).toEqual({ code: "FUTURE_BASE", currentRevision: 0 });
+    const graph = batch(0, [node("goal", 0)]);
+    expect(await (await post(changes, graph)).json()).toEqual({ revision: 1 });
+    const initialDocument = (await read()).document;
+    expect(await (await post(changes, change)).json()).toEqual({ revision: 2 });
+    expect((await read()).document).toEqual(initialDocument);
+    expect(await (await post(root, input)).json()).toEqual(created);
+    const wrongCreate = await post(root, { ...input, name: "Draft" });
+    expect(wrongCreate.status).toBe(409);
+    expect(await wrongCreate.json()).toEqual({ code: "REQUEST_REUSED", currentRevision: 2 });
+    const drag = batch(1, [{ op: "moveNode", id: "goal", x: 30, y: 40 }]);
+    expect(await (await post(changes, drag)).json()).toEqual({ revision: 3 });
+    const moved = (await read()).document;
+    expect(await (await post(changes, rename(input.name, 2))).json()).toEqual({ revision: 4 });
+    const outdated = await post(changes, rename("Replacement", 0));
+    expect(outdated.status).toBe(409);
+    expect(await outdated.json()).toEqual({ code: "STALE", field: "name", currentRevision: 4 });
+    // Replay the lost response after a reversal and a process restart, using the same Session.
+    await restart();
+    expect(await (await post(root, input)).json()).toEqual(created);
+    expect(await (await post(changes, change)).json()).toEqual({ revision: 2 });
+    for (const altered of [
+      { ...change, baseRevision: 4 },
+      { ...change, ops: rename("Other", 0).ops },
+    ]) {
+      const reused = await post(changes, altered);
+      expect(reused.status).toBe(409);
+      expect(await reused.json()).toEqual({ code: "REQUEST_REUSED", currentRevision: 4 });
+    }
+    expect(await read()).toEqual({
+      id: created.id,
+      name: input.name,
+      revision: 4,
+      document: moved,
+    });
   });
 
   test("private Board pages omit content and open same-name research Boards by ID", async () => {
