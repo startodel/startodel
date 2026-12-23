@@ -16,6 +16,12 @@ const { push: notify } = useToast();
 <template>
   <UiAppShell
     :items="sampleNav"
+    :boards="{
+      id: 'boards',
+      label: $t('boards.mine'),
+      icon: 'diagram',
+      to: screenPath('board-list'),
+    }"
     :tracks="tracks ?? sampleNavTracks"
     :user="sampleUser"
     :current="current"

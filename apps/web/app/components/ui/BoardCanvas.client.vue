@@ -25,8 +25,10 @@ const props = defineProps<{
   activePath?: readonly string[];
   readonly?: boolean;
   clean?: boolean;
+  initialViewport?: BoardPoint & { zoom: number };
 }>();
 const emit = defineEmits<{
+  viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
   move: [id: string, position: BoardPoint];
 }>();
@@ -143,7 +145,8 @@ watch(
   ([flow, hasItems]) => {
     if (!flow || !hasItems || placed) return;
     placed = true;
-    fit(true);
+    if (props.initialViewport) void flow.setViewport(props.initialViewport, { duration: 0 });
+    else fit(true);
   },
   { flush: "post" },
 );
@@ -166,6 +169,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :min-zoom="0.15"
     :max-zoom="3"
     @pane-ready="store = $event"
+    @viewport-change="placed && emit('viewport', $event)"
     @node-drag-stop="release"
   >
     <template #node-item="{ data }">

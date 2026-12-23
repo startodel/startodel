@@ -151,6 +151,14 @@ Each subpage uses `UiTrackNavigation` with the Track title linked back to the bo
 - Shared components — `UiTopicOverview`
 - Migration — `TopicPanel` → `UiTopicCard` and `UiLessonList`.
 
+### `/boards`
+
+The app layout adds My boards to the rail and narrow top bar. [Board list](/design/screens/board-list) shares `UiBoardList` with the private index.
+
+### `/boards/[id]`
+
+The focus layout gives [Board workspace](/design/screens/board-workspace) the entire viewport. `UiBoardWorkspace` uses the controlled [Board canvas](BOARD.md). Presentation hides controls, without changing access.
+
 ### `/grills`
 
 - Step 10 · `app` layout · `grill` screen

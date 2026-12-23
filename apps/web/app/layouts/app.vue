@@ -56,7 +56,13 @@ const tracks = computed(() =>
     percent,
   })),
 );
-const navigation = computed(() => appNavigation(route.path, items.value));
+const boards = computed<NavItem>(() => ({
+  id: "boards",
+  label: t("boards.mine"),
+  icon: "diagram",
+  to: "/boards",
+}));
+const navigation = computed(() => appNavigation(route.path, [...items.value, boards.value]));
 </script>
 <template>
   <UiRoot>
@@ -64,6 +70,7 @@ const navigation = computed(() => appNavigation(route.path, items.value));
       v-model:collapsed="collapsed"
       style="--s-sticky-top: 0px"
       :items="items"
+      :boards="boards"
       :tracks="tracks"
       :user="user ?? undefined"
       :current="navigation.current"

@@ -84,6 +84,51 @@ export function boardHttpTests(
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
 
+  test("private Board pages keep Owner-only details out of HTML in both locales", async () => {
+    const { cookie, origin, post, input } = await session();
+    const visitor = await signIn("board-visitor");
+    const { id } = await (await post(root, input)).json();
+    const card = {
+      ...node("question", 0),
+      content: {
+        ...content("A private question"),
+        evidence: {
+          kind: "instruction",
+          source: { kind: "web", url: "https://example.org/source-canary", date: "2026-01-10" },
+        },
+      },
+    };
+    expect((await post(root + "/" + id + "/changes", batch(0, [card]))).status).toBe(200);
+    const page = (path: string, session = cookie) =>
+      fetch(origin + path, { headers: { cookie: session }, redirect: "manual" });
+    for (const prefix of ["", "/ru"]) {
+      const list = prefix + "/boards";
+      const editor = list + "/" + id;
+      for (const path of [list, editor]) {
+        const response = await page(path);
+        expect(response.status, path).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        const html = await response.text();
+        expect(html).not.toContain("source-canary");
+        expect(html).not.toContain("Private note for");
+        if (path === editor) {
+          expect(html).toContain("A private question");
+          expect(html).not.toContain('class="s-shell"');
+        }
+      }
+      for (const path of [editor, list + "/" + randomUUID(), list + "/bad-id"]) {
+        const result = await page(path, visitor);
+        expect(result.status, path).toBe(404);
+        expect(result.headers.get("cache-control")).toBe("private, no-store");
+        expect(await result.text()).not.toContain("A private question");
+      }
+      expect(await (await page(list, visitor)).text()).not.toContain(input.name);
+    }
+    const robots = await (await page("/robots.txt")).text();
+    expect(robots).toContain("Disallow: /boards");
+    expect(robots).toContain("Disallow: /ru/boards");
+  });
+
   test("renames preserve original receipts and detect title changes even after reversal", async () => {
     const { cookie, input, post } = await session();
     const created = await (await post(root, input)).json();

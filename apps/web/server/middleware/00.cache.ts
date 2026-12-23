@@ -32,7 +32,7 @@ export default defineHandler((event) => {
     );
   } else if (
     path !== pathname ||
-    /^\/(signin|auth|dashboard|settings|onboarding|tracks|lessons|exercises|topics|grills|reviews|progress|flags|mcp|api)(\/|$)/i.test(
+    /^\/(signin|auth|dashboard|settings|onboarding|tracks|lessons|exercises|topics|boards|grills|reviews|progress|flags|mcp|api)(\/|$)/i.test(
       path,
     )
   ) {

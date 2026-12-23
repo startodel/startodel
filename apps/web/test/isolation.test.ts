@@ -305,6 +305,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     for (const path of [
       "/api/profile",
       "/api/tracks",
+      "/api/boards",
       "/api/flags",
       "/api/new-route",
       "/api/health/private",
@@ -374,6 +375,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "/settings/connect",
         "/progress",
         "/flags",
+        "/boards",
+        "/boards/019b0000-0000-7000-8000-000000000001",
         "/grills",
         "/reviews",
         "/tracks/" + fixtureIdentity("absent"),

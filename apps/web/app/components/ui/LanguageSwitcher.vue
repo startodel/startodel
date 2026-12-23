@@ -10,6 +10,8 @@ const props = withDefaults(
     variant?: "menu" | "inline";
     /** Icon only, for the narrow navigation rail. */
     compact?: boolean;
+    /** A workspace can finish a pending save before navigating or writing the preference. */
+    beforeSwitch?: () => Promise<boolean>;
     /** Visible Languages of a public page. When set, these replace the interface languages. */
     languages?: { code: string; to: string; locale: "en" | "ru" }[];
     /** The language this page is reading, when `languages` is set. */
@@ -38,6 +40,15 @@ const options = computed(() =>
       })),
 );
 const active = computed(() => props.current ?? locale.value);
+const router = useRouter();
+async function choose(event: MouseEvent, option: (typeof options.value)[number]) {
+  if (!props.beforeSwitch) return remember(option.code);
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    return;
+  event.preventDefault();
+  if (option.code === active.value || !(await props.beforeSwitch())) return;
+  if (!(await router.push(option.to))) remember(option.code);
+}
 function remember(code: string) {
   if (code === "en" || code === "ru") preference.value = code;
 }
@@ -57,7 +68,7 @@ function remember(code: string) {
       :lang="o.code"
       :hreflang="o.code"
       :aria-current="o.code === active ? 'true' : undefined"
-      @click="remember(o.code)"
+      @click.capture="choose($event, o)"
       >{{ o.name }}</NuxtLinkLocale
     >
   </nav>

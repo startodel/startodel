@@ -22,3 +22,13 @@ The initial view fits once, with a readable lower zoom bound. The fit control ex
 ## Checks
 
 Run `pnpm exec vp test run apps/web/test/board-scene.test.ts`. With the [browser prerequisites](../../CONTRIBUTING.md#browser-screenshots) and a fresh production build, run `pnpm shots --board-scene --deterministic` to exercise the actual design specimen. The fixture lives only in the design showcase.
+
+## Owner workspace
+
+Open **My boards** in the cabinet. A new Board starts empty. Add a note with a label and an explanation, then drag it or focus it and press Shift with an arrow key. The pencil beside the title opens inline editing. Enter saves and Escape cancels. The outline lists focus steps, cards and their outgoing connections. Presentation hides the controls, inspector and account. It does not change who has access.
+
+The workspace projects the Session read into display data before hydration. Only explicit inspection fetches the source and presenter note for display. Keep these inert. The tab keeps a viewport and selection per Owner and Board. Pass that viewport as `initialViewport` on remount and listen for `viewport` to remember subsequent pans and zooms. Do not apply a new camera on receipt of a revision.
+
+A pending write owns its Board ID, request ID, base revision and operation until reconciliation. Retry an uncertain POST unchanged. After a receipt, retry only the GET. A conflicting title keeps the draft beside the saved name until the Owner discards or resubmits it. Switching Boards, changing language and signing out wait for pending writes.
+
+For the private product journey, run `pnpm shots --board-workspace --deterministic` after a production build. It uses a local Session and exercises failures after the real handler commits. The list and workspace specimens are at `/design/screens/board-list` and `/design/screens/board-workspace`.

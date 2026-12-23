@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import type { BoardItem, BoardLink } from "../../../ui-types/board-scene";
 
+const screens = [
+  {
+    screen: "board-list",
+    component: "UiBoardList",
+    note: "Create a Board or open a private draft.",
+  },
+  {
+    screen: "board-workspace",
+    component: "UiBoardWorkspace",
+    note: "Follow connections, move cards and present the Board.",
+  },
+];
 const nodes = ref<BoardItem[]>([
   {
     id: "goal",
@@ -189,7 +201,7 @@ function add() {
 }
 </script>
 <template>
-  <ShowcaseSection id="board-scene" title="Board canvas" :index="17">
+  <ShowcaseSection id="board-scene" :screens="screens" title="Board canvas" :index="17">
     <template #lead
       >Follow an explanation across sources, a decision and a return path. Select a shape or a line
       to read its explanation. Drag a shape or focus it and press Shift with an arrow key.</template

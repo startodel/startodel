@@ -9,6 +9,7 @@ export default defineHandler((event) => {
     "/dashboard",
     "/settings",
     "/onboarding",
+    "/boards",
     "/grills",
     "/reviews",
     "/progress",

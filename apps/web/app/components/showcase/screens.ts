@@ -11,6 +11,26 @@ export interface ScreenInfo {
 }
 const screens: ScreenInfo[] = [
   {
+    id: "board-list",
+    title: "My boards",
+    group: "Learning",
+    route: "/boards",
+    note: "The Owner’s private Boards.",
+    states: [
+      { id: "list", label: "Boards" },
+      { id: "empty", label: "Empty" },
+      { id: "loading", label: "Loading" },
+      { id: "failed", label: "Error" },
+    ],
+  },
+  {
+    id: "board-workspace",
+    title: "Board workspace",
+    group: "Learning",
+    route: "/boards/:id",
+    note: "Read, arrange and present a Board.",
+  },
+  {
     id: "track-reset",
     title: "Start a Track again",
     group: "Account",

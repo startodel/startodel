@@ -1,3 +1,4 @@
+import { checkBoardWorkspace } from "./board-workspace-screenshots.mjs";
 import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
 import { checkBoardScene } from "./board-scene-screenshots.mjs";
@@ -55,6 +56,7 @@ const flows = [
   "--code-run",
   "--editor",
   "--board-scene",
+  "--board-workspace",
   "--topic-completion",
   "--topic-header",
   "--quiz-signals",
@@ -97,7 +99,8 @@ assert(dbUrl, "Set DATABASE_URL_TEST to a dedicated, migrated test database");
 const db = createDatabase(dbUrl);
 const port = await freePort();
 const origin = "http://127.0.0.1:" + port;
-const publicOrigin = deterministic ? "https://startodel.example" : origin;
+const publicOrigin =
+  deterministic && flow !== "--board-workspace" ? "https://startodel.example" : origin;
 const mail = new Map();
 const sessionSecret = randomBytes(32).toString("hex");
 let google, github, browser, server, runner;
@@ -333,6 +336,13 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  const captureBoards = () =>
+    checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
+  if (flow === "--board-workspace") {
+    await captureBoards();
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--board-scene") {
     await checkBoardScene({ page, visit, directory });
     assert.deepEqual(errors, []);
@@ -2894,6 +2904,7 @@ async function exercise() {
     await captureWorkspace();
     if (deterministic && !pr12 && !flags.has("--pr11")) await captureTrackExercises();
     await checkBoardScene({ page, visit, directory });
+    await captureBoards();
   }
   assert.deepEqual(errors, []);
 }

@@ -1,0 +1,255 @@
+<script setup lang="ts">
+import { isUuid, type BoardBatch } from "@startodel/core";
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
+import type { BoardPoint } from "../../ui-types/board-scene";
+import {
+  boardScene,
+  type BoardDraft,
+  type BoardDetails,
+  type BoardView,
+  type BoardStatus,
+} from "../../ui-types/board-workspace";
+
+definePageMeta({ layout: "focus", boardWorkspace: true });
+const id = String(useRoute().params.id);
+if (!isUuid(id)) throw createError({ statusCode: 404 });
+const { user } = useUserSession();
+const { t } = useI18n();
+const logout = useLogout();
+useHead({ title: t("boards.mine") });
+const fetchBoard = useRequestFetch();
+const path = `/api/boards/${id}` as const;
+const {
+  data: scene,
+  error,
+  refresh,
+} = await useAsyncData("board:" + id, async () =>
+  boardScene(await fetchBoard(path, { retry: 0, timeout: 15000 })),
+);
+if (error.value?.statusCode === 404) throw createError({ statusCode: 404 });
+const { list, load } = useBoardList();
+const draft = ref<BoardDraft>();
+const status = ref<BoardStatus>("saved");
+const waiting = ref(false);
+const details = shallowRef<BoardDetails>();
+const detailsFailed = ref(false);
+const viewKey = user.value!.id + ":" + id;
+const views = useState<Record<string, BoardView>>("board-views", () => ({}));
+const view = ref<BoardView>(views.value[viewKey] ?? {});
+// Only camera coordinates and selection survive a remount in this tab.
+if (import.meta.client) views.value[viewKey] = view.value;
+let inspection = 0;
+watch(
+  () => view.value.selected,
+  () => {
+    inspection++;
+    details.value = undefined;
+    detailsFailed.value = false;
+  },
+);
+async function inspect() {
+  const target = view.value.selected;
+  const token = ++inspection;
+  detailsFailed.value = false;
+  try {
+    const { document } = await $fetch(path, { retry: 0, timeout: 15000 });
+    if (token === inspection)
+      details.value = [...document.nodes, ...document.edges].find(
+        (item) => item.id === target,
+      )?.content;
+  } catch {
+    if (token === inspection) detailsFailed.value = true;
+  }
+}
+
+let pending: BoardBatch | undefined;
+let baseRevision = 0;
+let original = "";
+let saving: Promise<boolean> | undefined;
+let navigation = 0;
+let resolveLeave: ((allow: boolean) => void) | undefined;
+function dirty() {
+  const d = draft.value;
+  return (
+    !!pending ||
+    (!!d && (d.kind === "rename" ? d.name.trim() !== original : !!(d.label || d.explanation)))
+  );
+}
+function unload(event: BeforeUnloadEvent) {
+  if (dirty()) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+}
+onMounted(() => window.addEventListener("beforeunload", unload));
+onBeforeUnmount(() => {
+  window.removeEventListener("beforeunload", unload);
+  inspection++;
+  navigation++;
+  resolveLeave?.(false);
+});
+function decide(allow: boolean) {
+  waiting.value = false;
+  resolveLeave?.(allow);
+  resolveLeave = undefined;
+}
+async function canLeave(): Promise<boolean> {
+  const attempt = ++navigation;
+  // Only the most recent destination may resume after an outstanding receipt.
+  if (saving) return (await saving) && attempt === navigation;
+  if (!dirty()) return true;
+  if (pending) return false;
+  decide(false);
+  waiting.value = true;
+  return new Promise((resolve) => {
+    resolveLeave = resolve;
+  });
+}
+onBeforeRouteLeave(canLeave);
+onBeforeRouteUpdate(canLeave);
+async function signOut() {
+  if (await canLeave()) await logout();
+}
+function edit(kind: BoardDraft["kind"]) {
+  if (!scene.value || pending || draft.value) return;
+  status.value = "saved";
+  baseRevision = scene.value.revision;
+  original = scene.value.name;
+  draft.value = kind === "rename" ? { kind, name: original } : { kind, label: "", explanation: "" };
+}
+function cancel(leave = false) {
+  if (pending) return;
+  draft.value = undefined;
+  status.value = "saved";
+  decide(leave);
+}
+function save(position?: BoardPoint) {
+  const d = draft.value;
+  if (!d || pending) return;
+  if (d.kind === "rename") {
+    if (!d.name.trim()) return;
+    if (d.name.trim() === original) return cancel(true);
+    submit([{ op: "renameBoard", name: d.name.trim() }], baseRevision);
+  } else if (position && d.label.trim() && d.explanation.trim()) {
+    submit(
+      [
+        {
+          op: "addNode",
+          id: "n" + crypto.randomUUID(),
+          kind: "note",
+          ...position,
+          content: {
+            label: d.label.trim(),
+            explanation: d.explanation.trim(),
+            evidence: { kind: "editorial" },
+          },
+        },
+      ],
+      baseRevision,
+    );
+  }
+}
+function move(target: string, position: BoardPoint) {
+  if (!scene.value || pending || draft.value) return;
+  const node = scene.value.nodes.find((n) => n.id === target);
+  if (!node || (node.position.x === position.x && node.position.y === position.y)) return;
+  scene.value = {
+    ...scene.value,
+    nodes: scene.value.nodes.map((n) => (n.id === target ? { ...n, position } : n)),
+  };
+  view.value.selected = target;
+  submit([{ op: "moveNode", id: target, ...position }], scene.value.revision);
+}
+function submit(ops: BoardBatch["ops"], base: number) {
+  pending = { ops, baseRevision: base, requestId: crypto.randomUUID() };
+  retry();
+}
+
+// A lost POST reply must replay the original intent. A known receipt only needs another GET.
+let outcome: "saved" | "conflict" | "rejected" | undefined;
+function retry() {
+  if (!pending || saving) return;
+  const batch = pending;
+  status.value = "saving";
+  saving = commit(batch).finally(() => {
+    saving = undefined;
+  });
+}
+async function commit(batch: BoardBatch): Promise<boolean> {
+  if (!outcome) {
+    try {
+      await $fetch(`/api/boards/${id}/changes`, {
+        method: "POST",
+        body: batch,
+        retry: 0,
+        timeout: 15000,
+      });
+      outcome = "saved";
+    } catch (error) {
+      const response = (error as { response?: { status: number; _data?: { code?: string } } })
+        .response;
+      if (!response || response.status >= 500 || response.status === 408) {
+        status.value = "uncertain";
+        decide(false);
+        return false;
+      }
+      outcome = response._data?.code === "STALE" ? "conflict" : "rejected";
+    }
+  }
+  try {
+    const current = boardScene(await $fetch(path, { retry: 0, timeout: 15000 }));
+    scene.value = current;
+    const summary = list.items.find((item) => item.id === id);
+    if (summary) summary.name = current.name;
+    const first = batch.ops[0]!;
+    if (outcome === "saved") {
+      draft.value = undefined;
+      if (first.op === "addNode") view.value.selected = first.id;
+    } else {
+      baseRevision = current.revision;
+      original = current.name;
+    }
+    const ok = outcome === "saved";
+    status.value = outcome;
+    outcome = undefined;
+    pending = undefined;
+    decide(ok);
+    return ok;
+  } catch {
+    status.value = "refresh";
+    decide(false);
+    return false;
+  }
+}
+</script>
+<template>
+  <UiBoardWorkspace
+    v-if="scene && user"
+    v-model:draft="draft"
+    v-model:view="view"
+    :scene="scene"
+    :user="user"
+    :list="list"
+    :status="status"
+    :waiting="waiting"
+    :before-switch="canLeave"
+    :details="details"
+    :details-failed="detailsFailed"
+    @inspect="inspect"
+    @edit="edit"
+    @cancel="cancel"
+    @save="save"
+    @retry="retry"
+    @stay="decide(false)"
+    @move="move"
+    @load="load"
+    @logout="signOut"
+  />
+  <UiNotice v-else-if="error" tone="danger" :title="$t('boards.load')">
+    <template #actions
+      ><UiButton @click="refresh()">{{ $t("common.retry") }}</UiButton
+      ><UiButton to="/boards">{{ $t("boards.mine") }}</UiButton></template
+    >
+  </UiNotice>
+  <UiSkeletonList v-else />
+</template>
