@@ -1,10 +1,10 @@
 import { GlobalFonts, loadImage } from "@napi-rs/canvas";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, vi } from "vite-plus/test";
+import { describe, expect, onTestFinished, test, vi } from "vite-plus/test";
 import { ForbiddenCopyError } from "../src/copy.ts";
 import { drawBoard, POST_LABELS, type BoardCopy } from "../src/draw-board.ts";
 import { renderBoard } from "../src/node/board.ts";
@@ -124,17 +124,32 @@ test("the 9:16 Short cover keeps one subject and a two to four word hook", async
     expect(() => drawBoard(pen, { ...copy, lines }, { logo, portrait })).toThrow("2–4");
 });
 
-test("the CLI places an external cutout intact over separate artwork and protects both files", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "board-"));
-  const file = (name: string) => join(dir, name + ".png");
+describe("media CLI", () => {
   const cli = fileURLToPath(new URL("../src/media.ts", import.meta.url));
-  const run = (kind: string, out: string, ...args: string[]) =>
-    execFileSync(
+
+  function run(kind: string, out: string, args: string[], expectedError?: string) {
+    const timeout = 4_000;
+    const result = spawnSync(
       process.execPath,
       [cli, kind, "--lines", "Worker|быстрее?", "--out", out, ...args],
-      { stdio: "pipe" },
+      {
+        // Use the bundled faces without scanning the host's fonts on every CLI invocation.
+        env: { ...process.env, DISABLE_SYSTEM_FONTS_LOAD: "1" },
+        encoding: "utf8",
+        timeout,
+        killSignal: "SIGKILL",
+      },
     );
-  try {
+    if (result.error)
+      throw new Error(`media ${kind} failed (${timeout} ms deadline)`, { cause: result.error });
+    expect(result.status, result.stderr || result.signal || kind).toBe(expectedError ? 1 : 0);
+    if (expectedError) expect(result.stderr).toContain(expectedError);
+  }
+
+  function fixture() {
+    const dir = mkdtempSync(join(tmpdir(), "board-"));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const file = (name: string) => join(dir, name + ".png");
     const sample = createPen(880, 1088);
     sample.fillStyle = "#316891";
     sample.fillRect(40, 100, 800, 988);
@@ -142,10 +157,17 @@ test("the CLI places an external cutout intact over separate artwork and protect
     const original = sample.png();
     writeFileSync(file("portrait"), original);
     const args = ["--art", "worker", "--portrait", file("portrait")];
-    run("thumbnail", file("output"), ...args);
+    return { file, args, original, sample };
+  }
+
+  test("places an external cutout intact over separate artwork", async () => {
+    const { file, args, sample, original } = fixture();
+    run("thumbnail", file("output"), args);
+    expect(readFileSync(file("portrait")).equals(original)).toBe(true);
     const image = await loadImage(readFileSync(file("output")));
     expect([image.width, image.height]).toEqual([1280, 720]);
-    expect(readFileSync(file("output-360")).readUInt32BE(16)).toBe(360);
+    const phone = await loadImage(readFileSync(file("output-360")));
+    expect([phone.width, phone.height]).toEqual([360, 203]);
     const actual = createPen(1280, 720);
     actual.drawImage(image, 0, 0);
     const expected = createPen(1280, 720);
@@ -163,16 +185,32 @@ test("the CLI places an external cutout intact over separate artwork and protect
     expected.drawImage(art, 672, 64, 320, 320);
     expected.drawImage(sample.image(), 824, 176, 440, 544);
     expect(actual.rgba().equals(expected.rgba())).toBe(true);
-    expect(() => run("thumbnail", file("portrait"), ...args)).toThrow("EEXIST");
-    expect(readFileSync(file("portrait")).equals(original)).toBe(true);
-    expect(() => run("thumbnail", join(process.cwd(), "private.png"), ...args)).toThrow("outside");
-    expect(() => run("short", file("short"), ...args)).toThrow("No Shorts");
-    expect(() => run("dev-stream", file("dev"), "--label", "Поддержка", ...args)).toThrow(
-      "--label",
-    );
-    expect(() => run("public-video", file("post"), "--art", cli)).toThrow("outside");
     await expect(renderBoard(thumbnail, file("output"))).rejects.toThrow("transparent");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
+
+  test("refuses to overwrite the original portrait", () => {
+    const { file, args, original } = fixture();
+    run("thumbnail", file("portrait"), args, "EEXIST");
+    expect(readFileSync(file("portrait")).equals(original)).toBe(true);
+  });
+
+  test("keeps portrait renders outside the repository", () => {
+    const { args } = fixture();
+    run("thumbnail", join(process.cwd(), "private.png"), args, "outside");
+  });
+
+  test("rejects the unsupported short format", () => {
+    const { file, args } = fixture();
+    run("short", file("short"), args, "No Shorts");
+  });
+
+  test("rejects a custom label on a development stream", () => {
+    const { file, args } = fixture();
+    run("dev-stream", file("dev"), ["--label", "Поддержка", ...args], "--label");
+  });
+
+  test("rejects repository files as external artwork", () => {
+    const { file } = fixture();
+    run("public-video", file("post"), ["--art", cli], "outside");
+  });
 });
