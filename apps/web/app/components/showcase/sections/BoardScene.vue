@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import type { BoardItem, BoardLink } from "../../../ui-types/board-scene";
 
+const screens = [
+  {
+    screen: "board-list",
+    component: "UiBoardList",
+    note: "Create a Board or open a private draft.",
+  },
+  {
+    screen: "board-workspace",
+    component: "UiBoardWorkspace",
+    note: "Follow connections and move cards on a Board.",
+  },
+];
 const nodes = ref<BoardItem[]>([
   {
     id: "goal",
@@ -140,7 +152,6 @@ function move(id: string, position: BoardItem["position"]) {
   const node = nodes.value.find((item) => item.id === id);
   if (node) node.position = position;
 }
-const clean = ref(false);
 const added = ref(false);
 function add() {
   added.value = true;
@@ -189,7 +200,7 @@ function add() {
 }
 </script>
 <template>
-  <ShowcaseSection id="board-scene" title="Board canvas" :index="17">
+  <ShowcaseSection id="board-scene" :screens="screens" title="Board canvas" :index="17">
     <template #lead
       >Follow an explanation across sources, a decision and a return path. Select a shape or a line
       to read its explanation. Drag a shape or focus it and press Shift with an arrow key.</template
@@ -202,22 +213,18 @@ function add() {
     >
       <div>
         <UiButton icon="plus" :disabled="added" @click="add">Add branch</UiButton>
-        <UiButton :icon="clean ? 'eye' : 'eye-off'" variant="ghost" @click="clean = !clean">{{
-          clean ? "Show controls" : "Hide controls"
-        }}</UiButton>
       </div>
       <UiBoardCanvas
         label="From a request to a Lesson"
         :nodes="nodes"
         :edges="edges"
         :selected="selected"
-        :clean="clean"
         :active-path="['scope', 'read', 'verify']"
         @move="move"
         @select="selected = $event"
       />
       <UiNotice
-        v-if="detail && !clean"
+        v-if="detail"
         :title="detail.label"
         :icon="
           detail.evidence.kind === 'instruction'

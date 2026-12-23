@@ -312,6 +312,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
   // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
   // components page lists the component with a link to that screen instead.
   const screens: Record<string, string> = {
+    UiBoardList: "board-list",
+    UiBoardWorkspace: "board-workspace",
     UiTrackReset: "track-reset",
     UiAuthorAnalytics: "analytics",
     UiLearnerAnalytics: "analytics",
@@ -357,6 +359,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackProgramme: "UiTrackOverview",
     UiTrackPracticeRows: "UiTrackPractice",
     UiTrackTrace: "UiTrackMap",
+    UiBoardInspector: "UiBoardWorkspace",
     UiBoardNode: "UiBoardCanvas",
     UiBoardEdge: "UiBoardCanvas",
     // The column of Blocks with the parts list beside it.
@@ -496,6 +499,8 @@ test.each([
   ["u/[login]/[slug]/lessons/[lessonId]", "site"],
   ["settings/connect", "app"],
   ["index", "site"],
+  ["boards/index", "app"],
+  ["boards/[id]", "focus"],
   ["dashboard", "app"],
   ["flags", "app"],
   ["progress", "app"],

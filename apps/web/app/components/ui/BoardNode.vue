@@ -1,32 +1,126 @@
 <script setup lang="ts">
-import type { BoardItem } from "../../ui-types/board-scene";
-defineProps<{ item: BoardItem; selected?: boolean; active?: boolean }>();
+import type { IconName } from "../../ui-types/icons";
+import type { BoardItem, BoardShape } from "../../ui-types/board-scene";
+const props = defineProps<{
+  item: BoardItem;
+  shape?: BoardShape;
+  quiet?: boolean;
+  selected?: boolean;
+  active?: boolean;
+}>();
 defineEmits<{ select: [] }>();
+// An authored first line can be a short caption. Selection and step focus
+// always show the complete explanation, including subsequent paragraphs.
+const caption = computed(() => props.item.content.explanation.split(/\r?\n/, 1)[0]);
+const symbols: Record<string, IconName> = {
+  goal: "goal",
+  plan: "track",
+  folder: "search",
+  pages: "lesson",
+  list: "list",
+  review: "eye-off",
+  assessment: "scale",
+  decision: "quiz",
+  outcome: "check",
+  repair: "review",
+  parallel: "globe",
+  conditional: "exercise",
+  example: "terminal",
+  heading: "comment",
+};
 </script>
 <template>
   <button
     type="button"
     class="s-board-node"
-    :class="['is-' + item.kind, { 'is-selected': selected, 'is-active': active }]"
+    :class="[
+      'is-' + item.kind,
+      shape && 'as-' + shape.role,
+      {
+        'is-selected': selected,
+        'is-active': active,
+        'is-quiet': quiet,
+        'is-workspace': shape,
+      },
+    ]"
     :aria-pressed="!!selected"
     :title="item.content.label"
     @click="$emit('select')"
   >
-    <UiIcon v-if="item.kind === 'question'" name="help" :size="32" />
-    <UiIcon v-else-if="item.kind === 'outcome'" name="check" :size="27" />
-    <span class="s-board-node__copy">
-      <span class="s-board-node__kind">
-        <template v-if="item.content.evidence.kind === 'instruction'"
-          ><UiIcon name="lesson" />{{ $t("boardScene.instruction") }}</template
-        >
-        <template v-else-if="item.content.evidence.kind === 'observation'"
-          ><UiIcon name="code" />{{ $t("boardScene.observation") }}</template
-        >
-        <template v-else><UiIcon name="exercise" />{{ $t("boardScene.editorial") }}</template>
+    <template v-if="shape">
+      <!-- Paper silhouettes share the footprint used to attach connections. -->
+      <svg
+        v-if="shape.role === 'folder'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        viewBox="0 0 244 126"
+      >
+        <path
+          class="s-board-node__tab"
+          d="M1 22V7Q1 -6 15 -6H77Q84 -6 89 0L102 13H229Q243 13 243 28V104H1Z"
+        />
+        <rect x="1" y="12" width="242" height="114" rx="14" />
+      </svg>
+      <svg
+        v-else-if="shape.role === 'list'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        viewBox="0 0 224 132"
+      >
+        <path d="M15 1H209Q223 1 223 15V118C151 94 77 154 1 119V15Q1 1 15 1Z" />
+      </svg>
+      <svg
+        v-else-if="shape.role === 'decision'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        viewBox="0 0 206 132"
+      >
+        <path
+          d="M31 1H175Q182 1 185 9L204 59Q207 66 204 73L185 123Q182 131 175 131H31Q24 131 21 123L2 73Q-1 66 2 59L21 9Q24 1 31 1Z"
+        />
+      </svg>
+      <span
+        v-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
+        class="s-board-node__caption"
+      >
+        <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
+        {{ shape.caption ?? caption }}
       </span>
-      <strong>{{ item.content.label }}</strong>
-    </span>
-    <span class="s-sr">{{ item.content.explanation }}</span>
+      <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
+        <UiIcon
+          :name="symbols[shape.role]!"
+          :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
+        />
+      </span>
+      <span class="s-board-node__copy">
+        <strong>{{ item.content.label }}</strong>
+        <span
+          v-if="shape.role !== 'heading' && shape.role !== 'example'"
+          class="s-board-node__sub"
+          >{{ caption }}</span
+        >
+        <span v-else-if="shape.role === 'example'" class="s-board-node__action"
+          >{{ $t("boards.details") }} <UiIcon name="arrow-right"
+        /></span>
+      </span>
+    </template>
+    <template v-else>
+      <UiIcon v-if="item.kind === 'question'" name="help" :size="32" />
+      <UiIcon v-else-if="item.kind === 'outcome'" name="check" :size="27" />
+      <span class="s-board-node__copy">
+        <span class="s-board-node__kind">
+          <template v-if="item.content.evidence.kind === 'instruction'"
+            ><UiIcon name="lesson" />{{ $t("boardScene.instruction") }}</template
+          >
+          <template v-else-if="item.content.evidence.kind === 'observation'"
+            ><UiIcon name="code" />{{ $t("boardScene.observation") }}</template
+          >
+          <template v-else><UiIcon name="exercise" />{{ $t("boardScene.editorial") }}</template>
+        </span>
+        <strong>{{ item.content.label }}</strong>
+      </span>
+      <span class="s-sr">{{ item.content.explanation }}</span>
+    </template>
   </button>
 </template>
 <style scoped>
@@ -63,7 +157,8 @@ defineEmits<{ select: [] }>();
   box-shadow: var(--s-shadow-contact);
   z-index: -1;
 }
-.s-board-node:not(.is-note)::before {
+.s-board-node:not(.is-note, .is-workspace)::before,
+.is-workspace:not(.as-heading, .as-note, .as-list, .as-folder, .as-decision)::before {
   content: "";
 }
 .s-board-node__copy {
@@ -89,7 +184,7 @@ defineEmits<{ select: [] }>();
   letter-spacing: -0.03em;
   text-wrap: balance;
 }
-.s-board-node.is-question {
+.s-board-node.is-question:not(.is-workspace) {
   --accent: var(--s-on-solid);
   --paper: var(--s-solid);
   --rule: transparent;
@@ -101,16 +196,16 @@ defineEmits<{ select: [] }>();
 .is-question .s-board-node__kind {
   justify-content: start;
 }
-.s-board-node.is-source {
+.s-board-node.is-source:not(.is-workspace) {
   --accent: var(--s-blue);
   --paper: color-mix(in srgb, var(--s-blue) 5%, var(--s-raised));
   --rule: color-mix(in srgb, var(--s-blue) 46%, var(--s-raised));
   padding-top: var(--s-6);
 }
-.s-board-node.is-source::before {
+.s-board-node.is-source:not(.is-workspace)::before {
   top: var(--s-3);
 }
-.s-board-node.is-source::after {
+.s-board-node.is-source:not(.is-workspace)::after {
   content: "";
   bottom: 50%;
   right: 52%;
@@ -118,12 +213,12 @@ defineEmits<{ select: [] }>();
   z-index: -2;
   clip-path: polygon(0 0, 72% 0, 90% 26%, 100% 100%, 0 100%);
 }
-.s-board-node.is-finding {
+.s-board-node.is-finding:not(.is-workspace) {
   --accent: var(--s-leaf);
   padding-top: var(--s-5);
   padding-inline-end: var(--s-5);
 }
-.s-board-node.is-finding::before {
+.s-board-node.is-finding:not(.is-workspace)::before {
   top: var(--s-2);
   right: var(--s-2);
   box-shadow:
@@ -133,26 +228,26 @@ defineEmits<{ select: [] }>();
     7px -7px var(--paper),
     8px -8px var(--rule);
 }
-.s-board-node.is-decision {
+.s-board-node.is-decision:not(.is-workspace) {
   --accent: var(--s-ochre);
   --rule: var(--accent);
   --paper: var(--s-warning);
   padding-inline: var(--s-6);
 }
-.s-board-node.is-decision::before,
-.s-board-node.is-decision::after {
+.s-board-node.is-decision:not(.is-workspace)::before,
+.s-board-node.is-decision:not(.is-workspace)::after {
   clip-path: polygon(0 50%, 9% 0, 91% 0, 100% 50%, 91% 100%, 9% 100%);
   border: none;
   border-radius: 0;
 }
-.s-board-node.is-decision::before {
+.s-board-node.is-decision:not(.is-workspace)::before {
   background: var(--rule);
 }
-.s-board-node.is-decision::after {
+.s-board-node.is-decision:not(.is-workspace)::after {
   content: "";
   inset: 2px;
 }
-.s-board-node.is-outcome {
+.s-board-node.is-outcome:not(.is-workspace) {
   --paper: var(--s-success);
   --rule: var(--s-sage);
   --accent: var(--s-sage);
@@ -160,14 +255,14 @@ defineEmits<{ select: [] }>();
   color: var(--accent);
   padding-inline: var(--s-5);
 }
-.s-board-node.is-outcome strong {
+.s-board-node.is-outcome:not(.is-workspace) strong {
   color: var(--s-ink);
 }
-.s-board-node.is-note {
+.s-board-node.is-note:not(.is-workspace) {
   --accent: var(--s-plum);
   border-radius: var(--s-radius-sm);
 }
-.s-board-node.is-note strong {
+.s-board-node.is-note:not(.is-workspace) strong {
   font-weight: 500;
   font-style: italic;
 }
@@ -183,5 +278,252 @@ defineEmits<{ select: [] }>();
 .s-board-node:focus-visible {
   outline: 3px solid var(--s-stone);
   outline-offset: 6px;
+}
+
+.is-workspace {
+  --s-board-title: 24px;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 16px;
+}
+.is-workspace::before {
+  border-width: 1.35px;
+  box-shadow: var(--s-shadow-lift);
+}
+.is-quiet:not(:focus-visible, :hover, .is-selected) {
+  opacity: 0.6;
+}
+.is-workspace strong {
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.032em;
+}
+.is-workspace .s-board-node__copy {
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.s-board-node__sub {
+  color: var(--s-muted);
+  font: 445 16px/1.32 var(--s-font-read);
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-board-node__symbol {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.s-board-node__caption,
+.s-board-node__action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font: 560 12px/1.4 var(--s-font-mono);
+  letter-spacing: 0.024em;
+  max-width: 100%;
+  max-height: 2.8em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.s-board-node__caption {
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+.as-heading,
+.as-example,
+.as-note {
+  text-align: left;
+  align-items: flex-start;
+}
+.as-heading {
+  --s-board-title: 39px;
+  --accent: var(--s-copper);
+  justify-content: flex-start;
+  border-radius: 0;
+  gap: 8px;
+  padding: 0;
+}
+.as-heading .s-board-node__caption {
+  font-size: 13px;
+  letter-spacing: 0.055em;
+}
+.as-heading strong {
+  font-weight: 640;
+  line-height: 1.25;
+  letter-spacing: -0.036em;
+  -webkit-line-clamp: 1;
+}
+@media (width <= 44rem) {
+  .as-heading {
+    width: min(100%, 100vw);
+    --s-board-title: 28px;
+  }
+  .as-heading strong {
+    -webkit-line-clamp: 2;
+  }
+}
+.as-note {
+  --s-board-title: 23px;
+}
+.as-note strong {
+  font-weight: 550;
+  font-style: italic;
+  line-height: 1.35;
+  letter-spacing: -0.026em;
+}
+.as-note .s-board-node__sub {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.as-goal,
+.as-outcome,
+.as-repair,
+.as-parallel {
+  border-radius: var(--s-radius-pill);
+}
+.as-goal {
+  --paper: var(--s-selected);
+  --accent: var(--s-copper);
+}
+.as-outcome {
+  --paper: var(--s-success);
+  --accent: var(--s-sage);
+}
+.as-goal::before,
+.as-outcome::before {
+  border: 2px solid var(--accent);
+}
+.as-outcome .s-board-node__symbol {
+  width: 30px;
+  height: 30px;
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: 50%;
+}
+.as-folder,
+.as-conditional {
+  --accent: var(--s-blue);
+}
+.as-folder {
+  padding-top: 10px;
+}
+.s-board-node__face {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--paper);
+  stroke: var(--rule);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 5px 5px color-mix(in srgb, var(--s-ink) 7%, transparent));
+}
+.s-board-node__tab {
+  fill: color-mix(in srgb, var(--s-blue) 19%, var(--s-raised));
+  stroke: color-mix(in srgb, var(--s-blue) 35%, var(--s-raised));
+}
+.as-pages::before {
+  box-shadow:
+    var(--s-shadow-lift),
+    5px -5px var(--paper),
+    6px -6px var(--rule),
+    11px -11px var(--paper),
+    12px -12px var(--rule);
+}
+.as-conditional::before {
+  border: 1.65px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--s-raised));
+  box-shadow: var(--s-shadow-contact);
+}
+.as-parallel {
+  --accent: var(--s-plum);
+}
+.as-parallel::before {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--s-raised));
+  background: color-mix(in srgb, var(--accent) 6%, var(--s-raised));
+  box-shadow: var(--s-shadow-contact);
+}
+.as-list,
+.as-review,
+.as-assessment,
+.as-repair {
+  --s-board-title: 22px;
+}
+.as-list {
+  padding-bottom: 6px;
+}
+.as-review,
+.as-assessment {
+  --accent: var(--s-leaf);
+}
+.as-decision {
+  --paper: var(--s-selected);
+  --rule: var(--s-stone);
+  padding-inline: 18px;
+}
+.as-repair {
+  --accent: var(--s-oxide);
+  --paper: var(--s-error);
+  --rule: var(--accent);
+  gap: 5px;
+}
+.as-repair strong {
+  color: var(--accent);
+}
+.as-repair .s-board-node__copy {
+  gap: 5px;
+}
+.as-repair::before {
+  box-shadow: none;
+}
+.as-example {
+  --accent: var(--s-ochre);
+  --paper: var(--s-warning);
+  --s-board-title: 21px;
+  padding: 16px 21px;
+  gap: 9px;
+  border-radius: 6px;
+}
+.as-example::before {
+  box-shadow: none;
+  border: none;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 25px), calc(100% - 25px) 100%, 0 100%);
+}
+.as-example::after {
+  content: "";
+  inset: auto 0 0 auto;
+  width: 25px;
+  height: 25px;
+  border: 0;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--s-gold) 25%, var(--s-warning));
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  border-radius: 5px 0 0;
+}
+.as-example strong {
+  font-weight: 560;
+  line-height: 1.3;
+  letter-spacing: -0.023em;
+  -webkit-line-clamp: 3;
+}
+.s-board-node__action {
+  font-weight: 510;
+  letter-spacing: normal;
+}
+.is-workspace:hover:not(.is-selected) {
+  outline-color: var(--s-stone);
+}
+.is-workspace.is-selected {
+  outline: 2.5px solid var(--s-copper);
+  outline-offset: 5px;
 }
 </style>

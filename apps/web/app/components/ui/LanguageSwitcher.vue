@@ -10,6 +10,8 @@ const props = withDefaults(
     variant?: "menu" | "inline";
     /** Icon only, for the narrow navigation rail. */
     compact?: boolean;
+    /** A menu can wait for a pending save before navigating or remembering a preference. */
+    beforeSwitch?: () => Promise<boolean>;
     /** Visible Languages of a public page. When set, these replace the interface languages. */
     languages?: { code: string; to: string; locale: "en" | "ru" }[];
     /** The language this page is reading, when `languages` is set. */
@@ -38,6 +40,13 @@ const options = computed(() =>
       })),
 );
 const active = computed(() => props.current ?? locale.value);
+const router = useRouter();
+async function selectLanguage(code: string) {
+  if (!props.beforeSwitch) return remember(code);
+  const option = options.value.find((item) => item.code === code);
+  if (!option || code === active.value || !(await props.beforeSwitch())) return;
+  if (!(await router.push(option.to))) remember(code);
+}
 function remember(code: string) {
   if (code === "en" || code === "ru") preference.value = code;
 }
@@ -68,12 +77,12 @@ function remember(code: string) {
       options.map((o) => ({
         id: o.code,
         label: o.name,
-        to: o.to,
+        to: beforeSwitch ? undefined : o.to,
         locale: o.locale,
         hint: o.code === active ? $t('nav.current') : o.code,
       }))
     "
-    @select="remember"
+    @select="selectLanguage"
   >
     <button
       type="button"

@@ -65,6 +65,7 @@
       <div class="skeleton"><UiSkeleton :lines="3" /></div>
       <UiAvatar name="Alice Petrova" /><UiAvatar name="hmbanan666" :size="36" />
       <UiAvatar name="Startodel" src="/brand/icon-maskable.svg" :size="36" />
+      <UiAvatar name="Alice Petrova" :size="40" round />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

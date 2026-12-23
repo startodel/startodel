@@ -3,6 +3,7 @@ import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav"
 withDefaults(
   defineProps<{
     items: NavItem[];
+    boards?: NavItem;
     current?: string;
     tracks?: NavTrack[];
     currentTrack?: string;
@@ -61,7 +62,7 @@ async function setCollapsed(value: boolean) {
         :collapsed="collapsed"
         @update:collapsed="setCollapsed"
         class="s-shell__rail"
-        :items="items"
+        :items="boards ? [...items, boards] : items"
         :current="current"
         :tracks="tracks"
         :current-track="currentTrack"
@@ -72,7 +73,14 @@ async function setCollapsed(value: boolean) {
         <template #foot><slot name="rail-foot" /></template>
       </UiNavRail>
       <div class="s-shell__column">
-        <UiTopBar :crumbs="crumbs" :user="user" :home="home" @logout="$emit('logout')">
+        <UiTopBar
+          :boards="boards"
+          :current="current"
+          :crumbs="crumbs"
+          :user="user"
+          :home="home"
+          @logout="$emit('logout')"
+        >
           <template v-if="tracks?.length" #navigation>
             <UiModal v-model:open="panelOpen" size="nav" :title="$t('nav.tracks')">
               <template #trigger>
@@ -132,7 +140,7 @@ async function setCollapsed(value: boolean) {
   color: var(--s-stone);
   font-size: var(--s-text-sm);
 }
-@container s-shell (width < 23rem) {
+@container s-shell (width < 29rem) {
   .s-shell__programme span {
     display: none;
   }

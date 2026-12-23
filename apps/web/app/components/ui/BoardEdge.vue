@@ -4,6 +4,10 @@ const props = defineProps<{
   edge: BoardLink;
   route: BoardRoute;
   active?: boolean;
+  workspace?: boolean;
+  quiet?: boolean;
+  origin?: string;
+  destination?: string;
   selected?: boolean;
 }>();
 defineEmits<{ select: [] }>();
@@ -21,13 +25,25 @@ const label = computed(() => {
     conditional: t("boardScene.conditional"),
     repair: t("boardScene.repair"),
   }[relation];
-  return [content.label, type, kind, content.explanation].join(". ");
+  return [content.label, type, props.workspace ? undefined : kind, content.explanation]
+    .filter(Boolean)
+    .join(". ");
 });
 </script>
 <template>
   <g
     class="s-board-edge"
-    :class="['is-' + edge.kind, { 'is-active': active, 'is-selected': selected }]"
+    :class="[
+      'is-' + edge.kind,
+      {
+        'is-active': active,
+        'is-selected': selected,
+        'is-workspace': workspace,
+        'is-quiet': quiet,
+        'is-example': destination === 'example',
+        'is-pass': destination === 'outcome',
+      },
+    ]"
     role="button"
     tabindex="0"
     :aria-pressed="!!selected"
@@ -42,20 +58,47 @@ const label = computed(() => {
     <path v-if="edge.kind === 'parallel'" class="s-board-edge__gap" :d="route.path" />
     <g :transform="`translate(${route.start.x} ${route.start.y})`">
       <rect
-        v-if="edge.content.evidence.kind === 'instruction'"
+        v-if="!workspace && edge.content.evidence.kind === 'instruction'"
         x="-3"
         y="-3"
         width="6"
         height="6"
         rx="1"
       />
-      <path v-else-if="edge.content.evidence.kind === 'observation'" d="M0 -4L4 0L0 4L-4 0Z" />
+      <path
+        v-else-if="!workspace && edge.content.evidence.kind === 'observation'"
+        d="M0 -4L4 0L0 4L-4 0Z"
+      />
       <circle v-else r="3.5" />
     </g>
     <path
+      v-if="destination !== 'example'"
       :transform="`translate(${route.end.x} ${route.end.y}) rotate(${route.angle})`"
       d="M-10 -5L-2 0L-10 5"
     />
+    <text
+      v-if="
+        destination === 'outcome' &&
+        route.start.y === route.end.y &&
+        Math.abs(route.end.x - route.start.x) > Math.max(142, edge.content.label.length * 11)
+      "
+      text-anchor="middle"
+      :x="(route.start.x + route.end.x) / 2"
+      :y="route.start.y - 16"
+      >{{ edge.content.label }}</text
+    >
+    <text
+      v-else-if="
+        workspace &&
+        edge.kind === 'repair' &&
+        edge.content.label.length <= 14 &&
+        Math.abs(route.start.y - route.end.y) > 62 &&
+        origin === 'decision'
+      "
+      :x="route.start.x + 13"
+      :y="route.start.y + 42"
+      >{{ edge.content.label }}</text
+    >
   </g>
 </template>
 <style scoped>
@@ -120,5 +163,30 @@ const label = computed(() => {
   .s-board-edge__line {
     transition: stroke-width var(--s-dur-1) var(--s-ease);
   }
+}
+.is-workspace {
+  --weight: 2.25;
+}
+.is-workspace.is-quiet:not(:hover, :focus-visible, .is-selected) {
+  opacity: 0.26;
+}
+.is-workspace.is-repair .s-board-edge__line {
+  stroke-dasharray: none;
+}
+.is-workspace.is-example {
+  color: var(--s-ochre);
+}
+.is-example .s-board-edge__line {
+  stroke-dasharray: 0.1 7;
+  stroke-width: 3;
+}
+.is-workspace.is-pass {
+  color: var(--s-sage);
+}
+.s-board-edge text {
+  font: 500 13px var(--s-font-mono);
+  fill: currentColor;
+  stroke: none;
+  pointer-events: all;
 }
 </style>

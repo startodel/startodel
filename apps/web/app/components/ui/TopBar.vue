@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "../../ui-types/nav";
+import type { LinkTarget, NavItem, NavUser } from "../../ui-types/nav";
 defineEmits<{ logout: [] }>();
 withDefaults(
   defineProps<{
     crumbs?: { label: string; to?: LinkTarget }[];
     user?: NavUser;
+    boards?: NavItem;
+    current?: string;
     home?: LinkTarget;
   }>(),
   { home: "/dashboard" },
@@ -16,6 +18,16 @@ withDefaults(
       <UiLogo variant="mark" :size="22" />
     </NuxtLinkLocale>
     <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
+    <div v-if="boards" class="s-topbar__boards">
+      <UiTooltip :text="boards.label">
+        <NuxtLinkLocale
+          :to="boards.to"
+          :aria-label="boards.label"
+          :aria-current="boards.id === current ? 'page' : undefined"
+          ><UiIcon :name="boards.icon" :size="20"
+        /></NuxtLinkLocale>
+      </UiTooltip>
+    </div>
     <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
     <div class="s-topbar__actions">
       <div class="s-topbar__lang"><UiLanguageSwitcher /></div>
@@ -43,6 +55,7 @@ withDefaults(
   background: color-mix(in srgb, var(--s-bg) 92%, transparent);
   backdrop-filter: blur(6px);
 }
+.s-topbar__boards,
 .s-topbar__home,
 .s-topbar__navigation,
 .s-topbar__user {
@@ -74,6 +87,20 @@ withDefaults(
   .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
     display: none;
   }
+  .s-topbar__boards,
+  .s-topbar__boards a {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: none;
+    color: var(--s-stone);
+    border-radius: var(--s-radius-sm);
+  }
+  .s-topbar__boards a[aria-current] {
+    background: var(--s-selected);
+    color: var(--s-copper);
+  }
   .s-topbar__home,
   .s-topbar__navigation,
   .s-topbar__user {
@@ -88,6 +115,9 @@ withDefaults(
   }
 }
 @container s-shell (width < 32rem) {
+  .s-topbar__boards + .s-topbar__crumbs {
+    display: none;
+  }
   /* The home mark still links to the Dashboard beside a page action. */
   .s-topbar__crumbs:has(+ .s-topbar__actions > :is(.s-button, .s-segmented)) {
     display: none;

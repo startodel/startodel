@@ -32,6 +32,7 @@ const signInPages = new Set([
   "tracks",
   "lessons",
   "topics",
+  "boards",
   "grills",
   "reviews",
   "progress",

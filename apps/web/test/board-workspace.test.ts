@@ -1,0 +1,101 @@
+import { expect, test } from "vite-plus/test";
+import { boardShapes, boardRoute, boardRoutes } from "../app/ui-types/board-scene";
+import { boardScene, notePosition } from "../app/ui-types/board-workspace";
+
+test("the Board projection keeps stable IDs and display data without Owner-only fields", () => {
+  const content = {
+    label: "Original",
+    explanation: "Текст",
+    presenterNote: "private",
+    evidence: {
+      kind: "instruction",
+      source: { kind: "web", url: "https://example.org/private", date: "2026-01-02" },
+    },
+  } as const;
+  const position = { x: -12, y: 14, manual: true, changed: 2 };
+  const scene = boardScene({
+    id: "board",
+    name: "Draft",
+    revision: 2,
+    document: {
+      v: 1,
+      nodes: [
+        { id: "start", kind: "question", position, content, created: 1 },
+        { id: "answer", kind: "outcome", position: { ...position, x: 300 }, content, created: 1 },
+      ],
+      edges: [{ id: "next", kind: "sequence", from: "start", to: "answer", content, created: 1 }],
+      focusSteps: [{ id: "one", label: "Step", targetId: "next", created: 2 }],
+    },
+  });
+  expect(JSON.stringify(scene)).not.toMatch(/private|presenterNote|source|changed|manual/);
+  expect(scene.steps).toEqual([{ id: "one", label: "Step", targetId: "next" }]);
+  expect(scene.nodes[0]?.position).toEqual({ x: -12, y: 14 });
+  expect(scene.edges[0]?.content).toEqual({
+    label: "Original",
+    explanation: "Текст",
+    evidence: { kind: "instruction" },
+  });
+  const centre = { x: 102, y: 68 };
+  expect(notePosition([], centre)).toEqual({ x: -12, y: 14 });
+  expect(notePosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
+  expect(notePosition([], { x: 100000, y: 100000 })).toBeUndefined();
+});
+
+test("owner layouts distinguish free questions and reserve their full world footprint", () => {
+  const content = {
+    label: "Any title",
+    explanation: "Any caption",
+    evidence: { kind: "editorial" as const },
+  };
+  const question = { id: "opaque", kind: "question" as const, position: { x: 0, y: 0 }, content };
+  const note = { id: "x", kind: "note" as const, position: { x: 430, y: 310 }, content };
+  const nodes = [question, note];
+  const edge = { id: "path", from: question.id, to: note.id, kind: "parallel" as const, content };
+  const free = boardShapes(nodes, []);
+  expect(free.get(question.id)?.role).toBe("heading");
+  const point = notePosition([question], { x: 530, y: 55 })!;
+  expect(point.x >= free.get(question.id)!.width || point.y >= 96 || point.y + 108 <= 0).toBe(true);
+  const connected = boardShapes(nodes, [edge]);
+  expect(connected.get(question.id)?.role).toBe("goal");
+  expect(connected.get(note.id)).toMatchObject({ role: "parallel", caption: edge.content.label });
+  expect(question.position).toEqual({ x: 0, y: 0 });
+});
+
+test("connections meet the edges of different card silhouettes and separate a returning branch", () => {
+  const start = { x: 400, y: 550, width: 206, height: 132 };
+  const end = { x: 140, y: 558, width: 214, height: 116 };
+  const pass = boardRoute(start, end, [start, end]);
+  expect(pass.start).toEqual({ x: 400, y: 616 });
+  expect(pass.end).toEqual({ x: 354, y: 616 });
+  const fix = { x: 660, y: 760, width: 246, height: 102 };
+  const loop = boardRoutes(
+    [
+      { id: "done", from: "review", to: "pass", kind: "sequence" },
+      { id: "loop", from: "review", to: "fix", kind: "repair" },
+    ],
+    new Map([
+      ["review", start],
+      ["pass", end],
+      ["fix", fix],
+    ]),
+  );
+  expect(loop.get("loop")!.start.y).toBe(start.y + start.height);
+  expect(loop.get("loop")!.end.x).toBe(fix.x);
+  const positions = new Map([
+    ["a", { x: 354, y: 136, width: 246, height: 140 }],
+    ["b", { x: 353, y: 361, width: 248, height: 112 }],
+    ["c", { x: 683, y: 140, width: 248, height: 132 }],
+    ["d", { x: 683, y: 361, width: 248, height: 112 }],
+  ]);
+  const paths = boardRoutes(
+    [
+      { id: "direct", from: "a", to: "c", kind: "sequence" },
+      { id: "return", from: "b", to: "c", kind: "conditional" },
+    ],
+    positions,
+  );
+  expect(paths.get("direct")!.end.x).toBe(683);
+  expect(paths.get("return")!.start).toEqual({ x: 601, y: 417 });
+  expect(paths.get("return")!.end.y).toBe(272);
+  expect(paths.get("return")!.end.x).toBeLessThan(807);
+});
