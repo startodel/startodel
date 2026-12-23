@@ -6,6 +6,7 @@ import {
   LessonBlockUpdates,
   type LessonBlocks,
   LessonTermInputs,
+  LessonTerms,
   MasteryLevel,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -18,6 +19,7 @@ import {
   TopicSlug,
   TopicObjectives,
   TrackLanguage,
+  TranslationLanguage,
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
@@ -414,6 +416,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     return {
       ...card,
       ...("diagnostics" in row && { diagnostics: row.diagnostics }),
+      ...("pair" in row && { pair: row.pair }),
       ...(options.results ? { results: results ?? [] } : {}),
       ...(options.dryRun ? { dryRun: true, codeBlockCount: metrics.codeBlocks } : {}),
       ...(options.dryRun && textCharsBefore !== undefined
@@ -544,19 +547,33 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Update by lessonId or id. Use expectedRevision to reject stale edits and dryRun to preview. ${lessonDiagnostics} Supplying blocks or terms replaces that list: retain existing ids. Use edit_lesson_blocks for a partial edit. Pass language for a Translation with original ids, structure and option order. ${lessonWriting}`,
+    `Update by lessonId or id. Use expectedRevision to reject stale edits and dryRun to preview. ${lessonDiagnostics} Supplying blocks or terms replaces that list: retain existing ids. Use edit_lesson_blocks for a partial edit. Pass language for a Translation with original ids, structure and option order. To save both together, omit language or set it to the Original Language. Supply expectedRevision, original edits with explicit ids and a complete translation (language, title, blocks, summary and terms where present) for the proposed original. Preview with dryRun true. pair reports the proposed revision, sourceHash, Translation language, sourceRevision, status, translationHash and changedQuestions with zero-based questionIndex, beforeHash, afterHash and affectedAnswers. Apply with the same expectedRevision and translation.expectedHash set to pair.previousHash. A stale guard rejects both edits. ${lessonWriting}`,
     lessonLookup.safeExtend({
       ...lesson.partial().shape,
       blocks: LessonBlockUpdates.optional(),
+      translation: z
+        .strictObject({
+          language: TranslationLanguage,
+          title,
+          summary,
+          blocks: LessonBlockUpdates,
+          terms: LessonTerms.optional(),
+          expectedHash: z
+            .string()
+            .regex(/^[0-9a-f]{64}$/)
+            .optional(),
+        })
+        .optional(),
       expectedRevision,
       dryRun: z.boolean().optional(),
       language: TrackLanguage.optional(),
     }),
-    async ({ lessonId, id, language, expectedRevision, dryRun, ...patch }) => {
+    async ({ lessonId, id, language, expectedRevision, dryRun, translation, ...patch }) => {
       const row = await data.updateLesson(lessonId ?? id!, patch, language, {
         expectedRevision,
         dryRun,
         diagnostics: dryRun,
+        translation,
       });
       if (row && dryRun) return publishLesson(row, { dryRun, blockIds: true });
       if (row) return writtenLesson(row);
@@ -566,12 +583,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, including Code Block prediction prompts and authored Question Variants, before teaching or editing it. Other reads omit hidden tests, hidden Checks, onFail, hints, rubrics and solutions. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing. quizTranslationFallbacks identifies translated questions or variants that use original wording after a source mismatch, by blockId, questionIndex and optional variantIndex.",
+    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, including Code Block prediction prompts and authored Question Variants, before teaching or editing it. Other reads omit hidden tests, hidden Checks, onFail, hints, rubrics and solutions. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing. For the Owner, a Translation read also returns translationHash for translation.expectedHash on a paired update_lesson, including when missing. quizTranslationFallbacks identifies translated questions or variants that use original wording after a source mismatch, by blockId, questionIndex and optional variantIndex.",
     lessonLookup.safeExtend({ language: TrackLanguage.optional() }),
     async ({ lessonId, id, language }) => {
-      const row = await data.getLesson(lessonId ?? id!);
+      const row = await data.getPresentedLesson(lessonId ?? id!, language);
       if (!row) return;
-      return lessonLink(await data.presentLesson(row, language), true);
+      return lessonLink(row, true);
     },
     { readOnlyHint: true },
     lessonResult,

@@ -1066,6 +1066,33 @@ function textStatus(
   return { language, status, ...(missingFields.length && { missingFields }) };
 }
 
+export function lessonLanguageStatus(
+  lesson: Omit<TranslationReportTopic["lessons"][number], "translations">,
+  language: string,
+  row?: LessonTextTranslation,
+): LessonLanguageStatus {
+  const { status, missingFields = [] } = textStatus(
+    language,
+    lesson.language,
+    lesson.revision,
+    row,
+    {
+      title: [lesson.title, row?.title],
+      summary: [lesson.summary, row?.summary],
+    },
+  );
+  const ids = blockCoverage(lesson.blocks, row?.blocks, status, missingFields);
+  return {
+    language,
+    status,
+    ...(missingFields.length && { missingFields }),
+    ...(lesson.terms?.length
+      ? { untranslatedTermIds: untranslatedTermIds(lesson.terms, row?.terms, status) }
+      : {}),
+    untranslatedBlockIds: ids,
+  };
+}
+
 export function translationReport(input: TranslationReportInput): TranslationReport {
   const { available, reported } = listedLanguages(
     input.availableLanguages,
@@ -1096,29 +1123,13 @@ export function translationReport(input: TranslationReportInput): TranslationRep
     topic.lessons.map((lesson) => ({
       id: lesson.id,
       topicId: topic.id,
-      languages: reported.map((language) => {
-        const row = lesson.translations.find((item) => item.language === language);
-        const { status, missingFields = [] } = textStatus(
+      languages: reported.map((language) =>
+        lessonLanguageStatus(
+          lesson,
           language,
-          lesson.language,
-          lesson.revision,
-          row,
-          {
-            title: [lesson.title, row?.title],
-            summary: [lesson.summary, row?.summary],
-          },
-        );
-        const ids = blockCoverage(lesson.blocks, row?.blocks, status, missingFields);
-        return {
-          language,
-          status,
-          ...(missingFields.length && { missingFields }),
-          ...(lesson.terms?.length
-            ? { untranslatedTermIds: untranslatedTermIds(lesson.terms, row?.terms, status) }
-            : {}),
-          untranslatedBlockIds: ids,
-        };
-      }),
+          lesson.translations.find((item) => item.language === language),
+        ),
+      ),
     })),
   );
   return {

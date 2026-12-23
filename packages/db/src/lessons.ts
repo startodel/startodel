@@ -26,6 +26,7 @@ import {
   applyLessonTranslation,
   assertOriginalLanguage,
   assertTranslationLanguage,
+  canonicalHash,
   blockCharChange,
   immutableBlockIdError,
   Block,
@@ -42,6 +43,7 @@ import {
   quizAnswersMessage,
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
+  lessonLanguageStatus,
   lessonMastery,
   quizAttemptPassed,
   trackNextAction,
@@ -69,7 +71,12 @@ import {
   type ContentWriteOptions,
 } from "./content-write.ts";
 import { readingForUser } from "./reading.ts";
-import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
+import {
+  lessonReading,
+  lessonTranslationHash,
+  presentLessons,
+  saveLessonTranslation,
+} from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
@@ -103,6 +110,81 @@ type LessonInput = {
   language?: string;
   revision?: number;
 };
+
+type PairedTranslation = {
+  language: string;
+  title: string;
+  summary?: string | null;
+  blocks: unknown[];
+  terms?: LessonTermInputs;
+  expectedHash?: string;
+};
+
+function originalHash({ title, summary, blocks, terms }: typeof lessons.$inferSelect) {
+  return canonicalHash({ title, summary, blocks, terms });
+}
+
+function preparePair(
+  current: typeof lessons.$inferSelect,
+  patch: Partial<LessonInput>,
+  translation: PairedTranslation,
+) {
+  // Generated ids would differ between preview and apply, even for shared code.
+  if (
+    (Array.isArray(patch.blocks) && patch.blocks.some((block) => !block?.id)) ||
+    patch.terms?.some((term) => !term.id)
+  )
+    throw new RangeError("Supply stable original Block and Term ids for a paired Lesson edit.");
+  const fields = lessonFields(patch, current);
+  const proposed = {
+    ...current,
+    title: fields.title ?? current.title,
+    summary: fields.summary === undefined ? current.summary : fields.summary,
+    blocks: fields.blocks ?? current.blocks,
+    terms: fields.terms ?? current.terms,
+  };
+  const sourceHash = originalHash(proposed);
+  if (sourceHash !== originalHash(current)) proposed.revision++;
+  const language = assertTranslationLanguage(current.language, translation.language);
+  const overlay = {
+    language,
+    sourceRevision: proposed.revision,
+    title: translation.title,
+    summary: translation.summary ?? null,
+    blocks: validateLessonTranslation(proposed.blocks, translation.blocks, current.id),
+    terms: validateTermTranslation(proposed.terms, translation.terms ?? []),
+  };
+  const coverage = lessonLanguageStatus(proposed, language, overlay);
+  const field = coverage.missingFields?.[0];
+  if (field)
+    throw new RangeError(
+      `Missing Translation for ${field.blockId ? field.blockId + "." : ""}${field.patchPath}`,
+    );
+  if (coverage.untranslatedTermIds?.length)
+    throw new RangeError(`Missing Translation for Term ${coverage.untranslatedTermIds[0]}`);
+  return { proposed, sourceHash, overlay, status: coverage.status };
+}
+
+// The forward comparison identifies old answers at risk. The reverse one also
+// includes newly added questions, including those in a newly inserted Quiz.
+function pairQuestionChanges(
+  before: ReturnType<typeof questionsAtRisk>,
+  after: ReturnType<typeof questionsAtRisk>,
+  counts: Awaited<ReturnType<typeof countQuestionAnswers>>,
+) {
+  const key = (q: { blockId: string; questionIndex: number }) => q.blockId + ":" + q.questionIndex;
+  const previous = new Map(before.map((q) => [key(q), q.hash]));
+  const next = new Map(after.map((q) => [key(q), q.hash]));
+  const answers = new Map(counts.map((q) => [key(q), q.count]));
+  const positions = new Map([...before, ...after].map((q) => [key(q), q]));
+  return [...positions].map(([id, { blockId, questionIndex }]) => ({
+    blockId,
+    questionIndex,
+    beforeHash: previous.get(id) ?? null,
+    afterHash: next.get(id) ?? null,
+    affectedAnswers: answers.get(id) ?? 0,
+  }));
+}
 
 const moveContextChanged = new Error("Move context changed");
 
@@ -670,17 +752,38 @@ export function lessonsForUser(db: Connection, userId: string) {
     stored: T,
     options: LessonWriteOptions | undefined,
     original: typeof lessons.$inferSelect,
+    pair?: ReturnType<typeof preparePair> & { previousHash: string },
   ) {
-    const counts = await countQuestionAnswers(
-      tx,
-      userId,
-      questionsAtRisk(original.id, original.blocks, stored.blocks),
-    );
+    const changed = questionsAtRisk(original.id, original.blocks, stored.blocks);
+    const counts = await countQuestionAnswers(tx, userId, changed);
     const warnings = counts.map(
       ({ blockId, questionIndex, count }) =>
         `Block ${blockId}, question ${questionIndex + 1}: ${count} ${count === 1 ? "answer" : "answers"} will become outdated`,
     );
-    return settleLesson({ ...stored, ...(warnings.length > 0 && { warnings }) }, options, original);
+    const row = settleLesson(
+      { ...stored, ...(warnings.length > 0 && { warnings }) },
+      options,
+      original,
+    );
+    if (!pair) return row;
+    const { sourceHash, overlay, status, previousHash } = pair;
+    return {
+      ...row,
+      pair: {
+        revision: stored.revision,
+        sourceHash,
+        language: overlay.language,
+        sourceRevision: overlay.sourceRevision,
+        status,
+        previousHash,
+        translationHash: lessonTranslationHash(overlay),
+        changedQuestions: pairQuestionChanges(
+          changed,
+          questionsAtRisk(original.id, stored.blocks, original.blocks),
+          counts,
+        ),
+      },
+    };
   }
   // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
   async function rewriteLesson(
@@ -763,11 +866,43 @@ export function lessonsForUser(db: Connection, userId: string) {
       id: string,
       patch: Partial<LessonInput>,
       language?: string,
-      options?: LessonWriteOptions,
+      options?: LessonWriteOptions & { translation?: PairedTranslation },
     ) {
       return lessonWrite(options, async (tx) => {
         const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
+        if (options?.translation) {
+          assertOriginalLanguage(current.language, language);
+          if (options.expectedRevision === undefined)
+            throw new RangeError("A paired Lesson edit requires expectedRevision.");
+          const pair = preparePair(current, patch, options.translation);
+          const { proposed, overlay } = pair;
+          let stored = proposed;
+          // Stage both versions for loadLessonPreview. contentWrite rolls back a dry run.
+          if (proposed.revision !== current.revision) {
+            const { title, summary, blocks, terms, revision } = proposed;
+            const [updated] = await tx
+              .update(lessons)
+              .set({ title, summary, blocks, terms, revision, updatedAt: new Date() })
+              .where(ownedId(lessons, userId, id))
+              .returning();
+            if (!updated) throw new Error("Missing locked Lesson");
+            stored = updated;
+          }
+          const previous = await saveLessonTranslation(
+            tx,
+            userId,
+            id,
+            overlay.language,
+            stored.revision,
+            overlay,
+            { expectedHash: options.translation.expectedHash, requireHash: !options.dryRun },
+          );
+          return settleOriginal(tx, stored, options, current, {
+            ...pair,
+            previousHash: lessonTranslationHash(previous),
+          });
+        }
         if (language && language !== current.language) {
           assertTranslationLanguage(current.language, language);
           const blocks =
