@@ -4,8 +4,8 @@ import { users } from "@startodel/db/schema";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
 const url = process.env.DATABASE_URL_TEST;
-const content = { label: "Plan", note: "Identify a goal", evidence: { kind: "editorial" } };
-const add = (id: string) => ({ op: "addNode", id, content, x: 10, y: 20 });
+const content = { label: "Plan", explanation: "Identify a goal", evidence: { kind: "editorial" } };
+const add = (id: string) => ({ op: "addNode", kind: "step", id, content, x: 10, y: 20 });
 const batch = (baseRevision: number, ...ops: unknown[]) => ({
   baseRevision,
   requestId: randomUUID(),

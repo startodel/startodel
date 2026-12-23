@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, lt } from "drizzle-orm";
 import {
   applyBoardBatch,
   BoardBatch,
@@ -32,6 +32,19 @@ export function boardsForOwner(db: Connection, userId: string) {
       if (!prior) throw new Error("Missing Board creation receipt");
       if (prior.name !== name) throw new BoardConflict("REQUEST_REUSED", prior.revision);
       return { ...prior, revision: 0 };
+    },
+
+    async list(before?: string) {
+      // UUIDv7 keeps this cursor stable when a Board receives another edit.
+      const size = 20;
+      const rows = await db
+        .select({ ...fields, updatedAt: boards.updatedAt })
+        .from(boards)
+        .where(and(own, before ? lt(boards.id, before) : undefined))
+        .orderBy(desc(boards.id))
+        .limit(size + 1);
+      const items = rows.slice(0, size);
+      return { items, nextCursor: rows.length > size ? items[size - 1]!.id : null };
     },
 
     async read(id: string) {

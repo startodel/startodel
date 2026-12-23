@@ -7,9 +7,9 @@ export function boardHttpTests(
   rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
 ) {
   const root = "/api/boards";
-  async function session() {
+  async function session(login = "board-owner") {
     const { origin, publicOrigin } = environment();
-    const cookie = await signIn("board-owner");
+    const cookie = await signIn(login);
     const headers = { cookie, origin: publicOrigin, "content-type": "application/json" };
     const post = (path: string, body: unknown, override = {}) =>
       fetch(origin + path, {
@@ -28,10 +28,18 @@ export function boardHttpTests(
   });
   const content = (label: string) => ({
     label,
-    note: "Private note for " + label,
+    explanation: "Explain " + label,
+    presenterNote: "Private note for " + label,
     evidence: { kind: "editorial" },
   });
-  const node = (id: string, x: number) => ({ op: "addNode", id, content: content(id), x, y: 20 });
+  const node = (id: string, x: number) => ({
+    op: "addNode",
+    kind: "step",
+    id,
+    content: content(id),
+    x,
+    y: 20,
+  });
   const edge = (from: string, to: string, kind = "sequence") => ({
     op: "addEdge",
     id: from + "-" + to,
@@ -68,10 +76,52 @@ export function boardHttpTests(
     const names = result.tools.map((tool: { name: string }) => tool.name);
     expect(names).toContain("get_guide");
     expect(names.join(" ")).not.toMatch(/(?:^|[ _])boards?(?:[ _]|$)/i);
+    expect((await fetch(origin + root, { headers: { authorization } })).status).toBe(401);
     expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
 
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
+  });
+
+  test("private Board pages omit content and open same-name research Boards by ID", async () => {
+    const { cookie, origin, post } = await session("board-research");
+    const list = (path = root, sessionCookie = cookie) =>
+      fetch(origin + path, { headers: { cookie: sessionCookie } });
+    expect((await list(root, "")).status).toBe(401);
+    expect((await list(root + "?userId=" + randomUUID())).status).toBe(400);
+    const ids: string[] = [];
+    for (let i = 0; i < 21; i++) {
+      const created = await (
+        await post(root, { name: "Hiring trends", requestId: randomUUID() })
+      ).json();
+      ids.unshift(created.id);
+    }
+    const first = await list();
+    expect(first.headers.get("cache-control")).toBe("private, no-store");
+    const { items, nextCursor } = await first.json();
+    expect(items.map((b: { id: string }) => b.id)).toEqual(ids.slice(0, 20));
+    expect(nextCursor).toBe(ids[19]);
+    const last = root + "/" + ids[20];
+    const source = { kind: "web", url: "https://example.invalid/survey", date: "2026-03-12" };
+    const claim = {
+      ...node("survey", 40),
+      kind: "finding",
+      content: { ...content("Reported vacancies"), evidence: { kind: "observation", source } },
+    };
+    expect((await post(last + "/changes", batch(0, [claim]))).status).toBe(200);
+    const next = root + "/before/" + nextCursor;
+    expect(await (await list(next)).json()).toEqual({
+      items: [{ id: ids[20], name: "Hiring trends", revision: 1, updatedAt: expect.any(String) }],
+      nextCursor: null,
+    });
+    expect((await (await list(last)).json()).document.nodes[0]).toMatchObject({
+      kind: "finding",
+      content: claim.content,
+    });
+    const visitor = await signIn("board-visitor");
+    for (const path of [root, next])
+      expect(await (await list(path, visitor)).json()).toEqual({ items: [], nextCursor: null });
+    expect((await list(root + "/before/bad")).status).toBe(404);
   });
 
   test("a private Board keeps a drag across a stale branch insertion and rejects a competing move", async () => {

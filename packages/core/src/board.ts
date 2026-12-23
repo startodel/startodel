@@ -12,7 +12,8 @@ const revision = z.int().min(0).max(2_147_483_647);
 const requestId = z.uuid().toLowerCase();
 const coordinate = z.int().min(-50_000).max(50_000);
 const point = { x: coordinate, y: coordinate };
-const source = z.strictObject({
+const gitSource = z.strictObject({
+  kind: z.literal("git"),
   repository: z
     .string()
     .max(160)
@@ -25,16 +26,38 @@ const source = z.strictObject({
   ),
   line: z.int().positive().max(10_000_000),
 });
+// References are inert metadata. Validating a citation never dereferences its URL.
+const webSource = z.strictObject({
+  kind: z.literal("web"),
+  url: text(2048).refine((value) => {
+    if (
+      !/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value) ||
+      /[\s\\\p{Cc}]/u.test(value) ||
+      !URL.canParse(value)
+    )
+      return false;
+    const url = new URL(value);
+    return !!url.hostname && !url.username && !url.password;
+  }),
+  date: z.iso.date(),
+  locator: text(160).optional(),
+});
+const source = z.discriminatedUnion("kind", [gitSource, webSource]);
 const content = z.strictObject({
   label: text(64),
-  note: text(400),
+  explanation: text(400),
+  presenterNote: text(400).optional(),
   evidence: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.enum(["observation", "instruction"]), source }),
     z.strictObject({ kind: z.literal("editorial") }),
   ]),
 });
 
-const node = { id: key, content };
+const node = {
+  id: key,
+  kind: z.enum(["question", "step", "decision", "source", "finding", "outcome", "note"]),
+  content,
+};
 const edge = {
   id: key,
   content,
@@ -137,8 +160,14 @@ export function applyBoardBatch(current: BoardDocument, head: number, batch: Boa
     ids.add(id);
     switch (action.op) {
       case "addNode": {
-        const { x, y, content } = action;
-        nodes.push({ id, content, created, position: { x, y, manual: false, changed: created } });
+        const { x, y, kind, content } = action;
+        nodes.push({
+          id,
+          kind,
+          content,
+          created,
+          position: { x, y, manual: false, changed: created },
+        });
         break;
       }
       case "addEdge": {

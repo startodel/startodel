@@ -5,10 +5,10 @@ import { applyBoardBatch, BoardBatch, BoardCreate, BoardDocument } from "@starto
 const empty = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
 const content = {
   label: "Read code",
-  note: "Follow the entry point",
+  explanation: "Follow the entry point",
   evidence: { kind: "editorial" },
 };
-const node = (id: string) => ({ op: "addNode", id, x: 10, y: 0, content });
+const node = (id: string) => ({ op: "addNode", kind: "step", id, x: 10, y: 0, content });
 const edge = { op: "addEdge", id: "ab", from: "a", to: "b", kind: "parallel", content };
 const step = { op: "addFocusStep", id: "step", targetId: "ab", label: "Check the link" };
 const batch = (baseRevision: number, ...ops: unknown[]) =>
@@ -16,6 +16,7 @@ const batch = (baseRevision: number, ...ops: unknown[]) =>
 
 test("Board evidence distinguishes sourced claims from editorial notes on both nodes and edges", () => {
   const source = {
+    kind: "git",
     repository: "startodel/startodel",
     path: "docs/CONTEXT.md",
     commit: "a".repeat(40),
@@ -30,6 +31,41 @@ test("Board evidence distinguishes sourced claims from editorial notes on both n
         expect(() => write({ kind, source: { ...source, path } })).toThrow();
     }
     expect(() => write({ kind: "editorial", source })).toThrow();
+  }
+});
+
+test("Board web citations accept dated research without any repository reference", () => {
+  const citation = {
+    kind: "web",
+    date: "2026-02-28",
+    url: "https://example.org/jobs?area=dev#data",
+    locator: "Table 2",
+  };
+  for (const action of [node("a"), edge]) {
+    const write = (source: unknown) =>
+      batch(0, {
+        ...action,
+        content: {
+          ...content,
+          presenterNote: "Ask for another example",
+          evidence: { kind: "observation", source },
+        },
+      });
+    expect(() => write(citation)).not.toThrow();
+    for (const change of [
+      { date: undefined },
+      { date: "2026-02-29" },
+      { locator: "x".repeat(161) },
+      { url: "javascript:alert(1)" },
+      { url: "data:text/plain,x" },
+      { url: "file:///tmp/source" },
+      { url: "//example.org" },
+      { url: "https://bad host" },
+      { url: "https://user:secret@example.org/" },
+      { url: "https://example.org/" + "x".repeat(2048) },
+      { repository: "org/name" },
+    ])
+      expect(() => write({ ...citation, ...change })).toThrow();
   }
 });
 
@@ -50,6 +86,7 @@ test("Board writes reject unsupported versions, forged state and out-of-bounds i
   expect(() => batch(0, ...Array(33).fill(node("a")))).toThrow();
   const nodes = Array.from({ length: 80 }, (_, i) => ({
     id: "n" + i,
+    kind: "step",
     content,
     position: { x: 0, y: 0, manual: false, changed: 1 },
     created: 1,
@@ -58,7 +95,7 @@ test("Board writes reject unsupported versions, forged state and out-of-bounds i
   expect(() => applyBoardBatch(full, 1, batch(1, node("overflow")))).toThrow(
     "INVALID_GRAPH_OR_LIMIT",
   );
-  const long = { ...content, note: "界".repeat(400) };
+  const long = { ...content, explanation: "界".repeat(400) };
   const edges = Array.from({ length: 160 }, (_, i) => ({
     id: "e" + i,
     from: "n0",
