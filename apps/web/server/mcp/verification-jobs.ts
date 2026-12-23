@@ -66,9 +66,11 @@ async function waitForRunner(
   if (stop.reason !== "runner_rate_limited" && stop.reason !== "runner_busy")
     throw new Error(stop.reason);
   const waitMs = Math.max(1, stop.retryAfterSeconds ?? 1) * 1000;
+  const startedAtMs = Date.now();
   await persist({
     reason: stop.reason,
-    resumeAt: new Date(Date.now() + waitMs).toISOString(),
+    startedAtMs,
+    resumeAt: new Date(startedAtMs + waitMs).toISOString(),
   });
   try {
     await sleep(waitMs, undefined, { signal });
@@ -105,10 +107,8 @@ async function runWork({ data, row, control }: Work) {
       throw new Error("job_ended");
   }
   async function persistWait(waiting: Job["summary"]["waiting"] | null) {
-    if (waiting) summary.waiting = waiting;
-    else delete summary.waiting;
     signal.throwIfAborted();
-    if (!(await jobs.progress(row.id, { summary }))) throw new Error("job_ended");
+    if (!(await jobs.setWaiting(row.id, summary, waiting))) throw new Error("job_ended");
   }
   await report(null);
   for (const block of blocks) {

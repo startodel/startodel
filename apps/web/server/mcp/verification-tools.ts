@@ -11,7 +11,7 @@ export function registerVerificationJobs(register: Register, data: UserData) {
   );
   register(
     "get_track_verification",
-    "Read one verification job by jobId or the latest by trackId, with progress, summary, waiting and runnerBudget. waiting is set while the job pauses for the Runner and is otherwise null. The original Owner sees null for a Track with no job.",
+    "Read one verification job by jobId or the latest by trackId, with progress, summary, waiting and runnerBudget. waiting is set while the job pauses for the Runner and is otherwise null. For new jobs, summary.waits reports closed pauses with count, observed durationMs and totals byReason. A partial duration ends at the last heartbeat after a crash. The original Owner sees null for a Track with no job.",
     z
       .strictObject({ jobId: id.optional(), trackId: id.optional() })
       .superRefine(exactlyOneOf("jobId", "trackId")),

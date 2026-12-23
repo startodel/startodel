@@ -1212,7 +1212,9 @@ export type JobTarget =
 export type JobWait = {
   reason: "runner_rate_limited" | "runner_busy";
   resumeAt: string;
+  startedAtMs?: number;
 };
+type WaitTotal = { count: number; durationMs: number };
 export function emptyVerificationSummary() {
   return {
     codeBlocks: {
@@ -1236,6 +1238,10 @@ export function emptyVerificationSummary() {
 }
 export type VerificationSummary = ReturnType<typeof emptyVerificationSummary> & {
   waiting?: JobWait;
+  waits?: WaitTotal & {
+    byReason: Partial<Record<JobWait["reason"], WaitTotal>>;
+    partial?: true;
+  };
 };
 export const exerciseStepCheckpoints = pgTable(
   "exercise_step_checkpoints",

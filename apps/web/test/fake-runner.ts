@@ -25,7 +25,7 @@ export async function fakeRunner() {
     if (fake.holdAt === requests.length) return; // Let the call deadline abort this request.
     await fake.beforeReply?.();
     const status = fake.statusAt.get(requests.length) ?? fake.status;
-    if (status === 429) res.setHeader("Retry-After", "7");
+    if (status === 429) res.setHeader("Retry-After", fake.retryAfterSeconds);
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify({ ...result, ...fake.replies.shift() }));
   }).listen(0, "127.0.0.1");
@@ -41,6 +41,7 @@ export async function fakeRunner() {
     beforeReply: undefined as (() => Promise<void>) | undefined,
     statusAt: new Map<number, number>(),
     status: 200,
+    retryAfterSeconds: 7,
     close() {
       server.close();
     },
