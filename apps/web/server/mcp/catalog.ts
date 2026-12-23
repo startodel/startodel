@@ -35,6 +35,7 @@ import { lessonWarnings } from "./lesson-warnings";
 import {
   exerciseWriting,
   codeWriting,
+  lessonDiagnostics,
   lessonCodeFields,
   registerLessonBlocks,
 } from "./lesson-blocks";
@@ -412,6 +413,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     const metrics = lessonSizeMetrics(lesson.blocks);
     return {
       ...card,
+      ...("diagnostics" in row && { diagnostics: row.diagnostics }),
       ...(options.results ? { results: results ?? [] } : {}),
       ...(options.dryRun ? { dryRun: true, codeBlockCount: metrics.codeBlocks } : {}),
       ...(options.dryRun && textCharsBefore !== undefined
@@ -542,7 +544,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Update by lessonId or id. Use expectedRevision to reject stale edits and dryRun to preview. Supplying blocks or terms replaces that list: retain existing ids. Use edit_lesson_blocks for a partial edit. Pass language for a Translation with original ids, structure and option order. ${lessonWriting}`,
+    `Update by lessonId or id. Use expectedRevision to reject stale edits and dryRun to preview. ${lessonDiagnostics} Supplying blocks or terms replaces that list: retain existing ids. Use edit_lesson_blocks for a partial edit. Pass language for a Translation with original ids, structure and option order. ${lessonWriting}`,
     lessonLookup.safeExtend({
       ...lesson.partial().shape,
       blocks: LessonBlockUpdates.optional(),
@@ -554,6 +556,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       const row = await data.updateLesson(lessonId ?? id!, patch, language, {
         expectedRevision,
         dryRun,
+        diagnostics: dryRun,
       });
       if (row && dryRun) return publishLesson(row, { dryRun, blockIds: true });
       if (row) return writtenLesson(row);
