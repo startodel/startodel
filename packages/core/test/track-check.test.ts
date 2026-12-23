@@ -2062,6 +2062,60 @@ test("inline labels, quoted words and notation survive without an actual JS snip
   ).toEqual([["labelName"]]);
 });
 
+test("Quiz JS values and local data stay distinct from unfamiliar APIs and quoted labels", () => {
+  const block = quiz([
+    {
+      ...asked("Which string is printed?", 0, ['"ABC"', '"XYZ"']),
+      code: { language: "js", source: 'console.log("A" + "BC");' },
+    },
+    asked('Given `const nextChunk = "A";`, what is appended?', 0, [
+      '`nextChunk + "ABC"`',
+      '`nextChunk.setEncoding("utf8")`',
+    ]),
+    asked('Given `const entry = { chunkId: "ABC" };`, which field holds the value?', 0, [
+      "`entry.chunkId + 1`",
+      "`entry.otherId + external.chunkId`",
+    ]),
+    asked('What does `Buffer.from("ABC")` return?', 0, ["Bytes", "A string"]),
+    asked('What is the role of "ABC"?', 0, ['"TCP"', "A label"]),
+    {
+      ...asked("Which value?", 0, ['"ABC"', '"XYZ" or use `newApi()`']),
+      code: { language: "js", source: "let x = 1;" },
+      variants: [{ code: { language: "text", source: "A label" } }],
+    },
+    {
+      ...asked("Which API?", 0, ['"`newApi()`"', "Neither"]),
+      code: { language: "js", source: "let x = 1;" },
+    },
+  ]);
+  const warnings = report([lesson([block])]).issues.filter(
+    (i) => i.code === "quiz_term_not_taught",
+  );
+  expect(
+    warnings.map(({ questionIndex, untaughtTerms }) => [questionIndex, untaughtTerms]),
+  ).toEqual([
+    [1, [{ term: "setEncoding", optionIndex: 1 }]],
+    [
+      2,
+      [
+        { term: "otherId", optionIndex: 1 },
+        { term: "external.chunkId", optionIndex: 1 },
+      ],
+    ],
+    [3, [{ term: "Buffer.from" }]],
+    [4, [{ term: "ABC" }, { term: "TCP", optionIndex: 0 }]],
+    [
+      5,
+      [
+        { term: "ABC", optionIndex: 0 },
+        { term: "XYZ", optionIndex: 1 },
+        { term: "newApi", optionIndex: 1 },
+      ],
+    ],
+    [6, [{ term: "API" }, { term: "newApi", optionIndex: 0 }]],
+  ]);
+});
+
 test("an API introduced in a distractor still warns when the feedback explains it", () => {
   const block = quiz([
     {

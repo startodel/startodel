@@ -1,5 +1,6 @@
 import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
+import { loadLessonPreview } from "./lesson-preview.ts";
 import {
   readableLesson,
   readableTopic,
@@ -462,7 +463,7 @@ function keepUnpatchedQuizText(
   return { ...next, questions };
 }
 
-type LessonWriteOptions = ContentWriteOptions & { failOnWarning?: boolean };
+type LessonWriteOptions = ContentWriteOptions & { failOnWarning?: boolean; diagnostics?: boolean };
 
 type LessonEditResult = {
   index: number;
@@ -641,6 +642,18 @@ export function latestQuizAttempts(db: Connection, userId: string, lessonIds: st
 }
 
 export function lessonsForUser(db: Connection, userId: string) {
+  async function lessonWrite<T extends { id: string }>(
+    options: LessonWriteOptions | undefined,
+    write: (tx: Transaction) => Promise<T | undefined>,
+  ) {
+    if (!options?.dryRun || !options.diagnostics) return contentWrite(db, options?.dryRun, write);
+    const result = await contentWrite(db, true, async (tx) => {
+      const row = await write(tx);
+      if (row) return { row, preview: await loadLessonPreview(tx, userId, row.id) };
+    });
+    return result && { ...result.row, diagnostics: result.preview() };
+  }
+
   async function lockLesson(tx: Transaction, id: string, expectedRevision?: number) {
     const [row] = await tx
       .select()
@@ -752,7 +765,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       language?: string,
       options?: LessonWriteOptions,
     ) {
-      return contentWrite(db, options?.dryRun, async (tx) => {
+      return lessonWrite(options, async (tx) => {
         const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language && language !== current.language) {
@@ -890,11 +903,11 @@ export function lessonsForUser(db: Connection, userId: string) {
       id: string,
       ops: readonly LessonBlockEdit[],
       language?: string,
-      options?: LessonWriteOptions,
+      options?: LessonWriteOptions & { checkOutput?: boolean },
     ) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
-      return contentWrite(db, options?.dryRun, async (tx) => {
+      return lessonWrite(options, async (tx) => {
         const row = await lockLesson(tx, id, options?.expectedRevision);
         if (!row) return undefined;
         if (language && language !== row.language) {
@@ -977,6 +990,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             const result = editResult(index, op.op, blockId, before, after, options?.dryRun);
             if (
               options?.dryRun &&
+              options.checkOutput !== false &&
               op.op !== "move" &&
               after?.type === "code" &&
               after.expectedOutput !== undefined

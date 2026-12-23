@@ -314,7 +314,7 @@ function lessonLabel(lesson: TrackCheckLesson) {
   return title ? `Lesson "${title}" (${lesson.id})` : `Lesson ${lesson.id}`;
 }
 
-function blocksOf(lesson: TrackCheckLesson): unknown[] | undefined {
+function blocksOf(lesson: Pick<TrackCheckLesson, "blocks">): unknown[] | undefined {
   return Array.isArray(lesson.blocks) ? lesson.blocks : undefined;
 }
 
@@ -1353,7 +1353,20 @@ function startsWithListOrHeading(text: string) {
   return /^(?:[-*+•]|\d+[.)]|#{1,6}) /.test(text.trimStart());
 }
 
-function contentIssues(input: TrackCheckInput): Draft[] {
+type EarlierLesson = Pick<TrackCheckLesson, "blocks" | "terms">;
+
+function addVocabulary(lesson: EarlierLesson, words: Set<string>, teachingWords: Set<string>) {
+  const vocabulary = collectLessonVocabulary(blocksOf(lesson) ?? [], lesson.terms ?? []);
+  for (const blockWords of vocabulary.byBlock)
+    for (const word of blockWords) teachingWords.add(word);
+  for (const word of vocabulary.taught) words.add(word);
+  return vocabulary;
+}
+
+function contentIssues(
+  input: TrackCheckInput,
+  preview?: { earlier: readonly EarlierLesson[] },
+): Draft[] {
   const issues: Draft[] = [];
   const trackIndexes: number[] = [];
   const trackSlugs: string[] = [];
@@ -1412,7 +1425,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     }
   }
   const termCoverage = new Map(
-    lessonTermCoverage(topics, input.exercises).map((row) => [
+    (preview ? [] : lessonTermCoverage(topics, input.exercises)).map((row) => [
       row.lessonId + "\0" + row.termId,
       row,
     ]),
@@ -1423,13 +1436,8 @@ function contentIssues(input: TrackCheckInput): Draft[] {
   for (const topic of topics) {
     const teachingWords = new Set<string>();
     const words = new Set<string>();
-    for (const lesson of topic.lessons) {
-      const vocabulary = collectLessonVocabulary(blocksOf(lesson) ?? [], lesson.terms ?? []);
-      lessonVocabulary.set(lesson, vocabulary);
-      for (const blockWords of vocabulary.byBlock)
-        for (const word of blockWords) teachingWords.add(word);
-      for (const word of vocabulary.taught) words.add(word);
-    }
+    for (const lesson of topic.lessons)
+      lessonVocabulary.set(lesson, addVocabulary(lesson, words, teachingWords));
     topicWords.set(topic.slug, words);
     topicTeachingWords.set(topic.slug, teachingWords);
   }
@@ -1512,6 +1520,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     }
     const taught = prerequisiteVocabulary(topic.slug, incoming, topicWords);
     const teachingWords = prerequisiteVocabulary(topic.slug, incoming, topicTeachingWords);
+    for (const previous of preview?.earlier ?? []) addVocabulary(previous, taught, teachingWords);
     for (const [lessonIndex, lesson] of topic.lessons.entries()) {
       const blocks = blocksOf(lesson);
       const vocabulary = lessonVocabulary.get(lesson)!;
@@ -1585,7 +1594,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             );
             continue;
           }
-          if (termCoverage.get(lesson.id + "\0" + term.id)?.tested) continue;
+          if (preview || termCoverage.get(lesson.id + "\0" + term.id)?.tested) continue;
           issues.push(
             draft(
               {
@@ -1652,6 +1661,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             lessonIndex,
           ),
         );
+        if (preview) continue; // Cross-Lesson duplicates require the other Lessons.
         const blockId = quizBlockId(record);
         const questions = Array.isArray(record.questions) ? record.questions : [];
         for (const [questionIndex, question] of questions.entries()) {
@@ -1939,12 +1949,32 @@ interface TrackCheckInput {
 
 export function checkTrack(input: TrackCheckInput): TrackCheckReport {
   const graph = checkTrackGraph(input);
-  const issues = [
+  return report([
     ...graph.issues.map((issue) => draft(issue)),
     ...externalIssues(input),
     ...contentIssues(input),
     ...translationIssues(input),
-  ];
+  ]);
+}
+
+/** Only this Lesson's static issues. Earlier Lessons supply vocabulary, never findings. */
+export function checkLessonPreview(
+  topic: Pick<TrackCheckTopic, "slug" | "topicId">,
+  lesson: TrackCheckLesson,
+  earlier: readonly EarlierLesson[],
+  translations?: TrackCheckTranslations,
+) {
+  const input = {
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [{ ...topic, lessons: [lesson] }],
+    translations,
+  };
+  const issues = [...contentIssues(input, { earlier }), ...translationIssues(input)];
+  return report(issues.filter((issue) => issue.lessonId === lesson.id)).issues;
+}
+
+function report(issues: Draft[]): TrackCheckReport {
   const severityRank = { error: 0, warning: 1 };
   issues.sort((left, right) => {
     const bySeverity = severityRank[left.severity] - severityRank[right.severity];

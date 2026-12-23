@@ -38,6 +38,8 @@ function* distinctiveWordsIn(text: string, inlineCode: boolean) {
 
 const codeRoles = tagHighlighter([
   { tag: [tags.definition(tags.variableName), tags.definition(tags.className)], class: "binding" },
+  { tag: tags.definition(tags.propertyName), class: "field" },
+  { tag: tags.propertyName, class: "member" },
   { tag: [tags.variableName, tags.className], class: "reference" },
   { tag: tags.keyword, class: "keyword" },
   { tag: [tags.string, tags.escape], class: "literal" },
@@ -73,8 +75,17 @@ function parseQuizCode(source: string, languageParser: typeof parser) {
   return tree;
 }
 
-function parseWording(tokens: ReturnType<typeof quizInlineTokens>, context?: typeof parser) {
-  const bindings = new Set<string>();
+// An inline call with a quoted argument can introduce data without a separate
+// snippet. Keep checking the call itself, including its dotted API spelling.
+const literalCall = /^[\w$]+(?:\.[\w$]+)*\(\s*["']/;
+const quotedValue = /^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/;
+
+function parseWording(
+  tokens: ReturnType<typeof quizInlineTokens>,
+  context?: typeof parser,
+  quiz?: { promptBindings?: ReadonlySet<string> },
+) {
+  const bindings = new Set(quiz?.promptBindings);
   const parts: { text: string; code?: CodeSpan[] }[] = [];
   let prose = "";
   for (const token of tokens) {
@@ -86,8 +97,9 @@ function parseWording(tokens: ReturnType<typeof quizInlineTokens>, context?: typ
       const source = token.content.trim();
       if (source.startsWith("/") && !source.replace(routePath, "")) continue;
       if (fileName.test(source) || shellCommand.test(source)) continue;
-      const languageParser =
-        context ?? (inlineScript.test(source) ? exampleParser("ts") : undefined);
+      const inline =
+        inlineScript.test(source) || (quiz && (bindings.size > 0 || literalCall.test(source)));
+      const languageParser = context ?? (inline ? exampleParser("ts") : undefined);
       const tree = languageParser && parseQuizCode(source, languageParser);
       if (!tree) {
         // A displayed program can offer output as an option. Else a failed
@@ -99,6 +111,26 @@ function parseWording(tokens: ReturnType<typeof quizInlineTokens>, context?: typ
       highlightTree(tree, codeRoles, (from, to, role) => {
         if (role === "keyword" && from === 0 && to === source.length) return;
         if (role === "binding") bindings.add(source.slice(from, to));
+        if (role === "member") {
+          if (!quiz || !bindings.size) return;
+          const member = tree.resolveInner(from, 1).parent;
+          if (member?.name !== "MemberExpression" || !bindings.has(source.slice(member.from, to)))
+            return;
+        }
+        if (role === "field") {
+          // Only a field declared on this local object, never the same name on another API.
+          const field = tree.resolveInner(from, 1);
+          const object = field.parent?.parent;
+          const name = object?.prevSibling?.prevSibling;
+          if (
+            !quiz ||
+            field.nextSibling?.name !== ":" ||
+            object?.name !== "ObjectExpression" ||
+            name?.name !== "VariableDefinition"
+          )
+            return;
+          bindings.add(source.slice(name.from, name.to) + "." + source.slice(from, to));
+        }
         code.push({ from, to, role });
       });
       parts.push({ text: source, code });
@@ -263,12 +295,22 @@ export function quizTermWarning(
     const context = shown.every((s) => s.parser === shown[0]!.parser)
       ? shown[0]!.parser
       : undefined;
-    const wording = parseWording(quizInlineTokens(text), context);
+    // A whole quoted output option beside a JS program is a literal. Do not
+    // discard quoted terminology in ordinary prose or a mixed-language Quiz.
+    const promptBindings = optionIndex === undefined ? undefined : sharedPromptBindings;
+    const tokens = quizInlineTokens(text);
+    if (
+      optionIndex !== undefined &&
+      (context || promptBindings?.size) &&
+      tokens.length === 1 &&
+      tokens[0]?.type === "text" &&
+      quotedValue.test(text.trim())
+    )
+      continue;
+    const wording = parseWording(tokens, context, { promptBindings });
     if (optionIndex === undefined) {
       sharedPromptBindings =
         sharedPromptBindings?.intersection(wording.bindings) ?? wording.bindings;
-    } else if (sharedPromptBindings) {
-      for (const name of sharedPromptBindings) wording.bindings.add(name);
     }
     for (const term of distinctiveWords(wording)) {
       const key = termKey(term);

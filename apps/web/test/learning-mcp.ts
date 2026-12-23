@@ -11310,6 +11310,243 @@ export function learningMcpTests(
       }
     });
 
+    test("Lesson previews diagnose the final Blocks in each Track before saving", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      const slugs = ["bytes", "chunks", "output"];
+      const topics = await call("upsert_topics", {
+        topics: slugs.map((slug) => ({ slug, title: slug, language: "en" })),
+      });
+      await call("add_edges", {
+        edges: [
+          { from: "bytes", to: "chunks" },
+          { from: "chunks", to: "output" },
+        ],
+      });
+      const full = await call("create_track", { title: "With prerequisites", language: "en" });
+      const short = await call("create_track", { title: "Without the bridge", language: "en" });
+      await call("attach_topics_to_track", { trackId: full.id, slugs });
+      await call("attach_topics_to_track", { trackId: short.id, slugs: ["bytes", "output"] });
+      const theory = (markdown: string) => ({ id: "idea", type: "theory", markdown });
+      for (const [topic, title] of [
+        ["bytes", "ByteView"],
+        ["chunks", "ChunkView"],
+        ["output", "EarlierView"],
+      ] as const)
+        await call("create_lesson", { topic, title, blocks: [theory(title)] });
+      const options = [{ text: "One" }, { text: "Two", feedback: "Count the calls." }];
+      const quiz = (prompt: string) => ({
+        id: "quiz",
+        type: "quiz",
+        questions: [{ prompt, options, correctIndex: 0 }],
+      });
+      const { id, revision } = await call("create_lesson", {
+        topic: "output",
+        title: "Output",
+        blocks: [theory("Start here."), quiz("Which result?")],
+      });
+      await call("create_lesson", {
+        topic: "output",
+        title: "Later",
+        blocks: [theory("LaterView")],
+      });
+      await call("mark_lesson_read", { lessonId: id });
+      await call("record_quiz_result", {
+        lessonId: id,
+        blockId: "quiz",
+        answers: [0],
+        submissionId: randomUUID(),
+      });
+      const { id: runId } = await call("start_audit_run", { trackId: full.id });
+      const { topics: content } = await call("get_track_content", { trackId: full.id });
+      const idea = content[2].lessons[1].blocks[0];
+      await call("record_block_audits", {
+        runId,
+        audits: [{ lessonId: id, blockId: idea.id, hash: idea.hash, level: "green" }],
+      });
+      const state = () =>
+        Promise.all([
+          call("get_lesson", { id }),
+          call("get_progress"),
+          call("get_track_audit", { trackId: full.id }),
+        ]);
+      const before = await state();
+      const blocks = [
+        theory("Apply `oneOp`, `twoOp` and `threeOp`."),
+        { id: "sample", type: "code", language: "js", code: "console.log(1)" },
+        quiz(
+          'In this code, do ByteView, ChunkView, EarlierView and LaterView use `newApi("ABC")`?',
+        ),
+      ] as const;
+      const guard = { id, expectedRevision: revision };
+      const update = { ...guard, blocks };
+      const batch = {
+        ...guard,
+        ops: [
+          { op: "patch", blockId: "idea", set: { markdown: blocks[0].markdown } },
+          { op: "insert", afterBlockId: "idea", block: blocks[1] },
+          { op: "update", blockId: "quiz", block: blocks[2] },
+        ],
+      };
+      for (const [tool, args] of [
+        ["update_lesson", update],
+        ["edit_lesson_blocks", batch],
+      ] as const)
+        expect(await other.call(tool, { ...args, dryRun: true }, true)).toEqual({
+          error: "Not found",
+        });
+      const [preview, edited] = await Promise.all([
+        call("update_lesson", { ...update, dryRun: true }),
+        call("edit_lesson_blocks", { ...batch, dryRun: true }),
+      ]);
+      expect(await state()).toEqual(before);
+      const saved = await call("edit_lesson_blocks", batch);
+      expect(saved).not.toHaveProperty("diagnostics");
+      const expected = [];
+      const tracks: string[] = [full.id, short.id];
+      for (const trackId of tracks.sort((a, b) => a.localeCompare(b))) {
+        const { issues } = await call("check_track", { trackId });
+        const local = issues.filter((issue: { lessonId?: string }) => issue.lessonId === id);
+        const terms =
+          trackId === full.id
+            ? ["LaterView", "newApi"]
+            : ["ByteView", "ChunkView", "LaterView", "newApi"];
+        expect(local).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              code: "block_too_many_new_terms",
+              blockId: "idea",
+              patchPath: "markdown",
+              message: expect.stringContaining("threeOp"),
+            }),
+            expect.objectContaining({
+              code: "quiz_question_needs_code",
+              blockId: "quiz",
+              questionIndex: 0,
+              patchPath: "questions[0].code",
+            }),
+            expect.objectContaining({
+              code: "quiz_term_not_taught",
+              severity: "warning",
+              topicId: topics.output,
+              blockId: "quiz",
+              questionIndex: 0,
+              patchPath: "questions[0].prompt",
+              untaughtTerms: terms.map((term) => ({ term })),
+            }),
+          ]),
+        );
+        expected.push({ trackId, issues: local });
+      }
+      expect(preview.diagnostics).toEqual(expected);
+      expect(edited.diagnostics).toEqual(expected);
+    });
+
+    test("Lesson previews outside a Track use proposed Terms and report structural errors", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "draft", title: "Draft" }] });
+      const { id } = await call("create_lesson", { topic: "draft", title: "Draft", blocks: [] });
+      const { diagnostics } = await call("update_lesson", { id, title: "Empty", dryRun: true });
+      expect(diagnostics).toMatchObject([
+        {
+          trackId: null,
+          issues: [{ code: "lesson_without_blocks", severity: "error", lessonId: id }],
+        },
+      ]);
+      const draft = await call("update_lesson", {
+        id,
+        dryRun: true,
+        terms: [{ term: "ByteView", aliases: ["Uint8Array"], definition: "A view over bytes." }],
+        blocks: [
+          { type: "theory", markdown: "Use a ByteView." },
+          {
+            type: "quiz",
+            questions: [{ prompt: "Use Uint8Array?", options: ["Yes", "No"], correctIndex: 0 }],
+          },
+        ],
+      });
+      expect(draft.diagnostics).toMatchObject([
+        {
+          trackId: null,
+          issues: [{ code: "quiz_option_missing_feedback" }, { code: "quiz_missing_variant" }],
+        },
+      ]);
+      expect((await call("get_lesson", { id })).blocks).toEqual([]);
+    });
+
+    test("Lesson previews distinguish Translation warnings from original Quiz terminology", async () => {
+      const { call } = await connect();
+      const { id: trackId } = await call("create_track", { title: "Signals", language: "en" });
+      await call("update_track", { id: trackId, availableLanguages: ["en", "ru"] });
+      await call("upsert_topics", {
+        topics: [{ slug: "signals", title: "Signals", language: "en" }],
+      });
+      await call("attach_topics_to_track", { trackId, slugs: ["signals"] });
+      const block = {
+        type: "quiz",
+        id: "q",
+        questions: [{ prompt: "Which signal?", options: ["One", "Two"], correctIndex: 0 }],
+      };
+      const { id, revision } = await call("create_lesson", {
+        topic: "signals",
+        title: "Signal",
+        blocks: [block],
+      });
+      const ref = { id, language: "ru", expectedRevision: revision };
+      const check = async () =>
+        (await call("check_track", { trackId })).issues.filter(
+          (issue: { lessonId?: string }) => issue.lessonId === id,
+        );
+      const original = await check();
+      const prompt = "Выберите вариант 2 для NewAPI.";
+      const ops = [{ op: "patch", blockId: "q", set: { "questions[0].prompt": prompt } }];
+      const translation = { ...ref, ops };
+      const preview = await call("edit_lesson_blocks", { ...translation, dryRun: true });
+      expect(await check()).toEqual(original);
+      await call("edit_lesson_blocks", translation);
+      const issues = await check();
+      expect(issues).toContainEqual(
+        expect.objectContaining({
+          code: "quiz_option_position_reference",
+          language: "ru",
+          patchPath: "questions[0].prompt",
+        }),
+      );
+      expect(issues).not.toContainEqual(expect.objectContaining({ code: "quiz_term_not_taught" }));
+      expect(preview.diagnostics).toEqual([{ trackId, issues }]);
+      const edit = { id, expectedRevision: revision, title: "Revised" };
+      const revised = await call("update_lesson", { ...edit, dryRun: true });
+      expect(await check()).toEqual(issues);
+      await call("update_lesson", edit);
+      const stale = await check();
+      expect(stale).toContainEqual(
+        expect.objectContaining({ code: "translation_stale", language: "ru" }),
+      );
+      expect(revised.diagnostics).toEqual([{ trackId, issues: stale }]);
+    });
+
+    test("Lesson previews can inspect Expected Output Blocks without contacting Runner", async () => {
+      const { fake, call, id, ref } = await runnerFixture();
+      const block = { ...example, code: 'console.log("New")' };
+      const preview = await call("update_lesson", { id, blocks: [block], dryRun: true });
+      const batch = await call("edit_lesson_blocks", {
+        id,
+        dryRun: true,
+        checkOutput: false,
+        ops: [{ op: "update", blockId: block.id, block }],
+      });
+      expect(fake.requests).toEqual([]);
+      expect(preview.diagnostics).toMatchObject([
+        {
+          ...ref,
+          issues: expect.arrayContaining([expect.objectContaining({ code: "code_without_trace" })]),
+        },
+      ]);
+      expect(batch.diagnostics).toEqual(preview.diagnostics);
+      expect(batch.results[0]).not.toHaveProperty("outputCheck");
+      expect(JSON.stringify(batch)).not.toContain("console.log");
+    });
+
     test("Lesson count and untaught Quiz terms warn without blocking publication", async () => {
       const { call, user } = await connect();
       await finishOnboarding(user.id);
