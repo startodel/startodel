@@ -99,6 +99,92 @@ describe.skipIf(!url)("private Board storage", () => {
     expect(log.rows).toEqual([{ revision: 1 }, { revision: 2 }, { revision: 3 }]);
   });
 
+  test("a pre-rename row keeps the original create receipt, even across a new connection", async () => {
+    const input = { name: "Original", requestId: randomUUID() };
+    // Same columns as an insert before the migration: both new fields take their defaults.
+    const empty = { v: 1, nodes: [], edges: [], focusSteps: [] };
+    const legacy = await db.$client.query(
+      "insert into boards(user_id,request_id,name,document) values($1,$2,$3,$4) returning id",
+      [owner, input.requestId, input.name, empty],
+    );
+    const id = legacy.rows[0].id;
+    const original = { id, name: input.name, revision: 0 };
+    const rename = batch(0, { op: "renameBoard", name: "  Current  " });
+    expect(await boards.apply(id, rename)).toEqual({ revision: 1 });
+    const fresh = createDatabase(url!);
+    try {
+      const reopened = forUser(fresh, owner).boards;
+      expect(await reopened.create(input)).toEqual(original);
+      await expect(reopened.create({ ...input, name: "Current" })).rejects.toMatchObject({
+        code: "REQUEST_REUSED",
+        currentRevision: 1,
+      });
+      expect(
+        await reopened.apply(id, { ...rename, ops: [{ op: "renameBoard", name: "Current" }] }),
+      ).toEqual({ revision: 1 });
+      expect(await reopened.read(id)).toEqual({
+        id,
+        name: "Current",
+        revision: 1,
+        document: empty,
+      });
+      expect((await reopened.list()).items).toEqual([
+        { id, name: "Current", revision: 1, updatedAt: expect.any(Date) },
+      ]);
+      expect(
+        (
+          await fresh.$client.query(
+            "select creation_name, name_revision from boards where user_id=$1 and id=$2",
+            [owner, id],
+          )
+        ).rows,
+      ).toEqual([{ creation_name: input.name, name_revision: 1 }]);
+    } finally {
+      await fresh.$client.end();
+    }
+  });
+
+  test("same-base competing renames commit once; a concurrent drag is independent", async () => {
+    const input = { requestId: randomUUID(), name: "A" };
+    const { id } = await boards.create(input);
+    await boards.apply(id, batch(0, add("pin")));
+    const rename = (name: string) => boards.apply(id, batch(1, { op: "renameBoard", name }));
+    const drag = batch(1, { op: "moveNode", id: "pin", x: 70, y: 80 });
+    const results = await Promise.allSettled([rename("B"), rename("C"), boards.apply(id, drag)]);
+    expect(
+      results
+        .slice(0, 2)
+        .map((r) => r.status)
+        .sort(),
+    ).toEqual(["fulfilled", "rejected"]);
+    expect(results.slice(0, 2).find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "STALE", field: "name" },
+    });
+    expect(results[2].status).toBe("fulfilled");
+    expect(await boards.read(id)).toMatchObject({
+      name: results[0].status === "fulfilled" ? "B" : "C",
+      revision: 3,
+      document: { nodes: [{ position: { x: 70, y: 80, manual: true } }] },
+    });
+  });
+
+  test("a failed rename receipt rolls back the title, title stamp and original-name capture", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "Plan" });
+    const before = await boards.read(id);
+    const change = batch(0, { op: "renameBoard", name: "New" });
+    await db.$client.query(insert, [owner, id, randomUUID(), JSON.stringify(change.ops)]);
+    await expect(boards.apply(id, change)).rejects.toMatchObject({ cause: { code: "23505" } });
+    expect(await boards.read(id)).toEqual(before);
+    expect(
+      (
+        await db.$client.query(
+          "select creation_name, name_revision from boards where user_id=$1 and id=$2",
+          [owner, id],
+        )
+      ).rows,
+    ).toEqual([{ creation_name: null, name_revision: 0 }]);
+  });
+
   test("a failed history insert rolls back the document and revision", async () => {
     const { id } = await boards.create({ requestId: randomUUID(), name: "Plan" });
     const before = await boards.read(id);

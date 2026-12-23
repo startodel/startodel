@@ -71,5 +71,5 @@
 - [ADR 0062. Return header sign-in to the shared Track or Lesson](adr/0062-shared-sign-in-return.md) — header Sign in on a shared Track or Lesson returns there; Start Track still enrolls.
 - [ADR 0063. Acknowledge a reading-complete Track](adr/0063-reading-complete-next-step.md)
 - [ADR 0064. Bind Lesson rubrics to the inspected content and Track Audience](adr/0064-lesson-rubrics.md)
-- [ADR 0065. Keep Board changes private and atomic](adr/0065-private-boards.md)
+- [ADR 0065. Keep Board changes private and atomic](adr/0065-private-boards.md): graph and title edits, conflict handling and replay receipts.
 - [ADR 0066. Separate a first reading from the author’s Lesson export](adr/0066-lesson-review-view.md)

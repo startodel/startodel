@@ -77,7 +77,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     await updated;
   }
   trackResetHttpTests(() => ({ db, origin, publicOrigin }), request, signIn, setServerTime, rpc);
-  boardHttpTests(() => ({ origin, publicOrigin }), signIn, rpc);
+  boardHttpTests(() => ({ origin, publicOrigin }), signIn, rpc, restartBuiltApp);
   analyticsHttpTests(() => db, request, signIn, rpc);
   exerciseAuditHttpTests(() => db, request, signIn, rpc, sessionSecret);
   enrollmentHttpTests(
@@ -190,17 +190,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ]);
     origin = `http://127.0.0.1:${port}`;
   }
-  oauthHttpTests(
-    () => ({ db, origin, publicOrigin, mail }),
-    signIn,
-    rpc,
-    async () => {
-      const stopped = once(app, "exit");
-      app.disconnect();
-      await stopped;
-      await startApp(true);
-    },
-  );
+  async function restartBuiltApp() {
+    const stopped = once(app, "exit");
+    app.disconnect();
+    await stopped;
+    await startApp(true);
+  }
+  oauthHttpTests(() => ({ db, origin, publicOrigin, mail }), signIn, rpc, restartBuiltApp);
   beforeAll(async () => {
     github = await localGitHub();
     google = await localGoogle(github.email);

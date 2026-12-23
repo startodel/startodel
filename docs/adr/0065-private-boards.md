@@ -23,11 +23,13 @@ Use same-origin JSON writes up to 64 KiB. See the [strict schemas](../../package
 | `POST /api/boards` with `{name, requestId}`                          | `{id, name, revision: 0}`. The document starts at `{v: 1, nodes: [], edges: [], focusSteps: []}`.                                                                          |
 | `GET /api/boards` or `GET /api/boards/before/:cursor`                | `{items, nextCursor}`. Up to 20 summaries in descending UUIDv7 order, each with `id, name, revision, updatedAt`. Use the last ID as a cursor when `nextCursor` is present. |
 | `GET /api/boards/:id`                                                | `{id, name, revision, document}` at the current revision.                                                                                                                  |
-| `POST /api/boards/:id/changes` with `{requestId, baseRevision, ops}` | `{revision}` of the committed batch. Each batch holds 1–32 operations in order.                                                                                            |
+| `POST /api/boards/:id/changes` with `{requestId, baseRevision, ops}` | `{revision}` of the committed batch. Use 1–32 graph operations in order or one `renameBoard` operation.                                                                    |
 
 The cabinet lists summaries without graph content. Names may repeat. Open a Board by ID. The cursor is a path segment because Session requests reject query parameters.
 
-All operations carry an `id`. New IDs are unique across the Board. A node or edge needs `content` with `label`, `explanation` and `evidence`. The optional `presenterNote` is a private cue. A future public snapshot must use a separate allowlist of reviewed labels, explanations and graph fields. Omit presenter notes and private source details by construction. No draft field is public by default.
+All graph operations carry an `id`. New IDs are unique across the Board. A node or edge needs `content` with `label`, `explanation` and `evidence`. The optional `presenterNote` is a private cue. A future public snapshot must use a separate allowlist of reviewed labels, explanations and graph fields. Omit presenter notes and private source details by construction. No draft field is public by default.
+
+To rename a Board, send `ops: [{op: "renameBoard", name}]`. Use the same trimmed 1–100 character name as creation. Do not include an ID or mix a rename with graph operations. The title is not part of document v1.
 
 An `instruction` or `observation` carries one `source`. A `git` source pins a repository, commit, relative path and line. A `web` source gives an HTTP(S) `url` without credentials, the ISO calendar `date` the author consulted it and an optional `locator` such as a table number. An `editorial` explanation carries no source. The server checks format only. The author checks the claim.
 
@@ -40,8 +42,10 @@ An `instruction` or `observation` carries one `source`. A `git` source pins a re
 
 Lock the Owner's Board row, check for a previous request and apply the batch to a copy of the current document. A reference must exist at the base revision or arise earlier in the same batch. A move requires the last position change to be at or before the base. A concurrent addition to the ordered step list requires a refresh before appending. A branch can still refer to a node moved since the base. Check the final graph against 80 nodes, 160 edges, 32 steps and 128 KiB of normalized UTF-8 JSON. Commit one revision and its operation record together. Use the composite Owner key from [ADR 0011](0011-composite-ownership.md).
 
+Under the same lock, a rename updates only the name, its last-change revision, the Board revision and edit time; the first rename also saves the original name. Keep the receipt and metadata in the same transaction. Reject a rename if the title changed since the supplied base, even if it changed back. Report `STALE` with `field: "name"`. A position change since the base does not conflict with a rename, or vice versa.
+
 A UUID `requestId` identifies a creation per Owner or a batch per Board. Retrying identical normalized input returns the original receipt even after subsequent edits. Reusing the UUID with changed input fails. Missing and foreign Boards both return 404. Invalid input returns 400. Conflicts return 409 with `code`, `currentRevision` and an optional `field`. Read the current document and issue a fresh request after resolving the conflict.
 
 ## Consequences
 
-A bounded document keeps one edit transaction small and serializes writers per Board. The operation log grows with successful writes. Keep it for the lifetime of the Board so retries remain deterministic. Deleting the Owner cascades to the Board and its log. History navigation, undo, collaboration, public review and Lesson references need separate decisions before exposing them.
+A bounded document keeps one edit transaction small and serializes writers per Board. The operation log grows with successful writes. Keep it for the lifetime of the Board so retries remain deterministic. Deleting the Owner cascades to the Board and its log. For rolling deployments, apply the additive migration first, then replace all old application instances before sending any renames. Old rows use their existing name as the creation receipt until the first rename; the stored original remains private and immutable afterwards. History navigation, undo, collaboration, public review and Lesson references need separate decisions before exposing them.
