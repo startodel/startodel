@@ -847,7 +847,7 @@ onBeforeUnmount(() => {
           <UiBoardInspector
             :scene="scene"
             :item="selected"
-            :editable="!!user && !locked && !('from' in selected)"
+            :editable="manual && !!user && !locked && !('from' in selected)"
             @edit="editElement('node', selected.id)"
             :step="currentStep"
             :allow-note="!!user && !view.focus && !!selected.hasNote"

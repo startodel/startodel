@@ -259,6 +259,7 @@ export async function checkBoardWorkspace({
   await input.press("Enter");
   await renameSaved.promise;
   await page.getByRole("dialog").getByText(ru.boards.saving).waitFor();
+  assert.equal(await frame.locator(".s-work__foot [role=status]").count(), 0);
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   reply.resolve();
   await status();
@@ -778,6 +779,7 @@ export async function checkBoardWorkspace({
   async function checkStep(item) {
     const detail = frame.locator(".s-work__detail.is-step");
     await detail.waitFor();
+    assert.equal(await detail.locator(".s-inspector__edit").count(), 0);
     assert.equal(await detail.locator("h2").innerText(), item.content.label);
     assert.equal(
       await detail
