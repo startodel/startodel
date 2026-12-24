@@ -84,7 +84,7 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("Build skills install all references and both audit and rebuild include worked cases and grading", async () => {
+test("skills install only the references for their workflows", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
@@ -94,18 +94,22 @@ test("Build skills install all references and both audit and rebuild include wor
   for (const name of Object.keys(workflows)) {
     const skill = await readFile(join(output, name, "SKILL.md"), "utf8");
     const references = [...skill.matchAll(/\]\((references\/[^)]+)\)/g)].map((match) => match[1]);
-    const expected = name.startsWith("startodel-build-track")
-      ? files
-      : name === "startodel-content-audit" || name === "startodel-rebuild-track"
-        ? [
-            "references/editorial-standard.md",
-            "references/exercise-quality.md",
-            "references/flagship-standard.md",
-            "references/lesson-design.md",
-            "references/teaching-plan.md",
-            "references/teaching-review.md",
-          ]
-        : [];
+    const board = "references/board-operations.md";
+    const expected =
+      name === "startodel-explain-on-board"
+        ? [board]
+        : name.startsWith("startodel-build-track")
+          ? files.filter((file) => file !== board)
+          : name === "startodel-content-audit" || name === "startodel-rebuild-track"
+            ? [
+                "references/editorial-standard.md",
+                "references/exercise-quality.md",
+                "references/flagship-standard.md",
+                "references/lesson-design.md",
+                "references/teaching-plan.md",
+                "references/teaching-review.md",
+              ]
+            : [];
     expect([...new Set(references)].sort()).toEqual(expected);
     if (!expected.length) {
       expect(await readdir(join(output, name))).toEqual(["SKILL.md"]);

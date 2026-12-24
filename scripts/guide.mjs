@@ -1,3 +1,4 @@
+import { syncBoardOperationSignatures } from "./board-operations.mjs";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -72,6 +73,8 @@ export async function checkGuide(source, output) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const run = process.argv.includes("--check") ? checkGuide : buildGuide;
+  const check = process.argv.includes("--check");
+  await syncBoardOperationSignatures("docs/agent-guide/references/board-operations.md", check);
+  const run = check ? checkGuide : buildGuide;
   await run("docs/agent-guide", "apps/web/server/mcp/guide.generated.json");
 }

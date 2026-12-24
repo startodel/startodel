@@ -26,7 +26,7 @@ export function registerBoardTools(register: Register, data: UserData, origin: s
   );
   register(
     "apply_board_ops",
-    "Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. See read_guide with name boards.",
+    "Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. For the workflow, read_guide with name boards. For exact operation fields and request examples, use name board-operations.",
     BoardAgentBatch.safeExtend({ boardId }),
     async ({ boardId, ...batch }) => {
       const receipt = await data.boards.apply(boardId, batch);
