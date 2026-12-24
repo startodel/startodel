@@ -189,7 +189,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         DATABASE_URL: url,
         TRUST_PROXY_IP: undefined,
         TEST_FEATURED_TRACK: JSON.stringify(featured),
-        TEST_BOARD_DETAILS_WRITES: phase === "readers" ? undefined : "1",
+        // Exercise the release default unless simulating a reader-only rollback.
+        TEST_BOARD_DETAILS_WRITES: phase === "readers" ? "0" : undefined,
         MAIL_TRANSPORT: "capture",
         NODE_ENV: "test",
         SMTP_HOST: "",
