@@ -89,7 +89,12 @@ export async function mcpData(plaintext: string, issuer: string) {
       config.appSecret,
     );
     return {
-      data: { ...account, userId, boards: boards.forCredential(credential) },
+      data: {
+        ...account,
+        userId,
+        boards: boards.forCredential(credential),
+        boardReviews: boards.reviewsForCredential(credential),
+      },
       credential,
       platform: ownerIds.includes(userId)
         ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })

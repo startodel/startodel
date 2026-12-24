@@ -137,6 +137,10 @@ Migration 0071 changes only the Agent receipt check. The previous check rejects 
 3. To roll back before any Agent rename, block and drain MCP again. Verify `SELECT NOT EXISTS (SELECT 1 FROM board_changes WHERE actor = 'mcp' AND inverse IS NULL AND edit_inverse IS NULL)` returns true. Retain 0071. After replacing all replicas, verify the prior catalog omits both new Tools before reopening MCP.
 4. After a rename or if uncertain, roll forward or disable the new Tools while retaining compatible history readers. Never route history to the old image. For an emergency mixed rollback, block and drain `/mcp` and all reads of `/api/boards/<uuid>/changes` (including HEAD) at every ingress before introducing an old replica. Probe both routes for 503 and keep them blocked until all readers are compatible. Use maintenance mode if isolation cannot be guaranteed. Keep the migration and every receipt intact. Also follow the older restrictions below if rolling back further.
 
+### Rolling out private Board reviews
+
+Apply [migration 0070](adr/0080-board-claim-reviews.md) before serving `get_board_review` and `record_board_review`. Use the same `NUXT_APP_SECRET` across replicas. Rotation invalidates outstanding review tokens. Refresh the reads before submitting new findings. On rollback keep the table and its trigger. Earlier images ignore review receipts. The [title change restrictions](#rolling-out-board-title-changes) still apply after migration 0071, along with the card size and Board Tool restrictions.
+
 ### Rolling back Board Tools
 
 Apply migration 0069 before starting the [Board Tools](adr/0077-board-learning-tools.md) image. It extends creation and graph receipts. Existing MCP Tokens and Connections acquire these Tools as soon as they reach a new replica. Block `/mcp` and drain requests throughout the switch until all replicas support actor-aware replay.

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import en from "../i18n/locales/en.json";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
+import { checkBoardReview } from "./board-review-mcp";
 
 export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
@@ -25,6 +26,16 @@ export function boardHttpTests(
     const input = { name: "Build a Track", requestId: randomUUID() };
     return { cookie, input, origin, post };
   }
+  async function mcp(viewer: Awaited<ReturnType<typeof session>>) {
+    const { token } = await (await viewer.post("/api/mcp-tokens", { name: "Board Agent" })).json();
+    const headers = { authorization: "Bearer " + token };
+    return async (name: string, args: object, failure = false) => {
+      const { result } = await (await rpc("tools/call", { name, arguments: args }, headers)).json();
+      expect(result.isError ?? false, name + " " + result.content[0].text).toBe(failure);
+      return result.structuredContent ?? { error: result.content[0].text };
+    };
+  }
+
   const batch = (baseRevision: number, ops: unknown[]) => ({
     requestId: randomUUID(),
     baseRevision,
@@ -86,6 +97,8 @@ export function boardHttpTests(
         "apply_board_ops",
         "list_boards",
         "rename_board",
+        "get_board_review",
+        "record_board_review",
       ]),
     );
     expect((await fetch(origin + root, { headers: { authorization } })).status).toBe(401);
@@ -135,6 +148,8 @@ export function boardHttpTests(
             "apply_board_ops",
             "list_boards",
             "rename_board",
+            "get_board_review",
+            "record_board_review",
           ]),
         );
         const guide = await client.callTool({ name: "get_guide", arguments: {} });
@@ -209,6 +224,18 @@ export function boardHttpTests(
           revision: 3,
           name: rename.title,
           document: { nodes: [] },
+        });
+
+        const math = await (await post(root, { name: "Math", requestId: randomUUID() })).json();
+        await checkBoardReview(client, math.id, async () => {
+          const response = await post(
+            root + "/" + math.id + "/changes",
+            batch(1, [
+              { op: "moveNode", id: "geometry", x: 550, y: 20 },
+              { op: "resizeNode", id: "geometry", width: 410, height: 232 },
+            ]),
+          );
+          expect(await response.json()).toEqual({ revision: 2 });
         });
       } finally {
         await client.close();
@@ -512,6 +539,8 @@ export function boardHttpTests(
         "apply_board_ops",
         "list_boards",
         "rename_board",
+        "get_board_review",
+        "record_board_review",
       ]);
     expect(
       (await call(first.token, "get_board", { boardId: second })).structuredContent.boardId,
@@ -534,20 +563,6 @@ export function boardHttpTests(
       },
     };
     const change = { ...batch(1, [action]), boardId };
-    for (const [token, denied] of [
-      [visitor.token, boardId],
-      [first.token, foreign],
-      [first.token, randomUUID()],
-    ] as const) {
-      for (const [name, args] of [
-        ["get_board", { boardId: denied }],
-        ["apply_board_ops", { ...change, boardId: denied }],
-      ] as const)
-        expect(await call(token, name, args)).toMatchObject({
-          isError: true,
-          structuredContent: { error: "Not found" },
-        });
-    }
     const source = {
       kind: "web",
       url: "https://example.org/private-canary",
@@ -576,6 +591,53 @@ export function boardHttpTests(
     expect(JSON.stringify(read)).not.toMatch(
       /private-canary|secret locator|Private note|presenterNote|userId/,
     );
+    const review = await call(first.token, "get_board_review", { boardId });
+    expect(JSON.stringify(review)).not.toMatch(
+      /private-canary|secret locator|Private note|presenterNote|userId|identity|credential/,
+    );
+    const finding = {
+      id: "start",
+      token: review.structuredContent.items[0].token,
+      assessment: "uncertain",
+      reason: "Source not available",
+    };
+    const report = { boardId, requestId: randomUUID(), findings: [finding] };
+    for (const [token, denied] of [
+      [visitor.token, boardId],
+      [first.token, foreign],
+      [first.token, randomUUID()],
+    ] as const) {
+      for (const [name, args] of [
+        ["get_board", { boardId: denied }],
+        ["apply_board_ops", { ...change, boardId: denied }],
+        ["get_board_review", { boardId: denied }],
+        ["record_board_review", { ...report, boardId: denied }],
+      ] as const)
+        expect(await call(token, name, args)).toMatchObject({
+          isError: true,
+          structuredContent: { error: "Not found" },
+        });
+    }
+    expect((await call(first.token, "record_board_review", report)).structuredContent).toEqual({
+      requestId: report.requestId,
+      revision: 1,
+      replayed: false,
+    });
+    expect((await call(sibling.token, "record_board_review", report)).structuredContent.error).toBe(
+      "REQUEST_REUSED",
+    );
+    expect(
+      (await call(sibling.token, "record_board_review", { ...report, requestId: randomUUID() }))
+        .structuredContent.error,
+    ).toBe("STALE");
+    expect(
+      (
+        await call(first.token, "record_board_review", {
+          ...report,
+          findings: [{ ...finding, reason: "Changed" }],
+        })
+      ).structuredContent.error,
+    ).toBe("REQUEST_REUSED");
     expect((await call(first.token, "get_board", { boardId, ownerId: randomUUID() })).isError).toBe(
       true,
     );
@@ -594,6 +656,11 @@ export function boardHttpTests(
     });
     await restart();
     expect(await version()).toBe(initial);
+    expect((await call(first.token, "record_board_review", report)).structuredContent).toEqual({
+      requestId: report.requestId,
+      revision: 1,
+      replayed: true,
+    });
     expect((await call(first.token, "apply_board_ops", change)).structuredContent).toEqual({
       boardId,
       revision: 2,
@@ -635,17 +702,28 @@ export function boardHttpTests(
         })
       ).status,
     ).toBe(204);
-    expect(
-      (await rpc("tools/call", { name: "apply_board_ops", arguments: change }, bearer(first.token)))
-        .status,
-    ).toBe(401);
-    expect(
-      (await rpc("tools/call", { name: "get_board", arguments: { boardId } }, bearer(first.token)))
-        .status,
-    ).toBe(401);
-    expect((await call(sibling.token, "get_board", { boardId })).structuredContent.revision).toBe(
-      3,
-    );
+    for (const [name, args] of [
+      ["apply_board_ops", change],
+      ["get_board", { boardId }],
+      ["get_board_review", { boardId }],
+      ["record_board_review", report],
+    ] as const)
+      expect((await rpc("tools/call", { name, arguments: args }, bearer(first.token))).status).toBe(
+        401,
+      );
+    const graph = async () =>
+      (await call(sibling.token, "get_board", { boardId })).structuredContent;
+    const current = async () =>
+      (await call(sibling.token, "get_board_review", { boardId })).structuredContent.items[0];
+    const prior = await graph();
+    expect(prior.revision).toBe(3);
+    expect((await current()).latest).toMatchObject({ agentAssessment: "uncertain", stale: false });
+    // Replacing a private locator with the same evidence kind changes only the review token and revision.
+    const evidence = { kind: "observation", source: { ...source, locator: "different locator" } };
+    const replace = { op: "editNode", id: "start", content: { evidence } };
+    expect((await post(root + "/" + boardId + "/changes", batch(3, [replace]))).status).toBe(200);
+    expect(await graph()).toEqual({ ...prior, revision: 4 });
+    expect((await current()).latest).toMatchObject({ agentAssessment: "uncertain", stale: true });
   }, 30000);
 
   test("Board history is private and reports exact counts and availability without content", async () => {
@@ -984,7 +1062,8 @@ export function boardHttpTests(
   test.runIf(!!chromePath())(
     "Board inspections use display data and read one private note only on request",
     async () => {
-      const { origin, post, cookie, input } = await session();
+      const owner = await session();
+      const { origin, post, cookie, input } = owner;
       const { id } = await (await post(root, input)).json();
       const path = root + "/" + id;
       const url = origin + path;
@@ -1018,12 +1097,30 @@ export function boardHttpTests(
       ];
       expect((await post(path + "/changes", batch(0, ops))).status).toBe(200);
       const get = (suffix: string) => fetch(url + suffix, { headers: { cookie } });
+      const before = await (await get("/scene")).json();
+      const agent = await mcp(owner);
+      const { items } = await agent("get_board_review", { boardId: id });
+      expect(
+        await agent("record_board_review", {
+          boardId: id,
+          requestId: randomUUID(),
+          findings: items.map(({ id, token }: { id: string; token: string }) => ({
+            id,
+            token,
+            assessment: "uncertain",
+            reason: "Private critique",
+          })),
+        }),
+      ).toMatchObject({ revision: 1, replayed: false });
       const privateData =
-        /detail\.md|private-canary|ddddddd|source\.invalid|2026-01-10|Private note for/;
+        /detail\.md|private-canary|ddddddd|source\.invalid|2026-01-10|Private note for|Private critique|board-claims|sourceReading|agentAssessment|[a-f0-9]{64}/;
       const scene = await get("/scene");
       expect(scene.headers.get("cache-control")).toBe("private, no-store");
       const display = await scene.json();
+      expect(display).toEqual(before);
       expect(JSON.stringify(display)).not.toMatch(privateData);
+      const { preview } = await (await get("/publications")).json();
+      expect(JSON.stringify(preview.snapshot)).not.toMatch(privateData);
       expect(display.edges[0]).toMatchObject({
         hasNote: true,
         content: { explanation: link.content.explanation },
@@ -1368,19 +1465,6 @@ export function boardHttpTests(
     const learner = await session("lesson-board-reader");
     const get = (path: string, session = "") =>
       fetch(origin + path, { headers: { cookie: session } });
-    async function mcp(viewer: typeof author) {
-      const { token } = await (
-        await viewer.post("/api/mcp-tokens", { name: "Lesson Boards" })
-      ).json();
-      const headers = { authorization: "Bearer " + token };
-      return async (name: string, args: object, failure = false) => {
-        const { result } = await (
-          await rpc("tools/call", { name, arguments: args }, headers)
-        ).json();
-        expect(result.isError ?? false, name + " " + result.content[0].text).toBe(failure);
-        return result.structuredContent ?? { error: result.content[0].text };
-      };
-    }
     const call = await mcp(author);
     const read = await mcp(learner);
     expect((await call("read_guide", { name: "lessons-and-blocks" })).body).toContain(
@@ -1547,10 +1631,30 @@ export function boardHttpTests(
     expect(restored.document.nodes[0]).not.toHaveProperty("size");
     const boardAgent = await mcp(owner);
     const correction = batch(4, [{ ...edit, content: { label: "Private installer correction" } }]);
+    const { items } = await boardAgent("get_board_review", { boardId: draft });
+    const boardReport = {
+      requestId: randomUUID(),
+      findings: [
+        {
+          id: "installer",
+          token: items[0].token,
+          assessment: "revise",
+          reason: "Private critique",
+        },
+      ],
+    };
+    expect(await boardAgent("record_board_review", { boardId: draft, ...boardReport })).toEqual({
+      requestId: boardReport.requestId,
+      revision: 4,
+      replayed: false,
+    });
     for (const boardId of [v1, v2])
-      expect(await boardAgent("apply_board_ops", { boardId, ...correction }, true)).toEqual({
-        error: "Not found",
-      });
+      for (const [name, args] of [
+        ["apply_board_ops", { boardId, ...correction }],
+        ["get_board_review", { boardId }],
+        ["record_board_review", { boardId, ...boardReport }],
+      ] as const)
+        expect(await boardAgent(name, args, true)).toEqual({ error: "Not found" });
     expect(await boardAgent("apply_board_ops", { boardId: draft, ...correction })).toEqual({
       boardId: draft,
       revision: 5,

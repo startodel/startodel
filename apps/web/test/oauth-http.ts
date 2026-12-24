@@ -332,6 +332,24 @@ export function oauthHttpTests(
         revision: 1,
         replayed: false,
       });
+      const review = await boardTool(first.access_token, "get_board_review", { boardId });
+      const report = {
+        boardId,
+        requestId: crypto.randomUUID(),
+        findings: [
+          { id: "one", token: review.items[0].token, assessment: "acceptable", reason: "Opening" },
+        ],
+      };
+      for (const [name, args] of [
+        ["get_board_review", { boardId: foreign.id }],
+        ["record_board_review", { ...report, boardId: foreign.id }],
+      ] as const)
+        expect(await boardTool(first.access_token, name, args)).toEqual({ error: "Not found" });
+      expect(await boardTool(first.access_token, "record_board_review", report)).toEqual({
+        requestId: report.requestId,
+        revision: 1,
+        replayed: false,
+      });
       const rotated = await tokens(refresh);
       await restart();
       expect((await call(first.access_token)).status).toBe(200);
@@ -360,6 +378,14 @@ export function oauthHttpTests(
       expect(
         await boardTool(final.access_token, "apply_board_ops", { boardId, ...append }),
       ).toMatchObject({
+        revision: 1,
+        replayed: true,
+      });
+      expect(await boardTool(final.access_token, "get_board_review", { boardId })).toMatchObject({
+        items: [{ token: review.items[0].token, latest: { stale: false } }],
+      });
+      expect(await boardTool(final.access_token, "record_board_review", report)).toEqual({
+        requestId: report.requestId,
         revision: 1,
         replayed: true,
       });
@@ -392,6 +418,8 @@ export function oauthHttpTests(
         ["rename_board", rename],
         ["get_board", { boardId }],
         ["apply_board_ops", { boardId, ...append }],
+        ["get_board_review", { boardId }],
+        ["record_board_review", report],
       ] as const)
         expect(
           (await rpc("tools/call", { name, arguments: args }, headers(final.access_token))).status,

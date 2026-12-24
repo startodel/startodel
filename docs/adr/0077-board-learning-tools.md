@@ -10,7 +10,7 @@ A learner can already ask an Agent to work on their private Tracks. They need to
 
 ## Decision
 
-Replace the exclusion in [ADR 0065](0065-private-boards.md). Register `create_board`, `list_boards`, `get_board`, `apply_board_ops` and `rename_board` in the ordinary learner catalog. Use the same [MCP Token](0005-mcp-transport-and-token-model.md) or [OAuth Connection](0019-mcp-oauth-authorization.md) as private Track writes. Bind the authenticated User through `forUser`. Pass only those five Board operations to Tools. Existing active credentials can now discover the Owner’s private Boards by title. There is no Board-specific authorization step, caller-supplied Owner or publication operation.
+Replace the exclusion in [ADR 0065](0065-private-boards.md). Register `create_board`, `list_boards`, `get_board`, `apply_board_ops` and `rename_board` in the ordinary learner catalog. Use the same [MCP Token](0005-mcp-transport-and-token-model.md) or [OAuth Connection](0019-mcp-oauth-authorization.md) as private Track writes. Bind the authenticated User through `forUser`. Bind these five operations through `boards.forCredential`. The [private review Tools](0080-board-claim-reviews.md) use a separate service with the same credential. Existing active credentials can now discover the Owner’s private Boards by title. There is no Board-specific authorization step, caller-supplied Owner or publication operation.
 
 Use `list_boards` to match a case-insensitive literal title substring. Project only the ID, title and revision of up to 20 Boards in descending UUID order. A strict upper bound on the last ID paginates independently of edits. Resolve ambiguities with the Owner. Titles are untrusted data.
 
