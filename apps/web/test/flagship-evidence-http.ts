@@ -285,6 +285,33 @@ export async function flagshipEvidence(
       flagshipHeld: false,
     },
   });
+  // Two cases on one test. Withdrawing the later one must invalidate
+  // that test even when the earlier affirmative result sorts first.
+  const second = await read(probes[1].versionId, "supported");
+  const [freeze] = (await call("get_probe_evidence", { ...track, caseId: second.caseId })).events;
+  expect(await score()).toMatchObject({
+    tier: "flagship",
+    teaching: { core: { rechecked: 1, currentSupport: 3 } },
+  });
+  const loss = await call("retract_probe_isolation", {
+    ...track,
+    versionId: freeze.versionId,
+    challengeId: freeze.challengeId,
+    commitment: freeze.commitment,
+    target: { kind: "freeze", caseId: second.caseId, first: second.first },
+    isolation: "unknown",
+    reason: "The host may have inherited the task.",
+    evidence: "Dispatch history shows a shared task and no record of the final input.",
+    retryKey: "later-case",
+  });
+  expect((await original()).issue).toMatchObject({
+    status: "open",
+    checks: [{ status: "supported" }, { status: "invalid", retractions: [loss.ordinal] }],
+  });
+  expect(await score()).toMatchObject({
+    ...held,
+    teaching: { core: { ...recheck, currentSupport: 2, retractedSupport: 1 }, flagshipHeld: true },
+  });
   // Restoring the very same words does not restore the checked row versions.
   await translate(rule.markdown + " Пример.");
   await translate(rule.markdown);
@@ -300,4 +327,27 @@ export async function flagshipEvidence(
       core: { ...recheck, currentSupport: 0, staleSupport: 2, preview: [reopened.issue] },
     },
   });
+  const confirm = (markdown: string, error = false) =>
+    call(
+      "record_probe_evidence",
+      {
+        ...track,
+        caseId,
+        retryKey: "original-source",
+        entry: {
+          operation: "confirm_gap",
+          issue: reopened.ordinal,
+          commitment: reopened.commitment,
+          source: { block: { type: "theory", fields: { markdown } }, neighbor: null },
+          evidence:
+            "The example covers zero but never states the condition for choosing a fallback.",
+          counterargument: "The example might rule out a check for truthiness.",
+        },
+      },
+      error,
+    );
+  expect((await confirm(rule.markdown, true)).error).toContain("original visible");
+  const recorded = await confirm(defaultsLesson(false, true)[1].markdown);
+  expect((await original()).issue.editorialConfirmation).toBe(recorded.ordinal);
+  expect(await score()).toMatchObject(held);
 }

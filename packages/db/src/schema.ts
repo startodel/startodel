@@ -19,6 +19,7 @@ import type {
   EvidenceEntry,
   ProbeChallenge,
   ProbeProposal,
+  ProbeRetraction,
   ProbeReceipts,
   ProfileLink,
   LessonBlocks,
@@ -1085,6 +1086,7 @@ export const probeChallenges = pgTable(
       columns: [t.userId, t.trackId, t.versionId],
       foreignColumns: [probeVersions.userId, probeVersions.trackId, probeVersions.id],
     }).onDelete("cascade"),
+    unique("probe_owned_challenge").on(t.userId, t.trackId, t.versionId, t.id),
     unique("probe_case").on(t.userId, t.trackId, t.versionId, t.id, t.caseId),
     unique("probe_challenge_order").on(t.userId, t.trackId, t.versionId, t.ordinal),
     check("probe_challenge_packet", sql`(${t.caseId} is null) = (${t.packetHash} is null)`),
@@ -1156,6 +1158,64 @@ export const probeEvidence = pgTable(
       .where(sql`${t.parent} is null`),
     index("evidence_version").on(t.userId, t.trackId, t.versionId, t.ordinal),
     index("evidence_children").on(t.userId, t.trackId, t.parent, t.ordinal),
+  ],
+);
+
+// A challenge may have no case or no response. Preserve the existing
+// evidence register and bind each correction to its exact historical target.
+export const probeRetractions = pgTable(
+  "probe_retractions",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    ordinal: integer("ordinal").notNull(),
+    afterEvidence: integer("after_evidence").notNull(),
+    versionId: uuid("version_id").notNull(),
+    challengeId: uuid("challenge_id").notNull(),
+    caseId: uuid("case_id"),
+    first: integer("first"),
+    correction: jsonb("correction").$type<ProbeRetraction["correction"]>().notNull(),
+    retryKey: text("retry_key").notNull(),
+    commitment: text("commitment").notNull(),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.trackId, t.ordinal] }),
+    unique("retraction_retry").on(t.userId, t.trackId, t.retryKey),
+    uniqueIndex("retraction_target").on(
+      t.userId,
+      t.trackId,
+      t.challengeId,
+      sql`(${t.first} is null)`,
+    ),
+    foreignKey({
+      name: "retraction_challenge",
+      columns: [t.userId, t.trackId, t.versionId, t.challengeId],
+      foreignColumns: [
+        probeChallenges.userId,
+        probeChallenges.trackId,
+        probeChallenges.versionId,
+        probeChallenges.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "retraction_response",
+      columns: [t.userId, t.trackId, t.caseId, t.first],
+      foreignColumns: [
+        probeEvidence.userId,
+        probeEvidence.trackId,
+        probeEvidence.caseId,
+        probeEvidence.ordinal,
+      ],
+    }).onDelete("cascade"),
+    check(
+      "retraction_order",
+      sql`(${t.first} is null) = (${t.caseId} is null)
+      and (${t.first} is null) = (${t.correction}->'target'->>'kind' = 'challenge')
+      and ${t.first} <= ${t.afterEvidence}`,
+    ),
   ],
 );
 

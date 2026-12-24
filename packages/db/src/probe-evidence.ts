@@ -4,6 +4,7 @@ import {
   teachingEvidence,
   EvidenceHistory,
   EvidenceWrite,
+  RetractProbeIsolation,
   type EvidenceBinding,
   type EvidenceEntry,
   type EvidenceRegister,
@@ -25,7 +26,14 @@ import {
   type Reader,
   type Reading,
 } from "./probe-validity.ts";
-import { probeEvidence as events, probeChallenges as checks, probeVersions } from "./schema.ts";
+import { isolations, latestRetraction } from "./probe-isolation.ts";
+import { eventHash, retract, verify } from "./probe-retractions.ts";
+import {
+  probeEvidence as events,
+  probeChallenges as checks,
+  probeVersions,
+  probeRetractions as corrections,
+} from "./schema.ts";
 
 type Event = typeof events.$inferSelect;
 type Freeze = Extract<EvidenceEntry, { operation: "freeze" }>;
@@ -164,11 +172,45 @@ async function plan(
     const [prior] = await tx
       .select({ binding: events.binding })
       .from(events)
-      .where(and(scope(userId, trackId), eq(events.parent, issue.ordinal)))
+      .where(
+        and(
+          scope(userId, trackId),
+          eq(events.parent, issue.ordinal),
+          sql`${events.entry}->>'operation'='repair'`,
+        ),
+      )
       .orderBy(desc(events.ordinal))
       .limit(1);
-    if (prior && canonicalHash(prior.binding.exposure) === canonicalHash(after))
-      throw new RangeError("A repair is already registered for this reading. Resume its retests.");
+    if (prior && canonicalHash(prior.binding.exposure) === canonicalHash(after)) {
+      // Only a lost isolation claim on a frozen test warrants replacement
+      // on identical teaching. Keep the old pair and require a new variant.
+      const [lost] = await tx
+        .select({ id: corrections.challengeId })
+        .from(corrections)
+        .innerJoin(
+          events,
+          and(
+            scope(userId, trackId),
+            eq(events.challengeId, corrections.challengeId),
+            isNull(events.parent),
+          ),
+        )
+        .where(
+          and(
+            eq(corrections.userId, userId),
+            eq(corrections.trackId, trackId),
+            inArray(
+              corrections.versionId,
+              prior.binding.probes!.map((p) => p.versionId),
+            ),
+          ),
+        )
+        .limit(1);
+      if (!lost)
+        throw new RangeError(
+          "A repair is already registered for this reading. Resume its retests.",
+        );
+    }
     const identity = targetIdentity(reading, judgment.target);
     if (identity.targetHash === issue.binding.targetHash)
       throw new RangeError("The cited Block or transition must change visibly.");
@@ -220,15 +262,6 @@ async function plan(
   binding.probes = result.receipts;
 }
 
-function eventHash(record: Omit<Event, "createdAt" | "commitment">) {
-  return canonicalHash({ kind: "evidence:event", protocol, record });
-}
-
-function verify({ createdAt: _createdAt, commitment, ...record }: Event) {
-  if (record.binding.protocol !== protocol || eventHash(record) !== commitment)
-    throw new RangeError("Evidence commitment mismatch.");
-}
-
 function receipt({ ordinal, commitment, binding }: Event) {
   return { ordinal, commitment, probes: binding.probes };
 }
@@ -272,19 +305,10 @@ async function append(tx: Connection, userId: string, input: EvidenceWrite) {
   const ref = entry.operation === "freeze" ? entry : previous;
   if (!ref) return;
   const { versionId, challengeId } = ref;
-  const [check] = await tx
-    .select()
-    .from(checks)
-    .where(
-      and(
-        eq(checks.userId, userId),
-        eq(checks.trackId, trackId),
-        eq(checks.versionId, versionId),
-        eq(checks.id, challengeId),
-        eq(checks.caseId, caseId),
-      ),
-    );
-  if (!check) return;
+  const report = (await isolations(tx, userId, trackId, [challengeId])).get(challengeId);
+  if (!report || report.challenge.versionId !== versionId || report.challenge.caseId !== caseId)
+    return;
+  const { challenge: check, isolation } = report;
   const { row, disputed, superseded } = (await states(tx, userId, trackId, [versionId])).get(
     versionId,
   )!;
@@ -292,7 +316,11 @@ async function append(tx: Connection, userId: string, input: EvidenceWrite) {
     throw new RangeError("Invalid probe commitment.");
   const { reading } = await current(read, row);
   const usable =
-    reading && !disputed && !superseded && verifiedPacket(check, row, reading)
+    reading &&
+    !disputed &&
+    !superseded &&
+    !isolation.retractions.length &&
+    verifiedPacket(check, row, reading)
       ? reading
       : undefined;
   if (!reading && !previous)
@@ -312,7 +340,30 @@ async function append(tx: Connection, userId: string, input: EvidenceWrite) {
     if (previous?.entry.operation !== "freeze")
       throw new RangeError("Expected the frozen first response.");
     Object.assign(binding, adjudicate(entry, previous.entry, row.proposal, usable));
+  } else if (entry.operation === "confirm_gap") {
+    if (
+      previous?.entry.operation !== "adjudicate" ||
+      previous.entry.judgment.kind !== "teaching_gap" ||
+      previous.commitment !== entry.commitment
+    )
+      throw new RangeError("Expected the exact teaching gap commitment.");
+    // The original projection may no longer be available. Authenticate the
+    // cited passage against that reading, even after a repair or supersession.
+    const { at } = previous.entry.judgment.target;
+    if (canonicalHash({ at, ...entry.source }) !== previous.binding.targetHash)
+      throw new RangeError("Expected the original visible Block and transition.");
+    if ((await confirmations(tx, userId, trackId, [entry.issue])).size)
+      throw new RangeError("Editorial confirmation already recorded.");
+    binding.exposure = previous.binding.exposure;
   } else {
+    if (
+      entry.operation === "repair" &&
+      isolation.retractions.length &&
+      !(await confirmations(tx, userId, trackId, [entry.issue])).size
+    )
+      throw new RangeError(
+        "Confirm the gap from independent editorial evidence before registering a repair.",
+      );
     if (
       entry.operation === "repair" &&
       (await read(row.proposal))?.view.learner.audience !== row.exposure.audience
@@ -346,6 +397,25 @@ async function append(tx: Connection, userId: string, input: EvidenceWrite) {
   return receipt(saved!);
 }
 
+async function confirmations(tx: Connection, userId: string, trackId: string, issues: number[]) {
+  const rows = await tx
+    .select()
+    .from(events)
+    .where(
+      and(
+        scope(userId, trackId),
+        inArray(events.parent, issues),
+        sql`${events.entry}->>'operation'='confirm_gap'`,
+      ),
+    );
+  return new Map(
+    rows.map((row) => {
+      verify(row);
+      return [row.parent!, row.ordinal];
+    }),
+  );
+}
+
 // Retest versions contain one part. Every frozen case for a test must
 // have affirmative evidence. Never pick a favorable case over a contrary
 // or incomplete one, even across challenge IDs or later adjudications.
@@ -353,6 +423,9 @@ async function outcomes(tx: Connection, userId: string, trackId: string, ids: st
   if (!ids.length) return [];
   const assessment = alias(events, "assessment");
   const kind = sql<string>`${assessment.entry}->'judgment'->>'kind'`;
+  const retracted = sql`exists(select 1 from ${corrections}
+    where ${corrections.userId}=${userId} and ${corrections.trackId}=${trackId}
+    and ${corrections.challengeId}=${events.challengeId})`;
   return tx
     .selectDistinctOn([events.versionId], {
       first: events,
@@ -371,6 +444,7 @@ async function outcomes(tx: Connection, userId: string, trackId: string, ids: st
     .where(and(scope(userId, trackId), inArray(events.versionId, ids), isNull(events.parent)))
     .orderBy(
       events.versionId,
+      desc(retracted),
       sql`case when ${kind}='supported' then 2 when ${kind} is null then 1 else 0 end`,
       events.ordinal,
       assessment.ordinal,
@@ -385,6 +459,7 @@ async function history(
   const read = await reviewBatch(tx, userId, trackId);
   if (!read) return;
   const owned = scope(userId, trackId);
+  const retractions = await latestRetraction(tx, userId, trackId);
   const rows = await tx
     .select()
     .from(events)
@@ -412,11 +487,15 @@ async function history(
       ).length
     )
       return;
-    return { events: [] };
+    return { retractions, events: [] };
   }
   const page = rows.slice(0, 5);
   const result = await evaluatePage(tx, userId, trackId, read, page);
-  return { events: result.events, nextAfter: rows.length > 5 ? page.at(-1)!.ordinal : undefined };
+  return {
+    retractions,
+    events: result.events,
+    nextAfter: rows.length > 5 ? page.at(-1)!.ordinal : undefined,
+  };
 }
 
 // The register and the scorecard must agree even when the stale original
@@ -448,27 +527,23 @@ async function evaluatePage(
   const testIds = tests.map((t) => t.versionId);
   const results = await outcomes(tx, userId, trackId, testIds);
   const versions = await states(tx, userId, trackId, [...testIds, ...page.map((e) => e.versionId)]);
-  const cases = await tx
-    .select({ challenge: checks, isolation: sql<string>`${events.entry}->>'isolation'` })
-    .from(checks)
-    .innerJoin(events, and(owned, eq(events.challengeId, checks.id), isNull(events.parent)))
-    .where(
-      and(
-        eq(checks.userId, userId),
-        eq(checks.trackId, trackId),
-        inArray(checks.id, [
-          ...page.map((e) => e.challengeId),
-          ...results.map((r) => r.first.challengeId),
-        ]),
-      ),
-    );
+  const cases = await isolations(tx, userId, trackId, [
+    ...page.map((e) => e.challengeId),
+    ...results.map((r) => r.first.challengeId),
+  ]);
+  const confirmed = await confirmations(
+    tx,
+    userId,
+    trackId,
+    page.map((e) => e.ordinal),
+  );
 
   // Both the original observation and current repair are evaluated in this
   // snapshot. Staleness of the former is expected after a teaching change.
   const freshness = async (event: Event) => {
     verify(event);
     const { row, disputed, superseded } = versions.get(event.versionId)!;
-    const { challenge, isolation } = cases.find((c) => c.challenge.id === event.challengeId)!;
+    const { challenge, isolation } = cases.get(event.challengeId)!;
     const { reading, stale } = await current(read, row);
     const intact =
       reading &&
@@ -480,12 +555,14 @@ async function evaluatePage(
       stale: stale ?? (!intact ? "packet_mismatch" : undefined),
       disputed,
       superseded,
+      isolation,
       eligible:
         !!intact &&
         !superseded &&
         !disputed &&
         !row.exposure.partial &&
-        isolation === "reported_fresh",
+        isolation.assurance === "self_reported" &&
+        isolation.response === "reported_fresh",
     };
   };
   const recheck = async ({
@@ -494,6 +571,19 @@ async function evaluatePage(
   }: (typeof tests)[number]): Promise<Issue["checks"][number]> => {
     const { row, disputed, superseded } = versions.get(versionId)!;
     const found = results.find((r) => r.first.versionId === versionId);
+    if (found) {
+      const retractions = cases.get(found.first.challengeId)!.isolation.retractions;
+      if (retractions.length) {
+        verify(found.first);
+        if (found.assessment) verify(found.assessment);
+        return {
+          versionId,
+          assessment: found.assessment?.ordinal,
+          status: "invalid",
+          retractions: retractions.map((r) => r.ordinal),
+        };
+      }
+    }
     if (disputed || superseded || row.commitment !== commitment || (await current(read, row)).stale)
       return { versionId, status: "invalid" };
     if (!found) return { versionId, status: "pending" };
@@ -508,7 +598,7 @@ async function evaluatePage(
     };
   };
 
-  const result: EvidenceRegister = { events: [] };
+  const result: Pick<EvidenceRegister, "events"> = { events: [] };
   for (const event of page) {
     const { ordinal, caseId, versionId, challengeId, createdAt, commitment, entry, binding } =
       event;
@@ -522,14 +612,20 @@ async function evaluatePage(
       const repair = repairs.find((r) => r.parent === ordinal);
       const checks: Issue["checks"] = [];
       for (const test of repair?.binding.probes ?? []) checks.push(await recheck(test));
+      const editorialConfirmation = confirmed.get(ordinal);
+      const unknown =
+        entry.judgment.kind === "teaching_gap" &&
+        status.isolation.retractions.length > 0 &&
+        !editorialConfirmation;
       const suspended =
         entry.judgment.kind === "disagreement" ||
-        (entry.judgment.kind === "teaching_gap" && status.disputed);
+        (entry.judgment.kind === "teaching_gap" && status.disputed && !editorialConfirmation);
       const supported =
         checks.length === (entry.judgment.kind === "probe_defect" ? 1 : 2) &&
         checks.every((c) => c.status === "supported");
       issue = {
-        status: suspended ? "suspended" : supported ? "rechecked" : "open",
+        status: unknown ? "unknown" : suspended ? "suspended" : supported ? "rechecked" : "open",
+        editorialConfirmation,
         latestRepair: repair?.ordinal,
         checks,
       };
@@ -570,6 +666,8 @@ export async function scorecardEvidence(
       uncertainChallenges: sql<number>`(select count(*)::int from ${checks}
       where ${checks.userId}=${userId} and ${checks.trackId}=${trackId}
         and ${checks.challenge}->'parts' @> '[{"decision":"uncertain"}]')`,
+      retractions: sql<number>`(select count(*)::int from ${corrections}
+        where ${corrections.userId}=${userId} and ${corrections.trackId}=${trackId})`,
       frozenCases: sql<number>`(select count(*)::int from ${events}
       where ${events.userId}=${userId} and ${events.trackId}=${trackId} and ${events.parent} is null)`,
     })
@@ -606,6 +704,9 @@ export async function scorecardEvidence(
 
 export function evidenceForOwner(db: Connection, userId: string) {
   return {
+    retractProbeIsolation(input: RetractProbeIsolation) {
+      return db.transaction((tx) => retract(tx, userId, RetractProbeIsolation.parse(input)));
+    },
     recordProbeEvidence(input: EvidenceWrite) {
       return db.transaction((tx) => append(tx, userId, EvidenceWrite.parse(input)));
     },

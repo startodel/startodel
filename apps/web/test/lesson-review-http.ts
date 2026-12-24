@@ -369,7 +369,8 @@ export function lessonReviewHttpTests(
     // The question refers to TCP. The subtype bridge is still beyond the cutoff.
     const record = "record_probe_evidence",
       history = "get_probe_evidence";
-    for (const tool of [record, history]) {
+    const retract = "retract_probe_isolation";
+    for (const tool of [record, history, retract]) {
       expect(tools.find((t) => t.name === tool)).toMatchObject({
         annotations: { readOnlyHint: tool === history },
         inputSchema: { type: "object", additionalProperties: false },
@@ -527,6 +528,7 @@ export function lessonReviewHttpTests(
     const repair = await call(record, repairArgs);
     expect(repair.ordinal).toBe(gap.ordinal + 1);
     expect(repair.probes).toHaveLength(2);
+    const tests = [];
     for (const [index, probe] of repair.probes.entries()) {
       const testCase = await dispatchCase("challenge-" + index, probe);
       const ref = { trackId, caseId: testCase.caseId };
@@ -566,11 +568,106 @@ export function lessonReviewHttpTests(
           reasoning: "Both inferences are now grounded.",
         },
       });
+      tests.push({ ...testCase, first: again });
       const issues = await call(history, { trackId, issuesOnly: true });
       expect(issues.events).toMatchObject([
         { ordinal: gap.ordinal, eligible: false, issue: { status: index ? "rechecked" : "open" } },
       ]);
     }
+    const testCase = tests[1]!;
+    const ids = { trackId, versionId: testCase.versionId, challengeId: testCase.challengeId };
+    const args = {
+      ...ids,
+      retryKey: "withdraw",
+      target: { kind: "freeze", caseId: testCase.caseId, first: testCase.first.ordinal },
+      commitment: testCase.first.commitment,
+      isolation: "contaminated",
+      reason: "The dispatch included a hint.",
+      evidence: "A private receipt example appeared in the invocation log.",
+    };
+    expect(await other.call(retract, args, true)).toEqual({ error: "Not found" });
+    expect(await other.call(retract, { ...args, trackId: other.track.id }, true)).toEqual({
+      error: "Not found",
+    });
+    expect(await call(retract, { ...args, challengeId: crypto.randomUUID() }, true)).toEqual({
+      error: "Not found",
+    });
+    for (const invalid of [
+      { userId },
+      { isolation: "verified" },
+      { isolation: "reported_fresh" },
+      { evidence: " " },
+      { reason: "" },
+      { target: { ...args.target, kind: "challenge" } },
+    ]) {
+      expect(
+        (await client.callTool({ name: retract, arguments: { ...args, ...invalid } })).isError,
+      ).toBe(true);
+    }
+    const card = async () => (await call("get_track_scorecard", { trackId })).teaching;
+    expect(await card()).toMatchObject({
+      retractions: 0,
+      core: { rechecked: 1, currentSupport: 2 },
+    });
+    const scan = await call(indexName, { trackId });
+    expect(scan.nextCursor).toBeDefined();
+    const receipt = await call(retract, args);
+    expect(await call(retract, args)).toEqual(receipt);
+    expect((await call(retract, { ...args, reason: "Different" }, true)).error).toMatch(/Retry/);
+    expect((await call(indexName, { trackId, cursor: scan.nextCursor }, true)).error).toMatch(
+      /Restart/,
+    );
+    expect((await call(send, ids, true)).error).toMatch(/unavailable/);
+    const isolation = {
+      challenge: "reported_fresh",
+      response: "contaminated",
+      assurance: "diagnostic",
+      retractions: [{ ...receipt, correction: { evidence: args.evidence, target: args.target } }],
+    };
+    expect(
+      (await call(resume, { trackId, versionId: testCase.versionId })).challenges[0],
+    ).toMatchObject({ eligible: false, isolation });
+    expect((await call(history, { trackId, caseId: testCase.caseId })).events).toMatchObject([
+      {
+        eligible: false,
+        isolation,
+        entry: { isolation: "reported_fresh" },
+        commitment: args.commitment,
+      },
+      { eligible: false, isolation, entry: { judgment: { kind: "supported" } } },
+    ]);
+    const issue = (await call(history, { ...lookupCase, issuesOnly: true })).events[0].issue;
+    expect(issue).toMatchObject({
+      status: "open",
+      checks: [{ status: "supported" }, { status: "invalid", retractions: [receipt.ordinal] }],
+    });
+    expect(await card()).toMatchObject({
+      flagshipHeld: true,
+      core: {
+        currentSupport: 1,
+        retractedSupport: 1,
+        rechecked: 0,
+        recheckRequired: 1,
+        preview: [issue],
+      },
+    });
+    // A superseded disputed challenge with no packet still has its own attestation.
+    const [oldCheck] = (await call(resume, old)).challenges;
+    const correction = await call(retract, {
+      ...args,
+      retryKey: "old",
+      versionId: old.versionId,
+      challengeId: oldCheck.challengeId,
+      commitment: oldCheck.commitment,
+      target: { kind: "challenge" },
+      isolation: "unknown",
+    });
+    expect((await call(resume, old)).challenges[0]).toMatchObject({
+      challenge: { isolation: "reported_fresh" },
+      isolation: { challenge: "unknown", retractions: [correction] },
+      eligible: false,
+    });
+    expect(await call(retract, args)).toEqual(receipt);
     expect(await call(record, firstArgs)).toEqual(first);
     expect((await call(history, lookupCase)).events[0].entry.response).toBe(response);
     expect(await state()).toEqual(afterEdit);

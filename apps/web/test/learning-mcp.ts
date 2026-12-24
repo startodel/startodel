@@ -15,6 +15,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
+  EvidenceEntry,
   EvidenceJudgment,
   ProbeChallenge,
   BlockInput,
@@ -7589,6 +7590,7 @@ export function learningMcpTests(
         "runner_unavailable",
         ...ExerciseAssessmentMethod.options,
         ...ProbeChallenge.shape.isolation.options,
+        ...EvidenceEntry.options.map(({ shape }) => shape.operation.value),
         ...EvidenceJudgment.options.flatMap(({ shape: { kind } }) =>
           "options" in kind ? kind.options : [kind.value],
         ),
@@ -8933,6 +8935,7 @@ export function learningMcpTests(
             "get_probe_packet",
             "record_probe_validity",
             "record_probe_evidence",
+            "retract_probe_isolation",
           ]),
         },
         {
