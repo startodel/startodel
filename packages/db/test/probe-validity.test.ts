@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, forUser } from "@startodel/db";
@@ -9,6 +9,7 @@ import type {
   ProbeChallenge,
   ProbeProposal,
   ProbeReceipts,
+  RetractProbeIsolation,
 } from "@startodel/core";
 import * as schema from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
@@ -520,6 +521,451 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     const assessment = (await save(caseId, supported))!.ordinal;
     return { caseId, first, assessment, supported, checked };
   }
+
+  async function retraction(receipt: Receipt, caseId?: string): Promise<RetractProbeIsolation> {
+    const { versionId, challengeId } = receipt;
+    const first = caseId ? (await register(caseId))[0] : undefined;
+    return {
+      trackId,
+      versionId,
+      challengeId: challengeId!,
+      retryKey: randomUUID(),
+      commitment:
+        first?.commitment ??
+        (await validity(receipt))!.challenges.find((c) => c.challengeId === challengeId)!
+          .commitment,
+      target: first
+        ? { kind: "freeze", caseId: first.caseId, first: first.ordinal }
+        : { kind: "challenge" },
+      isolation: "contaminated",
+      reason: "Task hints reached this invocation.",
+      evidence: "The recorded input contained a private instruction absent from the packet.",
+    };
+  }
+
+  test("a later contamination report cannot leave either linked retest supplying support", async () => {
+    const { caseId, repair, receipt } = await openGap();
+    await propose([{ ...(await proposal()), predecessorId: receipt.versionId }]);
+    await author.updateLesson(lessonId, {
+      blocks: blocks("Ordinary files wait for a free slot in that same pool."),
+    });
+    const [again, held] = (await save(caseId, await repair()))!.probes!;
+    const left = await support(again!);
+    const right = await support(held!);
+    const score = async () => (await author.getTrackScorecard(trackId))!.teaching;
+    expect(await score()).toMatchObject({ core: { rechecked: 1, currentSupport: 2 } });
+    await check([{ ...challenge(again!), isolation: "contaminated" }]);
+    // A later challenge is about a different invocation.
+    expect(await score()).toMatchObject({ core: { rechecked: 1, currentSupport: 2 } });
+    const first = await author.retractProbeIsolation(await retraction(left.checked, left.caseId));
+    expect(await score()).toMatchObject({
+      flagshipHeld: true,
+      core: { rechecked: 0, currentSupport: 1, retractedSupport: 1, recheckRequired: 1 },
+    });
+    expect(await status(caseId)).toMatchObject({
+      status: "open",
+      checks: [{ status: "invalid", retractions: [first!.ordinal] }, { status: "supported" }],
+    });
+    const second = await author.retractProbeIsolation(await retraction(right.checked));
+    expect(await status(caseId)).toMatchObject({
+      status: "open",
+      checks: [{ status: "invalid" }, { status: "invalid", retractions: [second!.ordinal] }],
+    });
+    expect(await score()).toMatchObject({
+      flagshipHeld: true,
+      retractions: 2,
+      core: { currentSupport: 0, retractedSupport: 2, recheckRequired: 1 },
+    });
+    await expect(save(left.caseId, left.supported)).rejects.toThrow("isolation");
+    await expect(packet(left.checked)).rejects.toThrow("unavailable");
+    expect((await validity(right.checked))!.challenges[0]).toMatchObject({
+      eligible: false,
+      challenge: { isolation: "reported_fresh" },
+      isolation: { assurance: "diagnostic", challenge: "contaminated", response: "reported_fresh" },
+    });
+    expect((await register(left.caseId))[0]).toMatchObject({
+      eligible: false,
+      entry: { isolation: "reported_fresh" },
+      isolation: { challenge: "reported_fresh", response: "contaminated" },
+    });
+    const plan = await repair();
+    const fresh = {
+      ...plan,
+      variant: {
+        ...variant,
+        stem: "All three slots occupied to 7, 9 and 11. What follows for a file submitted at 4?",
+      },
+    };
+    const replacement = (await save(caseId, fresh))!;
+    await support(replacement.probes![0]!);
+    expect((await score()).flagshipHeld).toBe(true);
+    await support(replacement.probes![1]!);
+    expect(await score()).toMatchObject({
+      flagshipHeld: false,
+      core: { retractedSupport: 2, rechecked: 1, currentSupport: 2 },
+    });
+    await expect(save(caseId, fresh)).rejects.toThrow("already registered");
+  });
+
+  test("a withdrawn historical gap is unknown unless separately grounded in the original text", async () => {
+    const { caseId, receipt, issue, repair } = await openGap();
+    const [freeze, judgment] = await register(caseId);
+    await propose([{ ...(await proposal()), predecessorId: receipt.versionId }]);
+    await author.updateLesson(lessonId, { blocks: blocks("Ordinary files use the same slots.") });
+    const tests = (await save(caseId, await repair()))!.probes!;
+    await support(tests[0]!);
+    const held = await support(tests[1]!);
+    const score = async () => (await author.getTrackScorecard(trackId))!.teaching;
+    expect((await score()).core.rechecked).toBe(1);
+    const request = await retraction(receipt, caseId);
+    const [a, b] = await Promise.all([
+      author.retractProbeIsolation(request),
+      author.retractProbeIsolation(request),
+    ]);
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ ordinal: 1, afterEvidence: held.assessment });
+    expect(await score()).toMatchObject({
+      flagshipHeld: false,
+      coreEvidence: "unknown",
+      core: { unknown: 1, rechecked: 0, recheckRequired: 0, openGaps: 0, currentSupport: 2 },
+    });
+    expect(await status(caseId)).toMatchObject({
+      status: "unknown",
+      checks: [{ status: "supported" }, { status: "supported" }],
+    });
+    const first = (await register(caseId))[0]!;
+    expect(first).toMatchObject({
+      superseded: true,
+      stale: "snapshot_changed",
+      eligible: false,
+      commitment: freeze!.commitment,
+      entry: freeze!.entry,
+    });
+    expect(
+      (await author.listTrackProbes({ trackId }))!.rows.find((r) => r.caseId === caseId),
+    ).toMatchObject({
+      step: "history",
+      isolation: { assurance: "diagnostic", retractions: [1] },
+    });
+    await expect(save(caseId, await repair())).rejects.toThrow("independent editorial");
+    const confirmation: EvidenceEntry = {
+      operation: "confirm_gap",
+      issue,
+      commitment: judgment!.commitment,
+      source: {
+        block: { type: "theory", fields: { markdown: "File work shares the pool." } },
+        neighbor: null,
+      },
+      evidence:
+        "The original paragraph names a pool but leaves its service discipline unspecified.",
+      counterargument: "A shared facility could allow preemption.",
+    };
+    await expect(save(caseId, { ...confirmation, commitment: freeze!.commitment })).rejects.toThrow(
+      "commitment",
+    );
+    await expect(
+      save(caseId, {
+        ...confirmation,
+        source: {
+          block: { type: "theory", fields: { markdown: "Ordinary files use the same slots." } },
+          neighbor: null,
+        },
+      }),
+    ).rejects.toThrow("original visible");
+    const confirmed = await save(caseId, confirmation, "confirm");
+    expect(await save(caseId, confirmation, "confirm")).toEqual(confirmed);
+    await expect(save(caseId, confirmation)).rejects.toThrow("already");
+    expect(await status(caseId)).toMatchObject({
+      status: "rechecked",
+      editorialConfirmation: confirmed!.ordinal,
+    });
+    // The old writer looks only at the last child of the issue. A later
+    // confirmation must not let it replace a passing pair on the same text.
+    const events = schema.probeEvidence;
+    const [prior] = await db
+      .select()
+      .from(events)
+      .where(and(eq(events.userId, userId), eq(events.trackId, trackId), eq(events.parent, issue)))
+      .orderBy(events.ordinal)
+      .limit(1);
+    expect(prior!.entry.operation).toBe("repair");
+    await expect(
+      db
+        .insert(events)
+        .values({ ...prior!, retryKey: "duplicate", ordinal: confirmed!.ordinal + 1 }),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
+    expect((await status(caseId)).status).toBe("rechecked");
+    await author.retractProbeIsolation(await retraction(held.checked));
+    expect(await score()).toMatchObject({
+      flagshipHeld: true,
+      core: {
+        unknown: 0,
+        rechecked: 0,
+        recheckRequired: 1,
+        preview: [{ editorialConfirmation: confirmed!.ordinal }],
+      },
+    });
+    expect(await author.retractProbeIsolation(request)).toEqual(a);
+    const replacement = await save(caseId, {
+      ...(await repair()),
+      variant: {
+        ...variant,
+        stem: "All three slots occupied until 7, 9 and 11. Can work start at 4?",
+      },
+    });
+    expect(replacement!.probes).toHaveLength(2);
+  });
+
+  test("only the exact Owner and attestation can append a one-way correction", async () => {
+    const [version] = await propose([await proposal()]);
+    const a = await support(version!);
+    const b = await support(version!);
+    const request = await retraction(a.checked, a.caseId);
+    const other = forUser(db, otherId);
+    const foreign = await other.createTrack({ title: "Another" });
+    const shared = await author.createTrack({ title: "Same Lessons" });
+    await author.attachTopics(shared.id, ["pool"]);
+    for (const [data, id] of [
+      [author, shared.id],
+      [other, foreign.id],
+      [other, trackId],
+    ] as const)
+      expect(await data.retractProbeIsolation({ ...request, trackId: id })).toBeUndefined();
+    expect(
+      await author.retractProbeIsolation({ ...request, challengeId: b.checked.challengeId! }),
+    ).toBeUndefined();
+    await expect(
+      author.retractProbeIsolation({ ...request, commitment: version!.commitment }),
+    ).rejects.toThrow("commitment");
+    await expect(
+      author.retractProbeIsolation({
+        ...request,
+        target: { kind: "freeze", caseId: a.caseId, first: a.assessment },
+      }),
+    ).rejects.toThrow("first response");
+    const race = await Promise.allSettled([
+      author.retractProbeIsolation(request),
+      author.retractProbeIsolation({ ...request, retryKey: "racing" }),
+    ]);
+    expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const [saved] = await db
+      .select()
+      .from(schema.probeRetractions)
+      .where(eq(schema.probeRetractions.userId, userId));
+    await expect(
+      author.retractProbeIsolation({
+        ...request,
+        retryKey: saved!.retryKey,
+        evidence: "Different",
+      }),
+    ).rejects.toThrow("Retry");
+    for (const [owner, id] of [
+      [otherId, foreign.id],
+      [userId, shared.id],
+    ] as const)
+      await expect(
+        db.insert(schema.probeRetractions).values({ ...saved!, userId: owner, trackId: id }),
+      ).rejects.toMatchObject({ cause: { code: "23503" } });
+    const second = await author.retractProbeIsolation(await retraction(a.checked));
+    expect(second!.ordinal).toBe(2);
+    expect(await author.getProbeEvidence({ trackId, after: b.assessment })).toEqual({
+      retractions: 2,
+      events: [],
+    });
+    expect(
+      await author.getProbeValidity({ trackId, versionId: version!.versionId, after: 2 }),
+    ).toMatchObject({ retractions: 2, challenges: [] });
+    expect((await register(a.caseId))[0]!.isolation.retractions.map((r) => r.ordinal)).toEqual([
+      1, 2,
+    ]);
+    expect((await register(b.caseId))[0]).toMatchObject({
+      eligible: true,
+      isolation: { assurance: "self_reported", retractions: [] },
+    });
+    expect((await author.getTrackScorecard(trackId))!.teaching).toMatchObject({
+      flagshipHeld: false,
+      core: { currentSupport: 1, retractedSupport: 1 },
+    });
+    await author.updateLesson(lessonId, { blocks: [] });
+    expect((await author.getTrackScorecard(trackId))!.teaching.core).toMatchObject({
+      currentSupport: 0,
+      staleSupport: 1,
+      retractedSupport: 1,
+    });
+    await author.retractProbeIsolation(await retraction(b.checked, b.caseId));
+    expect((await author.getTrackScorecard(trackId))!.teaching.core).toMatchObject({
+      staleSupport: 0,
+      retractedSupport: 2,
+    });
+    await db
+      .update(schema.probeRetractions)
+      .set({ commitment: "0".repeat(64) })
+      .where(eq(schema.probeRetractions.userId, userId));
+    await expect(register(a.caseId)).rejects.toThrow("Retraction commitment");
+    await expect(author.getTrackScorecard(trackId)).rejects.toThrow("Retraction commitment");
+  });
+
+  // Capture the exact insert a writer without retraction checks would make.
+  // Roll back the preparation so the correction can precede that insert.
+  async function legacyInsert(input: EvidenceWrite) {
+    const events = schema.probeEvidence;
+    let row: typeof events.$inferSelect;
+    const prepared = new Error("Prepared legacy event");
+    await expect(
+      db.transaction(async (tx) => {
+        const result = await forUser(tx, userId).recordProbeEvidence(input);
+        const [event] = await tx
+          .select()
+          .from(events)
+          .where(
+            and(
+              eq(events.userId, userId),
+              eq(events.trackId, trackId),
+              eq(events.ordinal, result!.ordinal),
+            ),
+          );
+        row = event!;
+        throw prepared;
+      }),
+    ).rejects.toBe(prepared);
+    return () => db.insert(events).values(row);
+  }
+
+  test("a rolled-back writer cannot freeze a withdrawn extra case on a passing retest", async () => {
+    const { caseId, repair } = await openGap();
+    await author.updateLesson(lessonId, { blocks: blocks("Files wait for the same slots.") });
+    const [original, variant] = (await save(caseId, await repair()))!.probes!;
+    await support(original!);
+    await support(variant!);
+    const [extra] = await check([challenge(variant!)]);
+    const pending = await answer(extra!, true);
+    const stale = await legacyInsert({
+      trackId,
+      retryKey: "late",
+      caseId: pending.caseId,
+      entry: pending.entry,
+    });
+    const withdrawn = await author.retractProbeIsolation(await retraction(extra!));
+    expect(withdrawn!.afterEvidence).toBe(7);
+    await expect(stale()).rejects.toMatchObject({ cause: { code: "23514" } });
+    expect((await status(caseId)).status).toBe("rechecked");
+    expect((await author.getTrackScorecard(trackId))!.teaching.flagshipHeld).toBe(false);
+
+    // A different challenge on the same version can still supply the next event.
+    const [independent] = await check([challenge(variant!)]);
+    const { entry, caseId: other } = await answer(independent!, true);
+    const request = { trackId, caseId: other, entry, retryKey: "late" };
+    const valid = await legacyInsert(request);
+    await valid();
+    const first = await author.recordProbeEvidence(request);
+    expect(first!.ordinal).toBe(8);
+    const judgment = assess(first!.ordinal, { kind: "supported" });
+    const receipt = await save(other, judgment, "supported");
+    const late = await legacyInsert({ trackId, caseId: other, entry: judgment, retryKey: "more" });
+    await author.retractProbeIsolation(await retraction(independent!, other));
+    await expect(late()).rejects.toMatchObject({ cause: { code: "23514" } });
+    expect(await author.recordProbeEvidence(request)).toEqual(first);
+    expect(await save(other, judgment, "supported")).toEqual(receipt);
+    expect((await register(other)).map((event) => event.ordinal)).toEqual([8, 9]);
+    expect(await status(caseId)).toMatchObject({
+      status: "open",
+      checks: [{ status: "supported" }, { status: "invalid" }],
+    });
+    expect((await author.getTrackScorecard(trackId))!.teaching.flagshipHeld).toBe(true);
+  });
+
+  test("a withdrawn case permits diagnostics and a repair only for a confirmed original transition", async () => {
+    const before = "File work shares the pool.";
+    const after = "Measure the interval until the callback.";
+    const pair = (text: string) => [
+      ...blocks(text),
+      { type: "theory" as const, id: "next", markdown: after },
+    ];
+    await author.updateLesson(lessonId, { blocks: pair(before) });
+    const selector = { trackId, lessonId, blockId: "next", side: "after" as const };
+    const original = await author.getLessonReviewView(selector);
+    const p = { ...(await proposal()), blockId: "next", snapshot: original!.admin.snapshot };
+    const [version] = await propose([p]);
+    const [checked] = await check([challenge(version!)]);
+    const { caseId, entry } = await answer(checked!);
+    const first = (await save(caseId, entry))!.ordinal;
+    const judgment = assess(first, {
+      kind: "teaching_gap",
+      target: { lessonId, blockId: "first", at: "after" },
+      failedCondition: "The callback interval need not be the queue delay.",
+    });
+    const issue = (await save(caseId, judgment))!;
+    const late = await legacyInsert({ trackId, caseId, entry: judgment, retryKey: "late" });
+    const request = await retraction(checked!, caseId);
+    await author.updateLesson(lessonId, {
+      blocks: pair("The callback interval includes both queuing and work."),
+    });
+    const view = await author.getLessonReviewView(selector);
+    const repair: EvidenceEntry = {
+      operation: "repair",
+      issue: issue.ordinal,
+      snapshot: view!.admin.snapshot,
+      change: "Distinguish queuing and execution.",
+      variant,
+    };
+    const unconfirmed = await legacyInsert({ trackId, caseId, entry: repair, retryKey: "repair" });
+    await author.retractProbeIsolation(request);
+    for (const append of [late, unconfirmed])
+      await expect(append()).rejects.toMatchObject({ cause: { code: "23514" } });
+    await save(caseId, assess(first, { kind: "insufficient" }));
+    const block = { type: "theory", fields: { markdown: before } };
+    const confirmation: EvidenceEntry = {
+      operation: "confirm_gap",
+      issue: issue.ordinal,
+      commitment: issue.commitment,
+      source: { block, neighbor: null },
+      evidence: "These lines move from the pool to the callback, skipping execution time.",
+      counterargument: "A zero-duration job could make the two intervals coincide.",
+    };
+    await expect(save(caseId, confirmation)).rejects.toThrow("original visible");
+    const neighbor = { type: "theory", fields: { markdown: after } };
+    await save(caseId, { ...confirmation, source: { block, neighbor } });
+    const planned = await save(caseId, repair, "repair");
+    expect(planned!.probes).toHaveLength(2);
+    expect(await status(caseId)).toMatchObject({ status: "open", latestRepair: planned!.ordinal });
+  });
+
+  test("withdrawal before freeze blocks dispatch, racing adjudication cannot restore support", async () => {
+    const receipt = await eligible();
+    const answerBefore = await answer(receipt, true);
+    await author.retractProbeIsolation(await retraction(receipt));
+    await expect(packet(receipt)).rejects.toThrow("unavailable");
+    await expect(save(answerBefore.caseId, answerBefore.entry)).rejects.toThrow("eligible");
+    const next = await eligible();
+    const { entry, caseId } = await answer(next, true);
+    const first = (await save(caseId, entry))!.ordinal;
+    const correction = await retraction(next, caseId);
+    const [withdrawn] = await Promise.allSettled([
+      author.retractProbeIsolation(correction),
+      save(caseId, assess(first, { kind: "supported" })),
+    ]);
+    expect(withdrawn.status).toBe("fulfilled");
+    expect((await author.getTrackScorecard(trackId))!.teaching).toMatchObject({
+      flagshipHeld: false,
+      core: { currentSupport: 0 },
+    });
+    expect(
+      (await author.listTrackProbes({ trackId }))!.rows.every((r) => r.step === "limited"),
+    ).toBe(true);
+    const diagnostic = await answer(await eligible(), true);
+    await save(diagnostic.caseId, { ...diagnostic.entry, isolation: "contaminated" });
+    const report = (await register(diagnostic.caseId))[0]!;
+    await expect(
+      author.retractProbeIsolation({
+        ...correction,
+        versionId: report.versionId,
+        challengeId: report.challengeId,
+        retryKey: "already",
+        commitment: report.commitment,
+        target: { kind: "freeze", caseId: diagnostic.caseId, first: report.ordinal },
+      }),
+    ).rejects.toThrow("reported_fresh");
+  });
 
   test("scorecard batches the entire history without a query per case or a preview cutoff", async () => {
     const read = async () => {

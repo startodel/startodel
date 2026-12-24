@@ -3,6 +3,7 @@ import { BlockId, TrackLanguage } from "./content.ts";
 import {
   ProbeChallenge,
   ProbeClaim,
+  ProbeIsolation,
   ProbeProposal,
   ProbeReceipts,
   probeText as text,
@@ -77,10 +78,23 @@ const revise = z.strictObject({
   change: text(),
   revision: question,
 });
+// Only the projected fields used in the original gap's targetHash.
+const visibleBlock = z.strictObject({
+  type: text(100),
+  fields: z.record(z.string(), z.string()),
+});
 
 export const EvidenceEntry = z.discriminatedUnion("operation", [
   freeze,
   adjudicate,
+  z.strictObject({
+    operation: z.literal("confirm_gap"),
+    issue: ordinal,
+    commitment: digest,
+    source: z.strictObject({ block: visibleBlock, neighbor: visibleBlock.nullable() }),
+    evidence: text(2400),
+    counterargument: text(),
+  }),
   repair,
   revise,
 ]);
@@ -139,8 +153,10 @@ const check = z.strictObject({
   versionId: z.guid(),
   status: z.enum(["pending", "supported", "contrary", "invalid"]),
   assessment: ordinal.optional(),
+  retractions: z.array(ordinal).max(2).optional(),
 });
 export const EvidenceRegister = z.strictObject({
+  retractions: z.int().nonnegative(),
   events: z
     .array(
       z.strictObject({
@@ -157,9 +173,11 @@ export const EvidenceRegister = z.strictObject({
         disputed: z.boolean(),
         superseded: z.boolean(),
         eligible: z.boolean(),
+        isolation: ProbeIsolation,
         issue: z
           .strictObject({
-            status: z.enum(["open", "suspended", "rechecked"]),
+            status: z.enum(["open", "suspended", "rechecked", "unknown"]),
+            editorialConfirmation: ordinal.optional(),
             latestRepair: ordinal.optional(),
             checks: z.array(check).max(2),
           })

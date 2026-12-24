@@ -71,6 +71,39 @@ export const ProbeChallenge = z.strictObject({
 });
 export type ProbeChallenge = z.infer<typeof ProbeChallenge>;
 
+const ordinal = z.int().positive().max(2147483647);
+const correction = z.strictObject({
+  versionId: z.guid(),
+  challengeId: z.guid(),
+  commitment: digest,
+  target: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("challenge") }),
+    z.strictObject({ kind: z.literal("freeze"), caseId: z.guid(), first: ordinal }),
+  ]),
+  isolation: ProbeChallenge.shape.isolation.exclude(["reported_fresh"]),
+  reason: text(),
+  evidence: text(2400),
+});
+export const RetractProbeIsolation = correction.extend({ trackId: z.guid(), retryKey: text(128) });
+export type RetractProbeIsolation = z.infer<typeof RetractProbeIsolation>;
+export const RetractionReceipt = z.strictObject({
+  ordinal,
+  afterEvidence: z.int().nonnegative(),
+  commitment: digest,
+});
+export const ProbeRetraction = RetractionReceipt.extend({
+  createdAt: z.string(),
+  correction,
+});
+export type ProbeRetraction = z.infer<typeof ProbeRetraction>;
+export const ProbeIsolation = z.strictObject({
+  challenge: ProbeChallenge.shape.isolation,
+  response: ProbeChallenge.shape.isolation.optional(),
+  assurance: z.enum(["self_reported", "diagnostic"]),
+  retractions: z.array(ProbeRetraction).max(2),
+});
+export type ProbeIsolation = z.infer<typeof ProbeIsolation>;
+
 export const ProbeWrite = z.strictObject({
   trackId: z.guid(),
   retryKey: text(128),
@@ -128,6 +161,9 @@ export const TrackProbePage = z.strictObject({
         challengeId: z.guid().optional(),
         caseId: z.guid().optional(),
         first: z.int().positive().optional(),
+        isolation: ProbeIsolation.omit({ retractions: true })
+          .extend({ retractions: z.array(ordinal).max(2) })
+          .optional(),
         partial: z.boolean(),
         disputed: z.boolean(),
         superseded: z.boolean(),

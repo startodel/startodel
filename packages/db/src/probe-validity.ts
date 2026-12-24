@@ -9,6 +9,7 @@ import {
 } from "@startodel/core";
 import { and, eq, gt, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import { isolations, latestRetraction } from "./probe-isolation.ts";
 import { reviewBatch } from "./lesson-review-view.ts";
 import {
   probeVersions as versions,
@@ -38,7 +39,7 @@ export function proposalHash({
   return digest("proposal", { userId, trackId, id, proposal, exposure, predecessorId });
 }
 
-function challengeHash({
+export function challengeHash({
   userId,
   trackId,
   versionId,
@@ -314,6 +315,12 @@ export function probesForOwner(db: Connection, userId: string) {
           )
           .orderBy(checks.ordinal)
           .limit(5);
+        const reports = await isolations(
+          tx,
+          userId,
+          trackId,
+          history.map((c) => c.id),
+        );
         const end = history.at(-1)?.ordinal;
         const { protocol, audience, partial, issues } = row.exposure;
         return {
@@ -328,13 +335,24 @@ export function probesForOwner(db: Connection, userId: string) {
           stale,
           disputed,
           superseded,
-          challenges: history.map((c) => ({
-            challengeId: c.id,
-            ordinal: c.ordinal,
-            createdAt: c.createdAt.toISOString(),
-            challenge: c.challenge,
-            eligible: !disputed && !superseded && !stale && intactChallenge(c, row),
-          })),
+          retractions: await latestRetraction(tx, userId, trackId),
+          challenges: history.map((c) => {
+            const { isolation } = reports.get(c.id)!;
+            return {
+              commitment: c.commitment,
+              isolation,
+              challengeId: c.id,
+              ordinal: c.ordinal,
+              createdAt: c.createdAt.toISOString(),
+              challenge: c.challenge,
+              eligible:
+                isolation.assurance === "self_reported" &&
+                !disputed &&
+                !superseded &&
+                !stale &&
+                intactChallenge(c, row),
+            };
+          }),
           nextAfter: end && end < last ? end : undefined,
         };
       }, snapshot);
@@ -344,22 +362,14 @@ export function probesForOwner(db: Connection, userId: string) {
       return db.transaction(async (tx) => {
         const state = (await states(tx, userId, trackId, [versionId])).get(versionId);
         if (!state) return;
-        const [check] = await tx
-          .select()
-          .from(checks)
-          .where(
-            and(
-              scope(checks, userId, trackId),
-              eq(checks.versionId, versionId),
-              eq(checks.id, challengeId),
-            ),
-          );
-        if (!check) return;
+        const report = (await isolations(tx, userId, trackId, [challengeId])).get(challengeId);
+        if (!report || report.challenge.versionId !== versionId) return;
+        const { challenge: check, isolation } = report;
         const { row, disputed, superseded } = state;
         const unavailable = new RangeError(
           "Probe packet unavailable. Check private validity history.",
         );
-        if (disputed || superseded) throw unavailable;
+        if (disputed || superseded || isolation.assurance !== "self_reported") throw unavailable;
         const read = await reviewBatch(tx, userId, trackId);
         if (!read) return;
         const { reading } = await current(read, row);

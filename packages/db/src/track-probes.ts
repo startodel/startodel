@@ -2,6 +2,7 @@ import { canonicalHash, TrackProbes, type TrackProbePage } from "@startodel/core
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
+import { isolations, isolationSummary } from "./probe-isolation.ts";
 import { reviewBatch } from "./lesson-review-view.ts";
 import { current, snapshot, states, verifiedPacket, type Reader } from "./probe-validity.ts";
 import {
@@ -23,6 +24,7 @@ async function scanIdentity(tx: Connection, owner: string, trackId: string, read
     select
       (select count(*) from probe_versions where user_id=${owner} and track_id=${trackId}) as proposals,
       (select count(*) from probe_challenges where user_id=${owner} and track_id=${trackId}) as challenges,
+      (select count(*) from probe_retractions where user_id=${owner} and track_id=${trackId}) as retractions,
       (select count(*) from probe_evidence where user_id=${owner} and track_id=${trackId}) as evidence,
       (select json_agg(m order by topic_id) from members m) as topics,
       (select json_agg(array[language,xmin::text] order by language) from track_translations
@@ -58,7 +60,6 @@ async function list(
       ordinal,
       check: checks,
       first: events.ordinal,
-      isolation: sql<string | null>`${events.entry}->>'isolation'`,
       judged: sql<
         string[]
       >`array(select distinct ${assessment.entry}->>'partId' from ${events} as assessment
@@ -102,7 +103,14 @@ async function list(
     trackId,
     page.map((p) => p.versionId),
   );
-  for (const { versionId, ordinal, check, first, isolation, judged } of page) {
+  const reports = await isolations(
+    tx,
+    owner,
+    trackId,
+    page.flatMap((p) => (p.check ? [p.check.id] : [])),
+  );
+  for (const { versionId, ordinal, check, first, judged } of page) {
+    const isolation = check ? isolationSummary(reports.get(check.id)!.isolation) : undefined;
     const { row, disputed, superseded } = byId.get(versionId)!;
     const { lessonId, blockId, side, language } = row.proposal;
     const { partial } = row.exposure;
@@ -117,7 +125,7 @@ async function list(
     }));
     let step: TrackProbePage["rows"][number]["step"];
     if (stale || invalid || disputed || superseded) step = "history";
-    else if (partial || (check && !check.caseId) || (first && isolation !== "reported_fresh"))
+    else if (partial || (check && !check.caseId) || isolation?.assurance === "diagnostic")
       step = "limited";
     else if (!check) step = "challenge";
     else if (!first) step = "unfrozen";
@@ -134,6 +142,7 @@ async function list(
       challengeId: check?.id,
       caseId: check?.caseId ?? undefined,
       first: first ?? undefined,
+      isolation,
       partial,
       disputed,
       superseded,

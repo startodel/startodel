@@ -1224,6 +1224,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "remove_edge",
         "request_track_reset",
         "resolve_flag",
+        "retract_probe_isolation",
         "reveal_exercise_solution",
         "revoke_invite_code",
         "search_track_content",

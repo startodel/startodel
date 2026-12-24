@@ -2,6 +2,7 @@ import {
   ProbeChallenge,
   ProbeDispatch,
   ProbeHistory,
+  ProbeIsolation,
   ProbeProposal,
   ProbeReceipts,
   ProbeWrite,
@@ -15,7 +16,7 @@ import { reviewLearner } from "./track-content";
 export function registerProbeValidity(register: Register, data: UserData) {
   register(
     "list_track_probes",
-    "Private Owner index for resuming a Track teaching review. Read up to five challenges including proposals without a challenge (ordinal 0). Pass nextCursor as cursor before making changes. Restart after edits or new records. Use get_probe_validity for each version and get_probe_evidence for all judgments and linked repairs. Dispatch only a verified get_probe_packet and never repeat a lost first response. See read_guide with name teaching-review. No verdict or score.",
+    "Private Owner index for resuming a Track teaching review. Read up to five challenges including proposals without a challenge (ordinal 0). Pass nextCursor as cursor before making changes. Restart after edits or new records. Use get_probe_validity for each version and get_probe_evidence for all judgments and linked repairs. Isolation is self-reported. Check retraction ordinals before dispatch. Relay only get_probe_packet and never repeat a lost first response. See read_guide with name teaching-review. No verdict or score.",
     TrackProbes,
     (args) => data.listTrackProbes(args),
     { readOnlyHint: true },
@@ -31,7 +32,7 @@ export function registerProbeValidity(register: Register, data: UserData) {
   );
   register(
     "get_probe_validity",
-    "Private Owner resumption. Read a proposal, exposure limits, stale reason and up to five challenges with current eligibility. Pass nextAfter as after to continue. Never forward this record to an evaluator.",
+    "Private Owner resumption. Read a proposal, exposure limits, stale reason and up to five challenges with commitments, current eligibility, effective isolation and retractions. Freshness is self-reported. Pass nextAfter as after to continue. Never forward this record to an evaluator.",
     ProbeHistory,
     (args) => data.getProbeValidity(args),
     { readOnlyHint: true },
@@ -47,6 +48,7 @@ export function registerProbeValidity(register: Register, data: UserData) {
       stale: z.string().optional(),
       disputed: z.boolean(),
       superseded: z.boolean(),
+      retractions: z.int().nonnegative(),
       challenges: z
         .array(
           z.strictObject({
@@ -54,6 +56,8 @@ export function registerProbeValidity(register: Register, data: UserData) {
             ordinal: z.int(),
             createdAt: z.string(),
             challenge: ProbeChallenge,
+            commitment: z.string(),
+            isolation: ProbeIsolation,
             eligible: z.boolean(),
           }),
         )
@@ -63,7 +67,7 @@ export function registerProbeValidity(register: Register, data: UserData) {
   );
   register(
     "get_probe_packet",
-    "Owner only. Reconstruct one current eligible blind packet. Relay just the returned object to a fresh evaluator without tools or shared history. Check exposure limits separately in get_probe_validity. No answers, writes or scores.",
+    "Owner only. Reconstruct one current eligible blind packet. Eligibility cannot certify host isolation. Relay just the returned object to a fresh evaluator without tools or shared history. Check exposure limits separately in get_probe_validity. No answers, writes or scores.",
     ProbeDispatch,
     (args) => data.getProbePacket(args),
     { readOnlyHint: true },

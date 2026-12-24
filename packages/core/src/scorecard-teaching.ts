@@ -9,7 +9,8 @@ type Finding = Pick<Event, "caseId" | "versionId" | "ordinal" | "stale"> &
   Pick<Part, "partId"> &
   Issue & {
     language: string;
-    decision: "openGap" | "recheckRequired" | "suspended";
+    decision: "openGap" | "recheckRequired" | "suspended" | "unknown";
+    retractions: number[];
     target: { lessonId: string; blockId: string; at: "before" | "after" | "block" };
     failedCondition: string;
   };
@@ -19,6 +20,8 @@ function scope() {
     openGaps: 0,
     recheckRequired: 0,
     suspended: 0,
+    unknown: 0,
+    retractedSupport: 0,
     rechecked: 0,
     currentSupport: 0,
     staleSupport: 0,
@@ -32,6 +35,8 @@ function scope() {
 export function teachingEvidence() {
   return {
     proposals: 0,
+    isolation: "self_reported_only" as const,
+    retractions: 0,
     invalidChallenges: 0,
     uncertainChallenges: 0,
     frozenCases: 0,
@@ -57,12 +62,13 @@ export function collectJudgment(summary: TeachingEvidence, event: Event, proposa
         return;
       }
       const decision =
-        issue.status === "suspended"
-          ? "suspended"
+        issue.status === "suspended" || issue.status === "unknown"
+          ? issue.status
           : !eligible || issue.latestRepair
             ? "recheckRequired"
             : "openGap";
-      if (decision === "suspended") counts.suspended++;
+      if (decision === "unknown") counts.unknown++;
+      else if (decision === "suspended") counts.suspended++;
       else if (decision === "recheckRequired") counts.recheckRequired++;
       else counts.openGaps++;
       // Keep actionable issues ahead of suspended inferences, including
@@ -77,16 +83,19 @@ export function collectJudgment(summary: TeachingEvidence, event: Event, proposa
         target: judgment.target,
         failedCondition: judgment.failedCondition,
         decision,
+        retractions: event.isolation.retractions.map((r) => r.ordinal),
         ...issue,
       };
-      const suspended = counts.preview.findIndex((f) => f.status === "suspended");
+      const suspended = counts.preview.findIndex((f) => f.status !== "open");
       if (issue.status === "open" && suspended !== -1) counts.preview.splice(suspended, 0, finding);
       else counts.preview.push(finding);
       if (counts.preview.length > 5) counts.preview.pop();
       return;
     }
     case "supported":
-      if (event.binding.exposure.partial || event.disputed || event.superseded) counts.limited++;
+      if (event.isolation.retractions.length) counts.retractedSupport++;
+      else if (event.binding.exposure.partial || event.disputed || event.superseded)
+        counts.limited++;
       else if (eligible) counts.currentSupport++;
       else if (stale) counts.staleSupport++;
       else counts.limited++;
@@ -106,6 +115,7 @@ function coreEvidence({ proposals, core }: TeachingEvidence) {
   if (!proposals) return "no_history";
   if (core.openGaps) return "open_gap";
   if (core.recheckRequired) return "recheck_required";
+  if (core.unknown) return "unknown";
   if (core.suspended) return "suspended";
   if (core.currentSupport) return "sampled";
   if (core.staleSupport) return "stale_only";
@@ -116,6 +126,8 @@ function nextReview(evidence: TeachingEvidence) {
   const { core } = evidence;
   if (core.openGaps || core.recheckRequired)
     return "Page get_probe_evidence with issuesOnly and follow each open core issue to its latest repair.";
+  if (core.unknown || evidence.retractions)
+    return "Trace isolation retractions in get_probe_validity and get_probe_evidence. Revisit unknown findings independently before claiming support or a teaching gap.";
   if (core.staleSupport && !core.currentSupport)
     return "Older support is stale. Reopen the current reading in get_lesson_review_view and check the affected joins.";
   if (

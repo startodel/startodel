@@ -159,7 +159,7 @@ async function authorGuide(
       kind: "teaching_review",
       title: "Trace the teaching across Lessons and Topics",
       trackId,
-      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge changed cases before blind dispatch, freeze before judging, then recheck repairs. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately even with a perfect scorecard.",
+      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge before dispatch, freeze before judging and recheck repairs. Host isolation is self-reported. Retract compromised claims and separate unknown findings from independent editorial defects. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately even with a perfect scorecard.",
       tools: [
         "read_guide",
         "get_track_scorecard",
@@ -172,6 +172,7 @@ async function authorGuide(
         "get_probe_validity",
         "get_probe_packet",
         "record_probe_evidence",
+        "retract_probe_isolation",
         "list_track_exercises",
         "get_track_exercise",
       ],
