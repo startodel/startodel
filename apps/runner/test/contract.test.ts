@@ -107,6 +107,8 @@ test("rejects unknown fields, runtimes, commands and malformed content", () => {
     { version: "latest" },
     { command: "shell" },
     { image: "custom" },
+    { env: { UV_THREADPOOL_SIZE: "1" } },
+    { argv: ["--help"] },
     { stdin: 7 },
     { limits: { foo: 3 } },
     { limits: { pids: 0 } },

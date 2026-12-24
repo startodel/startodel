@@ -41,7 +41,7 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 
 Read learner-facing code at a narrow width. Use one statement per line; break nested callbacks and chains across lines. Aim for 72 characters, at most 80, in Lesson Code files, Quiz snippets and variants, Exercise Markdown fences and starter or readonly files.
 
-Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. When the Runner supports the example, use a runnable Code Block. Include any other modules and inputs as files in the same group. Omit local setup and run commands.
+Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. When the Runner supports the example, use a runnable Code Block. Include any other modules and inputs as files in the same group. Omit local setup and run commands for runnable examples. If the comparison needs a startup setting the Runner cannot supply, explain why and show the local command in the Callout immediately after the read-only group. See `lessons-and-blocks` in `read_guide`.
 
 For readers who already know how a queue works, use this Node.js 26 program as a fixed `run-only` demonstration. Use the lead `explanation` to direct attention to the result. “Watch the queue grow while the first write is still pending.”
 

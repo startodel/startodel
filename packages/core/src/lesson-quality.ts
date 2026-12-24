@@ -1,10 +1,12 @@
 import { codeModeIssue, hasPrediction } from "./code-mode.ts";
 import type { Token } from "markdown-it";
-import { PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
+import { NODE_RUNTIME, PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
+import { guidedPoolRun, poolInstructions } from "./guided-pool-run.ts";
+import { applyLessonTranslation } from "./translation.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
-import type { TrackCheckIssue } from "./track-check.ts";
+import type { TrackCheckIssue, TrackCheckLesson } from "./track-check.ts";
 
 const markdown = lessonMarkdownParser();
 
@@ -181,7 +183,10 @@ function teachingText(block: Record<string, unknown> | undefined) {
   return { path, paragraphs };
 }
 
-type BlockWarning = Pick<TrackCheckIssue, "code" | "blockId" | "patchPath" | "message"> & {
+type BlockWarning = Pick<
+  TrackCheckIssue,
+  "code" | "blockId" | "patchPath" | "message" | "language"
+> & {
   blockIndex: number;
 };
 
@@ -191,6 +196,7 @@ export function lessonTeachingIssues(
   taught: Set<string>,
   byBlock: Set<string>[],
   declarations: ReadonlySet<string>,
+  translations: TrackCheckLesson["translations"],
 ) {
   const issues: BlockWarning[] = [];
   const hasRunnableCode = blocks.some((b) => b?.type === "code" && b.runnable === true);
@@ -203,7 +209,28 @@ export function lessonTeachingIssues(
       blockIndex: index,
     };
     const runtime = block.type === "code" && plainExample(block);
-    if (runtime)
+    const local = runtime === NODE_RUNTIME.id && guidedPoolRun(block, blocks[index + 1]);
+    if (local && translations?.length) {
+      for (const { language, blocks: overlay } of translations) {
+        // Use the reader's fallback for absent or invalid translated text.
+        const [shown] = applyLessonTranslation([local.callout], overlay);
+        if (
+          shown?.type !== "callout" ||
+          shown.markdown === local.callout.markdown ||
+          poolInstructions(shown.markdown, local.entry, local.flag)
+        )
+          continue;
+        issues.push({
+          code: "guided_local_setup_mismatch",
+          blockId: shown.id,
+          blockIndex: index + 1,
+          language,
+          patchPath: "markdown",
+          message: `Restore the single-worker launch command for ${local.entry} and the false to true change for ${local.flag} in the ${language} Callout.`,
+        });
+      }
+    }
+    if (runtime && !local)
       issues.push({
         code: "code_not_runnable_when_runtime_available",
         ...location,
