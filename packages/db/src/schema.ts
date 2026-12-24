@@ -1048,6 +1048,7 @@ export const probeVersions = pgTable(
     exposure: jsonb("exposure")
       .$type<{
         protocol: number;
+        reviewVersion?: number;
         audience: string | null;
         partial: boolean;
         issues: string[];

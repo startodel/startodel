@@ -87,16 +87,38 @@ function citations(entry: Freeze, { view: { learner, admin } }: Reading, proposa
 // Compare only what is visible at the named Block or transition. Changing a
 // revision, hidden answer, sibling Block or unrelated Lesson cannot suffice.
 function targetIdentity(
-  { view: { learner, admin } }: Reading,
+  { view: { learner, admin }, legacyFlowcharts }: Reading,
   { lessonId, blockId, at }: Gap["target"],
+  reviewVersion = admin.version,
 ) {
+  if (reviewVersion !== 1 && reviewVersion !== admin.version)
+    throw new RangeError("Cannot compare this review profile. The gap remains open.");
   const source = admin.lessons.find((l) => l.lessonId === lessonId);
   const blocks = learner.lessons.flatMap((l) => l.blocks);
   const i = blocks.findIndex((b) => source?.blockIds[b.ref] === blockId);
   if (!source || i < 0) throw new RangeError("Expected a visible repair target in this reading.");
   const fields = (index: number) => {
     const block = blocks[index];
-    return block ? { type: block.type, fields: block.fields } : null;
+    if (!block) return null;
+    const { type, fields } = block;
+    // Compare both sides in the original profile. New tabs, notes and
+    // labels are not evidence that the author changed the teaching.
+    if (reviewVersion === 1 && type === "code") {
+      const { title, language, explanation, prediction, entry } = fields;
+      const path = Object.keys(fields).find(
+        (key) => key.endsWith(".path") && fields[key] === entry,
+      );
+      const code = path ? fields[path.replace(/\.path$/, ".code")] : fields.code;
+      if (code === undefined) throw new RangeError("Cannot identify the original preview.");
+      return { type, fields: { title, language, explanation, prediction, entry, code } };
+    }
+    if (reviewVersion === 1 && type === "diagram") {
+      const source = legacyFlowcharts.get(block.ref);
+      if (!source)
+        throw new RangeError("Cannot compare this diagram with v1. The gap remains open.");
+      return { type, fields: { title: fields.title, caption: fields.caption, source } };
+    }
+    return { type, fields };
   };
   return {
     revision: source.revision,
@@ -106,6 +128,24 @@ function targetIdentity(
       neighbor: at === "block" ? null : fields(i + (at === "before" ? -1 : 1)),
     }),
   };
+}
+
+// v1 stored no review version. Recreate its comparison at the two
+// original locations only, without exposing that old preview in a packet.
+export function repairIdentity(
+  reading: Reading,
+  target: Gap["target"],
+  before: string | undefined,
+  originalVersion = 1,
+) {
+  const identity = targetIdentity(reading, target);
+  const comparable =
+    originalVersion === reading.view.admin.version
+      ? identity
+      : targetIdentity(reading, target, originalVersion);
+  if (!before || identity.targetHash === before || comparable.targetHash === before)
+    throw new RangeError("The cited Block or transition must change visibly.");
+  return identity;
 }
 
 function adjudicate(entry: Assessment, first: Freeze, proposal: ProbeProposal, reading?: Reading) {
@@ -145,7 +185,7 @@ async function plan(
   read: Reader,
   issue: Event,
   entry: Extract<EvidenceEntry, { operation: "repair" | "revise" }>,
-  proposal: ProbeProposal,
+  { proposal, exposure: originalExposure }: typeof probeVersions.$inferSelect,
   binding: EvidenceBinding,
 ) {
   if (issue.entry.operation !== "adjudicate")
@@ -211,9 +251,12 @@ async function plan(
           "A repair is already registered for this reading. Resume its retests.",
         );
     }
-    const identity = targetIdentity(reading, judgment.target);
-    if (identity.targetHash === issue.binding.targetHash)
-      throw new RangeError("The cited Block or transition must change visibly.");
+    const identity = repairIdentity(
+      reading,
+      judgment.target,
+      issue.binding.targetHash,
+      originalExposure.reviewVersion,
+    );
     Object.assign(binding, identity);
     if (
       entry.updatedClaim &&
@@ -369,7 +412,7 @@ async function append(tx: Connection, userId: string, input: EvidenceWrite) {
       (await read(row.proposal))?.view.learner.audience !== row.exposure.audience
     )
       throw new RangeError("Retest with the same Track Audience.");
-    await plan(tx, read, previous!, entry, row.proposal, binding);
+    await plan(tx, read, previous!, entry, row, binding);
   }
   const [last] = await tx
     .select({ ordinal: max(events.ordinal) })

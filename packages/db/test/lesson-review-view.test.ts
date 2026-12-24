@@ -1,3 +1,6 @@
+import { canonicalHash } from "@startodel/core";
+import { reviewBatch } from "../src/lesson-review-view.ts";
+import { repairIdentity } from "../src/probe-evidence.ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -45,6 +48,101 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson review snapshot", () => 
     const read = async () => (await author.getLessonReviewView(args))!;
     return { track, topic, add, args, read };
   }
+
+  test("a v1 repair compares the cited preview and transition before accepting v2 retests", async () => {
+    const { args, topic } = await fixture();
+    const { trackId, lessonId } = args;
+    const program = {
+      type: "code",
+      language: "js",
+      runtime: "node-26",
+      runnable: true,
+      mode: "edit-code",
+    };
+    const content = (
+      explanation: string,
+      worker = "run(job)",
+      source = "flowchart LR\nA[Next   job] --> B[Next   job]",
+    ) => [
+      { ...program, id: "single", code: "send(job)", explanation },
+      {
+        ...program,
+        id: "group",
+        entry: "main.js",
+        files: [
+          { path: "worker.js", code: worker, notes: [{ line: 1, text: "Work here." }] },
+          { path: "main.js", code: "start()" },
+        ],
+      },
+      { type: "diagram", id: "same", title: "Queue", caption: "In order.", source },
+    ];
+    await author.updateLesson(lessonId, { blocks: content("Send.") });
+    const read = async (language = "en") => {
+      const batch = await reviewBatch(db, userId, trackId);
+      return (await batch!({ ...args, language }))!;
+    };
+    // v1 stored just these field maps in the target hash. In particular,
+    // repeated labels and spaces had no v2 disambiguation or normalization.
+    const single = (explanation: string) => ({
+      type: "code",
+      fields: { language: "js", code: "send(job)", explanation },
+    });
+    const group = { type: "code", fields: { language: "js", entry: "main.js", code: "start()" } };
+    const diagram = {
+      type: "diagram",
+      fields: { title: "Queue", caption: "In order.", source: "Next   job → Next   job" },
+    };
+    const legacy = (block: object) => canonicalHash({ at: "block", block, neighbor: null });
+    const target = (blockId: string) => ({ lessonId, blockId, at: "block" as const });
+    const join = { lessonId, blockId: "group", at: "before" as const };
+    const before = canonicalHash({ at: "before", block: group, neighbor: single("Send.") });
+    const check = async () => {
+      const reading = await read();
+      expect(reading.view.admin.partial).toBe(false);
+      expect(() => repairIdentity(reading, target("single"), legacy(single("Send.")))).toThrow(
+        /visibly/,
+      );
+      expect(() => repairIdentity(reading, target("group"), legacy(group))).toThrow(/visibly/);
+      expect(() => repairIdentity(reading, target("same"), legacy(diagram))).toThrow(/visibly/);
+      expect(() => repairIdentity(reading, join, before)).toThrow(/visibly/);
+    };
+    await check();
+    await author.updateLesson(lessonId, {
+      title: "Unrelated revision",
+      blocks: content("Send.", "run(newJob)"),
+    });
+    await check();
+    await author.updateLesson(lessonId, { blocks: content("Transfer ownership.") });
+    const changed = await read();
+    expect(repairIdentity(changed, join, before).targetHash).not.toBe(before);
+    await author.updateTrack(trackId, {
+      availableLanguages: ["en", "ru"],
+      translation: {
+        language: "ru",
+        title: "Очередь",
+        description: "Задачи",
+        audience: "Начинающие",
+      },
+    });
+    await author.updateTopic(topic.id, { language: "ru", title: "Очередь" });
+    const translate = (explanation: string) =>
+      author.updateLesson(lessonId, { title: "Задание", blocks: content(explanation) }, "ru");
+    const prior = legacy(single("Отправьте."));
+    await translate("Отправьте.");
+    const ru = await read("ru");
+    expect(ru.view.admin.partial).toBe(false);
+    expect(() => repairIdentity(ru, target("single"), prior)).toThrow(/visibly/);
+    await translate("Передайте владение.");
+    const edited = repairIdentity(await read("ru"), target("single"), prior);
+    expect(edited.revision).toBe(ru.view.admin.lessons[0]!.revision);
+    await author.updateLesson(lessonId, {
+      blocks: content("Send.", "run(job)", "flowchart LR\nA[Next] --> B{Ready?}"),
+    });
+    const different = await read();
+    expect(() => repairIdentity(different, target("same"), legacy(diagram))).toThrow(
+      /cannot compare/i,
+    );
+  });
 
   test("binds only the ordered prerequisite closure, including missing instruction and external routes", async () => {
     const { track, topic, add, args, read } = await fixture();
@@ -201,6 +299,28 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson review snapshot", () => 
       issues: ["history_limit"],
     });
     expect(limited!.learner.lessons).toHaveLength(1);
+    const history = (await author.getLessonReviewView({
+      ...args,
+      lessonId: next.id,
+      cursor: limited!.admin.nextCursor!,
+    }))!;
+    expect(history.admin).toMatchObject({
+      partial: true,
+      historyOnly: true,
+      oversizedLessonIds: [large.id],
+      omittedEarlierLessons: 1,
+      scan: limited!.admin.scan,
+      issues: expect.arrayContaining(["oversized_lesson", "unsupported_diagram"]),
+    });
+    expect(history.admin.nextCursor).toBeUndefined();
+    expect(history.learner).toEqual(incomplete.learner);
+    await expect(
+      author.getLessonReviewView({
+        ...args,
+        lessonId: next.id,
+        earlierLessonIds: [large.id],
+      }),
+    ).rejects.toThrow("96 KiB");
     await expect(
       author.getLessonReviewView({ ...args, lessonId: large.id, blockId: "part2" }),
     ).rejects.toThrow("96 KiB");
@@ -253,6 +373,23 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Lesson review snapshot", () => 
       omittedEarlierLessons: 60,
     });
     const n = queries.length;
+    const ids = last.admin.lessons.map((row) => row.lessonId);
+    let cursor = last.admin.nextCursor;
+    while (cursor) {
+      queries.length = 0;
+      const older = (await reader.getLessonReviewView({
+        ...args,
+        lessonId: rows[65]!.id,
+        cursor,
+      }))!;
+      expect(queries.length).toBe(n);
+      expect(older.admin.historyOnly && older.admin.partial).toBe(true);
+      expect(older.admin.scan).toBe(last.admin.scan);
+      expect(older.admin.lessons).toHaveLength(6);
+      ids.unshift(...older.admin.lessons.map((row) => row.lessonId));
+      cursor = older.admin.nextCursor;
+    }
+    expect(ids).toEqual([args.lessonId, ...rows.map((row) => row.id)]);
     expect((await read(9)).admin.omittedEarlierLessons).toBe(4);
     expect(queries.length).toBe(n);
     await author.updateLesson(rows[1]!.id, { title: "Earlier revision" });

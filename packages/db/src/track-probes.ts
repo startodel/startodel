@@ -112,7 +112,7 @@ async function list(
   for (const { versionId, ordinal, check, first, judged } of page) {
     const isolation = check ? isolationSummary(reports.get(check.id)!.isolation) : undefined;
     const { row, disputed, superseded } = byId.get(versionId)!;
-    const { lessonId, blockId, side, language } = row.proposal;
+    const { lessonId, blockId, side, language, earlierLessonIds } = row.proposal;
     const { partial } = row.exposure;
     const { reading, stale } = await current(read, row);
     const invalid = check?.caseId && reading && !verifiedPacket(check, row, reading);
@@ -137,6 +137,7 @@ async function list(
       blockId,
       side,
       language,
+      earlierLessonIds,
       parts,
       step,
       challengeId: check?.id,

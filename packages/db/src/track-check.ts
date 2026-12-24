@@ -98,7 +98,6 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
           .select({
             lessonId: lessonTranslations.lessonId,
             overlayVersion: sql<string>`${lessonTranslations}.xmin::text`,
-            updated: sql<string>`extract(epoch from ${lessonTranslations.updatedAt})::text`,
             language: lessonTranslations.language,
             sourceRevision: lessonTranslations.sourceRevision,
             title: lessonTranslations.title,

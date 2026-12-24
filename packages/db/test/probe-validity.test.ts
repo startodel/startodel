@@ -1406,6 +1406,115 @@ describe.skipIf(!process.env.DATABASE_URL_TEST)("Owner probe versions", () => {
     expect((await status(caseId)).status).toBe("rechecked");
   });
 
+  test("a failed translated diagram invalidates support and cannot supply a fresh citation", async () => {
+    const content = (label: string) => ({
+      title: "Знак",
+      blocks: [
+        {
+          id: "first",
+          type: "diagram",
+          title: "Знак",
+          caption: "Проследите за значением.",
+          source: "flowchart LR\nA[Input] --> B(" + label + ")",
+        },
+      ],
+    });
+    await author.updateLesson(lessonId, content('"-2"'));
+    await author.updateTrack(trackId, {
+      availableLanguages: ["en", "ru"],
+      translation: { language: "ru", title: "Трек", description: "Текст", audience: "Начинающие" },
+    });
+    await author.updateTopic(topicId, { language: "ru", title: "Пул" });
+    const translate = (label: string) => author.updateLesson(lessonId, content(label), "ru");
+    const cite = async () => {
+      const { caseId, entry, span } = await answer(await eligible("ru"), true);
+      entry.parts[0]!.citations = [{ ...span, field: "source", start: 9, text: "-2" }];
+      const first = (await save(caseId, entry))!.ordinal;
+      await save(caseId, assess(first, { kind: "supported" }));
+      return caseId;
+    };
+    await translate('"-2"');
+    const caseId = await cite();
+    const core = async () => (await author.getTrackScorecard(trackId))!.teaching.core;
+    expect((await core()).currentSupport).toBe(1);
+    await translate("-2");
+    expect((await register(caseId))[1]).toMatchObject({
+      eligible: false,
+      stale: "snapshot_changed",
+    });
+    await expect(cite()).rejects.toThrow(/visible span/);
+    expect(await core()).toMatchObject({ currentSupport: 0, staleSupport: 1 });
+  });
+
+  test("a selected prerequisite and secondary tab bind the exact packet and citation", async () => {
+    const prior = await author.upsertTopic({ slug: "prior", title: "Earlier", language: "en" });
+    await author.attachTopics(trackId, [prior.slug]);
+    await author.addEdge(prior.id, topicId);
+    const example = {
+      type: "code",
+      id: "group",
+      language: "js",
+      entry: "main.js",
+      runnable: true,
+      runtime: "node-26",
+      mode: "edit-code",
+      files: [
+        { path: "main.js", code: "require('./worker.js')" },
+        { path: "worker.js", code: "start(job)" },
+      ],
+    };
+    const first = (await author.createLesson({
+      topicId: prior.id,
+      title: "Example",
+      blocks: [example],
+    }))!;
+    for (let i = 0; i < 7; i++)
+      await author.createLesson({
+        topicId: prior.id,
+        title: "Step " + i,
+        blocks: blocks("Step " + i),
+      });
+    const base = await proposal();
+    const earlierLessonIds = [first.id];
+    const args = { trackId, lessonId, blockId: base.blockId, side: base.side };
+    const view = (await author.getLessonReviewView({ ...args, earlierLessonIds }))!;
+    const history = (await author.getLessonReviewView({
+      ...args,
+      cursor: (await author.getLessonReviewView(args))!.admin.nextCursor!,
+    }))!;
+    const selected = { ...base, earlierLessonIds, snapshot: view.admin.snapshot };
+    for (const snapshot of [base.snapshot, history.admin.snapshot])
+      await expect(propose([{ ...selected, snapshot }])).rejects.toThrow("snapshot");
+    const [normal, focused] = await propose([base, selected]);
+    const [a, b] = await check([challenge(normal!), challenge(focused!)]);
+    expect((await packet(a!))!.learner).not.toEqual(view.learner);
+    const { entry, caseId } = await answer(b!);
+    expect((await packet(b!))!.learner).toEqual(view.learner);
+    expect((await validity(b!))!).toMatchObject({ partial: true, proposal: { earlierLessonIds } });
+    expect(
+      (await author.listTrackProbes({ trackId }))!.rows.find((r) => r.versionId === b!.versionId)
+        ?.earlierLessonIds,
+    ).toEqual(earlierLessonIds);
+    const group = history.learner.lessons[0]!;
+    const citation = {
+      lessonRef: group.ref,
+      ref: group.blocks[0]!.ref,
+      field: "files[1].code",
+      start: 6,
+      text: "job",
+    };
+    entry.parts[0]!.citations = [{ ...citation, field: "files[0].code" }];
+    await expect(save(caseId, entry)).rejects.toThrow("visible span");
+    entry.parts[0]!.citations = [citation];
+    const frozen = (await save(caseId, entry))!;
+    await expect(save(caseId, assess(frozen.ordinal, gap()))).rejects.toThrow("complete reading");
+    await author.updateLesson(first.id, {
+      blocks: [{ ...example, files: [example.files[0], { path: "worker.js", code: "stop(job)" }] }],
+    });
+    expect((await validity(b!))!.stale).toBe("snapshot_changed");
+    await expect(packet(b!)).rejects.toThrow("unavailable");
+  });
+
   test("rechecks cannot use an old stem, skip challenge or keep support after a prerequisite changes", async () => {
     const topic = await author.upsertTopic({ slug: "prior", title: "Earlier", language: "en" });
     await author.attachTopics(trackId, [topic.slug]);

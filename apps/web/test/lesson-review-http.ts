@@ -55,8 +55,8 @@ const blocks = [
     entry: "main.js",
     explanation: "VisibleLead",
     files: [
-      { path: "hidden.js", code: "HiddenOtherFile", notes: [{ line: 1, text: "HiddenFileNote" }] },
-      { path: "main.js", code: "show(EntryCode)", notes: [{ line: 1, text: "HiddenEntryNote" }] },
+      { path: "worker.js", code: "OtherFile", notes: [{ line: 1, text: "FileNote" }] },
+      { path: "main.js", code: "show(EntryCode)", notes: [{ line: 1, text: "EntryNote" }] },
     ],
   },
   {
@@ -102,7 +102,7 @@ export function lessonReviewHttpTests(
   request: (path: string, cookie?: string) => Promise<Response>,
   signIn: (name: string) => Promise<string>,
 ) {
-  async function connect(login: string, origin = env().origin) {
+  async function connect(login: string, origin = env().origin, language = "en") {
     const cookie = await signIn(login);
     const { user, handle } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
@@ -128,10 +128,10 @@ export function lessonReviewHttpTests(
     }
     const track = await data.createTrack({
       title: "Feed " + login,
-      language: "en",
-      audience: "Basic JavaScript",
+      language,
+      audience: language === "ru" ? "Основы JavaScript" : "Basic JavaScript",
     });
-    const topic = await data.upsertTopic({ slug: "feed", title: "Feed", language: "en" });
+    const topic = await data.upsertTopic({ slug: "feed", title: "Feed", language });
     await data.attachTopics(track.id, [topic.slug]);
     return { cookie, userId: user.id, track, topic, data, call, client, handle };
   }
@@ -148,7 +148,7 @@ export function lessonReviewHttpTests(
       ...program,
       id: "sample",
       code: "send(row)",
-      notes: [{ line: 1, text: "HiddenNote" }],
+      notes: [{ line: 1, text: "Send the row." }],
     };
     const order = (early: boolean) => [
       passage,
@@ -673,6 +673,490 @@ export function lessonReviewHttpTests(
     expect(await state()).toEqual(afterEdit);
   }, 30000);
 
+  async function reader(cookie: string, slug: string, origin = env().origin) {
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    const [key, value] = cookie.split("=");
+    await page.context().addCookies([{ name: key!, value: value!, url: origin }]);
+    async function visit(id: string, language = "en") {
+      await page.goto(
+        origin + (language === "ru" ? "/ru" : "") + "/lessons/" + id + "?track=" + slug,
+      );
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    }
+    return { page, visit };
+  }
+
+  test.runIf(!!chromePath())(
+    "Lesson review matches authenticated Worker tabs before prediction and stays cold after Run",
+    async () => {
+      const runner = await fakeRunner();
+      onTestFinished(() => runner.close());
+      const app = await startBuiltServer({
+        DATABASE_URL: process.env.DATABASE_URL_TEST,
+        NUXT_APP_SECRET: env().sessionSecret,
+        ...runner.env,
+      });
+      onTestFinished(() => app.close());
+      const { track, topic, data, cookie, call } = await connect("review-tabs", app.origin);
+      const files = [
+        {
+          path: "main.mjs",
+          code: [
+            'import { Worker } from "node:worker_threads";',
+            'const worker = new Worker("./calc-worker.mjs", { workerData: 21 });',
+            'worker.on("message", console.log);',
+          ].join("\n"),
+        },
+        {
+          path: "calc-worker.mjs",
+          code: [
+            'import { parentPort, workerData } from "node:worker_threads";',
+            "parentPort.postMessage(workerData * 2);",
+          ].join("\n"),
+        },
+      ];
+      const edit = { ...program, id: "edit", mode: "edit-code", entry: "main.mjs", files };
+      const predict = {
+        ...edit,
+        id: "predict",
+        mode: "predict-output",
+        prediction: "Which number does the parent print?",
+        explanation: "WorkedAnswer: the parent prints the message once.",
+        files: [
+          files[0],
+          { ...files[1], notes: [{ line: 2, text: "SecretNote: the product is 42." }] },
+        ],
+      };
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Messages",
+        blocks: [edit, predict, { ...blocks[1], id: "single" }, theory("HiddenFuture")],
+      }))!;
+      const args = { trackId: track.id, lessonId: lesson.id, blockId: "single", side: "after" };
+      const view = await call(name, args);
+      const { page, visit } = await reader(cookie, track.slug, app.origin);
+      await visit(lesson.id);
+      const dialog = page.getByRole("dialog");
+      const hidden = /Hidden|WorkedAnswer|SecretNote|Worker ready|YourGuess/;
+      expect(view.admin.partial).toBe(false);
+      expect(JSON.stringify(view)).not.toMatch(hidden);
+      for (const [index, block] of [edit, predict].entries()) {
+        const fields = view.learner.lessons[0].blocks[index].fields;
+        await page.locator("#lesson-block-" + block.id + " .s-program__intro button").click();
+        const tabs = dialog.getByRole("tab");
+        await tabs.first().waitFor();
+        expect(await tabs.allTextContents()).toEqual(["main.mjs (entry)", "calc-worker.mjs"]);
+        expect(await tabs.first().getAttribute("aria-selected")).toBe("true");
+        for (const [i, file] of files.entries()) {
+          await tabs.nth(i).click();
+          const source = dialog.locator(
+            block === edit ? ".cm-line" : ".s-code__source, .s-code__line",
+          );
+          await source.first().waitFor();
+          const code = (await source.allTextContents())
+            .map((line) => line.replace(/\n$/, ""))
+            .join("\n");
+          expect(code).toBe(file.code);
+          expect(await dialog.innerText()).not.toMatch(hidden);
+          expect.soft(fields[`files[${i}].path`]).toBe(file.path);
+          expect.soft(fields[`files[${i}].label`]).toBe(await tabs.nth(i).textContent());
+          expect.soft(fields[`files[${i}].code`]).toBe(code);
+        }
+        if (block === predict) {
+          expect(await dialog.innerText()).toContain(fields.prediction);
+          expect(runner.requests).toEqual([]);
+          await dialog.locator(".s-program__forecast textarea").fill("YourGuess");
+          await dialog.locator(".s-program__run").click();
+          await dialog.locator(".s-code__notes").waitFor();
+          for (const shown of ["WorkedAnswer", "SecretNote", "Worker ready", "YourGuess"])
+            expect(await dialog.innerText()).toContain(shown);
+          expect(await call(name, args)).toEqual(view);
+        }
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+      }
+      await page.locator("#lesson-block-single .s-program__intro button").click();
+      expect(await dialog.innerText()).not.toMatch(hidden);
+      await dialog.locator(".s-program__run").click();
+      await dialog.locator(".s-program__trace").waitFor();
+      expect(await dialog.innerText()).toContain("HiddenReveal");
+      expect(await dialog.locator(".s-code__notes").count()).toBe(0);
+      await dialog.getByRole("button", { name: "Walkthrough" }).click();
+      expect(await dialog.locator(".s-code__notes").innerText()).toContain("HiddenNote");
+      expect(await call(name, args)).toEqual(view);
+    },
+    45000,
+  );
+
+  test("Lesson review pages transitive and same-Topic history without enlarging the boundary", async () => {
+    const { data, track, topic, cookie, call } = await connect("review-history");
+    const addTopic = (slug: string) => data.upsertTopic({ slug, title: slug, language: "en" });
+    const first = await addTopic("origins");
+    const mid = await addTopic("middle");
+    const sibling = await addTopic("independent");
+    await data.attachTopics(track.id, [sibling.slug, mid.slug, first.slug]);
+    await data.addEdge(first.id, mid.id);
+    await data.addEdge(mid.id, topic.id);
+    const add = async (topicId: string, title: string) =>
+      (await data.createLesson({ topicId, title, blocks: [theory("Explain " + title), quiz] }))!;
+    const prior = [];
+    for (let i = 0; i < 14; i++)
+      prior.push(await add(i < 4 ? first.id : i < 7 ? mid.id : topic.id, "Stage " + i));
+    const lesson = await add(topic.id, "Decision");
+    const future = await add(topic.id, "HiddenFuture");
+    const independent = await add(sibling.id, "HiddenSibling");
+    const args = { trackId: track.id, lessonId: lesson.id, blockId: "question", side: "before" };
+    const recent = await call(name, args);
+    const cursor = recent.admin.nextCursor;
+    const middle = await call(name, { ...args, cursor });
+    const oldest = await call(name, { ...args, cursor: middle.admin.nextCursor });
+    expect(await call(name, { ...args, cursor })).toEqual(middle);
+    expect(oldest.admin.nextCursor).toBeUndefined();
+    const pages = [oldest, middle, recent];
+    expect(pages.map((p) => p.learner.lessons.length)).toEqual([2, 6, 7]);
+    expect(pages.map((p) => p.admin.historyOnly)).toEqual([true, true, false]);
+    expect(new Set(pages.map((p) => p.admin.snapshot)).size).toBe(3);
+    for (const page of pages) {
+      expect(page.admin).toMatchObject({
+        partial: true,
+        earlierLessonCount: 14,
+        scan: recent.admin.scan,
+        oversizedLessonIds: [],
+      });
+      expect(JSON.stringify(page)).not.toMatch(/Hidden|correctIndex|feedback/);
+    }
+    const order = [...prior, lesson];
+    const sources = pages.flatMap((page) => page.admin.lessons);
+    const shown = pages.flatMap((page) => page.learner.lessons);
+    expect(sources.map((s) => s.lessonId)).toEqual(order.map((s) => s.id));
+    expect(shown.at(-1).blocks).toHaveLength(1);
+    if (chromePath()) {
+      const { page, visit } = await reader(cookie, track.slug);
+      await data.openTopic(mid.id);
+      await data.openTopic(topic.id);
+      // Read both sides of each page break, the two Topic joins and the cutoff.
+      for (const i of [0, 1, 2, 3, 4, 6, 7, 8, 14]) {
+        await visit(order[i]!.id);
+        expect(await page.locator("#lesson-block-same .s-prose").innerText()).toBe(
+          shown[i].blocks[0].fields.markdown,
+        );
+      }
+    }
+    const earliest = order[0]!.id;
+    const selected = await call(name, { ...args, earlierLessonIds: [earliest] });
+    expect(selected.learner.lessons).toEqual([shown[0], shown.at(-1)]);
+    expect(selected.admin).toMatchObject({
+      partial: true,
+      issues: ["history_selection"],
+      omittedEarlierLessons: 13,
+    });
+    expect(selected.admin.nextCursor).toBeUndefined();
+    for (const change of [
+      { cursor, side: "after" },
+      { cursor, language: "ru" },
+      { cursor: { ...cursor, offset: cursor.offset + 1 } },
+      { cursor, earlierLessonIds: [earliest] },
+      ...[
+        [earliest, earliest],
+        [lesson.id],
+        [future.id],
+        [independent.id],
+        [order[1]!.id, earliest],
+      ].map((earlierLessonIds) => ({ earlierLessonIds })),
+    ])
+      expect(await call(name, { ...args, ...change }, true)).toHaveProperty("error");
+    await data.updateLesson(future.id, { title: "HiddenLater" });
+    expect(await call(name, { ...args, cursor })).toEqual(middle);
+    await data.updateLesson(earliest, { title: "Edited" });
+    expect((await call(name, { ...args, cursor }, true)).error).toMatch(/Restart/);
+    expect((await call(name, args)).admin.snapshot).not.toBe(recent.admin.snapshot);
+
+    // A prior Lesson larger than a page must not hide an older explanation.
+    const large = prior.at(-1)!.id;
+    const blocks = ["one", "two", "three"].map((id) => ({ ...theory("ж".repeat(20000)), id }));
+    await data.updateLesson(large, { blocks });
+    const short = await call(name, args);
+    expect(short.learner.lessons).toHaveLength(1);
+    const rest = await call(name, { ...args, cursor: short.admin.nextCursor });
+    expect(rest.admin).toMatchObject({ partial: true, oversizedLessonIds: [large] });
+    expect(rest.learner.lessons.at(-1)).toEqual(shown.at(-3));
+    expect(
+      (await call(name, { ...args, lessonId: large, blockId: "three", side: "after" }, true)).error,
+    ).toMatch(/96 KiB/);
+  }, 45000);
+
+  test.runIf(!!chromePath())(
+    "Lesson review distinguishes drawn decisions and messages from a caption-only projection",
+    async () => {
+      const { track, topic, data, cookie, call } = await connect("review-diagrams");
+      const diagram = (id: string, source: string) => ({
+        id,
+        type: "diagram",
+        title: id,
+        caption: "Follow the arrows.",
+        source,
+      });
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Handoff",
+        blocks: [
+          diagram("branch", "flowchart LR\nHiddenNode[Start] --> B{Ready?}\nB -->|yes| C(Send)"),
+          diagram(
+            "exchange",
+            "sequenceDiagram\nparticipant HiddenA as Parent\nparticipant HiddenB as Worker\nHiddenA->>HiddenB: multiply 21\nHiddenB-->>HiddenA: send 42",
+          ),
+          diagram("other", "sequenceDiagram\nNote over A: Visible note"),
+        ],
+      }))!;
+      const args = { trackId: track.id, lessonId: lesson.id, blockId: "other" };
+      const before = await call(name, { ...args, side: "before" });
+      const after = await call(name, { ...args, side: "after" });
+      expect(before.admin.partial).toBe(false);
+      expect(after.admin).toMatchObject({ partial: true, issues: ["unsupported_diagram"] });
+      const [branch, exchange, other] = after.learner.lessons[0].blocks;
+      expect(branch.fields.source).toBe("Start → {Ready?}\n{Ready?} → yes → ⟮Send⟯");
+      expect(exchange.fields.participants).toBe("Parent\nWorker");
+      expect(exchange.fields.source).toBe("Parent → Worker: multiply 21\nWorker ⇢ Parent: send 42");
+      expect(other.fields).toEqual({ title: "other", caption: "Follow the arrows." });
+      expect(after.admin.lessons[0].unsupportedDiagrams).toEqual([other.ref]);
+      expect(JSON.stringify(after)).not.toMatch(/Hidden|flowchart|sequenceDiagram|Visible note/);
+      const { page, visit } = await reader(cookie, track.slug);
+      await visit(lesson.id);
+      for (const [id, labels] of [
+        ["branch", ["Start", "Ready?", "yes", "Send"]],
+        ["exchange", ["Parent", "Worker", "multiply 21", "send 42"]],
+        ["other", ["Visible note"]],
+      ] as const) {
+        const chart = page.locator("#lesson-block-" + id);
+        await chart.scrollIntoViewIfNeeded();
+        await chart.getByRole("img", { name: id, exact: true }).waitFor();
+        expect(await chart.locator(".s-diagram__caption").innerText()).toBe(other.fields.caption);
+        const drawn = await chart
+          .locator(".s-mermaid__image")
+          .evaluate(async (image: HTMLImageElement) => {
+            await image.decode();
+            const doc = new DOMParser().parseFromString(
+              await (await fetch(image.src)).text(),
+              "image/svg+xml",
+            );
+            return [...doc.querySelectorAll("text")].map((t) => t.textContent);
+          });
+        expect(drawn).toEqual(expect.arrayContaining([...labels]));
+      }
+    },
+    45000,
+  );
+
+  test.runIf(!!chromePath())(
+    "Lesson review drops a diagram claim when the translated Mermaid drawing fails",
+    async () => {
+      const { track, topic, data, cookie, call } = await connect(
+        "review-negative",
+        env().origin,
+        "ru",
+      );
+      const trackId = track.id;
+      await data.updateTrack(trackId, {
+        availableLanguages: ["ru", "en"],
+        translation: { language: "en", title: "Values", description: "Flow", audience: "Basic JS" },
+      });
+      await data.updateTopic(topic.id, { language: "en", title: "Values" });
+      const diagram = (label: string) => ({
+        id: "flow",
+        type: "diagram",
+        title: "Sign",
+        caption: "Follow the value.",
+        source: "flowchart LR\nA[Input] --> B(" + label + ")",
+      });
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Значение",
+        blocks: [{ ...diagram('"-2"'), title: "Знак", caption: "Проследите за значением." }],
+      }))!;
+      const selector = { lessonId: lesson.id, blockId: "flow", side: "after", language: "en" };
+      const { page, visit } = await reader(cookie, track.slug);
+      await data.setReadingLanguage(trackId, "en");
+      async function inspect(label: string, drawn: boolean) {
+        await data.updateLesson(lesson.id, { title: "Value", blocks: [diagram(label)] }, "en");
+        await visit(lesson.id);
+        const chart = page.locator("#lesson-block-flow");
+        await chart.scrollIntoViewIfNeeded();
+        await chart.locator(".s-diagram__notice, .s-mermaid__image").waitFor();
+        expect(await chart.locator(".s-diagram__notice").count()).toBe(drawn ? 0 : 1);
+        expect(await chart.locator(".s-mermaid__image").count()).toBe(drawn ? 1 : 0);
+        expect(await chart.locator(".s-diagram__caption").innerText()).toBe(diagram(label).caption);
+        if (drawn) {
+          const labels = await chart
+            .locator(".s-mermaid__image")
+            .evaluate(async (image: HTMLImageElement) => {
+              await image.decode();
+              const svg = await (await fetch(image.src)).text();
+              const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+              return [...doc.querySelectorAll("text")].map((t) => t.textContent);
+            });
+          expect(labels).toContain("-2");
+        }
+        return call(name, { trackId, ...selector });
+      }
+      const visible = await inspect('"-2"', true);
+      const block = visible.learner.lessons[0].blocks[0];
+      expect(visible.admin.partial).toBe(false);
+      expect(block.fields.source).toBe("Input → ⟮-2⟯");
+      const claim = { kind: "claim", ref: block.ref, field: "source", start: 9, text: "-2" };
+      const propose = (snapshot: string, error = false) =>
+        call(
+          "record_probe_validity",
+          {
+            trackId,
+            retryKey: crypto.randomUUID(),
+            batch: {
+              operation: "propose",
+              entries: [
+                {
+                  ...selector,
+                  snapshot,
+                  allowedPriors: [],
+                  parts: [
+                    {
+                      partId: "sign",
+                      scope: "core",
+                      aim: "Identify the sign.",
+                      target: claim,
+                      stem: "What sign has the value after the arrow?",
+                      problemFacts: "One edge.",
+                      principle: "The number is negative.",
+                      acceptance: "Identify the sign and cite the value.",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+          error,
+        );
+      const { versionId } = (await propose(visible.admin.snapshot)).receipts[0];
+      const failed = await inspect("-2", false);
+      expect.soft(failed.admin.partial).toBe(true);
+      expect.soft(failed.admin.snapshot).not.toBe(visible.admin.snapshot);
+      expect.soft(failed.admin.issues).toEqual(["unsupported_diagram"]);
+      expect.soft(failed.admin.lessons[0].unsupportedDiagrams).toEqual([block.ref]);
+      expect.soft(failed.learner.lessons[0].blocks[0].fields).toEqual({
+        title: "Sign",
+        caption: "Follow the value.",
+      });
+      expect((await propose(failed.admin.snapshot, true)).error).toMatch(/visible claim/);
+      expect((await call("get_probe_validity", { trackId, versionId })).stale).toBe(
+        "snapshot_changed",
+      );
+    },
+    45000,
+  );
+
+  test.runIf(!!chromePath())(
+    "Lesson review matches translated file notes and tabs, rejects a stale English history cursor",
+    async () => {
+      const { track, topic, data, cookie, call } = await connect(
+        "review-bilingual",
+        env().origin,
+        "ru",
+      );
+      await data.updateTrack(track.id, {
+        availableLanguages: ["ru", "en"],
+        translation: {
+          language: "en",
+          title: "Runtime",
+          description: "Messages",
+          audience: "Basic JavaScript",
+        },
+      });
+      await data.updateTopic(topic.id, { language: "en", title: "Messages" });
+      const example = (ru: boolean, text = "Send the result.") => ({
+        title: ru ? "Передача" : "Delivery",
+        blocks: [
+          {
+            type: "code",
+            language: "js",
+            runtime: "node-26",
+            runnable: true,
+            id: "group",
+            entry: "main.js",
+            mode: "run-only",
+            explanation: ru ? "Найдите ответ." : "Trace the reply.",
+            files: [
+              {
+                path: "worker.js",
+                code: "const n = 21;\npostMessage(n * 2);",
+                notes: [{ from: 1, to: 2, text: ru ? "Отправьте результат." : text }],
+              },
+              { path: "main.js", code: 'new Worker("./worker.js")' },
+            ],
+          },
+        ],
+      });
+      const lesson = (await data.createLesson({ topicId: topic.id, ...example(true) }))!;
+      const translate = (text?: string) => data.updateLesson(lesson.id, example(false, text), "en");
+      await translate();
+      const { page, visit } = await reader(cookie, track.slug);
+      const args = { trackId: track.id, lessonId: lesson.id, blockId: "group", side: "after" };
+      for (const language of ["ru", "en"]) {
+        await data.setReadingLanguage(track.id, language);
+        const view = await call(name, { ...args, language });
+        expect(view.admin).toMatchObject({ partial: false, readingLanguage: language });
+        const fields = view.learner.lessons[0].blocks[0].fields;
+        await visit(lesson.id, language);
+        await page.locator("#lesson-block-group .s-program__intro button").click();
+        const dialog = page.getByRole("dialog");
+        const tabs = dialog.getByRole("tab");
+        await tabs.first().waitFor();
+        expect(await tabs.allTextContents()).toEqual([
+          fields["files[0].label"],
+          fields["files[1].label"],
+        ]);
+        expect(await tabs.nth(1).getAttribute("aria-selected")).toBe("true");
+        await tabs.first().click();
+        expect(await dialog.locator(".s-code__notes .s-prose").innerText()).toBe(
+          fields["files[0].notes[0].text"],
+        );
+        expect(fields).toMatchObject({
+          explanation: language === "ru" ? "Найдите ответ." : "Trace the reply.",
+          "files[0].notes[0].from": "1",
+          "files[0].notes[0].to": "2",
+          "files[0].notes[0].text": language === "ru" ? "Отправьте результат." : "Send the result.",
+        });
+      }
+      let last = lesson;
+      for (let i = 0; i < 7; i++) {
+        last = (await data.createLesson({
+          topicId: topic.id,
+          title: "Этап " + i,
+          blocks: [theory("Дальше")],
+        }))!;
+        await data.updateLesson(last.id, { title: "Stage " + i, blocks: [theory("Next")] }, "en");
+      }
+      const end = { ...args, lessonId: last.id, blockId: "same" };
+      const en = await call(name, { ...end, language: "en" });
+      const ru = await call(name, end);
+      const older = { ...end, language: "en", cursor: en.admin.nextCursor };
+      const page1 = await call(name, older);
+      expect(page1.admin).toMatchObject({
+        historyOnly: true,
+        partial: true,
+        omittedEarlierLessons: 6,
+      });
+      expect(page1.learner.lessons[0].blocks[0].fields["files[0].notes[0].text"]).toBe(
+        "Send the result.",
+      );
+      await translate("Reply.");
+      await translate();
+      expect((await call(name, older, true)).error).toMatch(/Restart/);
+      expect(await call(name, end)).toEqual(ru);
+      expect((await call(name, { ...end, language: "en" })).admin.scan).not.toBe(en.admin.scan);
+    },
+    45000,
+  );
+
   test("Lesson review through Streamable HTTP masks answers at the chosen reader boundary", async () => {
     const runner = await fakeRunner();
     onTestFinished(() => runner.close());
@@ -740,7 +1224,7 @@ export function lessonReviewHttpTests(
       "HiddenNote",
       "HiddenChoice",
       "HiddenVariant",
-      "HiddenOtherFile",
+      "OtherFile",
       "HiddenFutureAnswer",
       "HiddenSummary",
       "rubricHash",
@@ -752,7 +1236,7 @@ export function lessonReviewHttpTests(
     expect(await call(name, args)).toEqual(view);
     expect(view.admin).toMatchObject({
       ...args,
-      version: 1,
+      version: 2,
       profile: "cold-narrow",
       partial: false,
       issues: [],
@@ -782,13 +1266,28 @@ export function lessonReviewHttpTests(
     expect(view.admin.lessons[1].blockIds[lesson.blocks[0].ref]).toBe("same");
     expect(lesson.blocks.map((b: { fields: unknown }) => b.fields)).toEqual([
       { markdown: "Ordinary rule: derive it." },
-      { prediction: "VisiblePrediction?", language: "js", code: "show(PredictionCode)" },
+      {
+        prediction: "VisiblePrediction?",
+        language: "js",
+        mode: "predict-output",
+        code: "show(PredictionCode)",
+      },
       {
         title: "GroupTitle",
         entry: "main.js",
         language: "js",
         explanation: "VisibleLead",
-        code: "show(EntryCode)",
+        mode: "run-only",
+        "files[0].path": "worker.js",
+        "files[0].label": "worker.js",
+        "files[0].code": "OtherFile",
+        "files[0].notes[0].line": "1",
+        "files[0].notes[0].text": "FileNote",
+        "files[1].path": "main.js",
+        "files[1].label": "main.js (entry)",
+        "files[1].code": "show(EntryCode)",
+        "files[1].notes[0].line": "1",
+        "files[1].notes[0].text": "EntryNote",
       },
       {
         beforeTitle: "OldSide",
@@ -798,7 +1297,12 @@ export function lessonReviewHttpTests(
         labels: "bad-good",
         explanation: "VisibleComparison",
       },
-      { title: "VisibleGraph", caption: "VisibleCaption", source: "Start → Finish" },
+      {
+        title: "VisibleGraph",
+        caption: "VisibleCaption",
+        direction: "LR",
+        source: "Start → Finish",
+      },
       { variant: "tip", markdown: "VisibleTip" },
       { title: "VisibleResource", host: "example.org", note: "VisibleLinkNote" },
       { title: "VisibleVideo", note: "VisibleVideoNote" },
@@ -852,7 +1356,7 @@ export function lessonReviewHttpTests(
         ])
           expect(feed).toContain(text);
         expect(feed).not.toMatch(
-          /HiddenNote|HiddenReveal|HiddenOtherFile|HiddenSecond|HiddenFeedback|HiddenOutline|HiddenReask/,
+          /HiddenNote|HiddenReveal|OtherFile|HiddenSecond|HiddenFeedback|HiddenOutline|HiddenReask/,
         );
       } finally {
         await browser.close();
@@ -1019,6 +1523,7 @@ export function lessonReviewHttpTests(
           title: ru ? "Схема" : "Flow",
           caption: ru ? "Из очереди" : "From the queue",
           ...(drawn && {
+            direction: "LR",
             source: Array(edges)
               .fill((ru ? "Начало" : "Start") + " → queue.pop()")
               .join("\n"),

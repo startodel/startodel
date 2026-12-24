@@ -2,7 +2,15 @@ import type { Token } from "markdown-it";
 import { isCodeLanguage } from "./code-language.ts";
 import { effectiveCodeMode } from "./code-mode.ts";
 import { canonicalHash } from "./content-audit.ts";
-import { displayedCode, LessonTerm, parseHttpUrl, ReadableBlock, type Block } from "./content.ts";
+import {
+  displayedCode,
+  LessonTerm,
+  parseHttpUrl,
+  ReadableBlock,
+  type Block,
+  type CodeNote,
+} from "./content.ts";
+import { diagramFields } from "./review-diagram.ts";
 import type { Lesson } from "./index.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import {
@@ -17,8 +25,9 @@ import {
 const markdown = lessonMarkdownParser();
 type Presentation = {
   structure: string[];
-  imageLabel: string;
+  russian: boolean;
   unsupportedMarkdown: boolean;
+  legacyFlowcharts: Record<string, string>;
 };
 
 // Render only visible runs. An image in UiProse is a labeled link. Its alt
@@ -37,7 +46,7 @@ function inlineText(tokens: Token[], presentation: Presentation) {
           markdown.options,
           {},
         );
-        text = (presentation.imageLabel + " " + alt).trimEnd();
+        text = ((presentation.russian ? "Изображение: " : "Image: ") + alt).trimEnd();
         break;
       }
       case "code_inline":
@@ -120,70 +129,7 @@ function proseText(source: string, presentation: Presentation) {
   return lines.join("\n");
 }
 
-// A small, positive grammar. Never send Mermaid source, even on a parse failure.
-// Resolve node IDs *after* reading the drawing: a later label can replace an ID.
-const reservedNode =
-  /^(?:graph|flowchart|subgraph|end|style|linkStyle|class|classDef|interpolate|click|href|call)$/;
-function flowchart(source: string, structure: string[]) {
-  const [header, ...lines] = source
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("%%"));
-  if (!header || !/^(?:graph|flowchart) (?:TD|TB|LR|RL|BT)$/.test(header) || !lines.length) return;
-  const labels = new Map<string, string>();
-  const nodes = new Map<string, number>();
-  const edges: [string, string, string | undefined][] = [];
-  for (const line of lines) {
-    // Mermaid consumes the entire line as a direction statement, even
-    // when it finds that phrase inside a quoted label.
-    if (/direction\s+(?:LR|RL|TB|BT|TD)/.test(line)) return;
-    const parts = line.split(/\s*-->\s*/);
-    // mermaid-frame.html limits edges, including every link in a chain.
-    // x--> and o--> are arrow syntax in Mermaid, not bare node names.
-    if (
-      parts.length < 2 ||
-      edges.length + parts.length - 1 > 100 ||
-      /(?:^|[>\s|])[xo]-->/.test(line)
-    )
-      return;
-    let previous: string | undefined;
-    for (const part of parts) {
-      const match =
-        /^(?:\|([\p{L}\p{N} .,!?_-]+)\|\s*)?([A-Za-z][A-Za-z0-9_]*)(?:\[("[^"]+"|[^"\]]+)\])?$/u.exec(
-          part,
-        );
-      if (!match) return;
-      const [, arrow, id, label] = match;
-      if (!id || reservedNode.test(id) || (arrow && (!previous || !arrow.trim()))) return;
-      if (!nodes.has(id)) nodes.set(id, nodes.size);
-      if (label) {
-        // Unquoted parentheses and slashes can change the node shape or fail parsing.
-        if (!label.startsWith('"') && /[()/]/.test(label)) return;
-        const text = label.replace(/^"|"$/g, "");
-        if (
-          !/^[\p{L}\p{N}\p{M} .,!?_:()/-]+$/u.test(text) ||
-          !text.trim() ||
-          (labels.has(id) && labels.get(id) !== text)
-        )
-          return;
-        labels.set(id, text);
-      }
-      if (previous) edges.push([previous, id, arrow]);
-      previous = id;
-    }
-  }
-  // Different nodes can have the same label. Preserve topology and direction
-  // for freshness without including hidden node IDs in the packet.
-  structure.push(header.slice(-2));
-  for (const [from, to] of edges) structure.push(nodes.get(from) + ">" + nodes.get(to));
-  return edges
-    .map(([from, to, label]) =>
-      [labels.get(from) ?? from, label, labels.get(to) ?? to].filter(Boolean).join(" → "),
-    )
-    .join("\n");
-}
-
-function visibleFields(block: Block, presentation: Presentation) {
+function visibleFields(block: Block, presentation: Presentation, ref: string) {
   const fields: Record<string, string> = {};
   function prose(key: string, source: string) {
     const text = proseText(source, presentation);
@@ -198,14 +144,39 @@ function visibleFields(block: Block, presentation: Presentation) {
       break;
     case "code": {
       if (block.title) fields.title = block.title;
-      if (effectiveCodeMode(block) === "predict-output" && block.prediction)
-        fields.prediction = block.prediction;
+      const mode = effectiveCodeMode(block);
+      const prompt = mode === "predict-output" && block.prediction;
+      if (prompt) fields.prediction = prompt;
       else if (block.explanation) prose("explanation", block.explanation);
       fields.language = block.language;
-      if (block.entry) fields.entry = block.entry;
-      const code = block.files?.find((file) => file.path === block.entry)?.code ?? block.code;
-      if (code === undefined) throw new RangeError("Missing Code Block preview.");
-      fields.code = displayedCode(code);
+      if (block.runnable) fields.mode = mode;
+
+      // Inspect every tab of the authored program, before any input or Run.
+      // Like UiCodeBlock, withhold the trace while a Prediction is pending.
+      function source(prefix: string, code: string, notes?: CodeNote[]) {
+        fields[prefix + "code"] = displayedCode(code);
+        if (prompt) return;
+        for (const [i, note] of (notes ?? []).entries()) {
+          const key = prefix + "notes[" + i + "].";
+          if ("line" in note) fields[key + "line"] = String(note.line);
+          else {
+            fields[key + "from"] = String(note.from);
+            fields[key + "to"] = String(note.to);
+          }
+          prose(key + "text", note.text);
+        }
+      }
+      if (block.files && block.entry) {
+        fields.entry = block.entry;
+        for (const [i, file] of block.files.entries()) {
+          const key = "files[" + i + "].";
+          fields[key + "path"] = file.path;
+          const entry = presentation.russian ? " (старт)" : " (entry)";
+          fields[key + "label"] = file.path + (file.path === block.entry ? entry : "");
+          source(key, file.code, file.notes);
+        }
+      } else if (block.code !== undefined) source("", block.code, block.notes);
+      else throw new RangeError("Missing Code Block preview.");
       break;
     }
     case "comparison": {
@@ -221,8 +192,9 @@ function visibleFields(block: Block, presentation: Presentation) {
     }
     case "diagram": {
       fields.title = block.title;
-      const drawing = flowchart(block.source, presentation.structure);
-      if (drawing) fields.source = drawing;
+      const drawing = diagramFields(block.source);
+      if (drawing?.legacySource) presentation.legacyFlowcharts[ref] = drawing.legacySource;
+      Object.assign(fields, drawing?.fields);
       fields.caption = block.caption;
       break;
     }
@@ -278,8 +250,9 @@ export function projectReviewLesson(
   const presentation: Presentation = {
     structure: [],
     // The cold profile uses the Russian interface for Russian text and English otherwise.
-    imageLabel: language === "ru" ? "Изображение:" : "Image:",
+    russian: language === "ru",
     unsupportedMarkdown: false,
+    legacyFlowcharts: {},
   };
   const fallbacks: string[] = [];
   if (language !== lesson.language && !overlay?.title) fallbacks.push(ref + ".title");
@@ -298,7 +271,7 @@ export function projectReviewLesson(
       if (blockIds[ref]) throw new RangeError("Duplicate Lesson Block.");
       blockIds[ref] = block.id;
       presentation.structure.push(ref);
-      const fields = visibleFields(block, presentation);
+      const fields = visibleFields(block, presentation, ref);
       if (block.type === "diagram" && !fields.source) unsupportedDiagrams.push(ref);
       for (const field of coverage.missingFields ?? [])
         if (field.blockId === block.id && Object.hasOwn(fields, field.patchPath))
@@ -319,6 +292,7 @@ export function projectReviewLesson(
   return {
     reading,
     structure: canonicalHash(presentation.structure),
+    legacyFlowcharts: presentation.legacyFlowcharts,
     unsupportedMarkdown: presentation.unsupportedMarkdown,
     source: {
       ref,
