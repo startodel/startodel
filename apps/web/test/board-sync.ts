@@ -2,6 +2,7 @@ import { expect } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
 import { startBuiltServer } from "./built-server";
 import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
 
 export async function checkBoardSync(cookie: string, secret: string) {
   const env = { DATABASE_URL: process.env.DATABASE_URL_TEST, NUXT_APP_SECRET: secret };
@@ -380,6 +381,55 @@ export async function checkBoardSync(cookie: string, secret: string) {
     await savedStatus();
     await peer.locator(".s-board-node").filter({ hasText: "result" }).waitFor();
     expect((await read()).revision).toBe(22);
+
+    // On short screens Save is at the bottom of the connection editor.
+    // The conflict must reveal the warning without covering the draft.
+    const phone = await browser.newContext({
+      storageState: await context.storageState(),
+      viewport: { width: 360, height: 568 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      hasTouch: true,
+      isMobile: true,
+    });
+    await phone.grantPermissions(["clipboard-read", "clipboard-write"], { origin: a.origin });
+    const tab = await phone.newPage();
+    tab.setDefaultTimeout(7000);
+    const tap = (name: string) => tab.getByRole("button", { name, exact: true }).tap();
+    const transform = () =>
+      tab.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
+    await tab.goto(a.origin + "/ru" + route);
+    await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await tap(ru.boards.outline);
+    await tap(ru.boards.editItem.replace("{label}", "Retry"));
+    const field = tab.getByRole("textbox", { name: ru.boards.label, exact: true });
+    const draft = "Черновик";
+    await field.fill(draft);
+    const view = await transform();
+    await write(22, [{ op: "editEdge", id: "repair", content: { label: "Revisit" } }]);
+    const rejected = tab.waitForResponse(a.origin + path + "/changes");
+    await tap(ru.common.save);
+    expect((await rejected).status()).toBe(409);
+    const warning = tab.getByRole("alert").getByText(ru.boards.editConflict);
+    await warning.waitFor();
+    expect(
+      await warning.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) === el;
+      }),
+    ).toBe(true);
+    // Double-tap a word at the actual input coordinates. Programmatic
+    // selection would succeed even if a floating notice intercepted touch.
+    const { x, y, height } = (await field.boundingBox())!;
+    await tab.touchscreen.tap(x + 15, y + height / 2);
+    await tab.touchscreen.tap(x + 15, y + height / 2);
+    await tab.keyboard.press("ControlOrMeta+c");
+    expect(await tab.evaluate(() => navigator.clipboard.readText())).toBe(draft);
+    expect(await field.inputValue()).toBe(draft);
+    expect(await transform()).toBe(view);
+    await tap(ru.boards.discard);
+    expect((await read()).document.edges[0].content.label).toBe("Revisit");
+    await phone.close();
   } finally {
     release();
     await browser.close();

@@ -269,6 +269,15 @@ const editing = computed(() =>
     : undefined,
 );
 const conflict = computed(() => editing.value && props.status === "conflict");
+const compose = useTemplateRef("compose");
+watch(
+  conflict,
+  (stale) => {
+    // Save can be below the fold. Reveal the warning and draft without moving the canvas.
+    if (stale && compose.value) compose.value.scrollTop = 0;
+  },
+  { flush: "post" },
+);
 const cards = computed(() =>
   props.scene.nodes.map((n) => ({ value: n.id, label: n.content.label })),
 );
@@ -558,7 +567,7 @@ onBeforeUnmount(() => {
         <UiNavAccount v-if="user" top-bar floating :user="user" @logout="$emit('logout')" />
       </div>
     </div>
-    <div v-if="waiting || status !== 'saved' || fullError" class="s-work__feedback">
+    <div v-if="waiting || (status !== 'saved' && !conflict) || fullError" class="s-work__feedback">
       <UiNotice v-if="fullError" tone="warning" :title="$t('boards.noFull')"
         ><template #actions
           ><UiButton icon="x" :label="$t('common.cancel')" @click="fullError = false" /></template
@@ -574,7 +583,9 @@ onBeforeUnmount(() => {
         >
       </UiNotice>
       <UiNotice
-        v-else-if="status === 'conflict' || status === 'rejected' || status === 'undoBlocked'"
+        v-else-if="
+          (status === 'conflict' && !conflict) || status === 'rejected' || status === 'undoBlocked'
+        "
         tone="warning"
         :title="
           status === 'undoBlocked'
@@ -583,9 +594,7 @@ onBeforeUnmount(() => {
               ? $t('boards.rejected')
               : draft?.kind === 'rename'
                 ? $t('boards.conflict', { name: scene.name })
-                : conflict
-                  ? $t('boards.editConflict')
-                  : $t('boards.moved')
+                : $t('boards.moved')
         "
       >
         <template #actions>
@@ -629,10 +638,12 @@ onBeforeUnmount(() => {
       />
       <div
         v-if="draft && draft.kind !== 'rename'"
+        ref="compose"
         class="s-work__paper s-work__compose"
         @keydown.stop="key"
       >
-        <template v-if="confirming && editing?.id">
+        <UiNotice v-if="conflict" role="alert" tone="warning" :title="$t('boards.editConflict')" />
+        <template v-if="confirming && editing?.id && !conflict">
           <p ref="confirmation" tabindex="-1">
             {{ $t("boards.confirmRemove", { label: changeLabel(editing.id) ?? editing.label }) }}
           </p>
@@ -710,7 +721,7 @@ onBeforeUnmount(() => {
               $t("common.save")
             }}</UiButton>
             <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel')">{{
-              $t("common.cancel")
+              conflict ? $t("boards.discard") : $t("common.cancel")
             }}</UiButton>
             <UiButton
               v-if="editing?.id"
