@@ -10,7 +10,7 @@ import {
   compactBoard,
   undoBoardChange,
 } from "@startodel/core";
-import { roadmap } from "./board-roadmap.ts";
+import { roadmap, shortChain } from "./board-roadmap.ts";
 
 const request: BoardCompact = { requestId: randomUUID(), baseRevision: 3, targetAspect: "16:9" };
 const identities = (doc: BoardDocument) =>
@@ -80,6 +80,25 @@ test("a compact roadmap improves nominal fit and connection length without chang
   const portrait = compactBoard(roadmap, 3, { ...request, targetAspect: "9:16" });
   expect(portrait.result.estimatedBounds.after.width).toBeLessThan(width);
   check(portrait.document);
+});
+
+test("short captions keep a better or effectively equal Fit despite smaller collision reserves", () => {
+  const plan = (pitch: number) => {
+    const doc = structuredClone(shortChain);
+    doc.nodes.forEach((n, i) => {
+      n.position.x = (i % 5) * pitch;
+    });
+    return compactBoard(doc, 1, { ...request, baseRevision: 1 });
+  };
+  // At 720p the same candidate would change Fit from 75.3%, 69.9%
+  // or 68.0% to 70.2%. At 1080p all four layouts already fit at 100%.
+  for (const pitch of [328, 358]) {
+    const { result, inverse } = plan(pitch);
+    expect(result).toMatchObject({ status: "unchanged", moved: 0, pinned: 0 });
+    expect(result.estimatedBounds.after).toEqual(result.estimatedBounds.before);
+    expect(inverse.moves).toEqual([]);
+  }
+  expect(plan(370).result.status).toBe("compacted");
 });
 
 test("explicit sizes and manual cards remain obstacles, including overlapping pins", () => {

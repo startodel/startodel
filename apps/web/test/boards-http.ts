@@ -1531,7 +1531,7 @@ export function boardHttpTests(
     };
     await post(
       path + "/changes",
-      batch(0, [installer, node("terminal", 330), edge("installer", "terminal")]),
+      batch(0, [installer, node("terminal", 1800), edge("installer", "terminal")]),
     );
     const v1 = await publish();
     const { id: trackId, slug } = await call("create_track", {

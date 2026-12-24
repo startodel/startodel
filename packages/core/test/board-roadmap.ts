@@ -77,3 +77,26 @@ export const roadmap = BoardDocument.parse({
     created: 3,
   })),
 });
+
+// Closely spaced short captions fit better than tall collision reserves suggest.
+const kinds = ["step", "decision", "source", "finding", "outcome", "note", "question"];
+const follow = { explanation: "Follow", evidence: { kind: "editorial" } };
+export const shortChain = BoardDocument.parse({
+  v: 1,
+  nodes: Array.from({ length: 13 }, (_, i) => ({
+    id: "n" + i,
+    created: 1,
+    kind: kinds[i % kinds.length],
+    content: { label: "Step " + i, ...follow },
+    position: { x: (i % 5) * 328, y: Math.floor(i / 5) * 170, manual: false, changed: 1 },
+  })),
+  edges: Array.from({ length: 12 }, (_, i) => ({
+    id: "e" + i,
+    created: 1,
+    kind: "sequence",
+    from: "n" + i,
+    to: "n" + (i + 1),
+    content: { label: "Next", ...follow },
+  })),
+  focusSteps: [],
+});

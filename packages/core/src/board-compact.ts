@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { boardFitScale, boardShapes, boardExpandedFootprint } from "./board-geometry.ts";
 import {
   BoardAgentBatch,
   BoardConflict,
@@ -61,7 +62,7 @@ function readingOrder({ nodes, edges, focusSteps }: BoardDocument) {
 
 type Box = BoardSize & { id: string; x: number; y: number };
 const gap = 32;
-const card = { width: 264, height: 256 }; // Reserve wrapped height even on short titles.
+const card = { width: boardExpandedFootprint.width, height: 256 }; // Reserve wrapped height even on short titles.
 const pitch = card.width + gap;
 const rowGap = 48;
 const row = card.height + rowGap;
@@ -182,16 +183,16 @@ export function compactBoard(current: BoardDocument, head: number, request: Boar
   if (request.baseRevision !== head)
     throw new BoardConflict(request.baseRevision > head ? "FUTURE_BASE" : "STALE", head);
   const { nodes, edges } = current;
-  const connected = new Set(edges.flatMap((e) => [e.from, e.to]));
+  const shapes = boardShapes(nodes, edges);
   const pins: Box[] = [];
   const automatic = new Map<string, Box>();
-  const original = nodes.map(({ id, kind, position, size }) => {
-    const heading = kind === "question" && !connected.has(id);
+  const original = nodes.map(({ id, position, size }) => {
+    const shape = shapes.get(id)!;
     const box = {
       id,
       x: position.x,
       y: position.y,
-      ...(size ?? (heading ? { ...card, width: 815 } : card)),
+      ...(size ?? (shape.role === "heading" ? { ...card, width: shape.width } : card)),
     };
     if (position.manual || size) pins.push(box);
     else automatic.set(id, box);
@@ -200,26 +201,47 @@ export function compactBoard(current: BoardDocument, head: number, request: Boar
   const cards = readingOrder(current).flatMap((id) => automatic.get(id) ?? []);
   const old = bounds(original);
   const [w, h] = aspects[request.targetAspect];
-  // Minimize the limiting extent for a viewport of this aspect. Require
-  // strictly better fit, then prefer shorter connections on equal fits.
+  // Keep collision reserves for placement and the receipt. A short card
+  // can be much shorter than its reserve, so check Fit independently on
+  // both reference screens, after the final branch swaps.
+  const rooms = [720, 1080].map((short) => ({
+    width: (short * w) / Math.min(w, h),
+    height: (short * h) / Math.min(w, h),
+  }));
+  const scales = (placed: Map<string, Box>) => {
+    const area = bounds(
+      nodes.map(({ id }) => {
+        const { x, y } = placed.get(id)!;
+        const { width, height } = shapes.get(id)!;
+        return { id, x, y, width, height };
+      }),
+    );
+    return rooms.map((room) => boardFitScale(room, area));
+  };
+  const before = scales(new Map(original.map((b) => [b.id, b])));
   const extent = (b: BoardSize) => Math.max(b.width * h, b.height * w);
   const cells = cards.reduce((n, b) => n + span(b), pins.length);
-  const candidates: { boxes: Box[]; area: ReturnType<typeof bounds> }[] = [];
-  let limit = extent(old);
+  const candidates: { boxes: Box[]; area: BoardSize }[] = [];
   for (let columns = 1; cards.length && columns <= Math.min(80, cells); columns++) {
     const boxes = grid(columns, cells, cards, pins, old);
     if (!boxes) continue;
     const area = bounds(boxes);
-    const score = extent(area);
-    if (score >= extent(old) || score > limit) continue;
-    if (score < limit) candidates.length = 0;
-    limit = score;
-    candidates.push({ boxes, area });
+    if (extent(area) < extent(old)) candidates.push({ boxes, area });
   }
-  // Spend time grouping branches only on the best fitting grids.
-  const winner = candidates
-    .map(({ boxes, area }) => ({ area, ...groupBranches(edges, boxes, pins.length) }))
-    .sort((a, b) => a.length - b.length)[0];
+  // Check the most compact grids first. If a grid would reduce Fit,
+  // continue to the next one before concluding that there is no gain.
+  candidates.sort((a, b) => extent(a.area) - extent(b.area));
+  let winner: (ReturnType<typeof groupBranches> & { area: BoardSize }) | undefined;
+  for (const { boxes, area } of candidates) {
+    if (winner && extent(area) > extent(winner.area)) break;
+    const layout = groupBranches(edges, boxes, pins.length);
+    if (winner && layout.length >= winner.length) continue;
+    const gains = scales(layout.placed).map((scale, i) => scale - before[i]!);
+    // Never trade a loss on one screen for a gain on the other. Require
+    // at least one percentage point, including at the zoom limits.
+    if (Math.min(...gains) < 0 || Math.max(...gains) < 0.01) continue;
+    winner = { area, ...layout };
+  }
 
   const inverse: BoardInverse = { nodes: [], edges: [], steps: [], moves: [] };
   const moved = nodes.map((n) => {

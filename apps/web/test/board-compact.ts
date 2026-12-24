@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
 import { expect } from "vite-plus/test";
-import { roadmap } from "../../../packages/core/test/board-roadmap";
+import { roadmap, shortChain } from "../../../packages/core/test/board-roadmap";
 import en from "../i18n/locales/en.json";
 
 const camera = (tab: Page) =>
@@ -149,30 +149,54 @@ export async function checkBoardCompact(
   };
   const compact = async (input: object) =>
     (await (await rpc(b, input, "compact_board")).json()).result.structuredContent;
-  const input = await create([
-    ...roadmap.nodes.map(({ id, kind, position: { x, y }, content }) => ({
-      op: "addNode",
-      id,
-      kind,
-      x,
-      y,
-      content,
-    })),
-    ...roadmap.edges.map(({ id, kind, from, to, content }) => ({
-      op: "addEdge",
-      id,
-      kind,
-      from,
-      to,
-      content,
-    })),
-    ...roadmap.focusSteps.map(({ id, targetId, label }) => ({
-      op: "addFocusStep",
-      id,
-      targetId,
-      label,
-    })),
-  ]);
+  const seed = (graph: typeof roadmap) =>
+    create([
+      ...graph.nodes.map(({ id, kind, position: { x, y }, content }) => ({
+        op: "addNode",
+        id,
+        kind,
+        x,
+        y,
+        content,
+      })),
+      ...graph.edges.map(({ id, kind, from, to, content }) => ({
+        op: "addEdge",
+        id,
+        kind,
+        from,
+        to,
+        content,
+      })),
+      ...graph.focusSteps.map(({ id, targetId, label }) => ({
+        op: "addFocusStep",
+        id,
+        targetId,
+        label,
+      })),
+    ]);
+  // A 256px collision reserve is not the height of a short card. Compare
+  // the actual workspace Fit action on both sides of the MCP request.
+  const short = await seed(shortChain);
+  const measureShort = async () =>
+    Promise.all(
+      [page, peer].map(async (tab, i) => {
+        const width = i ? 1920 : 1280;
+        await tab.setViewportSize({ width, height: (width * 9) / 16 });
+        await tab.goto((i ? b : a) + "/boards/" + short.boardId);
+        await tab.locator(".s-board-edge__line").nth(11).waitFor();
+        return fit(tab);
+      }),
+    );
+  const starting = await measureShort();
+  expect(starting[0]!.scale).toBeCloseTo(0.753, 2);
+  expect(starting[1]!.scale).toBeCloseTo(1, 2);
+  const result = await compact(short);
+  const settled = await measureShort();
+  for (const [i, actual] of settled.entries()) {
+    expect(actual.scale).toBeGreaterThanOrEqual(starting[i]!.scale - 0.001);
+  }
+  expect(result).toMatchObject({ status: "unchanged", moved: 0, revision: 1 });
+  const input = await seed(roadmap);
   const route = "/boards/" + input.boardId;
   const views = await Promise.all(
     [page, peer].map(async (tab, i) => {
