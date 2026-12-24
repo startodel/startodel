@@ -1,7 +1,7 @@
 /** Display inputs only. A source stays with the caller, which owns the inspector. */
 export type BoardPoint = { x: number; y: number };
 export type BoardCameraRequest =
-  | { targetId: string; bottom: number; right: number }
+  | { targetId: string; bottom: number; left: number; right: number }
   | { restore?: BoardPoint & { zoom: number } };
 export type BoardContent = {
   label: string;
@@ -340,8 +340,15 @@ export function boardRoutes(
   return routes;
 }
 
-// Presentation is derived solely from native kinds and the connections the
-// author saved. There is no template, keyword matching or inferred edge.
+// Keep short captions at their original size. For prose or a longer title, use
+// the full space already reserved by resolveBoardPlacement. Heights are minima:
+// the browser wraps the actual glyphs, including long unbroken words.
+export function boardCardSize({ label, explanation }: Pick<BoardContent, "label" | "explanation">) {
+  if (label.length > 16 || explanation.split(/\r?\n/, 1)[0]!.length > 26)
+    return { width: 264, height: 156, expanded: true };
+}
+
+// Only native kinds and saved connections determine the silhouette.
 export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLink[]) {
   const sources = new Map(nodes.map((n) => [n.id, n.kind]));
   const incoming = Map.groupBy(edges, (e) => e.to);
@@ -389,12 +396,19 @@ export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLi
       }
     }
   }
-  return new Map(nodes.map((n) => [n.id, shape(n)]));
+  return new Map(
+    nodes.map((n) => {
+      const result = shape(n);
+      if (result.role !== "heading") Object.assign(result, boardCardSize(n.content));
+      return [n.id, result];
+    }),
+  );
 }
 export type BoardShape = {
   role: string;
   width: number;
   height: number;
+  expanded?: boolean;
   caption?: string;
   returning?: boolean;
 };

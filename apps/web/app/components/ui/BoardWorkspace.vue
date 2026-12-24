@@ -178,7 +178,7 @@ const connection = computed(() => {
   const id = currentStep.value?.targetId;
   if (!id) return;
   const edge = props.scene.edges.find((e) => e.id === id);
-  if (edge) return edge;
+  if (edge) return { edge, frameBoth: true };
   // Repeated steps on one target share the same frame and related edge.
   for (const direction of [-1, 1]) {
     let index = step.value + direction;
@@ -189,11 +189,13 @@ const connection = computed(() => {
         (e.from === id && (e.id === other || e.to === other)) ||
         (e.to === id && (e.id === other || e.from === other)),
     );
-    if (adjacent) return adjacent;
+    // A neighbouring connection step shares this frame so both endpoints
+    // stay reachable. Two card steps each centre their own card.
+    if (adjacent) return { edge: adjacent, frameBoth: adjacent.id === other };
   }
 });
 const activePath = computed(() => {
-  if (currentStep.value) return connection.value ? [connection.value.id] : [];
+  if (currentStep.value) return connection.value ? [connection.value.edge.id] : [];
   const target = selected.value;
   return props.scene.edges
     .filter((edge) =>
@@ -217,7 +219,9 @@ async function frameStep() {
   const card = explanation.value.getBoundingClientRect();
   const dock = bottomSheet();
   cameraRequest.value = {
-    targetId: connection.value?.id ?? target.targetId,
+    targetId: connection.value?.frameBoth ? connection.value.edge.id : target.targetId,
+    // Centre a card and its explanation as a pair, with equal outer margins.
+    left: dock || connection.value?.frameBoth ? 0 : stageBox.right - card.right,
     right: dock ? 0 : stageBox.right - card.left,
     bottom: dock ? stageBox.bottom - card.top + 20 : 88,
   };
@@ -340,6 +344,7 @@ function save() {
       y: (stage.value!.clientHeight / 2 - y) / zoom,
     },
     props.scene.edges,
+    draft.value,
   );
   noRoom.value = !position;
   if (position) emit("save", position);
@@ -567,14 +572,16 @@ onBeforeUnmount(() => {
         <UiNavAccount v-if="user" top-bar floating :user="user" @logout="$emit('logout')" />
       </div>
     </div>
-    <div v-if="waiting || (status !== 'saved' && !conflict) || fullError" class="s-work__feedback">
+    <div
+      v-if="waiting || (status !== 'saved' && status !== 'saving' && !conflict) || fullError"
+      class="s-work__feedback"
+    >
       <UiNotice v-if="fullError" tone="warning" :title="$t('boards.noFull')"
         ><template #actions
           ><UiButton icon="x" :label="$t('common.cancel')" @click="fullError = false" /></template
       ></UiNotice>
-      <UiNotice v-if="status === 'saving'" :title="$t('boards.saving')" icon="clock" />
       <UiNotice
-        v-else-if="status === 'uncertain' || status === 'refresh'"
+        v-if="status === 'uncertain' || status === 'refresh'"
         tone="danger"
         :title="status === 'refresh' ? $t('boards.refresh') : $t('boards.uncertain')"
       >
@@ -832,12 +839,14 @@ onBeforeUnmount(() => {
       </div>
       <div class="s-work__foot">
         <span
-          v-if="user && status === 'saved' && !draft"
+          v-if="user && (status === 'saving' || (status === 'saved' && !draft))"
           class="s-label"
-          :class="{ 's-sr': !justSaved }"
+          :class="{ 's-sr': status === 'saved' && !justSaved }"
           role="status"
-          ><UiIcon name="check" :size="14" />{{ $t("boards.saved") }}</span
         >
+          <UiIcon :name="status === 'saving' ? 'clock' : 'check'" :size="14" />
+          {{ status === "saving" ? $t("boards.saving") : $t("boards.saved") }}
+        </span>
         <UiPopover
           v-if="scene.nodes.length || scene.revision"
           v-model:open="outline"
@@ -1271,6 +1280,15 @@ onBeforeUnmount(() => {
   border-radius: 20px;
   box-shadow: var(--s-shadow-float);
   user-select: text;
+}
+@media (width > 49rem) {
+  .s-work__detail.is-step {
+    top: 50%;
+    translate: 0 -50%;
+    width: 40%;
+    right: min(12.5%, 11rem);
+    padding: clamp(24px, 2.5vw, 48px);
+  }
 }
 .s-work__detail.is-west {
   left: var(--pad);

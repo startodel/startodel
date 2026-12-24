@@ -51,7 +51,7 @@ const citation = computed(() => {
 const showNote = ref(false);
 </script>
 <template>
-  <div class="s-inspector">
+  <div class="s-inspector" :class="{ 'is-step': step }">
     <div class="s-inspector__kind">
       {{ step && step.label !== item.content.label ? step.label : type }}
     </div>
@@ -251,6 +251,19 @@ const showNote = ref(false);
 }
 .s-inspector p:last-child {
   margin-bottom: 0;
+}
+@media (width > 49rem) {
+  .s-inspector.is-step h2 {
+    font-size: clamp(28px, 2.5vw, 44px);
+    line-height: 1.18;
+  }
+  .s-inspector.is-step .s-inspector__kind {
+    font-size: clamp(13px, 1.15vw, 18px);
+  }
+  .s-inspector.is-step :is(.s-inspector__lead, .s-inspector__body) {
+    font-size: clamp(19px, 1.7vw, 28px);
+    line-height: 1.42;
+  }
 }
 @media (width <= 49rem) {
   .s-inspector h2 {

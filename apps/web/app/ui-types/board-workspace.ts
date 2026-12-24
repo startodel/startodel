@@ -1,5 +1,11 @@
 import type { BoardDocument, BoardOperation, BoardSnapshot } from "@startodel/core";
-import { boardFootprint, boardShapes, displayContent, type BoardPoint } from "./board-scene";
+import {
+  boardCardSize,
+  boardFootprint,
+  boardShapes,
+  displayContent,
+  type BoardPoint,
+} from "./board-scene";
 
 export type BoardSummary = { id: string; name: string; updatedAt: string };
 export type BoardListing = {
@@ -125,8 +131,9 @@ export function notePosition(
   nodes: BoardScene["nodes"],
   centre: BoardPoint,
   edges: BoardScene["edges"] = [],
+  draft?: { label: string; explanation: string },
 ) {
-  const { width, height } = boardFootprint;
+  const { width, height } = (draft && boardCardSize(draft)) ?? boardFootprint;
   const shapes = boardShapes(nodes, edges);
   for (let ring = 0; ring <= 10; ring++) {
     for (let i = -ring; i <= ring; i++)

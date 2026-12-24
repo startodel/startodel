@@ -169,7 +169,11 @@ export async function checkBoardWorkspace({
   await committed.promise;
   await switchLanguage("en");
   assert.equal(page.url(), origin + "/ru/boards/" + id);
-  await page.getByText(ru.boards.saving).waitFor();
+  await frame
+    .locator(".s-work__foot [role=status]")
+    .filter({ hasText: ru.boards.saving })
+    .waitFor();
+  assert.equal(await frame.locator(".s-work__feedback").count(), 0);
   gate.resolve();
   await button(ru.common.retry).waitFor();
   await frame.getByRole("link", { name: ru.boards.mine }).click();
@@ -1275,6 +1279,148 @@ export async function checkBoardWorkspace({
   } finally {
     await touchContext.close();
   }
+
+  // A single revision in the automatic four-column layout with continuous prose.
+  const lesson = await post("", { name: "Учебный маршрут", requestId: randomUUID() });
+  const prose =
+    "Проверяем, сможет ли человек применить изученное в незнакомой ситуации. Меняем условия задачи и просим объяснить решение своими словами.";
+  const routeCards = [
+    card("goal", "question", 0, 0, "Чему человек хочет научиться?", prose),
+    card("plan", "step", 328, 0, "Маршрут к результату", prose),
+    card("first", "decision", 656, 0, "Что нужно объяснить сначала?", prose),
+    card("practice", "step", 984, 0, "Уроки и практика", prose),
+    card("check", "decision", 984, 220, "Понимание или просто правильный ответ?", prose),
+    card("result", "outcome", 656, 220, "Готовый учебный маршрут", prose),
+  ];
+  const checkCards = async (cards) => {
+    await scene.locator(".as-outcome").waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await settled();
+    const nodes = scene.locator(".s-board-node");
+    assert.deepEqual(
+      await nodes.locator("strong").allTextContents(),
+      cards.map((n) => n.content.label),
+    );
+    const broken = await nodes.evaluateAll((items) =>
+      items
+        .filter((item) => {
+          const box = item.getBoundingClientRect();
+          const title = item.querySelector("strong");
+          const label = title.getBoundingClientRect();
+          const preview = item.querySelector(".s-board-node__sub").getBoundingClientRect();
+          const symbol = item.querySelector(".s-board-node__symbol").getBoundingClientRect();
+          const icon = item.querySelector(".s-icon").getBoundingClientRect();
+          const capsule = item.matches(".as-goal,.as-outcome");
+          const radius = capsule ? box.height / 2 : 0;
+          // Use the narrowest horizontal chord crossing the preview, not the
+          // bounding rectangle of the capsule.
+          const dy = preview.bottom - box.top - radius;
+          const inset = capsule
+            ? radius - Math.sqrt(Math.max(0, radius ** 2 - dy ** 2))
+            : item.matches(".as-decision")
+              ? box.width * 0.1
+              : 0;
+          return (
+            title.scrollHeight - title.clientHeight > 4 ||
+            title.scrollWidth > title.clientWidth + 1 ||
+            Math.abs(symbol.width - symbol.height) > 0.1 ||
+            Math.abs(icon.width - icon.height) > 0.1 ||
+            symbol.top < box.top ||
+            symbol.bottom > label.top ||
+            label.bottom > preview.top ||
+            preview.height === 0 ||
+            preview.bottom > box.bottom ||
+            preview.left < box.left + inset ||
+            preview.right > box.right - inset
+          );
+        })
+        .map((item) => item.title),
+    );
+    assert.deepEqual(broken, []);
+  };
+  const path = "/" + lesson.id + "/changes";
+  await post(path, {
+    requestId: randomUUID(),
+    baseRevision: 0,
+    ops: [
+      ...routeCards,
+      ...routeCards
+        .slice(1)
+        .map((n, i) =>
+          edge(
+            "link" + i,
+            i === 4 ? "conditional" : "sequence",
+            routeCards[i].id,
+            n.id,
+            "Дальше",
+            prose,
+          ),
+        ),
+      { op: "addFocusStep", id: "why", targetId: "check", label: "Проверка" },
+      { op: "addFocusStep", id: "done", targetId: "result", label: "Итог" },
+    ],
+  });
+  const routePath = "/ru/boards/" + lesson.id;
+  for (const [width, height, theme] of [
+    [936, 720, "dark"],
+    [1404, 1080, "light"],
+    [390, 844, "dark"],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+    await visit(routePath);
+    await checkCards(routeCards);
+    await screen("route-" + width);
+    const before = await camera();
+    await page.keyboard.press("ArrowRight");
+    const detail = frame.locator(".s-work__detail.is-step");
+    await detail.waitFor();
+    await settled();
+    const active = scene.locator(".as-decision.is-selected");
+    assert.equal(await active.evaluate((el) => getComputedStyle(el).outlineStyle), "none");
+    assert(
+      await active
+        .locator(".s-board-node__face")
+        .evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth) >= 3),
+    );
+    const selected = await active.boundingBox();
+    const panel = await detail.boundingBox();
+    if (width > 784) {
+      assert(panel.width >= width * 0.4 - 1);
+      assert(Math.abs(selected.y + selected.height / 2 - height / 2) < 4);
+      assert(selected.x + selected.width < panel.x);
+      // The centre three quarters are used in a vertical crop.
+      assert(selected.x >= width / 8 - 1 && panel.x + panel.width <= (width * 7) / 8 + 1);
+    } else assert(selected.y + selected.height < panel.y);
+    await screen("route-step-" + width);
+    await page.keyboard.press("Escape");
+    assert.equal(await settled(), before);
+  }
+  const maxCards = routeCards.map((n, i) => ({
+    id: n.id,
+    op: "editNode",
+    content: {
+      label:
+        i === 2
+          ? "Ш".repeat(64)
+          : "Какие важные предпосылки учитывает автор при составлении уроков?",
+      explanation: prose.repeat(4).slice(0, 399) + ".",
+    },
+  }));
+  await post(path, {
+    requestId: randomUUID(),
+    baseRevision: 1,
+    ops: maxCards,
+  });
+  await visit(routePath);
+  await checkCards(maxCards);
+  await page.keyboard.press("ArrowRight");
+  await frame.locator(".s-work__detail.is-step").waitFor();
+  assert.equal(
+    await frame.locator(".s-inspector__lead").textContent(),
+    maxCards[4].content.explanation,
+  );
+  await page.keyboard.press("Escape");
 
   for (let i = 0; i < 21; i++) await post("", { name: "Одно название", requestId: randomUUID() });
   await visit("/boards");

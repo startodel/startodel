@@ -160,3 +160,28 @@ test("connections meet the edges of different card silhouettes and separate a re
   expect(paths.get("return")!.end.y).toBe(272);
   expect(paths.get("return")!.end.x).toBeLessThan(807);
 });
+
+test("long copy uses the reserved Board space without moving the card or rewriting its content", () => {
+  const content = {
+    label: "Готовый учебный маршрут",
+    explanation: "Ученик видит, с чего начать и что он сможет сделать в конце.",
+    evidence: { kind: "editorial" as const },
+  };
+  const position = { x: 656, y: 220 };
+  const result = { id: "result", kind: "outcome" as const, position, content };
+  const short = {
+    ...result,
+    id: "short",
+    content: {
+      ...content,
+      label: "Трек готов",
+      explanation: "Только для автора\n" + content.explanation,
+    },
+  };
+  const shapes = boardShapes([short, result], []);
+  expect(shapes.get("short")).toEqual({ role: "outcome", width: 214, height: 116 });
+  expect(shapes.get("result")).toMatchObject({ role: "outcome", width: 264, height: 156 });
+  expect(notePosition([], { x: 788, y: 298 }, [], content)).toEqual(position);
+  expect(result.position).toEqual({ x: 656, y: 220 });
+  expect(result.content.label).toBe("Готовый учебный маршрут");
+});
