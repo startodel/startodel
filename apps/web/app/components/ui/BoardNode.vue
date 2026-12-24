@@ -76,8 +76,9 @@ watchPostEffect((cleanup) => {
 });
 </script>
 <template>
-  <button
-    type="button"
+  <component
+    :is="$slots.editor ? 'div' : 'button'"
+    :type="$slots.editor ? undefined : 'button'"
     class="s-board-node"
     :class="[
       'is-' + item.kind,
@@ -99,11 +100,11 @@ watchPostEffect((cleanup) => {
             '--card-height': item.size.height + 'px',
             '--caption-lines': Math.max(1, Math.floor(item.size.height / 58)),
           }
-        : shape && { minHeight: shape.height + 'px' }
+        : !$slots.editor && shape && { minHeight: shape.height + 'px' }
     "
-    :aria-pressed="!!selected"
+    :aria-pressed="$slots.editor ? undefined : !!selected"
     :title="item.content.label"
-    @click="$emit('select')"
+    @click="!$slots.editor && $emit('select')"
   >
     <template v-if="shape">
       <!-- Paper silhouettes share the footprint used to attach connections. -->
@@ -149,30 +150,33 @@ watchPostEffect((cleanup) => {
       >
         <path d="M7 1H257Q263 1 263 7V131L239 155H7Q1 155 1 149V7Q1 1 7 1Z" />
       </svg>
-      <span
-        v-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
-        class="s-board-node__caption"
-      >
-        <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
-        <span>{{ shape.caption ?? caption }}</span>
-      </span>
-      <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
-        <UiIcon
-          :name="symbols[shape.role]!"
-          :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
-        />
-      </span>
-      <span ref="copy" class="s-board-node__copy">
-        <strong>{{ item.content.label }}</strong>
+      <slot v-if="$slots.editor" name="editor" />
+      <template v-else>
         <span
-          v-if="shape.role !== 'heading' && shape.role !== 'example'"
-          class="s-board-node__sub"
-          >{{ caption }}</span
+          v-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
+          class="s-board-node__caption"
         >
-        <span v-else-if="shape.role === 'example'" class="s-board-node__action"
-          >{{ $t("boards.details") }} <UiIcon name="arrow-right"
-        /></span>
-      </span>
+          <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
+          <span>{{ shape.caption ?? caption }}</span>
+        </span>
+        <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
+          <UiIcon
+            :name="symbols[shape.role]!"
+            :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
+          />
+        </span>
+        <span ref="copy" class="s-board-node__copy">
+          <strong>{{ item.content.label }}</strong>
+          <span
+            v-if="shape.role !== 'heading' && shape.role !== 'example'"
+            class="s-board-node__sub"
+            >{{ caption }}</span
+          >
+          <span v-else-if="shape.role === 'example'" class="s-board-node__action"
+            >{{ $t("boards.details") }} <UiIcon name="arrow-right"
+          /></span>
+        </span>
+      </template>
     </template>
     <template v-else>
       <UiIcon v-if="item.kind === 'question'" name="help" :size="32" />
@@ -191,7 +195,7 @@ watchPostEffect((cleanup) => {
       </span>
       <span class="s-sr">{{ item.content.explanation }}</span>
     </template>
-  </button>
+  </component>
 </template>
 <style scoped>
 .s-board-node {

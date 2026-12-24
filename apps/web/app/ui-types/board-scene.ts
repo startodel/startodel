@@ -28,6 +28,7 @@ export function displayContent({ label, explanation, evidence }: BoardContent): 
   return { label, explanation, evidence: { kind: evidence.kind } };
 }
 
+export const boardExpandedFootprint = { width: 264, height: 156 } as const;
 export const boardFootprint = { width: 228, height: 108 } as const;
 export type BoardRoute = {
   path: string;
@@ -347,7 +348,7 @@ export function boardRoutes(
 // the browser wraps the actual glyphs, including long unbroken words.
 export function boardCardSize({ label, explanation }: Pick<BoardContent, "label" | "explanation">) {
   if (label.length > boardShortTitle || explanation.split(/\r?\n/, 1)[0]!.length > 26)
-    return { width: 264, height: 156, expanded: true };
+    return { ...boardExpandedFootprint, expanded: true };
 }
 
 // Only native kinds and saved connections determine the silhouette.

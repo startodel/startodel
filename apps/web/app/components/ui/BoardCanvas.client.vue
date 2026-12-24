@@ -16,6 +16,7 @@ import {
 } from "../../ui-types/board-resize";
 import {
   boardFootprint,
+  boardExpandedFootprint,
   boardShapes,
   boardRoutes,
   type BoardItem,
@@ -30,6 +31,7 @@ const props = defineProps<{
   nodes: readonly BoardItem[];
   edges: readonly BoardLink[];
   selected?: string;
+  editing?: string;
   activePath?: readonly string[];
   readonly?: boolean;
   fitOverview?: boolean;
@@ -41,6 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
+  edit: [id: string];
   dragStart: [];
   resize: [result?: BoardResize];
   move: [id: string, position: BoardPoint];
@@ -60,6 +63,7 @@ const shapes = computed(() =>
 // Vue Flow measures the wrapped height in world units. Use the same box for
 // routes and framing, with the reserved footprint until the first measurement.
 function sizeOf(id: string) {
+  if (props.editing === id) return boardExpandedFootprint;
   const shape = shapes.value?.get(id);
   if (!shape) return boardFootprint;
   if (shape.manual) return shape;
@@ -71,6 +75,7 @@ const nodes = computed(() =>
   cards.value.map((item) => ({
     id: "item-" + item.id,
     type: "item",
+    zIndex: props.editing === item.id ? 10 : 0,
     position: { x: item.position.x, y: item.position.y },
     data: {
       id: item.id,
@@ -80,12 +85,19 @@ const nodes = computed(() =>
       content: displayContent(item.content),
     },
     style: {
-      width: (shapes.value?.get(item.id) ?? boardFootprint).width + "px",
-      height: props.workspace
-        ? item.size
-          ? item.size.height + "px"
-          : "auto"
-        : boardFootprint.height + "px",
+      width:
+        (props.editing === item.id
+          ? boardExpandedFootprint
+          : (shapes.value?.get(item.id) ?? boardFootprint)
+        ).width + "px",
+      height:
+        props.editing === item.id
+          ? boardExpandedFootprint.height + "px"
+          : props.workspace
+            ? item.size
+              ? item.size.height + "px"
+              : "auto"
+            : boardFootprint.height + "px",
     },
   })),
 );
@@ -195,7 +207,13 @@ function release({ node }: NodeDragEvent) {
   emit("move", node.data.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) });
 }
 function nudge(event: KeyboardEvent, item: BoardItem) {
-  if (props.readonly || !event.shiftKey || event.altKey) return;
+  if (props.readonly) return;
+  if (event.key === "F2") {
+    event.preventDefault();
+    emit("edit", item.id);
+    return;
+  }
+  if (!event.shiftKey || event.altKey) return;
   const step: Record<string, number[]> = {
     ArrowUp: [0, -8],
     ArrowDown: [0, 8],
@@ -338,6 +356,46 @@ watch(
   },
   { flush: "post" },
 );
+// Reveal just the editor at reading scale. Keep the saved overview and all world positions intact.
+watch(
+  [store, () => props.editing],
+  ([flow, id], _before, cleanup) => {
+    if (!flow || !id) return;
+    const item = props.nodes.find((n) => n.id === id);
+    if (!item) return;
+    const { x, y } = item.position;
+    const viewport = window.visualViewport;
+    function reveal() {
+      if (!flow || !id) return;
+      const room = flow.dimensions.value;
+      const { width, height } = sizeOf(id);
+      const top = (viewport?.offsetTop ?? 0) + (room.width <= 784 ? 110 : 84);
+      const bottom =
+        (viewport?.offsetTop ?? 0) + Math.min(room.height, viewport?.height ?? room.height) - 74;
+      const camera = flow.getViewport();
+      const zoom = Math.max(1, Math.min(1.2, camera.zoom, (room.width - 32) / width));
+      const dx = camera.x + x * camera.zoom;
+      const dy = camera.y + y * camera.zoom;
+      const margin = Math.max(16, (250 - width) / 2);
+      const left =
+        dx < margin || dx + width * zoom > room.width - margin
+          ? (room.width - width * zoom) / 2
+          : dx;
+      const ample = bottom - top >= (height + 80) * zoom;
+      const start = ample ? top : (viewport?.offsetTop ?? 0) + 56;
+      const end = ample ? bottom : bottom + 64;
+      const up =
+        dy < start || dy + (height + 74) * zoom > end
+          ? Math.max(start, (start + end - (height + 74) * zoom) / 2)
+          : dy;
+      setCamera(flow, { x: left - x * zoom, y: up - y * zoom, zoom }, { duration: 0 });
+    }
+    reveal();
+    viewport?.addEventListener("resize", reveal);
+    cleanup(() => viewport?.removeEventListener("resize", reveal));
+  },
+  { flush: "post" },
+);
 const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) * 100));
 </script>
 <template>
@@ -348,6 +406,9 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :nodes="nodes"
     :edges="edges"
     :nodes-draggable="!readonly"
+    :pan-on-drag="!editing"
+    :zoom-on-scroll="!editing"
+    :zoom-on-pinch="!editing"
     :nodes-connectable="false"
     :nodes-focusable="false"
     :edges-focusable="false"
@@ -366,14 +427,20 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <Handle type="target" :position="Position.Left" />
       <UiBoardNode
         :item="data"
+        :data-card-id="data.id"
         :shape="shapes?.get(data.id)"
         :quiet="workspace && (stepping || path.size > 0) && !activeNodes.has(data.id)"
         :active="activeNodes.has(data.id)"
-        :selected="selected === data.id"
+        :selected="editing ? editing === data.id : selected === data.id"
+        :class="{ 'is-editing': editing === data.id }"
+        :aria-keyshortcuts="!readonly && workspace ? 'F2' : undefined"
+        @dblclick="!readonly && emit('edit', data.id)"
         @select="emit('select', data.id)"
         @keydown="nudge($event, data)"
         @focus="focusItem($event, data)"
-      />
+      >
+        <template v-if="editing === data.id" #editor><slot name="editor" /></template>
+      </UiBoardNode>
       <Handle type="source" :position="Position.Right" />
       <div
         v-if="workspace && !readonly && !stepping && selected === data.id"
@@ -411,7 +478,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         @select="emit('select', data.id)"
       />
     </template>
-    <Panel position="bottom-left">
+    <Panel v-if="!editing" position="bottom-left">
       <UiZoomControls
         :zoom="zoom"
         :fit-label="$t('board.fit')"
@@ -441,6 +508,17 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 .s-root .s-board-scene.is-readonly .s-board-node {
   pointer-events: auto;
   cursor: pointer;
+}
+.s-root .s-board-scene .s-board-node.is-editing {
+  height: 100%;
+  pointer-events: auto;
+  cursor: text;
+}
+/* Folded, tabbed and rounded cards keep the text insets of their paper shape. */
+.s-root .s-board-scene .s-board-node.is-editing:is(.as-note, .as-heading) {
+  padding: 2px 6px;
+  background: var(--s-raised);
+  border-radius: var(--s-radius-md);
 }
 .s-root .s-board-scene .vue-flow__handle {
   opacity: 0;

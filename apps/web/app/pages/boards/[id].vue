@@ -5,7 +5,6 @@ import type { BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
   type BoardScene,
-  elementDraft,
   elementOperation,
   reconcileBoardView,
   type BoardDraft,
@@ -36,7 +35,7 @@ const {
 // error renderer replaces the private no-store header on an unhandled 404.
 const missing = computed(() => !isUuid(id) || error.value?.statusCode === 404);
 if (import.meta.server && missing.value) setResponseStatus(useRequestEvent()!, 404);
-const { list, load } = useBoardList();
+const workspace = useTemplateRef<{ newCardPosition(): BoardPoint | undefined }>("workspace");
 const draft = ref<BoardDraft>();
 const status = ref<BoardStatus>("saved");
 const waiting = ref(false);
@@ -176,8 +175,6 @@ const dragging = ref<number>();
 function install(current: BoardScene) {
   if (scene.value && current.revision < scene.value.revision) return scene.value;
   scene.value = current;
-  const summary = list.items.find((item) => item.id === id);
-  if (summary) summary.name = current.name;
   return current;
 }
 useBoardSync(
@@ -238,20 +235,15 @@ onBeforeRouteUpdate(canLeave);
 async function signOut() {
   if (await canLeave()) await logout();
 }
-function edit(kind: BoardDraft["kind"], target?: string) {
+function edit(next: BoardDraft) {
   if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
   status.value = "saved";
   baseRevision = scene.value.revision;
-  draft.value =
-    kind === "rename"
-      ? { kind, name: scene.value.name }
-      : kind === "note"
-        ? { kind, label: "", explanation: "" }
-        : elementDraft(scene.value, kind, target);
-  original = kind === "rename" ? scene.value.name : JSON.stringify(draft.value);
+  draft.value = next;
+  original = next.kind === "rename" ? next.name : JSON.stringify(next);
 }
 function cancel(leave = false) {
-  if (pending) return;
+  if (pending || saving) return;
   draft.value = undefined;
   status.value = "saved";
   decide(leave);
@@ -269,34 +261,18 @@ function remove() {
     baseRevision,
   );
 }
-function save(position?: BoardPoint) {
+function save() {
   const d = draft.value;
-  if (!d || pending) return;
+  if (!d || pending || saving) return;
   if (d.kind === "rename") {
     if (!d.name.trim()) return;
     if (d.name.trim() === original) return cancel(true);
     submit([{ op: "renameBoard", name: d.name.trim() }], baseRevision);
-  } else if (d.kind !== "note") {
+  } else {
     if (status.value === "conflict") return;
     if (!dirty()) return cancel(true);
+    if (d.kind === "node" && !d.id) return retry();
     submit([elementOperation(d)], baseRevision);
-  } else if (position && d.label.trim() && d.explanation.trim()) {
-    submit(
-      [
-        {
-          op: "addNode",
-          id: "n" + crypto.randomUUID(),
-          kind: "note",
-          ...position,
-          content: {
-            label: d.label.trim(),
-            explanation: d.explanation.trim(),
-            evidence: { kind: "editorial" },
-          },
-        },
-      ],
-      baseRevision,
-    );
   }
 }
 function resize(result?: BoardResize) {
@@ -337,19 +313,39 @@ function submit(ops: BoardBatch["ops"], base: number) {
 // A lost POST reply must replay the original intent. A known receipt only needs another GET.
 let outcome: "saved" | "conflict" | "resizeConflict" | "rejected" | "undoBlocked" | undefined;
 function retry() {
-  if (!pending || saving) return;
+  if (saving) return;
   const batch = pending;
   status.value = "saving";
   saving = commit(batch).finally(() => {
     saving = undefined;
   });
 }
-async function commit(batch: BoardBatch): Promise<boolean> {
+async function commit(batch: BoardBatch | undefined, canReposition = true): Promise<boolean> {
+  // No pending receipt means a new automatic placement. Lock the editor and
+  // let the latest scene render before measuring, including after a stale POST.
+  if (!batch) {
+    await nextTick();
+    const d = draft.value;
+    const position = workspace.value?.newCardPosition();
+    if (!scene.value || d?.kind !== "node" || d.id || !position) {
+      status.value = "rejected";
+      decide(false);
+      return false;
+    }
+    batch = {
+      requestId: crypto.randomUUID(),
+      baseRevision: scene.value.revision,
+      ops: [elementOperation({ ...d, position })],
+    };
+    pending = batch;
+  }
+  const first = batch.ops[0]!;
   if (!outcome) {
     try {
       await $fetch(`/api/boards/${id}/changes`, {
         method: "POST",
         body: batch,
+        headers: first.op === "addNode" ? { "x-startodel-board-placement": "auto" } : undefined,
         retry: 0,
         timeout: 15000,
       });
@@ -370,7 +366,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
             : response._data?.code === "STALE" ||
                 (response.status === 409 &&
                   draft.value &&
-                  draft.value.kind !== "note" &&
+                  !(draft.value.kind === "node" && !draft.value.id) &&
                   draft.value.kind !== "rename")
               ? "conflict"
               : "rejected";
@@ -378,10 +374,26 @@ async function commit(batch: BoardBatch): Promise<boolean> {
   }
   try {
     const current = install(await $fetch(`${path}/scene`, { retry: 0, timeout: 15000 }));
-    const first = batch.ops[0]!;
+    if (outcome === "conflict" && first.op === "addNode") {
+      // Only a definite rejection can use a new request ID. Bound retries if
+      // writers keep racing, leaving the original text ready for manual save.
+      if (canReposition) {
+        outcome = undefined;
+        pending = undefined;
+        return commit(undefined, false);
+      }
+      outcome = "rejected";
+    }
     if (outcome === "saved") {
+      // Don't pan the user away from their view to inspect a displaced card.
+      if (
+        first.op === "addNode" &&
+        draft.value?.kind === "node" &&
+        first.x === draft.value.position.x &&
+        first.y === draft.value.position.y
+      )
+        view.value.selected = first.id;
       draft.value = undefined;
-      if (first.op === "addNode") view.value.selected = first.id;
     } else if (draft.value?.kind === "rename") {
       baseRevision = current.revision;
       original = current.name;
@@ -406,11 +418,11 @@ async function commit(batch: BoardBatch): Promise<boolean> {
   </main>
   <UiBoardWorkspace
     v-else-if="scene && user"
+    ref="workspace"
     v-model:draft="draft"
     v-model:view="view"
     :scene="scene"
     :user="user"
-    :list="list"
     :status="status"
     :history="history"
     @history="loadHistory"
@@ -431,7 +443,6 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     @drag-start="dragging = scene.revision"
     @move="move"
     @resize="resize"
-    @load="load"
     @logout="signOut"
   />
   <UiNotice v-else-if="error" tone="danger" :title="$t('boards.load')">

@@ -1,5 +1,7 @@
 import { checkBoardResize } from "./board-resize";
 import { randomUUID } from "node:crypto";
+import type { Page } from "playwright";
+import type { BoardDocument } from "@startodel/core";
 import { expect } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
 import { startBuiltServer } from "./built-server";
@@ -63,7 +65,11 @@ const extension = [
 ];
 
 // Scripted MCP transport and rendering only. No external model or repository reader.
-export async function checkBoardMcp(cookie: string, secret: string) {
+export async function checkBoardMcp(
+  cookie: string,
+  secret: string,
+  scenario: "branch" | "placement" = "branch",
+) {
   const env = { DATABASE_URL: process.env.DATABASE_URL_TEST, NUXT_APP_SECRET: secret };
   const a = await startBuiltServer(env);
   const b = await startBuiltServer(env);
@@ -87,19 +93,6 @@ export async function checkBoardMcp(cookie: string, secret: string) {
     });
     expect(issued.status()).toBe(201);
     const token = await issued.json();
-    await page.goto(a.origin + "/boards");
-    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-    await button(en.boards.new).click();
-    await page
-      .getByRole("textbox", { name: en.boards.name })
-      .fill("How does an agent build a Track?");
-    await button(en.boards.create).click();
-    await button(en.boards.first).waitFor();
-    const route = new URL(page.url()).pathname;
-    const boardId = route.split("/").at(-1)!;
-    const opened = peer.waitForResponse(b.origin + "/api" + route + "/events");
-    await peer.goto(b.origin + route);
-    expect((await opened).status()).toBe(200);
     const request = (origin: string, args: object, name = "apply_board_ops") =>
       fetch(origin + "/mcp", {
         method: "POST",
@@ -115,6 +108,29 @@ export async function checkBoardMcp(cookie: string, secret: string) {
           params: { name, arguments: args },
         }),
       });
+    async function revoke() {
+      expect(
+        (await context.request.delete(a.origin + "/api/mcp-tokens/" + token.id)).status(),
+      ).toBe(204);
+    }
+    if (scenario === "placement") {
+      await checkBoardPlacement(page, peer, a.origin, b.origin, request);
+      await revoke();
+      return;
+    }
+    await page.goto(a.origin + "/boards");
+    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await button(en.boards.new).click();
+    await page
+      .getByRole("textbox", { name: en.boards.name })
+      .fill("How does an agent build a Track?");
+    await button(en.boards.create).click();
+    await button(en.boards.note).waitFor();
+    const route = new URL(page.url()).pathname;
+    const boardId = route.split("/").at(-1)!;
+    const opened = peer.waitForResponse(b.origin + "/api" + route + "/events");
+    await peer.goto(b.origin + route);
+    expect((await opened).status()).toBe(200);
     const input = (baseRevision: number, ops: unknown[]) => ({
       boardId,
       baseRevision,
@@ -268,14 +284,134 @@ export async function checkBoardMcp(cookie: string, secret: string) {
     );
     expect(await camera()).toBe(view);
     expect(await card.boundingBox()).toEqual(pinned);
-    await checkBoardResize(page, peer, request);
-    expect((await context.request.delete(a.origin + "/api/mcp-tokens/" + token.id)).status()).toBe(
-      204,
+    // A real MCP edit must not replace the live human draft or become its new base.
+    await page.locator('.s-board-node[title="Track plan"]').press("F2");
+    const title = page.getByRole("textbox", { name: en.boards.label, exact: true });
+    await title.fill("Local working text");
+    const edit = input(6, [{ op: "editNode", id: "plan", content: { label: "Agent revision" } }]);
+    expect((await (await request(b.origin, edit)).json()).result.structuredContent.revision).toBe(
+      7,
     );
+    await peer.locator('.s-board-node[title="Agent revision"]').waitFor();
+    expect(await title.inputValue()).toBe("Local working text");
+    await title.press("Control+Enter");
+    await page.getByText(en.boards.editConflict).waitFor();
+    expect(await title.inputValue()).toBe("Local working text");
+    expect(await button(en.common.save).isDisabled()).toBe(true);
+    await button(en.boards.discard).click();
+    await page.locator('.s-board-node[title="Agent revision"]').waitFor();
+    await checkBoardResize(page, peer, request);
+    // Editing a manually resized card must preserve its geometry after reload.
+    const resized = page.locator(".s-board-node.is-outcome");
+    const dimensions = await resized.boundingBox();
+    await resized.press("F2");
+    expect(await page.locator(".s-board-resize").count()).toBe(0);
+    await title.fill("Updated outcome");
+    await title.press("Control+Enter");
+    await page.locator('.s-board-node[title="Updated outcome"]').waitFor();
+    await expect.poll(() => resized.boundingBox()).toEqual(dimensions);
+    await page.reload();
+    await page.locator('.s-board-node[title="Updated outcome"]').waitFor();
+    await expect.poll(() => resized.boundingBox()).toEqual(dimensions);
+    await revoke();
     expect((await request(b.origin, correction)).status).toBe(401);
-    expect((await read()).revision).toBe(6);
+    expect((await read()).revision).toBe(7);
   } finally {
     await Promise.all([browser.close(), secondBrowser.close()]);
     await Promise.all([a.close(), b.close()]);
+  }
+}
+
+async function checkBoardPlacement(
+  page: Page,
+  peer: Page,
+  origin: string,
+  remote: string,
+  request: (origin: string, args: object) => Promise<Response>,
+) {
+  const title = page.getByRole("textbox", { name: en.boards.label, exact: true });
+  const camera = () =>
+    page.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
+  // The editor starts at the centre of an empty canvas. Occupy that spot
+  // from another process, both during typing and just after measurement.
+  for (const racing of [false, true]) {
+    const created = await page.request.post(origin + "/api/boards", {
+      headers: { origin },
+      data: { name: "Live placement", requestId: randomUUID() },
+    });
+    const { id } = await created.json();
+    const path = "/boards/" + id;
+    const api = origin + "/api" + path;
+    const snapshot = async () => (await page.request.get(api)).json();
+    await page.setViewportSize(racing ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+    await Promise.all([page.goto(origin + path), peer.goto(remote + path)]);
+    for (const tab of [page, peer])
+      await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await page.getByRole("button", { name: en.boards.note, exact: true }).click();
+    const explanation = page.getByRole("textbox", { name: en.boards.explanation, exact: true });
+    const label = racing ? "Short" : "A human note that wraps across several lines of the card";
+    const body = racing ? "Keep me" : "An observation from the first lesson.\nAnd a second line.";
+    await title.fill(label);
+    await explanation.fill(body);
+    const editingCamera = await camera();
+    const grid = Array.from({ length: 10 }, (_, i) =>
+      node("n" + i, "note", i === 6 ? "W".repeat(64) : "Agent " + i, "Step " + i),
+    );
+    const links = grid.slice(1).map(({ id }, i) => edge("n" + i, id, "Next"));
+    const addGrid = async () => {
+      const result = await request(remote, {
+        boardId: id,
+        baseRevision: 0,
+        requestId: randomUUID(),
+        ops: [...grid, ...links],
+      });
+      expect((await result.json()).result.structuredContent.revision).toBe(1);
+      return (await snapshot()).document;
+    };
+    let occupied: BoardDocument | undefined;
+    if (!racing) {
+      occupied = await addGrid();
+      await page.locator('.s-board-node[title="Agent 9"]').waitFor();
+      expect(await title.inputValue()).toBe(label);
+      expect(await explanation.inputValue()).toBe(body);
+      expect(await explanation.evaluate((el) => document.activeElement === el)).toBe(true);
+      expect(await camera()).toBe(editingCamera);
+    }
+    const attempts: number[] = [];
+    await page.route(api + "/changes", async (route) => {
+      if (racing && !attempts.length) occupied = await addGrid();
+      const response = await route.fetch();
+      attempts.push(response.status());
+      await route.fulfill({ response });
+    });
+    await explanation.press("Control+Enter");
+    await explanation.waitFor({ state: "detached" });
+    expect(attempts).toEqual(racing ? [409, 200] : [200]);
+    expect(await camera()).toBe(editingCamera);
+    const saved = await snapshot();
+    expect(saved.revision).toBe(2);
+    expect(saved.document.nodes).toHaveLength(11);
+    expect(saved.document.nodes.slice(0, 10)).toEqual(occupied!.nodes);
+    expect(saved.document.edges).toEqual(occupied!.edges);
+    expect(saved.document.nodes[10].content).toEqual(content(label, body));
+    await peer.locator('.s-board-node[title="' + label + '"]').waitFor();
+    const overlaps = await peer.locator(".s-board-node").evaluateAll(async (cards, label) => {
+      await document.fonts.ready;
+      const human = cards.find((el) => el.getAttribute("title") === label)!;
+      const box = human.getBoundingClientRect();
+      return cards
+        .filter((el) => {
+          const other = el.getBoundingClientRect();
+          return (
+            el !== human &&
+            other.right > box.left &&
+            other.left < box.right &&
+            other.bottom > box.top &&
+            other.top < box.bottom
+          );
+        })
+        .map((el) => el.getAttribute("title"));
+    }, label);
+    expect(overlaps).toEqual([]);
   }
 }

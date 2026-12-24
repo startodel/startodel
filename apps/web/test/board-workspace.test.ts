@@ -1,10 +1,13 @@
+import { BoardBatch } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { boardShapes, boardRoute, boardRoutes } from "../app/ui-types/board-scene";
 import {
   boardScene,
+  draftNode,
   elementDraft,
   elementOperation,
-  notePosition,
+  cardPosition,
+  freeCardPosition,
   reconcileBoardView,
   type BoardView,
 } from "../app/ui-types/board-workspace";
@@ -61,9 +64,63 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
   reconcileBoardView(active, scene);
   expect(active.selected).toBe("answer");
   const centre = { x: 102, y: 68 };
-  expect(notePosition([], centre)).toEqual({ x: -12, y: 14 });
-  expect(notePosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
-  expect(notePosition([], { x: 100000, y: 100000 })).toBeUndefined();
+  expect(cardPosition([], centre)).toEqual({ x: -30, y: -10 });
+  expect(cardPosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
+  expect(cardPosition([], { x: 100000, y: 100000 })).toBeUndefined();
+});
+
+test("new cards keep free coordinates or move the shortest distance around measured boxes", () => {
+  const point = { x: 508, y: 322 };
+  const size = { width: 264, height: 156 };
+  const row = [328, 656].map((x) => ({ x, y: 220, ...size }));
+  expect(freeCardPosition(point, size, [])).toEqual(point);
+  expect(freeCardPosition(point, size, row)).toEqual({ x: 508, y: 392 });
+  // A wrapped title grows below the nominal height of the left neighbour.
+  row[0]!.height = 190;
+  expect(freeCardPosition(point, size, row)).toEqual({ x: 508, y: 426 });
+  const lower = [{ x: 508, y: 500, ...size }];
+  expect(freeCardPosition(point, size, lower)).toEqual(point);
+  expect(freeCardPosition(point, { ...size, height: 200 }, lower)).toEqual({ x: 508, y: 284 });
+});
+
+test("card drafts reserve the chosen footprint and only persist typed, complete content", () => {
+  const centre = { x: 200, y: 200 };
+  const draft = {
+    kind: "node" as const,
+    role: "question" as const,
+    position: cardPosition([], centre, [], "question")!,
+    label: "",
+    explanation: "",
+  };
+  const preview = draftNode(draft);
+  expect(preview.position).toEqual({ x: -207, y: 152 });
+  const batch = () =>
+    BoardBatch.safeParse({
+      requestId: crypto.randomUUID(),
+      baseRevision: 0,
+      ops: [elementOperation(draft)],
+    });
+  expect(batch().success).toBe(false);
+  draft.label = "  Вопрос ";
+  expect(batch().success).toBe(false);
+  draft.explanation = " Line one\nLine two ";
+  const added = batch().data!.ops[0]!;
+  expect(added).toMatchObject({
+    op: "addNode",
+    kind: "question",
+    ...draft.position,
+    content: {
+      label: "Вопрос",
+      explanation: "Line one\nLine two",
+      evidence: { kind: "editorial" },
+    },
+  });
+  expect(elementOperation({ ...draft, id: "original" })).toEqual({
+    op: "editNode",
+    id: "original",
+    kind: "question",
+    content: { label: "Вопрос", explanation: "Line one\nLine two" },
+  });
 });
 
 test("losing a selection or step keeps unrelated focus and the local camera", () => {
@@ -114,7 +171,7 @@ test("owner layouts distinguish free questions and reserve their full world foot
   const edge = { id: "path", from: question.id, to: note.id, kind: "parallel" as const, content };
   const free = boardShapes(nodes, []);
   expect(free.get(question.id)?.role).toBe("heading");
-  const point = notePosition([question], { x: 530, y: 55 })!;
+  const point = cardPosition([question], { x: 530, y: 55 })!;
   expect(point.x >= free.get(question.id)!.width || point.y >= 96 || point.y + 108 <= 0).toBe(true);
   const connected = boardShapes(nodes, [edge]);
   expect(connected.get(question.id)?.role).toBe("goal");
@@ -181,7 +238,7 @@ test("long copy uses the reserved Board space without moving the card or rewriti
   const shapes = boardShapes([short, result], []);
   expect(shapes.get("short")).toEqual({ role: "outcome", width: 214, height: 116 });
   expect(shapes.get("result")).toMatchObject({ role: "outcome", width: 264, height: 156 });
-  expect(notePosition([], { x: 788, y: 298 }, [], content)).toEqual(position);
+  expect(cardPosition([], { x: 788, y: 298 }, [], "outcome")).toEqual(position);
   expect(result.position).toEqual({ x: 656, y: 220 });
   expect(result.content.label).toBe("Готовый учебный маршрут");
 });

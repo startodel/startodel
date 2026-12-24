@@ -51,10 +51,13 @@ export async function checkBoardWorkspace({
   await localRequests(page);
   const scene = page.locator(".s-board-scene");
   const frame = page.locator(".s-work");
-  const language = frame.locator(".s-lang__trigger");
+  const language = page.locator(".s-account__language .s-lang__trigger");
   const account = frame.locator(".s-account .s-avatar");
   const menu = page.getByRole("menu");
   async function switchLanguage(code, keyboard = false) {
+    const opener = frame.locator(".s-account");
+    if (keyboard) await opener.press("Enter");
+    else await opener.click();
     if (keyboard) await language.press("Enter");
     else await language.click();
     const option = menu.getByRole("menuitem", { name: code === "en" ? /English/ : /Русский/ });
@@ -107,24 +110,40 @@ export async function checkBoardWorkspace({
   assert.equal((await (await request.get(api)).json()).items.length, 1);
   assert.equal(await page.locator(".s-shell").count(), 0);
   await scene.waitFor();
-  await button(ru.boards.first).waitFor();
+  await button(ru.boards.note).waitFor();
   assert.equal(await account.innerText(), "МО");
   assert.equal(await account.locator("img").count(), 0);
   await screen("blank");
-  await button(ru.boards.first).click();
+  const cardTitle = box(ru.boards.label);
+  for (const role of ["question", "step", "decision", "source", "finding", "outcome"]) {
+    const tool = button(ru.boards[role]);
+    await tool.click();
+    await scene.locator(".s-board-node.is-" + role + " textarea:focus").waitFor();
+    assert.equal(await page.locator(".s-work__compose,[role=dialog]").count(), 0);
+    assert(await button(ru.common.save).isDisabled());
+    await cardTitle.press("Escape");
+    await cardTitle.waitFor({ state: "detached" });
+  }
+  assert.equal((await read(id)).revision, 0);
+  await button(ru.boards.note).click();
   const label = "Что уже знает ученик?";
-  await box(ru.boards.note).fill(label);
+  await cardTitle.fill(label);
+  await cardTitle.press("Enter");
+  await scene.locator("textarea:focus").waitFor();
+  assert(await box(ru.boards.explanation).evaluate((el) => el === document.activeElement));
   await box(ru.boards.explanation).fill("От чего можно оттолкнуться при выборе первого урока?");
+  await screen("inline-create");
   await button(ru.common.save).click();
   const node = scene.locator(".s-board-node.is-note");
   await node.waitFor();
   await status();
   await screen("note");
   assert.equal((await read(id)).revision, 1);
-  const rename = button(ru.boards.rename);
+  const rename = frame.locator("h1 button");
   await rename.click();
   const input = box(ru.boards.name);
   await input.fill("Тема");
+  await screen("title-settings");
   await input.press("Escape");
   assert(await rename.evaluate((el) => document.activeElement === el));
   assert.equal(await frame.locator("h1").innerText(), title);
@@ -147,9 +166,27 @@ export async function checkBoardWorkspace({
   await node.focus();
   await node.press("Enter");
   await page.locator(".s-work__detail").waitFor();
-  const camera = () =>
-    scene.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
-  const view = await camera();
+  const pane = scene.locator(".vue-flow__transformationpane");
+  const settled = async (element = pane) =>
+    element.evaluate(
+      (el) =>
+        new Promise((resolve) => {
+          let transform = el.style.transform,
+            stable = 0;
+          const frame = () => {
+            if (transform === el.style.transform) stable++;
+            else {
+              transform = el.style.transform;
+              stable = 0;
+            }
+            if (stable >= 4) resolve(transform);
+            else requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+  const camera = () => pane.evaluate((el) => el.style.transform);
+  const view = await settled();
   const writes = [];
   const gate = Promise.withResolvers();
   const committed = Promise.withResolvers();
@@ -176,7 +213,7 @@ export async function checkBoardWorkspace({
   assert.equal(await frame.locator(".s-work__feedback").count(), 0);
   gate.resolve();
   await button(ru.common.retry).waitFor();
-  await frame.getByRole("link", { name: ru.boards.mine }).click();
+  await frame.getByRole("link", { name: ru.boards.section }).click();
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   await button(ru.common.retry).click();
   await status();
@@ -221,9 +258,12 @@ export async function checkBoardWorkspace({
   );
   await input.press("Enter");
   await renameSaved.promise;
-  await switchLanguage("en");
+  await page.getByRole("dialog").getByText(ru.boards.saving).waitFor();
+  assert.equal(await frame.locator(".s-work__foot [role=status]").count(), 0);
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   reply.resolve();
+  await status();
+  await switchLanguage("en");
   await page.waitForURL(origin + "/boards/" + id);
   await status(en);
   await node.waitFor();
@@ -232,39 +272,42 @@ export async function checkBoardWorkspace({
   assert.equal(await frame.locator("h1").innerText(), next);
   assert.equal((await read(id)).revision, 4);
   const other = await post("", { name: "Холодный аудит урока", requestId: randomUUID() });
-  const picker = async (target) => {
-    await button(en.boards.switch).click();
-    await page.locator(".s-work__picker a[href='/boards/" + target + "']").click();
+  const boards = frame.getByRole("link", { name: en.boards.section });
+  const openBoard = async (target) => {
+    await boards.click();
+    await page.locator(".s-boards__link[href='/boards/" + target + "']").click();
   };
-  await button(en.boards.rename).click();
-  await box(en.boards.name).fill("Черновик");
-  await picker(other.id);
+  await button(en.boards.source).click();
+  await box(en.boards.label).fill("Ещё без пояснения");
+  await boards.click();
   await button(en.boards.stay).click();
-  assert.equal(await box(en.boards.name).inputValue(), "Черновик");
+  assert.equal(await box(en.boards.label).inputValue(), "Ещё без пояснения");
   await switchLanguage("ru", true);
   await button(en.boards.stay).click();
   assert.equal(
     (await page.context().cookies()).find((c) => c.name === "startodel_language")?.value,
     "en",
   );
-
+  await box(en.boards.label).press("Escape");
+  await rename.click();
+  await box(en.boards.name).fill("Черновик");
   // A concurrent title is a conflict even when the loser entered a valid draft.
   const second = await page.context().newPage();
   try {
     await localRequests(second);
     await second.goto(origin + "/boards/" + id);
     await second.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
-    await second.getByRole("button", { name: en.boards.rename }).click();
+    await second.locator(".s-work h1 button").click();
     const competing = second.getByRole("textbox", { name: en.boards.name });
     await competing.fill("План урока");
     await competing.press("Enter");
-    await second.getByRole("heading", { name: "План урока" }).waitFor();
+    await second.locator(".s-work h1 button").filter({ hasText: "План урока" }).waitFor();
   } finally {
     await second.close();
   }
   await button(en.common.save).click();
   await button(en.boards.resubmit).waitFor();
-  assert((await page.locator(".s-work__feedback").innerText()).includes("План урока"));
+  assert((await page.getByRole("dialog").innerText()).includes("План урока"));
   assert.equal(await box(en.boards.name).inputValue(), "Черновик");
   await screen("conflict");
   // A receipt followed by a failed refresh can only retry the read.
@@ -282,18 +325,146 @@ export async function checkBoardWorkspace({
   assert.equal(posted.length, 1);
   assert.equal((await read(id)).revision, 6);
   assert.equal((await read(id)).name, "Черновик");
-  await button(en.boards.rename).click();
+  await rename.click();
   await box(en.boards.name).fill(next);
-  await picker(other.id);
-  await page.locator(".s-work__feedback").getByRole("button", { name: en.common.save }).click();
+  await box(en.boards.name).press("Enter");
+  await status(en);
+  await openBoard(other.id);
   await page.waitForURL(origin + "/boards/" + other.id);
-  await button(en.boards.first).waitFor();
+  await button(en.boards.note).waitFor();
   assert.equal(await frame.locator("h1").innerText(), other.name);
   assert.equal((await read(other.id)).revision, 0);
   assert.equal((await read(id)).revision, 7);
-  await picker(id);
+  await openBoard(id);
   await node.waitFor();
   assert.equal(await camera(), view);
+
+  // Drive the same inline editor through native pointer, keyboard and touch events.
+  for (const touch of [false, true]) {
+    const direct = await post("", { name: title, requestId: randomUUID() });
+    const context = await page
+      .context()
+      .browser()
+      .newContext({
+        hasTouch: touch,
+        isMobile: touch,
+        reducedMotion: "reduce",
+        viewport: touch ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+        storageState: await page.context().storageState(),
+      });
+    try {
+      const tab = await context.newPage();
+      tab.setDefaultTimeout(7500);
+      await localRequests(tab);
+      await tab.goto(origin + "/ru/boards/" + direct.id);
+      await tab.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+      const activate = (item) => (touch ? item.tap() : item.click());
+      const action = (name) => tab.getByRole("button", { name, exact: true });
+      const field = (name) => tab.getByRole("textbox", { name, exact: true });
+      const save = () => tab.getByText(ru.boards.saved, { exact: true }).waitFor();
+      const capture = async (name) => {
+        await tab.evaluate(() => document.fonts.ready);
+        await tab.screenshot({
+          path: directory + "/boards-" + name + (touch ? "-phone" : "-desktop") + ".png",
+          animations: "disabled",
+        });
+      };
+      const titleButton = tab.locator(".s-work h1 button");
+      assert(await titleButton.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+      await activate(titleButton);
+      await field(ru.boards.name).fill("От наблюдения к выводу");
+      await activate(action(ru.common.save));
+      await save();
+      await tab.reload();
+      await titleButton.filter({ hasText: "От наблюдения к выводу" }).waitFor();
+      await tab.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+      const label = field(ru.boards.label);
+      const text = field(ru.boards.explanation);
+      const complete = "Проверьте источник.\nУкажите дату.";
+      await activate(action(ru.boards.source));
+      await tab.locator(".s-board-node.is-source textarea:focus").waitFor();
+      await label.fill("Данные");
+      if (touch) {
+        // Shrink the available viewport, as happens when a phone keyboard opens.
+        await tab.setViewportSize({ width: 390, height: 360 });
+        await settled(tab.locator(".vue-flow__transformationpane"));
+        const top = await label.boundingBox();
+        const tick = await action(ru.common.save).boundingBox();
+        assert(top.y > 95 && tick.y + tick.height < 360);
+        await tab.setViewportSize({ width: 390, height: 844 });
+      }
+      await label.press("Enter");
+      await text.fill("Проверьте источник.");
+      await text.press("Enter");
+      await tab.keyboard.insertText("Укажите дату.");
+      assert.equal(await text.inputValue(), complete);
+      await text.dispatchEvent("keydown", { key: "Enter", ctrlKey: true, isComposing: true });
+      assert.equal((await read(direct.id)).revision, 1);
+      await capture("source");
+      if (touch) await activate(action(ru.common.save));
+      else await text.press("Control+Enter");
+      await save();
+      const source = tab.locator(".s-board-node.is-source");
+      const first = (await read(direct.id)).document.nodes[0];
+      assert.equal(first.kind, "source");
+      assert.equal(first.content.explanation, complete);
+      await activate(action(ru.boards.close));
+      if (touch) {
+        await source.tap();
+        await activate(action(ru.boards.editItem.replace("{label}", "Данные")));
+      } else await source.dblclick();
+      await label.fill("Первоисточник");
+      assert.equal(await text.inputValue(), complete);
+      await capture("direct-edit");
+      if (touch) await activate(action(ru.common.save));
+      else await tab.mouse.click(100, 220);
+      await save();
+      const edited = (await read(direct.id)).document.nodes[0];
+      assert.equal(edited.id, first.id);
+      assert.equal(edited.content.label, "Первоисточник");
+      assert.deepEqual(edited.position, first.position);
+      await activate(action(ru.boards.close));
+      if (!touch) {
+        await source.press("F2");
+        await tab.getByRole("combobox", { name: ru.boards.cardKind }).selectOption("decision");
+        await tab.locator(".s-board-node.is-decision textarea").first().waitFor();
+        await label.press("Escape");
+        await source.waitFor();
+        assert.equal((await read(direct.id)).revision, 3);
+        const box = await source.boundingBox();
+        await tab.mouse.move(box.x + 45, box.y + 55);
+        await tab.mouse.down();
+        await tab.mouse.move(box.x - 110, box.y + 95, { steps: 10 });
+        await tab.mouse.up();
+        await save();
+        assert.notEqual((await read(direct.id)).document.nodes[0].position.x, first.position.x);
+      }
+      await activate(action(ru.boards.finding));
+      await label.fill("Наблюдение");
+      await text.fill("Данные совпадают.");
+      await activate(action(ru.common.save));
+      await save();
+      await activate(action(ru.boards.close));
+      await activate(action(ru.boards.outline));
+      await activate(action(ru.boards.addEdge));
+      await label.fill("Сравнить");
+      await text.fill("Сверьте обе даты.");
+      await activate(action(ru.common.save));
+      await save();
+      const graph = (await read(direct.id)).document;
+      assert.deepEqual(
+        graph.nodes.map((n) => n.kind),
+        ["source", "finding"],
+      );
+      assert.equal(graph.edges.length, 1);
+      assert.equal(graph.edges[0].from, first.id);
+      assert.equal(graph.edges[0].to, graph.nodes[1].id);
+      await activate(action(ru.board.fit));
+      await capture("connected");
+    } finally {
+      await context.close();
+    }
+  }
 
   const question = "Как агент собирает учебный трек?";
   const graph = await post("", { name: question, requestId: randomUUID() });
@@ -605,28 +776,10 @@ export async function checkBoardWorkspace({
     ],
   });
   assert.doesNotMatch(await ssr(graphPath), /source-canary|Private note canary/);
-  const pane = scene.locator(".vue-flow__transformationpane");
-  const settled = async (element = pane) =>
-    element.evaluate(
-      (el) =>
-        new Promise((resolve) => {
-          let transform = el.style.transform,
-            stable = 0;
-          const frame = () => {
-            if (transform === el.style.transform) stable++;
-            else {
-              transform = el.style.transform;
-              stable = 0;
-            }
-            if (stable >= 4) resolve(transform);
-            else requestAnimationFrame(frame);
-          };
-          requestAnimationFrame(frame);
-        }),
-    );
   async function checkStep(item) {
     const detail = frame.locator(".s-work__detail.is-step");
     await detail.waitFor();
+    assert.equal(await detail.locator(".s-inspector__edit").count(), 0);
     assert.equal(await detail.locator("h2").innerText(), item.content.label);
     assert.equal(
       await detail
@@ -726,8 +879,9 @@ export async function checkBoardWorkspace({
       const caption = scene.locator(".as-example .s-board-node__caption");
       assert.equal((await caption.textContent()).trim(), "Node.js · Event loop");
       assert(await caption.evaluate((el) => el.clientHeight >= 16));
-      assert.equal(await language.count(), 1);
-      assert.equal(await language.textContent(), lang);
+      assert.equal(await frame.locator(".s-lang__trigger,.s-work__rename").count(), 0);
+      assert.equal(await frame.locator(".s-work__palette button").count(), 7);
+      assert.equal(await frame.locator("h1 button").getAttribute("title"), question);
       assert.equal(await frame.locator(".s-lang__option").count(), 0);
       assert.equal(await account.innerText(), "МО");
       assert.equal(await account.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
@@ -804,6 +958,12 @@ export async function checkBoardWorkspace({
         else assert(samples > 1, "The camera has intermediate positions");
         const first = await camera();
         assert.notEqual(first, original);
+        await button(ru.boards.question).click();
+        await scene.locator(".s-card-editor textarea:focus").waitFor();
+        await page.keyboard.press("Escape");
+        await scene.locator(".s-card-editor").waitFor({ state: "detached" });
+        assert.equal(await settled(), first);
+        assert.match(await counter.innerText(), /1 \/ 18/);
         await page.keyboard.press("ArrowRight");
         await checkStep(cards[1]);
         assert.match(await counter.innerText(), /2 \/ 18/);
@@ -830,7 +990,7 @@ export async function checkBoardWorkspace({
           assert.match(await counter.innerText(), /18 \/ 18/);
         }
         assert.equal(
-          await frame.locator(".s-account,.s-lang__trigger,.s-zoom-controls").count(),
+          await frame.locator(".s-account,.s-work__palette,.s-zoom-controls").count(),
           3,
         );
         await page.keyboard.press("Escape");
@@ -857,6 +1017,8 @@ export async function checkBoardWorkspace({
       }
       if (lang === "ru" && (width === 360 || (width === 1404 && theme === "light"))) {
         const beforeMenu = await camera();
+        await button(copy.nav.account).press("Enter");
+        assert.equal(await language.textContent(), lang);
         await language.press("ArrowDown");
         await menu.waitFor();
         assert.equal(await menu.getByRole("menuitem").count(), 2);
@@ -868,10 +1030,9 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("Escape");
         await menu.waitFor({ state: "hidden" });
         // Reka restores focus after the menu has been unmounted.
-        await frame.locator(".s-lang__trigger:focus").waitFor();
+        await page.locator(".s-account__language .s-lang__trigger:focus").waitFor();
         assert.equal(await frame.locator(".s-work__detail").count(), 0);
         assert.equal(await camera(), beforeMenu);
-        await button(copy.nav.account).press("Enter");
         const identity = page.locator(".s-account__identity");
         await identity.waitFor();
         assert.match(await identity.innerText(), /Мария Орлова/);
@@ -892,7 +1053,7 @@ export async function checkBoardWorkspace({
                 el.scrollHeight - el.clientHeight < parseFloat(getComputedStyle(el).lineHeight) / 4,
             ),
         );
-        await button(copy.boards.rename).click();
+        await rename.click();
         await box(copy.boards.name).fill("Т".repeat(100));
         await checkWidth();
         await box(copy.boards.name).press("Escape");
@@ -902,9 +1063,11 @@ export async function checkBoardWorkspace({
         await button(copy.boards.overview).click();
         assert.equal(await settled(), initialCamera);
         if (lang === "en") {
-          await button(copy.nav.theme).click();
+          await button(copy.nav.account).click();
+          await page.locator(".s-account__theme").getByText(copy.nav.themeLight).click();
           await page.locator("html[data-theme=light]").waitFor();
-          await button(copy.nav.theme).click();
+          await page.locator(".s-account__theme").getByText(copy.nav.themeDark).click();
+          await page.keyboard.press("Escape");
           await page.locator("html[data-theme=dark]").waitFor();
         }
       }
@@ -1037,12 +1200,12 @@ export async function checkBoardWorkspace({
     await manual.waitFor({ state: "hidden" });
     assert.equal(await viewport(), custom);
     const switchTo = async (target) => {
-      await activate(action(ru.boards.switch));
-      await activate(tab.locator(".s-work__picker a[href='/ru/boards/" + target + "']"));
+      await activate(tab.locator(".s-work__links"));
+      await activate(tab.locator(".s-boards__link[href='/ru/boards/" + target + "']"));
       await tab.waitForURL(origin + "/ru/boards/" + target);
     };
     await switchTo(other.id);
-    await action(ru.boards.first).waitFor();
+    await action(ru.boards.note).waitFor();
     await switchTo(graph.id);
     await source.waitFor();
     assert.equal(await viewport(), custom);
@@ -1431,7 +1594,7 @@ export async function checkBoardWorkspace({
     (await read(id)).document.nodes[0].position.x,
     moved.document.nodes[0].position.x - 8,
   );
-  await frame.getByRole("link", { name: en.boards.mine }).click();
+  await boards.click();
   await page.locator(".s-boards__link").first().waitFor();
 
   // A second locally authenticated profile has a picture. A failed load

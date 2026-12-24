@@ -136,6 +136,21 @@ describe.skipIf(!url)("private Board storage", () => {
     });
   });
 
+  test("automatic placement requires the measured revision but still replays a lost receipt", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "Placement" });
+    const auto = { requireCurrentRevision: true };
+    const first = batch(0, add("first"));
+    const next = batch(0, { ...add("next"), x: 400 });
+    await expect(boards.apply(id, first, "session", auto)).resolves.toEqual({ revision: 1 });
+    await expect(boards.apply(id, next, "session", auto)).rejects.toMatchObject({
+      code: "STALE",
+      currentRevision: 1,
+      field: "placement",
+    });
+    await expect(boards.apply(id, next, "session")).resolves.toEqual({ revision: 2 });
+    await expect(boards.apply(id, first, "session", auto)).resolves.toEqual({ revision: 1 });
+  });
+
   test("a reviewed version survives draft changes but never revocation or Owner deletion", async () => {
     const { id } = await boards.create({ requestId: randomUUID(), name: "My graph" });
     const read = (version: string) => publicReader(db).boardVersion(version);

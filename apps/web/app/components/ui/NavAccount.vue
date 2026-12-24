@@ -1,10 +1,25 @@
 <script setup lang="ts">
 import type { NavUser } from "../../ui-types/nav";
-defineProps<{ user: NavUser; topBar?: boolean; floating?: boolean }>();
+const props = defineProps<{
+  user: NavUser;
+  topBar?: boolean;
+  floating?: boolean;
+  beforeSwitch?: () => Promise<boolean>;
+}>();
+const open = ref(false);
+async function switchLanguage() {
+  open.value = false;
+  return props.beforeSwitch ? props.beforeSwitch() : true;
+}
 defineEmits<{ logout: [] }>();
 </script>
 <template>
-  <UiPopover compact :side="topBar ? 'bottom' : 'top'" :align="topBar ? 'end' : 'start'">
+  <UiPopover
+    v-model:open="open"
+    compact
+    :side="topBar ? 'bottom' : 'top'"
+    :align="topBar ? 'end' : 'start'"
+  >
     <template #trigger>
       <button
         class="s-account"
@@ -29,6 +44,10 @@ defineEmits<{ logout: [] }>();
       <div class="s-account__theme">
         <p class="s-eyebrow">{{ $t("nav.theme") }}</p>
         <UiThemeToggle labelled />
+      </div>
+      <div v-if="beforeSwitch" class="s-account__language">
+        <p class="s-eyebrow">{{ $t("nav.language") }}</p>
+        <UiLanguageSwitcher :before-switch="switchLanguage" />
       </div>
       <div class="s-account__actions">
         <UiButton variant="ghost" block size="sm" icon="logout" @click="$emit('logout')">{{
@@ -78,6 +97,12 @@ defineEmits<{ logout: [] }>();
   flex: 1;
   padding-inline: var(--s-1);
   overflow-wrap: normal;
+}
+.s-account__language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: var(--s-4);
 }
 .s-account__actions {
   border-top: 1px solid var(--s-line);

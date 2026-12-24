@@ -225,8 +225,17 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
       );
     },
 
-    async apply(id: string, input: unknown, actor: "session") {
-      const receipt = await commit(id, { actor, batch: BoardBatch.parse(input) });
+    async apply(
+      id: string,
+      input: unknown,
+      actor: "session",
+      options?: { requireCurrentRevision: boolean },
+    ) {
+      const receipt = await commit(id, {
+        actor,
+        batch: BoardBatch.parse(input),
+        requireCurrentRevision: options?.requireCurrentRevision,
+      });
       return receipt && { revision: receipt.revision };
     },
   };
@@ -260,7 +269,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
   function commit(
     id: string,
     request:
-      | { actor: "session"; batch: BoardBatch }
+      | { actor: "session"; batch: BoardBatch; requireCurrentRevision?: boolean }
       | { actor: "mcp"; credential: McpCredential; kind: "graph"; batch: BoardAgentBatch }
       | {
           actor: "mcp";
@@ -309,6 +318,14 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
       }
 
       if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
+      // Automatic placement is measured against one scene. Check under the Board lock,
+      // after receipt replay, without changing how explicitly placed additions merge.
+      if (
+        request.actor === "session" &&
+        request.requireCurrentRevision &&
+        baseRevision !== head.revision
+      )
+        throw new BoardConflict("STALE", head.revision, "placement");
       const revision = head.revision + 1;
       const ops =
         request.actor === "mcp" && request.kind === "graph"

@@ -45,7 +45,10 @@ async function selectLanguage(code: string) {
   if (!props.beforeSwitch) return remember(code);
   const option = options.value.find((item) => item.code === code);
   if (!option || code === active.value || !(await props.beforeSwitch())) return;
-  if (!(await router.push(option.to))) remember(code);
+  // The account popover can unmount this switcher while the Owner decides
+  // whether to leave a draft. Its cookie watcher is then already disposed.
+  if (!(await router.push(option.to)) && (code === "en" || code === "ru"))
+    writeLanguageCookie(code);
 }
 function remember(code: string) {
   if (code === "en" || code === "ru") preference.value = code;
