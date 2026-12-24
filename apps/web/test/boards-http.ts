@@ -9,7 +9,7 @@ export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
   signIn: (login: string) => Promise<string>,
   rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
-  restart: () => Promise<void>,
+  restart: (phase?: "readers") => Promise<void>,
 ) {
   const root = "/api/boards";
   async function session(login = "board-owner") {
@@ -119,6 +119,66 @@ export function boardHttpTests(
     }
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
+
+  test("Board readers advertise disabled writes and reject rich batches from both transports", async () => {
+    const viewer = await session();
+    const { id: boardId } = await (await viewer.post(root, viewer.input)).json();
+    const { token } = await (await viewer.post("/api/mcp-tokens", { name: "Rollout" })).json();
+    const agent = await mcp(viewer);
+    const description = async () => {
+      const { result } = await (
+        await rpc("tools/list", {}, { authorization: "Bearer " + token })
+      ).json();
+      return result.tools.find((tool: { name: string }) => tool.name === "apply_board_ops")
+        .description;
+    };
+    const contract = async () => (await agent("get_guide", {})).contractVersion;
+    const version = await contract();
+    expect(await description()).toContain("content.details writes enabled");
+    await restart("readers");
+    onTestFinished(() => restart());
+    expect(await description()).toContain("content.details writes disabled");
+    expect(await contract()).not.toBe(version);
+    for (const name of ["boards", "board-operations"])
+      expect((await agent("read_guide", { name })).body).toContain("DETAILS_DISABLED");
+
+    const changes = root + "/" + boardId + "/changes";
+    const plain = batch(0, [node("a", 0), node("b", 300), edge("a", "b")]);
+    expect(await (await viewer.post(changes, plain)).json()).toEqual({ revision: 1 });
+    const details = [{ type: "paragraph", text: "Hidden until enabled" }];
+    const content = { label: "New", explanation: "Lead", evidence: { kind: "editorial" }, details };
+    const first = { op: "editNode", id: "a", content: { label: "Must roll back" } };
+    const initial = await agent("get_board", { boardId });
+    const disabled = { currentRevision: 1, field: "content.details" };
+    for (const op of [
+      { op: "addNode", id: "c", kind: "step", content },
+      { op: "addEdge", id: "link", kind: "sequence", from: "b", to: "a", content },
+      { op: "editNode", id: "b", content: { details } },
+      { op: "editEdge", id: "a-b", content: { details: null } },
+    ]) {
+      const request = batch(1, [first, op]);
+      expect(await agent("apply_board_ops", { boardId, ...request }, true)).toEqual({
+        error: "DETAILS_DISABLED",
+        ...disabled,
+      });
+      const response = await viewer.post(changes, {
+        ...request,
+        ops: [first, op.op === "addNode" ? { ...op, x: 0, y: 0 } : op],
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ code: "DETAILS_DISABLED", ...disabled });
+    }
+    expect(await agent("get_board", { boardId })).toEqual(initial);
+    const accepted = { boardId, ...batch(1, [first]) };
+    expect(await agent("apply_board_ops", accepted)).toMatchObject({
+      revision: 2,
+      replayed: false,
+    });
+    expect(await agent("apply_board_ops", accepted)).toMatchObject({ revision: 2, replayed: true });
+    expect(
+      await (await viewer.post(changes, batch(2, [{ op: "undo", targetRevision: 2 }]))).json(),
+    ).toEqual({ revision: 3 });
+  }, 30000);
 
   test.each(["2025-11-25", "2026-07-28"] as const)(
     "existing learner Board tools on MCP %s",
@@ -1186,8 +1246,72 @@ export function boardHttpTests(
       await page.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
       await panel.getByText(link.content.explanation).waitFor();
       expect(await panel.innerHTML()).not.toMatch(privateData);
+      // Change only visible details through MCP while the step is open. The
+      // revision stream refreshes the selected edge without changing focus.
+      const literal = '<img src="https://literal.invalid" onerror="alert(1)">';
+      const code = "  </code></pre><script>alert(1)</script>\n" + "x".repeat(900);
+      const details = [
+        { type: "paragraph", text: literal },
+        { type: "paragraph", text: "Compare https://example.org with **this**." },
+        { type: "list", ordered: true, items: ["One", "Two"] },
+        { type: "list", ordered: false, items: ["Another"] },
+        { type: "code", language: "html", text: code },
+      ];
+      const edit = { op: "editEdge", id: link.id, content: { details } };
+      const revise = (blocks: unknown[]) => ({
+        boardId: id,
+        ...batch(1, [edit, { op: "editNode", id: "start", content: { details: blocks } }]),
+      });
+      for (const invalid of [
+        [],
+        [{ ...details[0], presenterNote: "private" }],
+        Array(9).fill(details[0]),
+      ]) {
+        await agent("apply_board_ops", revise(invalid), true);
+        expect(await (await get("/scene")).json()).toEqual(before);
+      }
+      const update = revise(details);
+      expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2 });
+      expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2, replayed: true });
+      const checkDetails = async (target: typeof panel) => {
+        const body = target.locator(".s-board-details");
+        await body.locator("pre code").waitFor();
+        expect(await body.locator("pre code").textContent()).toBe(code);
+        expect(await body.locator("p").allTextContents()).toEqual([literal, details[1]!.text]);
+        expect(await body.locator("ol li").allTextContents()).toEqual(["One", "Two"]);
+        expect(await body.locator("ul li").allTextContents()).toEqual(["Another"]);
+        expect(await body.locator("a,img,script,strong").count()).toBe(0);
+        expect(
+          await target.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
+          ),
+        ).toBe(true);
+      };
+      await checkDetails(page.locator(".s-work__detail.is-step"));
+      expect(await page.locator(".s-board-scene .s-board-details").count()).toBe(0);
+      const current = (await (await get("/publications")).json()).preview;
+      const { versionId } = await (
+        await post(path + "/publish", { review: current.review, confirm: true, acceptTerms: true })
+      ).json();
+      const snapshot = await (await fetch(origin + "/api/public/boards/" + versionId)).json();
+      expect(snapshot).toEqual(current.snapshot);
+      expect(JSON.stringify(snapshot)).not.toMatch(privateData);
+      expect(JSON.stringify(await agent("get_board", { boardId: id }))).not.toMatch(privateData);
+      expect(JSON.stringify(await (await get("/scene")).json())).not.toMatch(privateData);
+      expect(snapshot.nodes[0].content.details).toEqual(details);
+      expect(snapshot.edges[0].content.details).toEqual(details);
+      const reader = await browser.newPage({
+        reducedMotion: "reduce",
+        viewport: { width: 390, height: 844 },
+      });
+      await reader.goto(origin + "/b/" + versionId);
+      await reader.locator(".s-board-scene").waitFor();
+      await reader.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      await checkDetails(reader.locator(".s-work__detail.is-step"));
+      await reader.close();
       await start.press("Enter");
       await panel.getByRole("heading", { name: "Start" }).waitFor();
+      await checkDetails(panel);
       expect(await page.locator(".s-work__steps").innerText()).toMatch(/1 \/ 1/);
       expect(await toggle.count()).toBe(0);
       expect(await panel.innerHTML()).not.toMatch(privateData);

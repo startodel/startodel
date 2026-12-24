@@ -2,13 +2,16 @@
 
 Use this reference if your client shows `ops` as `unknown[]` or hides its nested fields. Every operation is an object with an `op` string. The generated signatures below show the remaining fields; `?` means optional. For an edit, supply at least one change. Omitted fields keep their saved values.
 
+The optional `details` field is available for writing only when the current `apply_board_ops` description says `content.details writes enabled`. If disabled or absent, omit the field even on edits. You can still read existing blocks. A `DETAILS_DISABLED` response rejects the entire batch, including a clear or a removal that would discard details.
+
 <!-- Generated Board signatures -->
 
 ```text
 Source = { kind: "git", repository: string, commit: string, path: string, line: integer } | { kind: "web", url: string, date: string, locator?: string }
 Evidence = { kind: "observation" | "instruction", source: Source } | { kind: "editorial" }
-Content = { label: string, explanation: string, evidence: Evidence }
-ContentPatch = { label?: string, explanation?: string, evidence?: Evidence }
+Detail = { type: "paragraph", text: string } | { type: "list", ordered: boolean, items: Array<string> } | { type: "code", language?: string, text: string }
+Content = { label: string, explanation: string, details?: Array<Detail>, evidence: Evidence }
+ContentPatch = { label?: string, explanation?: string, details?: Array<Detail> | null, evidence?: Evidence }
 
 addNode { id: string, kind: "question" | "step" | "decision" | "source" | "finding" | "outcome" | "note", content: Content, near?: string }
 addEdge { id: string, content: Content, from: string, to: string, kind: "sequence" | "conditional" | "parallel" | "repair" }
@@ -22,6 +25,17 @@ removeFocusStep { id: string }
 ```
 
 <!-- End Board signatures -->
+
+## Visible content
+
+Give each node and edge a `label` (up to 64 characters) and an `explanation` (up to 400). Optional `details` appear below the lead in the inspector and in focus. A step uses its target’s content. Everything in these fields can appear in the Owner’s published version. Use literal text. The viewer renders no HTML, Markdown or links and never runs code.
+
+- Use 1–8 blocks within 6 KiB of compact UTF-8 JSON for the normalized array. Each paragraph takes up to 1,000 characters. For a list, supply `ordered` and 1–8 items of up to 200 characters each.
+- Code takes up to 1,600 characters and 24 lines, including a final empty line. CRLF and CR become LF. Keep indentation. Optional `language` is a display label such as `ts` or `c++`, up to 32 ASCII letters, digits or `_+#.-`, starting with a letter or digit.
+- String limits count UTF-16 code units. Text must be well-formed, nonblank and free of NUL. The server trims outer whitespace except in code text. The 64 KiB batch and 128 KiB Board limits still apply.
+- On `editNode` or `editEdge`, omit `details` to preserve the blocks, supply the whole new array to replace them or use `"details": null` to clear them. Empty arrays are invalid. Never send `null` on addition.
+
+When enabled, a folding example could add `"details": [{"type":"list","ordered":true,"items":["Open the strip.","Compare the two parts."]},{"type":"paragraph","text":"If one part sticks out when you fold it back, move the crease and try again."}]` to the card’s content.
 
 ## Worked calls
 

@@ -56,9 +56,38 @@ const webSource = z.strictObject({
   locator: text(160).optional(),
 });
 const source = z.discriminatedUnion("kind", [gitSource, webSource]);
+const detail = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("paragraph"), text: text(1000) }),
+  z.strictObject({
+    type: z.literal("list"),
+    ordered: z.boolean(),
+    items: z.array(text(200)).min(1).max(8),
+  }),
+  z.strictObject({
+    type: z.literal("code"),
+    language: text(32)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9_+#.-]*$/)
+      .optional(),
+    // Keep indentation and trailing whitespace. Count the final empty line too.
+    text: z
+      .string()
+      .overwrite((s) => s.replace(/\r\n?/g, "\n"))
+      .min(1)
+      .max(1600)
+      .refine((s) => !!s.trim() && !s.includes("\0") && s.isWellFormed())
+      .refine((s) => s.split(/[\n\u2028\u2029]/u, 25).length <= 24),
+  }),
+]);
+export type BoardDetail = z.infer<typeof detail>;
+const details = z
+  .array(detail)
+  .min(1)
+  .max(8)
+  .refine((blocks) => new TextEncoder().encode(JSON.stringify(blocks)).length <= 6 * 1024);
 const content = z.strictObject({
   label: text(64),
   explanation: text(400),
+  details: details.optional(),
   presenterNote: text(400).optional(),
   evidence: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.enum(["observation", "instruction"]), source }),
@@ -83,6 +112,7 @@ const step = { id: key, label: text(64), targetId: key };
 // Patches leave omitted fields intact. Presenter notes never enter an edit request.
 const patch = content
   .omit({ presenterNote: true })
+  .extend({ details: details.nullable() })
   .partial()
   .refine((value) => Object.values(value).some((field) => field !== undefined));
 const index = z.int().min(0).max(31);
@@ -260,7 +290,28 @@ export const BoardDocument = z
 export type BoardDocument = z.infer<typeof BoardDocument>;
 
 // This is a separate wire and storage schema. Do not spread draft records into it.
-const publicContent = z.strictObject({ label: text(64), explanation: text(400) });
+const publicContent = z.strictObject({
+  label: text(64),
+  explanation: text(400),
+  details: details.optional(),
+});
+export type BoardVisibleContent = z.infer<typeof publicContent>;
+
+function visibleDetail(block: BoardDetail): BoardDetail {
+  const { type } = block;
+  switch (type) {
+    case "paragraph":
+      return { type, text: block.text };
+    case "list":
+      return { type, ordered: block.ordered, items: [...block.items] };
+    case "code":
+      return { type, ...(block.language && { language: block.language }), text: block.text };
+  }
+}
+
+export function boardVisibleContent({ label, explanation, details }: BoardVisibleContent) {
+  return { label, explanation, ...(details && { details: details.map(visibleDetail) }) };
+}
 const publicNode = z.string().regex(/^n[0-9]+$/);
 const publicEdge = z.string().regex(/^e[0-9]+$/);
 export const BoardSnapshot = z.strictObject({
@@ -306,7 +357,6 @@ export function boardSnapshot(name: string, document: BoardDocument): BoardSnaps
   const ids = new Map<string, string>();
   document.nodes.forEach(({ id }, index) => ids.set(id, "n" + index));
   document.edges.forEach(({ id }, index) => ids.set(id, "e" + index));
-  const copy = ({ label, explanation }: z.infer<typeof content>) => ({ label, explanation });
   return BoardSnapshot.parse({
     v: 1,
     name,
@@ -315,14 +365,14 @@ export function boardSnapshot(name: string, document: BoardDocument): BoardSnaps
       kind,
       position: { x, y },
       ...(size && { size: { width: size.width, height: size.height } }),
-      content: copy(content),
+      content: boardVisibleContent(content),
     })),
     edges: document.edges.map(({ id, kind, from, to, content }) => ({
       id: ids.get(id),
       kind,
       from: ids.get(from),
       to: ids.get(to),
-      content: copy(content),
+      content: boardVisibleContent(content),
     })),
     steps: document.focusSteps.map(({ label, targetId }, index) => ({
       id: "s" + index,
@@ -341,6 +391,7 @@ export const BoardVersionId = z.uuidv4().toLowerCase();
 export const BoardRevoke = z.strictObject({ versionId: BoardVersionId });
 
 type ConflictCode =
+  | "DETAILS_DISABLED"
   | "TERMS_REQUIRED"
   | "FUTURE_BASE"
   | "STALE"
@@ -393,8 +444,21 @@ export function nextEditRevisions(stamps: BoardStamps, revision: number, inverse
   return result;
 }
 
-function editableContent({ label, explanation, evidence }: Node["content"]) {
-  return { label, explanation, evidence };
+function editableContent({ label, explanation, details, evidence }: Node["content"]) {
+  return { label, explanation, ...(details && { details }), evidence };
+}
+
+function patchContent(
+  { details: previous, ...current }: Node["content"],
+  { details = previous, ...fields }: z.infer<typeof patch> = {},
+) {
+  return { ...current, ...fields, ...(details && { details }) };
+}
+
+// Edit inverses (including legacy ones) contain the entire previous editable
+// content. Absence restores absence, while the private cue stays independent.
+function restoreContent({ presenterNote }: Node["content"], previous: Node["content"]) {
+  return { ...editableContent(previous), ...(presenterNote && { presenterNote }) };
 }
 
 // The caller holds the Board lock. Content, position and size have independent clocks.
@@ -496,7 +560,7 @@ export function applyBoardBatch(
           op,
           item: { id, created: n.created, kind: n.kind, content: editableContent(n.content) },
         });
-        n.content = { ...n.content, ...action.content };
+        n.content = patchContent(n.content, action.content);
         n.kind = action.kind ?? n.kind;
         break;
       }
@@ -506,7 +570,7 @@ export function applyBoardBatch(
         if (action.from) e.from = requireTarget(nodes, action.from).id;
         if (action.to) e.to = requireTarget(nodes, action.to).id;
         e.kind = action.kind ?? e.kind;
-        e.content = { ...e.content, ...action.content };
+        e.content = patchContent(e.content, action.content);
         break;
       }
       case "removeNode": {
@@ -648,14 +712,14 @@ export function undoBoardChange(
       const i = nodes.findIndex((n) => n.id === id);
       const n = nodes[i];
       if (!n) stale(id);
-      nodes[i] = { ...n, kind: p.item.kind, content: { ...n.content, ...p.item.content } };
+      nodes[i] = { ...n, kind: p.item.kind, content: restoreContent(n.content, p.item.content) };
     } else if (p.op === "editEdge") {
       const i = edges.findIndex((e) => e.id === id);
       const e = edges[i];
       if (!e) stale(id);
       checkReference(p.item.from);
       checkReference(p.item.to);
-      edges[i] = { ...p.item, content: { ...e.content, ...p.item.content } };
+      edges[i] = { ...p.item, content: restoreContent(e.content, p.item.content) };
     } else if (p.op === "editFocusStep") {
       const i = focusSteps.findIndex((s) => s.id === id);
       if (i < 0) stale(id);

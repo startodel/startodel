@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { BOARD_REVIEW_POLICY, type BoardReviewBatch } from "@startodel/core";
+import { BOARD_REVIEW_POLICY, boardReviewIdentity, type BoardReviewBatch } from "@startodel/core";
 import { createDatabase, forUser, publicReader, type McpCredential } from "@startodel/db";
 import { oauthClients, oauthConnections, users } from "@startodel/db/schema";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 const url = process.env.DATABASE_URL_TEST;
 const secret = randomUUID();
@@ -134,6 +134,7 @@ describe.skipIf(!url)("private Board review receipts", () => {
     id = await mathBoard(boards);
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     try {
       await db.$client.query("delete from users where id=any($1)", [[owner, visitor]]);
     } finally {
@@ -168,6 +169,111 @@ describe.skipIf(!url)("private Board review receipts", () => {
         [owner, id],
       )
     ).rows;
+
+  test("readers protect details across ordinary edits, removal, undo and publication between releases", async () => {
+    const agent = boards.forCredential(credential);
+    const details = [{ type: "code", text: "  literal" }];
+    const add = batch(3, {
+      op: "addNode",
+      id: "example",
+      kind: "step",
+      content: {
+        label: "Example",
+        explanation: "Try it",
+        details,
+        evidence: { kind: "editorial" },
+      },
+    });
+    const disabled = { code: "DETAILS_DISABLED", field: "content.details" };
+    const undo = (targetRevision: number) => ({ op: "undo", targetRevision });
+    const remove = { op: "removeNode", id: "example" };
+    const last = async () => (await agent.read(id))!.document.nodes.at(-1)!.content;
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    expect(await agent.apply(id, add)).toMatchObject({ revision: 4 });
+    const review = (await boards.publications(id))!.preview!.review;
+    const publish = () => boards.publish(id, { review, confirm: true, acceptTerms: true });
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    expect(await agent.apply(id, add)).toMatchObject({ replayed: true, revision: 4 });
+    await expect(agent.apply(id, { ...add, ops: [remove] })).rejects.toThrow("REQUEST_REUSED");
+    await expect(apply(4, undo(4))).rejects.toMatchObject(disabled);
+    await expect(apply(4, remove)).rejects.toMatchObject(disabled);
+    await expect(publish()).rejects.toMatchObject(disabled);
+    expect(await boards.publications(id)).toMatchObject({ items: [], accepted: false });
+    expect((await last()).details).toEqual(details);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    const issued = (await publish())!;
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    expect(await publish()).toEqual(issued);
+    expect(await apply(4, { op: "editNode", id: "example", content: { label: "Edited" } })).toEqual(
+      { revision: 5 },
+    );
+    expect(await last()).toMatchObject({ label: "Edited", details });
+    expect(await apply(5, undo(5))).toEqual({ revision: 6 });
+    expect(await last()).toMatchObject({ label: "Example", details });
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    await apply(6, remove);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    await expect(apply(7, undo(7))).rejects.toMatchObject(disabled);
+    expect((await boards.read(id))!.revision).toBe(7);
+    expect(
+      (await publicReader(db).boardVersion(issued.versionId))!.nodes.at(-1)!.content.details,
+    ).toEqual(details);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    expect(await apply(7, undo(7))).toEqual({ revision: 8 });
+    expect((await last()).details).toEqual(details);
+  });
+
+  test("rich edits preserve exact legacy and rich Lesson pins across replay, human edits, clear and undo", async () => {
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    const details = [{ type: "list", ordered: false, items: ["Draw two similar triangles."] }];
+    const beforeDetails = (await boards.publications(id))!.preview!;
+    const legacy = (await boards.publish(id, {
+      review: beforeDetails.review,
+      confirm: true,
+      acceptTerms: true,
+    }))!;
+    const edit = { op: "editEdge", id: "scale", content: { details } };
+    const rich = batch(3, edit);
+    const agent = boards.forCredential(credential);
+    await agent.apply(id, rich);
+    expect(await agent.apply(id, rich)).toMatchObject({ replayed: true, revision: 4 });
+    await expect(
+      agent.apply(id, { ...rich, ops: [{ ...edit, content: { details: null } }] }),
+    ).rejects.toThrow("REQUEST_REUSED");
+    const snapshot = (await boards.publications(id))!.preview!;
+    expect(snapshot.snapshot.edges[4]!.content.details).toEqual(details);
+    expect(snapshot.review).not.toEqual(beforeDetails.review);
+    expect(await publicReader(db).boardVersion(legacy.versionId)).toEqual(beforeDetails.snapshot);
+    expect(beforeDetails.snapshot.edges[4]!.content).not.toHaveProperty("details");
+    await reviews.record(id, await scale());
+    const { versionId } = (await boards.publish(id, { review: snapshot.review, confirm: true }))!;
+    const author = account(visitor);
+    const topic = await author.upsertTopic({ slug: "similarity", title: "Similarity" });
+    const blocks = [legacy.versionId, versionId].map((versionId, i) => ({
+      type: "board" as const,
+      id: "example" + i,
+      title: "Scale",
+      caption: "Compare",
+      versionId,
+    }));
+    const lesson = (await author.createLesson({ topicId: topic.id, title: "Compare", blocks }))!;
+    await apply(4, { ...edit, content: { label: "Scale" } });
+    const read = async () => (await agent.read(id))!.document.edges[4]!.content;
+    expect(await read()).toEqual({
+      label: "Scale",
+      explanation: edges[4][3],
+      details,
+      evidence: { kind: "instruction" },
+    });
+    await agent.apply(id, batch(5, { ...edit, content: { details: null } }));
+    expect(await read()).not.toHaveProperty("details");
+    expect((await state()).scale!.latest?.stale).toBe(true);
+    expect(await publicReader(db).boardVersion(versionId)).toEqual(snapshot.snapshot);
+    expect(await publicReader(db).boardVersion(legacy.versionId)).toEqual(beforeDetails.snapshot);
+    expect((await author.getLesson(lesson.id))!.blocks).toEqual(blocks);
+    await apply(6, { op: "undo", targetRevision: 6 });
+    expect((await read()).details).toEqual(details);
+  });
 
   test("reflow keeps review identities current through selective undo", async () => {
     await reviews.record(id, await scale());
@@ -436,23 +542,78 @@ describe.skipIf(!url)("private Board review receipts", () => {
     }
   });
 
+  test("a focus step on a full edge still fits the 64 KiB PostgreSQL review subject", async () => {
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    // All three claims carry 6 KiB of details. Maximize JSON escaping,
+    // multibyte citation text and the spaces PostgreSQL adds between items.
+    const key = (n: number) => ("item" + n).padEnd(40, "x");
+    const details = Array.from({ length: 8 }, () => ({
+      type: "list",
+      ordered: false,
+      items: Array(8).fill("a".repeat(87)),
+    }));
+    details[0]!.items[0] += "x".repeat(6144 - Buffer.byteLength(JSON.stringify(details)));
+    const label = "\u0001".repeat(64);
+    const content = {
+      label,
+      explanation: "\u0001".repeat(400),
+      details,
+      evidence: {
+        kind: "observation",
+        source: { ...web, url: "http://a/" + "字".repeat(2039), locator: "\u0001".repeat(160) },
+      },
+    };
+    const board = await boards.create({ name: "Full Board", requestId: randomUUID() });
+    const agent = boards.forCredential(credential);
+    await agent.apply(
+      board.id,
+      batch(
+        0,
+        { op: "addNode", id: key(0), kind: "question", content },
+        { op: "addNode", id: key(1), kind: "question", content },
+        { op: "addEdge", id: key(2), kind: "conditional", from: key(0), to: key(1), content },
+      ),
+    );
+    const steps = Array.from({ length: 32 }, (_, i) => ({
+      op: "addFocusStep",
+      id: key(i + 3),
+      targetId: key(2),
+      label,
+    }));
+    await agent.apply(board.id, batch(1, ...steps));
+    const step = (await reviews.read(board.id))!.items.at(-1)!;
+    expect(step.type).toBe("focusStep");
+    expect(
+      await reviews.record(board.id, {
+        requestId: randomUUID(),
+        findings: [
+          { id: step.id, token: step.token, assessment: "uncertain", reason: "Synthetic" },
+        ],
+      }),
+    ).toMatchObject({ revision: 2 });
+  });
+
   test("PostgreSQL enforces composite ownership, limits and append-only receipts until cascade", async () => {
     await reviews.record(id, await scale());
+    const [row] = await receipts();
     const copy = (user: string, subject: unknown, policy = BOARD_REVIEW_POLICY) =>
       db.$client.query(
         `insert into board_reviews(user_id,board_id,request_id,item_id,revision,agent,request_hash,policy,identity,subject,assessment,reason)
-       select $1,board_id,gen_random_uuid(),item_id,revision,agent,request_hash,$2,identity,$3,assessment,reason
+       select $1,board_id,gen_random_uuid(),item_id,revision,agent,request_hash,$2,$6,$3,assessment,reason
        from board_reviews where user_id=$4 and board_id=$5`,
-        [user, policy, subject, owner, id],
+        [user, policy, subject, owner, id, boardReviewIdentity(row.subject, policy)],
       );
-    const [row] = await receipts();
     await expect(copy(visitor, row.subject)).rejects.toMatchObject({ code: "23503" });
     await expect(copy(owner, { ...row.subject, label: "x".repeat(65536) })).rejects.toMatchObject({
       code: "23514",
     });
     await expect(copy(owner, {})).rejects.toMatchObject({ code: "23514" });
-    await copy(owner, row.subject, "board-claims/v0");
-    expect((await state()).scale!.latest).toMatchObject({ policy: "board-claims/v0", stale: true });
+    await copy(owner, row.subject, "board-claims/v1");
+    expect((await state()).scale!.latest).toMatchObject({
+      policy: "board-claims/v1",
+      stale: true,
+      sourceReading: "unattested",
+    });
     for (const statement of [
       "update board_reviews set assessment='revise'",
       "delete from board_reviews",

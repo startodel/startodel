@@ -13,9 +13,11 @@ import {
 } from "../app/ui-types/board-workspace";
 
 test("the Board projection keeps stable IDs and display data without Owner-only fields", () => {
+  const details = [{ type: "paragraph" as const, text: "Объяснение" }];
   const content = {
     label: "Original",
     explanation: "Текст",
+    details,
     presenterNote: "private",
     evidence: {
       kind: "instruction",
@@ -40,9 +42,14 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
   expect(JSON.stringify(scene)).not.toMatch(/private|presenterNote|source|changed|manual/);
   expect(scene.steps).toEqual([{ id: "one", label: "Step", targetId: "next" }]);
   expect(scene.nodes[0]?.position).toEqual({ x: -12, y: 14 });
+  expect(scene.nodes[0]?.content.details).toEqual(details);
+  const plain = structuredClone(scene);
+  for (const item of [...plain.nodes, ...plain.edges]) delete item.content.details;
+  expect(boardShapes(scene.nodes, scene.edges)).toEqual(boardShapes(plain.nodes, plain.edges));
   expect(scene.edges[0]?.content).toEqual({
     label: "Original",
     explanation: "Текст",
+    details,
     evidence: { kind: "instruction" },
   });
   const draft = elementDraft(scene, "edge", "next")!;

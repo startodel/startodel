@@ -1,4 +1,9 @@
-import { boardFootprint, type BoardSize } from "@startodel/core";
+import {
+  boardFootprint,
+  boardVisibleContent,
+  type BoardSize,
+  type BoardVisibleContent,
+} from "@startodel/core";
 export {
   boardCardSize,
   boardExpandedFootprint,
@@ -12,9 +17,7 @@ export type BoardPoint = { x: number; y: number };
 export type BoardCameraRequest =
   | { targetId: string; bottom: number; left: number; right: number }
   | { restore?: BoardPoint & { zoom: number } };
-export type BoardContent = {
-  label: string;
-  explanation: string;
+export type BoardContent = BoardVisibleContent & {
   evidence: { kind: "instruction" | "observation" | "editorial" };
 };
 export type BoardItem = {
@@ -32,8 +35,8 @@ export type BoardLink = {
   kind: "sequence" | "conditional" | "parallel" | "repair";
 };
 /** Explicit allowlist for Vue Flow data, including when the caller supplies a richer object. */
-export function displayContent({ label, explanation, evidence }: BoardContent): BoardContent {
-  return { label, explanation, evidence: { kind: evidence.kind } };
+export function displayContent(content: BoardContent): BoardContent {
+  return { ...boardVisibleContent(content), evidence: { kind: content.evidence.kind } };
 }
 
 export type BoardRoute = {

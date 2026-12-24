@@ -16,6 +16,9 @@ function boardOperationSignatures() {
     if (value.const !== undefined) return JSON.stringify(value.const);
     if (value.enum) return value.enum.map((v) => JSON.stringify(v)).join(" | ");
     if (value.oneOf) return value.oneOf.map(type).join(" | ");
+    if (value.anyOf) return value.anyOf.map(type).join(" | ");
+    if (value.type === "array") return "Array<" + type(value.items) + ">";
+    if (value.type === "null") return "null";
     if (value.type === "object") return fields(value);
     if (["string", "integer", "number", "boolean"].includes(value.type)) return value.type;
     throw new Error("Unrepresented Board field: " + JSON.stringify(value));
@@ -42,6 +45,7 @@ function boardOperationSignatures() {
     content.properties.evidence.oneOf.find((v) => v.properties.source).properties.source,
   );
   define("Evidence", content.properties.evidence);
+  define("Detail", content.properties.details.items);
   define("Content", content);
   define("ContentPatch", patch);
   lines.push("", ...variants.map((v) => v.properties.op.const + " " + fields(v, "op")));

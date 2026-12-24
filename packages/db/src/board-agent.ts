@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { BoardDocument } from "@startodel/core";
+import { boardVisibleContent, type BoardDocument } from "@startodel/core";
 import type { Connection, McpCredential } from "./index.ts";
 import { exchangedConnection } from "./oauth.ts";
 import { mcpTokens, oauthConnections } from "./schema.ts";
@@ -18,8 +18,8 @@ export async function lockCredential(tx: Connection, userId: string, credential:
   return row;
 }
 
-function explanation({ label, explanation, evidence }: BoardDocument["nodes"][number]["content"]) {
-  return { label, explanation, evidence: { kind: evidence.kind } };
+function explanation(content: BoardDocument["nodes"][number]["content"]) {
+  return { ...boardVisibleContent(content), evidence: { kind: content.evidence.kind } };
 }
 
 export function agentDocument({ v, nodes, edges, focusSteps }: BoardDocument) {

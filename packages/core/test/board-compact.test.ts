@@ -7,6 +7,7 @@ import {
   boardCoordinateLimit,
   boardReviewIdentity,
   boardReviewSubjects,
+  boardShapes,
   compactBoard,
   undoBoardChange,
 } from "@startodel/core";
@@ -80,6 +81,25 @@ test("a compact roadmap improves nominal fit and connection length without chang
   const portrait = compactBoard(roadmap, 3, { ...request, targetAspect: "9:16" });
   expect(portrait.result.estimatedBounds.after.width).toBeLessThan(width);
   check(portrait.document);
+});
+
+test("details change claims without changing native shapes or compact Fit", () => {
+  for (const plain of [roadmap, shortChain]) {
+    const rich = structuredClone(plain);
+    for (const item of [...rich.nodes, ...rich.edges]) {
+      item.content.details = [{ type: "code", text: "x".repeat(900) }];
+    }
+    expect(boardShapes(rich.nodes, rich.edges)).toEqual(boardShapes(plain.nodes, plain.edges));
+    const expected = compactBoard(plain, 3, request);
+    const { document, result, inverse } = compactBoard(rich, 3, request);
+    expect(result).toEqual(expected.result);
+    expect(inverse).toEqual(expected.inverse);
+    expect(identities(rich)).not.toEqual(identities(plain));
+    expect(identities(document)).toEqual(identities(rich));
+    if (result.status === "compacted") {
+      expect(identities(undoBoardChange(document, 4, 4, inverse))).toEqual(identities(rich));
+    }
+  }
 });
 
 test("short captions keep a better or effectively equal Fit despite smaller collision reserves", () => {

@@ -46,7 +46,7 @@ test("semantic identities exclude private cues, clocks and layout but include re
   const subjects = boardReviewSubjects(doc);
   expect(JSON.stringify(subjects)).not.toContain("private cue");
   for (const subject of subjects)
-    expect(boardReviewIdentity(subject)).not.toBe(boardReviewIdentity(subject, "board-claims/v2"));
+    expect(boardReviewIdentity(subject)).not.toBe(boardReviewIdentity(subject, "board-claims/v1"));
   expect(
     changed((d) => {
       Object.assign(d.nodes[0]!, { created: 7, size: { width: 400, height: 100 }, sizeChanged: 8 });
@@ -61,6 +61,9 @@ test("edges bind both claims, their IDs and exact evidence, and steps follow the
   for (const patch of [
     { label: "New" },
     { explanation: "New" },
+    { details: [{ type: "paragraph", text: "New" }] },
+    { details: [{ type: "list", ordered: false, items: ["New"] }] },
+    { details: [{ type: "code", language: "js", text: "const n = 2;" }] },
     { evidence: { kind: "editorial" } },
   ]) {
     expect(changed((d) => Object.assign(d.nodes[0]!.content, patch))).toEqual(["a", "e", "first"]);
