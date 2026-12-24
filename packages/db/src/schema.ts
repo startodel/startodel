@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
   BoardDocument,
+  BoardReviewBatch,
+  BoardReviewSubject,
   BoardSnapshot,
   BoardBatch,
   BoardAgentBatch,
@@ -40,6 +42,7 @@ import type {
 } from "@startodel/core";
 import {
   type AnyPgColumn,
+  bigint,
   check,
   date,
   foreignKey,
@@ -1680,6 +1683,46 @@ export const boardRetiredIds = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.boardId, t.itemId] }),
     parentKey(t.userId, t.boardId, boards),
+  ],
+);
+
+export const boardReviews = pgTable(
+  "board_reviews",
+  {
+    userId: owner(),
+    boardId: uuid("board_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    itemId: varchar("item_id", { length: 40 }).notNull(),
+    ordinal: bigint("ordinal", { mode: "bigint" }).generatedAlwaysAsIdentity(),
+    revision: integer("revision").notNull(),
+    agent: text("agent").notNull(),
+    requestHash: text("request_hash").notNull(),
+    policy: varchar("policy", { length: 64 }).notNull(),
+    identity: text("identity").notNull(),
+    subject: jsonb("subject").$type<BoardReviewSubject>().notNull(),
+    assessment: text("assessment")
+      .$type<BoardReviewBatch["findings"][number]["assessment"]>()
+      .notNull(),
+    reason: varchar("reason", { length: 400 }).notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.boardId, t.requestId, t.itemId] }),
+    parentKey(t.userId, t.boardId, boards),
+    index("board_reviews_latest").on(t.userId, t.boardId, t.itemId, t.ordinal.desc()),
+    check("board_reviews_revision", sql`${t.revision} > 0`),
+    check(
+      "board_reviews_hashes",
+      sql`${t.agent} ~ '^[0-9a-f]{64}$' and ${t.requestHash} ~ '^[0-9a-f]{64}$' and ${t.identity} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      "board_reviews_subject",
+      sql`(${t.subject}->>'id' = ${t.itemId} and ${t.subject}->>'type' in ('node', 'edge', 'focusStep')) is true and octet_length(${t.subject}::text) <= 65536`,
+    ),
+    check(
+      "board_reviews_finding",
+      sql`${t.assessment} in ('acceptable', 'revise', 'uncertain') and length(trim(${t.reason})) > 0 and length(trim(${t.policy})) > 0`,
+    ),
   ],
 );
 

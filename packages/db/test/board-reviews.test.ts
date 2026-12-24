@@ -1,0 +1,452 @@
+import { randomUUID } from "node:crypto";
+import { BOARD_REVIEW_POLICY, type BoardReviewBatch } from "@startodel/core";
+import { createDatabase, forUser, publicReader, type McpCredential } from "@startodel/db";
+import { oauthClients, oauthConnections, users } from "@startodel/db/schema";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+
+const url = process.env.DATABASE_URL_TEST;
+const secret = randomUUID();
+const web = { kind: "web", url: "https://future.invalid/private", date: "2099-12-01" };
+const git = {
+  kind: "git",
+  repository: "made/up",
+  path: "hidden.md",
+  commit: "a".repeat(40),
+  line: 42,
+};
+
+// Disposable reconstruction of the math route. Even a structurally valid citation can be invented.
+const nodes = [
+  ["counting", "Count objects"],
+  ["arithmetic", "Add and multiply"],
+  ["fractions", "Compare fractions and ratios"],
+  ["algebra", "Solve an equation"],
+  ["functions", "Relate an input to an output"],
+  ["geometry", "Describe shapes and compare lengths"],
+  ["data", "Summarize data and probability"],
+  ["proof", "Justify a claim"],
+  ["discrete", "Study graphs and counting"],
+  ["calculus", "Analyze change"],
+  ["linear", "Solve linear systems"],
+  ["model", "Build a mathematical model"],
+  ["check", "Check the model against observations"],
+] as const;
+const edges = [
+  ["operations", "counting", "arithmetic", "Combine counted groups."],
+  ["parts", "arithmetic", "fractions", "Divide a whole into equal parts."],
+  ["unknown", "arithmetic", "algebra", "Represent an unknown."],
+  ["depends", "algebra", "functions", "Express a dependence."],
+  ["scale", "fractions", "geometry", "Ratios help with scale and similarity."],
+  ["frequency", "fractions", "data", "Express relative frequency."],
+  ["reason", "geometry", "proof", "Justify a construction."],
+  ["count", "proof", "discrete", "Use a proof to justify a counting rule."],
+  ["rate", "functions", "calculus", "Compare rates of change."],
+  ["system", "algebra", "linear", "Solve simultaneous linear equations."],
+  ["fee", "functions", "model", "A fixed fee plus unit cost times quantity already models cost."],
+  ["variables", "linear", "model", "Use linear algebra whenever there are multiple variables."],
+  ["continuous", "calculus", "model", "Model a changing rate."],
+  ["estimate", "data", "model", "Estimate a parameter."],
+  ["network", "discrete", "model", "Represent a network."],
+  ["validate", "model", "check", "Check predictions."],
+] as const;
+const batch = (baseRevision: number, ...ops: unknown[]) => ({
+  requestId: randomUUID(),
+  baseRevision,
+  ops,
+});
+
+type Boards = ReturnType<typeof forUser>["boards"];
+async function mathBoard(boards: Boards) {
+  const { id } = await boards.create({ requestId: randomUUID(), name: "Math" });
+  await boards.apply(
+    id,
+    batch(
+      0,
+      ...nodes.map(([id, label], i) => ({
+        op: "addNode",
+        id,
+        kind: "step",
+        x: i * 320,
+        y: 0,
+        content: {
+          label,
+          explanation: label,
+          presenterNote: "secret cue",
+          evidence:
+            id === "geometry" ? { kind: "observation", source: git } : { kind: "editorial" },
+        },
+      })),
+    ),
+    "session",
+  );
+  await boards.apply(
+    id,
+    batch(
+      1,
+      ...edges.map(([id, from, to, explanation]) => ({
+        op: "addEdge",
+        id,
+        kind: "conditional",
+        from,
+        to,
+        content: {
+          label: id,
+          explanation,
+          evidence: id === "scale" ? { kind: "instruction", source: web } : { kind: "editorial" },
+        },
+      })),
+    ),
+    "session",
+  );
+  await boards.apply(
+    id,
+    batch(
+      2,
+      ...nodes.map(([target, label]) => ({
+        op: "addFocusStep",
+        id: "show-" + target,
+        label,
+        targetId: target === "geometry" ? "scale" : target,
+      })),
+    ),
+    "session",
+  );
+  return id;
+}
+
+describe.skipIf(!url)("private Board review receipts", () => {
+  let db: ReturnType<typeof createDatabase>;
+  let owner: string, visitor: string, id: string;
+  let boards: Boards, credential: McpCredential;
+  let reviews: ReturnType<Boards["reviewsForCredential"]>;
+  const account = (user: string, key = secret) => forUser(db, user, undefined, undefined, key);
+  beforeEach(async () => {
+    db = createDatabase(url!);
+    const rows = await db
+      .insert(users)
+      .values(["owner", "visitor"].map((login) => ({ login, handle: randomUUID() })))
+      .returning();
+    owner = rows[0]!.id;
+    visitor = rows[1]!.id;
+    boards = account(owner).boards;
+    credential = { kind: "token", id: (await account(owner).mcpTokens.create("Reviewer")).id };
+    reviews = boards.reviewsForCredential(credential);
+    id = await mathBoard(boards);
+  });
+  afterEach(async () => {
+    try {
+      await db.$client.query("delete from users where id=any($1)", [[owner, visitor]]);
+    } finally {
+      await db.$client.end();
+    }
+  });
+
+  async function state() {
+    const { items } = (await reviews.read(id))!;
+    return Object.fromEntries(items.map((item) => [item.id, item]));
+  }
+  type Finding = BoardReviewBatch["findings"][number];
+  async function request(...entries: [string, Finding["assessment"], string][]) {
+    const items = await state();
+    return {
+      requestId: randomUUID(),
+      findings: entries.map(([id, assessment, reason]) => ({
+        id,
+        token: items[id]!.token,
+        assessment,
+        reason,
+      })),
+    };
+  }
+  const scale = () => request(["scale", "acceptable", "A recommendation for similarity only."]);
+  const apply = (revision: number, ...ops: unknown[]) =>
+    boards.apply(id, batch(revision, ...ops), "session");
+  const receipts = async () =>
+    (
+      await db.$client.query(
+        "select * from board_reviews where user_id=$1 and board_id=$2 order by ordinal",
+        [owner, id],
+      )
+    ).rows;
+
+  test("the reviewer supplies the judgments, including uncertainty, without any source attestation", async () => {
+    const before = await boards.read(id);
+    const history = await boards.history(id);
+    const preview = (await boards.publications(id))!.preview!;
+    expect((await reviews.read(id))?.items).toHaveLength(42);
+    expect((await state()).geometry!.latest).toBeNull();
+    const report = await request(
+      ["scale", "acceptable", "This is a recommendation for scale and similarity."],
+      ["geometry", "uncertain", "Cannot establish the claimed citation."],
+      ["fee", "acceptable", "Fixed fee + unit cost × quantity is already a model."],
+      ["variables", "revise", "Multiple variables alone do not imply a linear system."],
+      ["show-geometry", "acceptable", "Visit the example after ratios."],
+    );
+    await reviews.record(id, report);
+    const items = await state();
+    for (const { id, assessment } of report.findings)
+      expect(items[id]!.latest).toEqual({
+        policy: BOARD_REVIEW_POLICY,
+        revision: 3,
+        stale: false,
+        agentAssessment: assessment,
+        sourceReading: "unattested",
+      });
+    expect(await boards.read(id)).toEqual(before);
+    expect(await boards.history(id)).toEqual(history);
+    expect((await boards.publications(id))!.preview).toEqual(preview);
+    const stored = await receipts();
+    expect(stored[0].subject).toMatchObject({
+      evidence: { source: web },
+      to: { evidence: { source: git } },
+    });
+    expect(JSON.stringify(stored)).not.toContain("secret cue");
+    expect(JSON.stringify(stored)).not.toContain(credential.id);
+    expect(
+      JSON.stringify([items, history, await boards.forCredential(credential).read(id), preview]),
+    ).not.toMatch(/secret cue|hidden.md|future.invalid|Cannot establish|presenterNote/);
+
+    const { versionId } = (await boards.publish(id, {
+      review: preview.review,
+      confirm: true,
+      acceptTerms: true,
+    }))!;
+    const author = account(visitor);
+    const topic = await author.upsertTopic({ slug: "math", title: "Math" });
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Route",
+      blocks: [{ type: "board", id: "route", title: "Math", caption: "Explore", versionId }],
+    }))!;
+    expect(await reviews.read(versionId)).toBeUndefined();
+    await apply(
+      3,
+      { op: "editEdge", id: "scale", content: { explanation: "All geometry requires fractions." } },
+      {
+        op: "editEdge",
+        id: "variables",
+        content: { explanation: "Use linear algebra for a linear system." },
+      },
+    );
+    expect((await state()).scale!.latest?.stale).toBe(true);
+    await reviews.record(
+      id,
+      await request(
+        ["scale", "revise", "Recognizing a triangle does not require fractions."],
+        ["variables", "acceptable", "The recommendation now specifies a linear system."],
+      ),
+    );
+    const changed = await state();
+    expect(changed.scale!.latest).toMatchObject({ agentAssessment: "revise", stale: false });
+    expect(changed.variables!.latest).toMatchObject({
+      agentAssessment: "acceptable",
+      stale: false,
+    });
+    expect(changed["show-geometry"]!.latest?.stale).toBe(true);
+    expect(changed.fee!.latest?.stale).toBe(false);
+    expect(await publicReader(db).boardVersion(versionId)).toEqual(preview.snapshot);
+    expect(await author.getLesson(lesson.id)).toMatchObject({ revision: 1, blocks: lesson.blocks });
+    expect(JSON.stringify([preview.snapshot, lesson.blocks])).not.toMatch(
+      /agentAssessment|board-claims|secret cue|future.invalid|hidden.md|Cannot establish/,
+    );
+    await apply(4, { op: "undo", targetRevision: 4 });
+    // The latest critique is now stale. Do not silently resurrect the earlier endorsement.
+    expect((await state()).scale!.latest).toMatchObject({ agentAssessment: "revise", stale: true });
+  });
+
+  test("a drag keeps reviews valid while a destination edit, reconnect, source or order change stales them", async () => {
+    const report = await request(
+      ["scale", "acceptable", "Only for scale."],
+      ["show-geometry", "acceptable", "Focus the example."],
+      ["geometry", "uncertain", "Citation not read."],
+      ["show-model", "acceptable", "Introduce a model."],
+    );
+    await reviews.record(id, report);
+    const initial = await state();
+    await apply(3, { op: "moveNode", id: "geometry", x: 42, y: 17 });
+    expect(await state()).toEqual(initial);
+    const again = { ...report, requestId: randomUUID() };
+    expect(await reviews.record(id, again)).toMatchObject({ revision: 4, replayed: false });
+    const old = await request(
+      ["fee", "acceptable", "A simple model."],
+      ["scale", "acceptable", "Only for scale."],
+    );
+    await apply(4, { op: "editNode", id: "geometry", content: { label: "Construct a triangle" } });
+    for (const item of ["scale", "geometry", "show-geometry"])
+      expect((await state())[item]!.latest?.stale).toBe(true);
+    await expect(reviews.record(id, old)).rejects.toMatchObject({ code: "STALE", field: "scale" });
+    expect((await state()).fee!.latest).toBeNull();
+    expect(await reviews.record(id, report)).toMatchObject({ revision: 3, replayed: true });
+    const updated = await scale();
+    await reviews.record(id, updated);
+    // An ordinary edge edit can commit from a base predating the destination edit.
+    await boards
+      .forCredential(credential)
+      .apply(id, batch(4, { op: "editEdge", id: "scale", to: "proof" }));
+    expect((await state()).scale!.latest?.stale).toBe(true);
+    await expect(reviews.record(id, { ...updated, requestId: randomUUID() })).rejects.toThrow(
+      "STALE",
+    );
+    const fresh = await request(
+      ["scale", "revise", "Now targets proof."],
+      ["show-geometry", "revise", "Wrong target."],
+    );
+    await reviews.record(id, fresh);
+    await apply(6, { op: "editFocusStep", id: "show-geometry", index: 0 });
+    const reordered = await state();
+    expect(reordered["show-geometry"]!.latest?.stale).toBe(true);
+    expect(reordered["show-model"]!.latest?.stale).toBe(true);
+    expect(reordered.scale!.latest?.stale).toBe(false);
+    await apply(7, {
+      op: "editEdge",
+      id: "scale",
+      content: { evidence: { kind: "instruction", source: { ...web, locator: "p.4" } } },
+    });
+    expect((await state()).scale!.latest?.stale).toBe(true);
+    expect(
+      (await receipts()).find(
+        (row) => row.request_id === fresh.requestId && row.item_id === "scale",
+      ).subject.evidence.source,
+    ).toEqual(web);
+    await apply(
+      8,
+      { op: "removeFocusStep", id: "show-geometry" },
+      { op: "removeEdge", id: "scale" },
+    );
+    expect((await state()).scale).toBeUndefined();
+    await expect(reviews.record(id, { ...fresh, requestId: randomUUID() })).rejects.toThrow(
+      "STALE",
+    );
+  });
+
+  test("an assessment racing a destination edit can only be rejected or become stale", async () => {
+    const input = await scale();
+    const [review, edit] = await Promise.allSettled([
+      reviews.record(id, input),
+      apply(3, {
+        op: "editNode",
+        id: "geometry",
+        content: { evidence: { kind: "observation", source: { ...git, line: 43 } } },
+      }),
+    ]);
+    expect(edit).toMatchObject({ status: "fulfilled", value: { revision: 4 } });
+    if (review.status === "fulfilled") {
+      expect(review.value).toMatchObject({ revision: 3 });
+      expect((await state()).scale!.latest?.stale).toBe(true);
+      expect((await receipts())[0].subject.to.evidence.source).toEqual(git);
+    } else {
+      expect(review.reason).toMatchObject({ code: "STALE", field: "scale" });
+      expect(await receipts()).toEqual([]);
+    }
+  });
+
+  test("concurrent retries, foreign access, actor binding, rotation and Token revocation", async () => {
+    const input = await scale();
+    const results = await Promise.all([reviews.record(id, input), reviews.record(id, input)]);
+    expect(results.map((r) => r?.replayed)).toEqual(expect.arrayContaining([false, true]));
+    expect(await receipts()).toHaveLength(1);
+    const sibling = boards.reviewsForCredential({
+      kind: "token",
+      id: (await account(owner).mcpTokens.create("Other")).id,
+    });
+    await expect(sibling.record(id, input)).rejects.toThrow("REQUEST_REUSED");
+    await expect(sibling.record(id, { ...input, requestId: randomUUID() })).rejects.toThrow(
+      "STALE",
+    );
+    await expect(
+      reviews.record(id, { ...input, findings: [{ ...input.findings[0], reason: "Different" }] }),
+    ).rejects.toThrow("REQUEST_REUSED");
+    const other = await mathBoard(boards);
+    await expect(reviews.record(other, input)).rejects.toThrow("STALE");
+    const foreign = {
+      kind: "token" as const,
+      id: (await account(visitor).mcpTokens.create("Visitor")).id,
+    };
+    for (const wrong of [
+      boards.reviewsForCredential(foreign),
+      account(visitor).boards.reviewsForCredential(foreign),
+    ]) {
+      expect(await wrong.read(id)).toBeUndefined();
+      expect(await wrong.record(id, input)).toBeUndefined();
+    }
+    const rotated = account(owner, randomUUID()).boards.reviewsForCredential(credential);
+    expect((await rotated.read(id))!.items.find((x) => x.id === "scale")!.latest?.stale).toBe(
+      false,
+    );
+    await expect(rotated.record(id, { ...input, requestId: randomUUID() })).rejects.toThrow(
+      "STALE",
+    );
+    await account(owner).mcpTokens.revoke(credential.id);
+    expect(await reviews.read(id)).toBeUndefined();
+    expect(await reviews.record(id, input)).toBeUndefined();
+    expect(await reviews.record(id, { ...input, requestId: randomUUID() })).toBeUndefined();
+    expect(await receipts()).toHaveLength(1);
+  });
+
+  test("the existing Connection must be exchanged, active and still owned on read and retry", async () => {
+    const redirectUri = "https://example.test/return";
+    const [client] = await db
+      .insert(oauthClients)
+      .values({ redirectUris: [redirectUri], authMethod: "none" })
+      .returning();
+    const [grant] = await db
+      .insert(oauthConnections)
+      .values({
+        userId: owner,
+        clientId: client!.id,
+        redirectUri,
+        resource: "https://example.test/mcp",
+        challenge: randomUUID(),
+        codeHash: randomUUID(),
+      })
+      .returning();
+    reviews = boards.reviewsForCredential({ kind: "oauth", id: grant!.id });
+    try {
+      expect(await reviews.read(id)).toBeUndefined();
+      await db.$client.query(
+        "update oauth_connections set exchanged_at=now() where user_id=$1 and id=$2",
+        [owner, grant!.id],
+      );
+      const input = await scale();
+      expect(await reviews.record(id, input)).toMatchObject({ revision: 3, replayed: false });
+      await account(owner).connections.revoke(grant!.id);
+      expect(await reviews.read(id)).toBeUndefined();
+      expect(await reviews.record(id, input)).toBeUndefined();
+    } finally {
+      await db.$client.query("delete from oauth_connections where user_id=$1 and id=$2", [
+        owner,
+        grant!.id,
+      ]);
+      await db.$client.query("delete from oauth_clients where id=$1", [client!.id]);
+    }
+  });
+
+  test("PostgreSQL enforces composite ownership, limits and append-only receipts until cascade", async () => {
+    await reviews.record(id, await scale());
+    const copy = (user: string, subject: unknown, policy = BOARD_REVIEW_POLICY) =>
+      db.$client.query(
+        `insert into board_reviews(user_id,board_id,request_id,item_id,revision,agent,request_hash,policy,identity,subject,assessment,reason)
+       select $1,board_id,gen_random_uuid(),item_id,revision,agent,request_hash,$2,identity,$3,assessment,reason
+       from board_reviews where user_id=$4 and board_id=$5`,
+        [user, policy, subject, owner, id],
+      );
+    const [row] = await receipts();
+    await expect(copy(visitor, row.subject)).rejects.toMatchObject({ code: "23503" });
+    await expect(copy(owner, { ...row.subject, label: "x".repeat(65536) })).rejects.toMatchObject({
+      code: "23514",
+    });
+    await expect(copy(owner, {})).rejects.toMatchObject({ code: "23514" });
+    await copy(owner, row.subject, "board-claims/v0");
+    expect((await state()).scale!.latest).toMatchObject({ policy: "board-claims/v0", stale: true });
+    for (const statement of [
+      "update board_reviews set assessment='revise'",
+      "delete from board_reviews",
+    ])
+      await expect(
+        db.$client.query(statement + " where user_id=$1 and board_id=$2", [owner, id]),
+      ).rejects.toMatchObject({ code: "23514" });
+    expect(await receipts()).toHaveLength(2);
+    await db.$client.query("delete from users where id=$1", [owner]);
+    expect(await receipts()).toEqual([]);
+  });
+});

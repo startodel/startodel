@@ -12,6 +12,7 @@ import type { ReviewSchedule, Verdict } from "./review.ts";
 export * from "./content.ts";
 export * from "./answer.ts";
 export * from "./board.ts";
+export * from "./board-review.ts";
 export * from "./board-placement.ts";
 export * from "./content-audit.ts";
 export * from "./review.ts";

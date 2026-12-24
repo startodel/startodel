@@ -56,10 +56,10 @@ export function forUser(
   userId: string,
   timeZone = DEFAULT_TIME_ZONE,
   orderSeed?: (exerciseId: string) => string,
-  exerciseAuditSecret?: string,
+  appSecret?: string,
 ) {
   const zone = resolveTimeZone(timeZone);
-  const auditHash = exerciseAuditHasher(exerciseAuditSecret);
+  const auditHash = exerciseAuditHasher(appSecret);
   const ownProfile = eq(profiles.userId, userId);
   const ownTracks = eq(tracks.userId, userId);
   const ownTrack = (id: string) => and(ownTracks, eq(tracks.id, id));
@@ -92,7 +92,7 @@ export function forUser(
   const lessons = lessonsForUser(db, userId);
   const mastery = masteryForUser(db, userId, zone);
   return {
-    boards: boardsForOwner(db, userId),
+    boards: boardsForOwner(db, userId, appSecret),
     listTrackProbes: (input: TrackProbes) => listTrackProbes(db, userId, input),
     ...probesForOwner(db, userId),
     ...evidenceForOwner(db, userId),
