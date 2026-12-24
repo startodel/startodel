@@ -1,5 +1,5 @@
+import { publishedVersions } from "./board-publications.ts";
 import {
-  BoardSnapshot,
   lessonEffort,
   publicLessonBlock,
   applyTermTranslation,
@@ -14,7 +14,7 @@ import {
   type PublicTopic,
   type PublicTrack,
 } from "@startodel/core";
-import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import { readableTrack } from "./enrollment.ts";
@@ -22,7 +22,6 @@ import { activityHeatmap, learningProgress } from "./public-activity.ts";
 import { publicLinkTargets, type PublicLinkResource } from "./public-links.ts";
 import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
 import {
-  boardPublications,
   profiles,
   users,
   tracks,
@@ -346,16 +345,7 @@ export function publicReader(db: Connection) {
   return {
     ...sharedTrackReader(db),
     async boardVersion(versionId: string) {
-      const [row] = await db
-        .select({ snapshot: boardPublications.snapshot })
-        .from(boardPublications)
-        .where(
-          and(eq(boardPublications.versionId, versionId), isNull(boardPublications.revokedAt)),
-        );
-      if (!row) return;
-      // Fail closed on unknown schema versions or unexpected fields, including nested fields.
-      const parsed = BoardSnapshot.safeParse(row.snapshot);
-      if (parsed.success) return parsed.data;
+      for await (const { snapshot } of publishedVersions(db, [versionId])) return snapshot;
     },
     linkTargets(ref: PublicLinkResource, locale?: "en" | "ru") {
       return db.transaction((tx) => publicLinkTargets(tx, ref, locale), publicSnapshot);

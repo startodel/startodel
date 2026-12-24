@@ -1,3 +1,4 @@
+import { validateBoardPins } from "./board-publications.ts";
 import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
 import { loadLessonPreview } from "./lesson-preview.ts";
@@ -754,6 +755,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     original: typeof lessons.$inferSelect,
     pair?: ReturnType<typeof preparePair> & { previousHash: string },
   ) {
+    await validateBoardPins(tx, stored.blocks, original.blocks);
     const changed = questionsAtRisk(original.id, original.blocks, stored.blocks);
     const counts = await countQuestionAnswers(tx, userId, changed);
     const warnings = counts.map(
@@ -855,6 +857,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             revision: input.revision ?? 1,
           })
           .returning();
+        if (created) await validateBoardPins(tx, created.blocks);
         if (created && order) {
           order.splice(position, 0, created.id);
           await writeLessonPositions(tx, userId, order);

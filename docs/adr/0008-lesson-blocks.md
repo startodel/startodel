@@ -4,6 +4,8 @@
 
 Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks. [ADR 0024](0024-lesson-block-edits.md) assigns a missing Block id and adds Block-level writes. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) moves prediction and trace into runnable Code Blocks and [ADR 0055](0055-optional-exercise-practice.md) adds Exercise v2, makes Exercises optional per Topic and retires `requiredForPracticeCompletion`. [ADR 0056](0056-track-exercises.md) and [#423](https://github.com/startodel/startodel/issues/423) retire the Lesson Exercise Block and the warning `exercise_solution_without_code`.
 
+[Board Blocks](0073-board-publications.md#lesson-blocks) pin published Board versions.
+
 ## Context
 
 A Lesson can interleave prose, examples, external resources and practice. Recording an attempt requires a reference that survives reordering.

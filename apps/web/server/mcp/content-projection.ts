@@ -29,6 +29,8 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
         : block;
     case "diagram":
       return exclude.includes("code") ? { ...block, source: undefined } : block;
+    case "board":
+      return exclude.includes("links") ? { ...block, versionId: undefined } : block;
     case "link":
     case "video":
       return exclude.includes("links") ? { ...block, url: undefined } : block;
@@ -86,6 +88,9 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       if (!annotated) parts.push(block.explanation);
       break;
     }
+    case "board":
+      parts.push(block.caption, block.versionId && "/b/" + block.versionId);
+      break;
     case "diagram":
       parts.push(fenced(block.source, "mermaid"), block.caption);
       break;

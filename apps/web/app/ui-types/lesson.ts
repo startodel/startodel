@@ -7,6 +7,7 @@ export type BlockKind =
   | Pick<Extract<PublicBlock, { type: "callout" }>, "type" | "variant">;
 
 export function blockIcon(block: BlockKind) {
+  if (block.type === "board") return "diagram";
   if (block.type === "comparison") return "diff";
   return block.type === "callout" ? block.variant : block.type;
 }

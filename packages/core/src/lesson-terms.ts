@@ -179,6 +179,7 @@ const fields = new Map([
   ["link", "note"],
   ["video", "note"],
   ["diagram", "caption"],
+  ["board", "caption"],
 ]);
 
 /** True when a Term name or alias occurs in text with the glossary word-boundary rules. */

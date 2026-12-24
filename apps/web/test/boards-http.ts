@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "vite-plus/test";
+import en from "../i18n/locales/en.json";
+import { expect, onTestFinished, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
 
 export function boardHttpTests(
@@ -575,5 +576,223 @@ export function boardHttpTests(
     expect((await get(publicApi + v1)).status).toBe(404);
     expect((await (await get(publicApi + v2)).json()).name).toBe(draft);
     expect((await (await get(path, cookie)).json()).revision).toBe(3);
+  }, 30000);
+
+  test("an Event Loop Lesson keeps the runtime check when its optional Board is revoked", async () => {
+    const { cookie, origin, post } = await session("board-owner");
+    const author = await session("lesson-board-author");
+    const learner = await session("lesson-board-reader");
+    const get = (path: string, session = "") =>
+      fetch(origin + path, { headers: { cookie: session } });
+    async function mcp(viewer: typeof author) {
+      const { token } = await (
+        await viewer.post("/api/mcp-tokens", { name: "Lesson Boards" })
+      ).json();
+      const headers = { authorization: "Bearer " + token };
+      return async (name: string, args: object, failure = false) => {
+        const { result } = await (
+          await rpc("tools/call", { name, arguments: args }, headers)
+        ).json();
+        expect(result.isError ?? false, name + " " + result.content[0].text).toBe(failure);
+        return result.structuredContent ?? { error: result.content[0].text };
+      };
+    }
+    const call = await mcp(author);
+    const read = await mcp(learner);
+    expect((await call("read_guide", { name: "lessons-and-blocks" })).body).toContain(
+      "board_version_unavailable",
+    );
+    const { id: draft } = await (
+      await post(root, { name: "Node setup v1", requestId: randomUUID() })
+    ).json();
+    const path = root + "/" + draft;
+    const publish = async () => {
+      const { preview } = await (await get(path + "/publications", cookie)).json();
+      const result = await post(path + "/publish", {
+        review: preview.review,
+        confirm: true,
+        acceptTerms: true,
+      });
+      expect(result.status).toBe(200);
+      return (await result.json()).versionId as string;
+    };
+    await post(
+      path + "/changes",
+      batch(0, [node("installer", 0), node("terminal", 330), edge("installer", "terminal")]),
+    );
+    const v1 = await publish();
+    const { id: trackId, slug } = await call("create_track", {
+      title: "Runtime",
+      slug: "runtime-" + randomUUID(),
+      language: "en",
+      audience: "New to Node.js",
+    });
+    await call("upsert_topics", { topics: [{ slug: "timers", title: "Timers", language: "en" }] });
+    await call("attach_topics_to_track", { trackId, slugs: ["timers"] });
+    const action = {
+      type: "theory",
+      id: "runtime",
+      markdown:
+        "Use the provided sandbox, or run `node --version` in the same terminal as the example and check that it reports the Node.js version you chose.",
+    };
+    const board = {
+      type: "board",
+      id: "install",
+      versionId: v1,
+      title: "Installing Node.js",
+      caption:
+        "Follow the installer for your system. Reopen the terminal so it picks up the new path.",
+    };
+    const lesson = { topic: "timers", title: "Event Loop", blocks: [action] };
+    expect(
+      (await call("create_lesson", { ...lesson, blocks: [{ ...board, versionId: draft }] }, true))
+        .error,
+    ).toMatch(/versionId/);
+    const { id } = await call("create_lesson", lesson);
+    const insert = { id, afterBlockId: action.id, block: board };
+    await call(
+      "insert_lesson_block",
+      { ...insert, dryRun: true, block: { ...board, versionId: randomUUID() } },
+      true,
+    );
+    expect((await call("get_lesson", { id })).blocks).toEqual([action]);
+    expect((await call("insert_lesson_block", insert)).blocks).toEqual([action, board]);
+    const api = "/api/public/catalog/tracks/" + slug + "/lessons/" + id;
+    expect((await get(api)).status).toBe(404);
+    expect((await get("/api/lessons/" + id, learner.cookie)).status).toBe(404);
+    expect((await get(path + "/publications", author.cookie)).status).toBe(404);
+    expect((await author.post(path + "/revoke", { versionId: v1 })).status).toBe(404);
+    const translated = {
+      ...board,
+      title: "Установка Node.js",
+      caption: "После установки откройте терминал заново, чтобы обновить путь.",
+    };
+    await call("update_lesson", {
+      id,
+      language: "ru",
+      title: "Цикл событий",
+      blocks: [
+        {
+          ...action,
+          markdown:
+            "Используйте песочницу или проверьте версию Node.js командой `node --version` в том же терминале.",
+        },
+        translated,
+      ],
+    });
+    const content = async (options = {}) =>
+      (await call("get_track_content", { trackId, blockTypes: ["board"], ...options })).topics[0]
+        .lessons[0];
+    const original = await content();
+    expect(original.blocks).toMatchObject([
+      { ...board, hash: expect.any(String), audit: "unchecked" },
+    ]);
+    expect((await content({ format: "markdown" })).markdown).toContain("/b/" + v1);
+    for (const format of ["json", "markdown"])
+      expect(JSON.stringify(await content({ format, exclude: ["links"] }))).not.toContain(v1);
+    const review = async () =>
+      (
+        await call("get_lesson_review_view", {
+          trackId,
+          lessonId: id,
+          blockId: board.id,
+          side: "after",
+        })
+      ).learner;
+    const inline = await review();
+    expect(inline.lessons[0].blocks[1].fields).toEqual({
+      title: board.title,
+      caption: board.caption,
+    });
+    expect(JSON.stringify(inline)).not.toContain(v1);
+    expect(JSON.stringify(inline)).not.toContain("Node setup");
+    const shared = await fetch(origin + "/api/tracks/" + trackId + "/visibility", {
+      method: "PATCH",
+      headers: { cookie: author.cookie, "content-type": "application/json" },
+      body: JSON.stringify({ visibility: "public", acceptTerms: true }),
+    });
+    expect(shared.status).toBe(200);
+    const { handle } = await (await get("/api/me", author.cookie)).json();
+    expect((await learner.post("/api/tracks/enroll", { login: handle, slug })).status).toBe(201);
+    await read("mark_lesson_read", { id });
+    const sessionLesson = async () => (await get("/api/lessons/" + id, learner.cookie)).json();
+    const { readAt } = await sessionLesson();
+    expect(readAt).toBeTruthy();
+    await post(path + "/changes", batch(1, [{ op: "renameBoard", name: "Node setup v2" }]));
+    const v2 = await publish();
+    expect(v2).not.toBe(v1);
+    expect((await (await get(api)).json()).blocks).toEqual([action, board]);
+    expect((await sessionLesson()).lesson.blocks).toEqual([action, board]);
+    expect((await (await get("/api/public/boards/" + v1)).json()).name).toBe("Node setup v1");
+    const browser = chromePath()
+      ? await chromium.launch({ executablePath: chromePath() })
+      : undefined;
+    onTestFinished(async () => {
+      await browser?.close();
+    });
+    const page = await browser?.newPage({ viewport: { width: 390, height: 844 } });
+    const privateReads: string[] = [];
+    async function checkFeed(versionId?: string) {
+      if (!page) return;
+      page.setDefaultTimeout(10000);
+      const response = await page.goto(origin + "/t/" + slug + "/lessons/" + id);
+      expect(response?.headers()["cache-control"]).toBe("private, no-store");
+      const block = page.locator("#lesson-block-install");
+      await block.scrollIntoViewIfNeeded();
+      const link = block.getByRole("link");
+      if (versionId) {
+        expect(await link.getAttribute("href")).toBe("/b/" + versionId);
+      } else {
+        await block.getByText(en.lessonBoard.unavailable).waitFor();
+        expect(await link.count()).toBe(0);
+      }
+      expect(await block.innerText()).toContain(board.caption);
+      expect(await page.locator("#lesson-block-runtime").innerText()).toContain("node --version");
+      expect(await page.content()).not.toMatch(/Private note for|Node setup v/);
+      expect(privateReads).toEqual([]);
+    }
+    page?.on("request", (request) => {
+      if (
+        request.resourceType() === "eventsource" ||
+        request.url().startsWith(origin + "/api/boards")
+      )
+        privateReads.push(request.url());
+    });
+    await checkFeed(v1);
+    const replace = { id, ops: [{ op: "patch", blockId: board.id, set: { versionId: v2 } }] };
+    await read("edit_lesson_blocks", replace, true);
+    await call("edit_lesson_blocks", { ...replace, language: "ru" }, true);
+    expect((await call("get_lesson", { id, language: "ru" })).blocks[1]).toEqual(translated);
+    await post(path + "/revoke", { versionId: v1 });
+    expect((await get("/api/public/boards/" + v1)).status).toBe(404);
+    expect((await sessionLesson()).lesson.blocks).toEqual([action, board]);
+    await checkFeed();
+    expect(await review()).toEqual(inline);
+    const unavailable = expect.objectContaining({
+      code: "board_version_unavailable",
+      severity: "warning",
+      blockId: board.id,
+      lessonId: id,
+      patchPath: "versionId",
+    });
+    const report = await call("check_track", { trackId });
+    expect(report.ok).toBe(true);
+    expect(report.issues).toContainEqual(unavailable);
+    expect(report.lessonStructure.blockCounts.board).toBe(1);
+    expect((await call("get_track_scorecard", { trackId })).nextActions).toContainEqual(
+      expect.objectContaining({ code: "board_version_unavailable" }),
+    );
+    await call("update_lesson", { id, summary: "Check the runtime first." });
+    await call("insert_lesson_block", { ...insert, block: { ...board, id: "copy" } }, true);
+    await call("edit_lesson_blocks", replace);
+    expect((await call("check_track", { trackId })).issues).not.toContainEqual(unavailable);
+    expect((await content()).blocks[0].hash).not.toBe(original.blocks[0].hash);
+    const updated = { ...board, versionId: v2 };
+    expect(await sessionLesson()).toMatchObject({ readAt, lesson: { blocks: [action, updated] } });
+    expect((await (await get(api)).json()).blocks).toEqual([action, updated]);
+    const stale = await call("get_lesson", { id, language: "ru" });
+    expect(stale.translation).toBe("stale");
+    expect(stale.blocks[1]).toEqual({ ...translated, versionId: v2 });
+    await checkFeed(v2);
   }, 30000);
 }

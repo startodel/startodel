@@ -226,7 +226,8 @@ export const BoardPublish = z.strictObject({
   confirm: z.literal(true),
   acceptTerms: z.literal(true).optional(),
 });
-export const BoardRevoke = z.strictObject({ versionId: z.uuidv4() });
+export const BoardVersionId = z.uuidv4().toLowerCase();
+export const BoardRevoke = z.strictObject({ versionId: BoardVersionId });
 
 type ConflictCode =
   | "TERMS_REQUIRED"

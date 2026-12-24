@@ -67,6 +67,7 @@ export type TrackCheckIssueCode =
   | "topic_objectives_count"
   | "topic_objective_not_plain_text"
   | "lesson_without_blocks"
+  | "board_version_unavailable"
   | "quiz_correct_index"
   | "quiz_too_few_options"
   | "quiz_duplicate_options"
@@ -226,6 +227,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "cycle",
   "topic_without_lessons",
   "lesson_without_blocks",
+  "board_version_unavailable",
   "exercise_invalid_lesson",
   "quiz_correct_index",
   "quiz_too_few_options",
@@ -1624,6 +1626,27 @@ function contentIssues(
       const exampleIdentifiers = new Map<string, string | undefined>();
       for (const [blockIndex, record] of records.entries()) {
         if (typeof record?.type === "string") blockTypes.add(record.type);
+        if (
+          record?.type === "board" &&
+          input.availableBoardVersions &&
+          (typeof record.versionId !== "string" ||
+            !input.availableBoardVersions.has(record.versionId))
+        )
+          issues.push(
+            draft(
+              {
+                ...place,
+                code: "board_version_unavailable",
+                severity: "warning",
+                blockId: typeof record.id === "string" ? record.id : undefined,
+                patchPath: "versionId",
+                message:
+                  "This Board version is unavailable. Choose a published version or remove the Block.",
+              },
+              topicIndex + 1,
+              lessonIndex,
+            ),
+          );
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(record, declarations, exampleIdentifiers);
         if (record?.type === "code" || record?.type === "quiz")
@@ -1925,6 +1948,7 @@ function externalIssues({ external, topicsContent }: TrackCheckInput): Draft[] {
 }
 
 interface TrackCheckInput {
+  availableBoardVersions?: ReadonlySet<string>;
   external?: ExternalPrerequisites;
   /** Topic Slugs in Track order. */
   topics: readonly string[];
@@ -1965,8 +1989,10 @@ export function checkLessonPreview(
   lesson: TrackCheckLesson,
   earlier: readonly EarlierLesson[],
   translations?: TrackCheckTranslations,
+  availableBoardVersions?: ReadonlySet<string>,
 ) {
   const input = {
+    availableBoardVersions,
     topics: [topic.slug],
     edges: [],
     topicsContent: [{ ...topic, lessons: [lesson] }],

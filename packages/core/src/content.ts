@@ -5,6 +5,7 @@ import {
   MAX_PREDICTION_LENGTH,
 } from "./lesson-limits.ts";
 import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
+import { BoardVersionId } from "./board.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
@@ -925,6 +926,17 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           (source) => !/%%\s*\{|^\s*---/m.test(source),
           "Omit Mermaid configuration directives and frontmatter",
         ),
+    }),
+    z.strictObject({
+      type: z.literal("board").describe("Pin a published Board version for optional exploration."),
+      id: idSchema,
+      versionId: BoardVersionId.describe(
+        "Use the UUID from the chosen public /b/ link. Never pass a URL, draft ID or revision.",
+      ),
+      title: z.string().trim().min(1).max(120),
+      caption: NonemptyText.max(1000).describe(
+        "Explain the relationship in plain text and tell the learner what to trace.",
+      ),
     }),
     z.strictObject({
       type: z.literal("callout"),

@@ -24,6 +24,7 @@ export function lessonStructure(
     code: 0,
     comparison: 0,
     diagram: 0,
+    board: 0,
     callout: 0,
     link: 0,
     video: 0,

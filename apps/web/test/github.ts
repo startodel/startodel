@@ -105,6 +105,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "visibility-audit-owner",
       "board-owner",
       "board-visitor",
+      "lesson-board-author",
+      "lesson-board-reader",
       "board-research",
       "probe-owner",
       "probe-reader",

@@ -31,6 +31,18 @@ const { title: linkTitle, url: linkUrl, note: linkNote } = blockOf("link");
 const linkBlock = { title: linkTitle, url: linkUrl, note: linkNote };
 const { title: videoTitle, url: videoUrl, note: videoNote } = blockOf("video");
 const videoBlock = { title: videoTitle, url: videoUrl, note: videoNote };
+const unavailableBoard = () => Promise.resolve(null);
+const sampleBoard = () =>
+  Promise.resolve({
+    to: screenPath("board-workspace"),
+    viewBox: "-40 -40 640 390",
+    boxes: [
+      { id: "request", x: 0, y: 0, width: 250, height: 124 },
+      { id: "session", x: 310, y: 0, width: 244, height: 126 },
+      { id: "lesson", x: 310, y: 180, width: 214, height: 116 },
+    ],
+    paths: ["M250 62H310", "M417 126V180"],
+  });
 const theoryMarkdown = blockOf("theory").markdown;
 const calloutMarkdown = blockOf("callout").markdown;
 const quizQuestions = quiz.questions;
@@ -81,7 +93,7 @@ const prompt =
 <template>
   <ShowcaseSection id="lesson" title="Lesson" :index="11" :screens="lessonScreens">
     <template #lead
-      >A Lesson is a column of Blocks. Each of the eight Block types has one renderer. Content
+      >A Lesson is a column of Blocks. Each of the nine Block types has one renderer. Content
       written by an agent is untrusted: Markdown is escaped, links are HTTP(S) only, and a video
       loads nothing until it is played.</template
     >
@@ -138,6 +150,26 @@ const prompt =
       <UiCallout kind="production"
         ><p>Alert on event loop lag at the 99th percentile, not on the mean.</p></UiCallout
       >
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-lesson-board"
+      label="Board · published and unavailable"
+      layout="stack"
+      class="lesson-blocks"
+    >
+      <UiLessonBlock
+        v-for="(load, i) of [sampleBoard, unavailableBoard]"
+        :key="i"
+        :index="i + 1"
+        :block="{ type: 'board' }"
+      >
+        <UiLessonBoard version-id="sample" title="Who can read a Lesson?" :load="load">
+          <p>
+            Follow the request from the Session to the Lesson. The Session tells the server who is
+            asking.
+          </p>
+        </UiLessonBoard>
+      </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-link-video" label="Link and video" layout="grid">
       <UiResourceLink v-bind="linkBlock" />

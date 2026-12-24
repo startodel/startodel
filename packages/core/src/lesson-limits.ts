@@ -119,9 +119,10 @@ export function visitBlockFields(
       field("explanation", row.explanation);
       break;
     }
+    case "board":
     case "diagram":
       field("caption", row.caption);
-      field("source", row.source);
+      if (row.type === "diagram") field("source", row.source);
       break;
     case "link":
     case "video":
