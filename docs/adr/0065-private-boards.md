@@ -4,6 +4,8 @@
 
 Proposed
 
+[ADR 0076](0076-board-element-edits.md) extends this decision to edits, removals and their inverses.
+
 ## Context
 
 An Owner can arrange a question, research findings or a process as a graph. A Board can stand alone without a Track or repository. One tab may add a branch while another moves a node. Saving a whole canvas would let an older tab erase that work. Notes and source locations may contain private information even when a related Track is public.

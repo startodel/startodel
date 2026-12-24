@@ -8,6 +8,9 @@ import {
   type BoardChangeSummary,
   type BoardInverse,
   boardUndoConflict,
+  changesFocus,
+  nextEditRevisions,
+  removedIds,
   undoBoardChange,
   isBoardUndo,
   BoardDocument,
@@ -76,7 +79,12 @@ export function boardsForOwner(db: Connection, userId: string) {
       return db.transaction(
         async (tx) => {
           const [head] = await tx
-            .select({ revision: boards.revision, document: boards.document })
+            .select({
+              revision: boards.revision,
+              document: boards.document,
+              editRevisions: boards.editRevisions,
+              focusRevision: boards.focusRevision,
+            })
             .from(boards)
             .where(byId(id));
           if (!head) return undefined;
@@ -85,6 +93,7 @@ export function boardsForOwner(db: Connection, userId: string) {
               revision: boardChanges.revision,
               actor: boardChanges.actor,
               inverse: boardChanges.inverse,
+              editInverse: boardChanges.editInverse,
               undoOf: boardChanges.undoOf,
             })
             .from(boardChanges)
@@ -92,30 +101,42 @@ export function boardsForOwner(db: Connection, userId: string) {
             .orderBy(desc(boardChanges.revision))
             .limit(20);
           const undone = new Set(rows.map((row) => row.undoOf));
-          const items = rows.map(({ revision, actor, inverse, undoOf }): BoardChangeSummary => {
-            if (!actor) return { revision, actor, kind: "legacy" };
-            if (undoOf) return { revision, actor, kind: "undo", targetRevision: undoOf };
-            if (!inverse) return { revision, actor, kind: "rename" };
-            const { nodes, edges, steps, moves } = inverse;
-            const conflict = boardUndoConflict(head.document, revision, inverse);
-            return {
-              revision,
-              actor,
-              kind: "graph",
-              nodes: nodes.length,
-              edges: edges.length,
-              steps: steps.length,
-              moves: moves.length,
-              firstId: nodes[0] ?? edges[0] ?? steps[0] ?? moves[0]!.id,
-              status: undone.has(revision)
-                ? "undone"
-                : conflict?.code === "DEPENDENT"
-                  ? "dependent"
-                  : conflict
-                    ? "changed"
-                    : "available",
-            };
-          });
+          const items = rows.map(
+            ({ revision, actor, inverse: basic, editInverse, undoOf }): BoardChangeSummary => {
+              const inverse = editInverse ?? basic;
+              if (!actor) return { revision, actor, kind: "legacy" };
+              if (undoOf) return { revision, actor, kind: "undo", targetRevision: undoOf };
+              if (!inverse) return { revision, actor, kind: "rename" };
+              const { nodes, edges, steps, moves } = inverse;
+              const removals = removedIds(inverse).length;
+              const conflict = boardUndoConflict(
+                head.document,
+                head.revision,
+                revision,
+                inverse,
+                head,
+              );
+              return {
+                revision,
+                actor,
+                kind: "graph",
+                nodes: nodes.length,
+                edges: edges.length,
+                steps: steps.length,
+                moves: moves.length,
+                ...(inverse.before && { edits: inverse.before.length - removals, removals }),
+                firstId:
+                  nodes[0] ?? edges[0] ?? steps[0] ?? moves[0]?.id ?? inverse.before![0]!.item.id,
+                status: undone.has(revision)
+                  ? "undone"
+                  : conflict?.code === "DEPENDENT"
+                    ? "dependent"
+                    : conflict
+                      ? "changed"
+                      : "available",
+              };
+            },
+          );
           return { revision: head.revision, items };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
@@ -132,6 +153,7 @@ export function boardsForOwner(db: Connection, userId: string) {
             revision: boards.revision,
             nameRevision: boards.nameRevision,
             focusRevision: boards.focusRevision,
+            editRevisions: boards.editRevisions,
             document: boards.document,
           })
           .from(boards)
@@ -176,62 +198,78 @@ export function boardsForOwner(db: Connection, userId: string) {
             .where(byId(id));
         } else {
           let document: BoardDocument;
-          let focusRevision: number | undefined;
+          let effect: BoardInverse;
+          let retire: string[];
+          const reserved = (ids: string[]) =>
+            and(
+              eq(boardRetiredIds.userId, userId),
+              eq(boardRetiredIds.boardId, id),
+              inArray(boardRetiredIds.itemId, ids),
+            );
           if (isBoardUndo(ops)) {
             undoOf = ops[0].targetRevision;
             if (undoOf > baseRevision)
               throw new BoardConflict("STALE", head.revision, "targetRevision");
             const [target] = await tx
-              .select({ inverse: boardChanges.inverse })
+              .select({ inverse: boardChanges.inverse, editInverse: boardChanges.editInverse })
               .from(boardChanges)
               .where(and(changes(id), eq(boardChanges.revision, undoOf)));
-            if (!target?.inverse) throw new BoardConflict("UNDO_UNAVAILABLE", head.revision);
+            const previous = target?.editInverse ?? target?.inverse;
+            if (!previous) throw new BoardConflict("UNDO_UNAVAILABLE", head.revision);
             const [reversal] = await tx
               .select({ revision: boardChanges.revision })
               .from(boardChanges)
               .where(and(changes(id), eq(boardChanges.undoOf, undoOf)));
             if (reversal) throw new BoardConflict("ALREADY_UNDONE", head.revision);
-            document = undoBoardChange(head.document, head.revision, undoOf, target.inverse);
-            const { nodes, edges, steps } = target.inverse;
-            if (steps.length) focusRevision = revision;
-            const retired = [...nodes, ...edges, ...steps];
-            if (retired.length)
-              await tx
-                .insert(boardRetiredIds)
-                .values(retired.map((itemId) => ({ userId, boardId: id, itemId })));
-          } else {
-            const result = applyBoardBatch(head.document, head.revision, {
-              requestId,
-              baseRevision,
-              ops,
-            });
-            document = result.document;
-            inverse = result.inverse;
-            // A removal can make the last surviving step older than the writer's base.
-            if (inverse.steps.length) {
-              if (head.focusRevision > baseRevision)
-                throw new BoardConflict("STALE", head.revision, "focusSteps");
-              focusRevision = revision;
+            document = undoBoardChange(head.document, head.revision, undoOf, previous, head);
+            effect = previous;
+            retire = [...previous.nodes, ...previous.edges, ...previous.steps];
+            // Only the inverse of this explicit removal can consume its reservations.
+            // IDs retired by undoing an addition have no such inverse.
+            const restore = removedIds(previous);
+            if (restore.length) {
+              const restored = await tx
+                .delete(boardRetiredIds)
+                .where(reserved(restore))
+                .returning({ id: boardRetiredIds.itemId });
+              if (restored.length !== restore.length)
+                throw new BoardConflict("UNDO_UNAVAILABLE", head.revision);
             }
+          } else {
+            const result = applyBoardBatch(
+              head.document,
+              head.revision,
+              {
+                requestId,
+                baseRevision,
+                ops,
+              },
+              head,
+            );
+            document = result.document;
+            effect = inverse = result.inverse;
+            retire = removedIds(inverse);
             const added = [...inverse.nodes, ...inverse.edges, ...inverse.steps];
             if (added.length) {
               const [retired] = await tx
                 .select({ id: boardRetiredIds.itemId })
                 .from(boardRetiredIds)
-                .where(
-                  and(
-                    eq(boardRetiredIds.userId, userId),
-                    eq(boardRetiredIds.boardId, id),
-                    inArray(boardRetiredIds.itemId, added),
-                  ),
-                )
+                .where(reserved(added))
                 .limit(1);
               if (retired) throw new BoardConflict("DUPLICATE_ID", head.revision, retired.id);
             }
           }
+          if (retire.length)
+            await tx
+              .insert(boardRetiredIds)
+              .values(retire.map((itemId) => ({ userId, boardId: id, itemId })));
+          const focusRevision = changesFocus(effect) ? revision : undefined;
+          const editRevisions = effect.before
+            ? nextEditRevisions(head, revision, effect)
+            : undefined;
           await tx
             .update(boards)
-            .set({ document, revision, focusRevision, updatedAt: new Date() })
+            .set({ document, revision, focusRevision, editRevisions, updatedAt: new Date() })
             .where(byId(id));
         }
         await tx.insert(boardChanges).values({
@@ -242,7 +280,9 @@ export function boardsForOwner(db: Connection, userId: string) {
           baseRevision,
           ops,
           actor,
-          inverse,
+          // A previous writer must never see a partial inverse it could execute.
+          inverse: inverse?.before ? undefined : inverse,
+          editInverse: inverse?.before ? inverse : undefined,
           undoOf,
         });
         // PostgreSQL delivers the wake-up only after this transaction commits.

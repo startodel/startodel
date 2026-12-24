@@ -2,6 +2,7 @@ import { expect } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
 import { startBuiltServer } from "./built-server";
 import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
 
 export async function checkBoardSync(cookie: string, secret: string) {
   const env = { DATABASE_URL: process.env.DATABASE_URL_TEST, NUXT_APP_SECRET: secret };
@@ -290,6 +291,145 @@ export async function checkBoardSync(cookie: string, secret: string) {
     await peer.reload();
     await peer.locator(".s-board-node").filter({ hasText: "unrelated" }).waitFor();
     expect(await remoteBranch.count()).toBe(0);
+    await page.unroute(a.origin + path + "/changes");
+    await button(en.boards.overview).click();
+    const label = page.getByRole("textbox", { name: en.boards.label, exact: true });
+    const explanation = page.getByRole("textbox", { name: en.boards.explanation, exact: true });
+    const openEdit = async (name: string) => {
+      await button(en.boards.outline).click();
+      await button(en.boards.editItem.replace("{label}", name)).press("Enter");
+      await label.waitFor();
+    };
+    const savedStatus = () => page.getByText(en.boards.saved, { exact: true }).waitFor();
+    const saveEdit = async () => {
+      await button(en.common.save).click();
+      await savedStatus();
+    };
+    const choose = async (name: string, option: string) => {
+      await page.getByRole("combobox", { name, exact: true }).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    };
+    await openEdit("plan");
+    await label.fill("Our plan");
+    await write(11, [{ op: "moveNode", id: "plan", x: 17, y: 35 }]);
+    const attempts: unknown[] = [];
+    await page.route(
+      a.origin + path + "/changes",
+      async (route) => {
+        attempts.push(route.request().postDataJSON());
+        const response = await route.fetch();
+        if (attempts.length === 1) return route.abort("connectionreset");
+        await route.fulfill({ response });
+      },
+      { times: 2 },
+    );
+    await button(en.common.save).click();
+    await page.getByText(en.boards.uncertain).waitFor();
+    await button(en.common.retry).click();
+    await savedStatus();
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect((await read()).document.nodes[0]).toMatchObject({
+      position: { x: 17, y: 35 },
+      content: { label: "Our plan" },
+    });
+    await openEdit("Our plan");
+    await label.fill("Draft");
+    await write(13, [{ op: "editNode", id: "plan", content: { label: "Their plan" } }]);
+    await button(en.common.save).click();
+    await page.getByText(en.boards.editConflict).waitFor();
+    expect(await label.inputValue()).toBe("Draft");
+    expect(await button(en.common.save).isDisabled()).toBe(true);
+    await button(en.boards.discard).click();
+    await cards.filter({ hasText: "Their plan" }).waitFor();
+
+    await button(en.boards.outline).click();
+    await button(en.boards.addEdge).click();
+    await label.fill("Connect");
+    await explanation.fill("Work through the example");
+    await choose(en.boards.to, "source");
+    await saveEdit();
+    await openEdit("Connect");
+    await choose(en.boards.relation, en.boardScene.conditional);
+    await choose(en.boards.to, "result");
+    await saveEdit();
+    const link = (await read()).document.edges.at(-1);
+    expect(link).toMatchObject({ from: "plan", to: "result", kind: "conditional" });
+    await button(en.boards.outline).click();
+    await button(en.boards.addStep).click();
+    await label.fill("Explain");
+    await choose(en.boards.target, "Connect · Their plan → result");
+    await saveEdit();
+    await openEdit("Explain");
+    await choose(en.boards.order, "1");
+    await saveEdit();
+    expect((await read()).document.focusSteps[0]).toMatchObject({
+      label: "Explain",
+      targetId: link.id,
+    });
+    await openEdit("Connect");
+    expect(await button(en.boards.remove).isDisabled()).toBe(true);
+    await button(en.common.cancel).click();
+    for (const name of ["Explain", "Connect", "result"]) {
+      await openEdit(name);
+      await button(en.boards.remove).click();
+      await button(en.boards.confirm).click();
+      await savedStatus();
+    }
+    await openHistory();
+    await undo(21).click();
+    await savedStatus();
+    await peer.locator(".s-board-node").filter({ hasText: "result" }).waitFor();
+    expect((await read()).revision).toBe(22);
+
+    // On short screens Save is at the bottom of the connection editor.
+    // The conflict must reveal the warning without covering the draft.
+    const phone = await browser.newContext({
+      storageState: await context.storageState(),
+      viewport: { width: 360, height: 568 },
+      colorScheme: "dark",
+      reducedMotion: "reduce",
+      hasTouch: true,
+      isMobile: true,
+    });
+    await phone.grantPermissions(["clipboard-read", "clipboard-write"], { origin: a.origin });
+    const tab = await phone.newPage();
+    tab.setDefaultTimeout(7000);
+    const tap = (name: string) => tab.getByRole("button", { name, exact: true }).tap();
+    const transform = () =>
+      tab.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
+    await tab.goto(a.origin + "/ru" + route);
+    await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await tap(ru.boards.outline);
+    await tap(ru.boards.editItem.replace("{label}", "Retry"));
+    const field = tab.getByRole("textbox", { name: ru.boards.label, exact: true });
+    const draft = "Черновик";
+    await field.fill(draft);
+    const view = await transform();
+    await write(22, [{ op: "editEdge", id: "repair", content: { label: "Revisit" } }]);
+    const rejected = tab.waitForResponse(a.origin + path + "/changes");
+    await tap(ru.common.save);
+    expect((await rejected).status()).toBe(409);
+    const warning = tab.getByRole("alert").getByText(ru.boards.editConflict);
+    await warning.waitFor();
+    expect(
+      await warning.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) === el;
+      }),
+    ).toBe(true);
+    // Double-tap a word at the actual input coordinates. Programmatic
+    // selection would succeed even if a floating notice intercepted touch.
+    const { x, y, height } = (await field.boundingBox())!;
+    await tab.touchscreen.tap(x + 15, y + height / 2);
+    await tab.touchscreen.tap(x + 15, y + height / 2);
+    await tab.keyboard.press("ControlOrMeta+c");
+    expect(await tab.evaluate(() => navigator.clipboard.readText())).toBe(draft);
+    expect(await field.inputValue()).toBe(draft);
+    expect(await transform()).toBe(view);
+    await tap(ru.boards.discard);
+    expect((await read()).document.edges[0].content.label).toBe("Revisit");
+    await phone.close();
   } finally {
     release();
     await browser.close();

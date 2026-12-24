@@ -153,6 +153,131 @@ export function boardHttpTests(
     expect((await post(changes, batch(3, [node("part", 200)]))).status).toBe(409);
   });
 
+  test("Board Session edits reconnect atomically, retry across clients and undo without disclosing notes", async () => {
+    const { cookie, post, input, origin } = await session();
+    const peer = await session();
+    const visitor = await signIn("board-visitor");
+    const { id } = await (await post(root, input)).json();
+    const path = root + "/" + id;
+    const changes = path + "/changes";
+    const get = async (suffix = "") =>
+      (await fetch(origin + path + suffix, { headers: { cookie } })).json();
+    const initial = batch(0, [
+      node("a", 0),
+      node("b", 250),
+      node("c", 500),
+      edge("a", "b"),
+      { op: "addFocusStep", id: "first", label: "One", targetId: "a-b" },
+    ]);
+    expect(await (await post(changes, initial)).json()).toEqual({ revision: 1 });
+    const edit = { op: "editNode", id: "a", content: { label: " Revised " } };
+    const patch = batch(1, [
+      edit,
+      {
+        op: "editEdge",
+        id: "a-b",
+        kind: "repair",
+        to: "c",
+        content: { explanation: "Follow the repair" },
+      },
+      { op: "editFocusStep", id: "first", targetId: "c", label: "Three" },
+      { op: "removeNode", id: "b" },
+    ]);
+    for (const target of [changes, root + "/" + randomUUID() + "/changes"])
+      expect((await post(target, patch, { cookie: visitor })).status).toBe(404);
+    for (const op of [
+      { ...edit, content: { presenterNote: "erase" } },
+      { ...edit, position: { x: 1, y: 2 } },
+      { ...edit, content: {} },
+      { ...edit, userId: randomUUID() },
+    ])
+      expect((await post(changes, batch(1, [op]))).status).toBe(400);
+    expect((await post(changes, batch(1, [edit, { op: "removeEdge", id: "a-b" }]))).status).toBe(
+      409,
+    );
+    expect((await get()).revision).toBe(1);
+    expect(
+      await (
+        await peer.post(changes, batch(1, [{ op: "moveNode", id: "a", x: 42, y: 16 }]))
+      ).json(),
+    ).toEqual({ revision: 2 });
+    const preview = async () => (await get("/publications")).preview;
+    const beforeEdit = await preview();
+    // Lose the first response. The other Session retries normalized intent.
+    expect((await post(changes, patch)).status).toBe(200);
+    expect(
+      await (
+        await peer.post(changes, {
+          ...patch,
+          ops: [{ ...edit, content: { label: "Revised" } }, ...patch.ops.slice(1)],
+        })
+      ).json(),
+    ).toEqual({ revision: 3 });
+    expect(await get()).toMatchObject({
+      revision: 3,
+      document: {
+        nodes: [
+          { content: { ...content("a"), label: "Revised" }, position: { x: 42, y: 16 } },
+          { id: "c" },
+        ],
+        edges: [
+          {
+            id: "a-b",
+            to: "c",
+            kind: "repair",
+            content: { ...content("Continue to b"), explanation: "Follow the repair" },
+          },
+        ],
+        focusSteps: [{ id: "first", label: "Three", targetId: "c" }],
+      },
+    });
+    const history = await get("/changes");
+    expect(history.items[0]).toMatchObject({
+      revision: 3,
+      status: "available",
+      edits: 3,
+      removals: 1,
+    });
+    expect(JSON.stringify(history)).not.toMatch(
+      /Private note|Revised|repair|inverse|explanation|evidence/,
+    );
+    expect(await (await post(changes, { ...patch, ops: [edit] })).json()).toMatchObject({
+      code: "REQUEST_REUSED",
+    });
+    expect(await (await post(changes, batch(2, [edit]))).json()).toMatchObject({
+      code: "STALE",
+      field: "a.content",
+    });
+    const publish = (review: string) =>
+      post(path + "/publish", { review, confirm: true, acceptTerms: true });
+    expect((await publish(beforeEdit.review)).status).toBe(409);
+    const edited = await preview();
+    const version = await (await publish(edited.review)).json();
+    expect(version.revision).toBe(3);
+    expect(JSON.stringify(edited.snapshot)).not.toMatch(/Private note|evidence|inverse|a-b/);
+    const undo = batch(3, [{ op: "undo", targetRevision: 3 }]);
+    expect(await (await peer.post(changes, undo)).json()).toEqual({ revision: 4 });
+    expect(await (await post(changes, patch)).json()).toEqual({ revision: 3 });
+    // Undo restores the private graph only. A reviewed version keeps its own topology.
+    expect((await preview()).snapshot).toEqual(beforeEdit.snapshot);
+    const pinned = await fetch(origin + "/api/public/boards/" + version.versionId);
+    expect(await pinned.json()).toEqual(edited.snapshot);
+    expect(edited.snapshot.edges).toMatchObject([{ kind: "repair", from: "n0", to: "n1" }]);
+    expect(edited.snapshot.steps).toMatchObject([{ label: "Three", targetId: "n1" }]);
+    expect(await get()).toMatchObject({
+      revision: 4,
+      document: {
+        nodes: [
+          { content: content("a"), position: { x: 42, y: 16 } },
+          { content: content("b"), created: 4 },
+          { id: "c" },
+        ],
+        edges: [{ to: "b", kind: "sequence", content: content("Continue to b") }],
+        focusSteps: [{ id: "first", label: "One", targetId: "a-b" }],
+      },
+    });
+  });
+
   test("Board streams resume at the committed head with revision numbers only", async () => {
     const { post, cookie, input } = await session();
     const { id } = await (await post(root, input)).json();
@@ -616,9 +741,10 @@ export function boardHttpTests(
       expect(result.status).toBe(200);
       return (await result.json()).versionId as string;
     };
+    const installer = node("installer", 0);
     await post(
       path + "/changes",
-      batch(0, [node("installer", 0), node("terminal", 330), edge("installer", "terminal")]),
+      batch(0, [installer, node("terminal", 330), edge("installer", "terminal")]),
     );
     const v1 = await publish();
     const { id: trackId, slug } = await call("create_track", {
@@ -718,9 +844,24 @@ export function boardHttpTests(
     const sessionLesson = async () => (await get("/api/lessons/" + id, learner.cookie)).json();
     const { readAt } = await sessionLesson();
     expect(readAt).toBeTruthy();
-    await post(path + "/changes", batch(1, [{ op: "renameBoard", name: "Node setup v2" }]));
+    const change = async (base: number, op: object) =>
+      (await post(path + "/changes", batch(base, [op]))).json();
+    expect(await change(1, { op: "renameBoard", name: "Node setup v2" })).toEqual({ revision: 2 });
+    const edit = { op: "editNode", id: "installer", content: { label: "New installer" } };
+    expect(await change(2, edit)).toEqual({ revision: 3 });
     const v2 = await publish();
     expect(v2).not.toBe(v1);
+    // Undo changes the private draft. Each published version and the Lesson pin stay independent.
+    expect(await change(3, { op: "undo", targetRevision: 3 })).toEqual({ revision: 4 });
+    const restored = await (await get(path, cookie)).json();
+    expect(restored.document.nodes[0].content).toEqual(installer.content);
+    const published = async (version: string) =>
+      (await (await get("/api/public/boards/" + version)).json()).nodes[0].content;
+    expect(await published(v1)).toEqual({ label: "installer", explanation: "Explain installer" });
+    expect(await published(v2)).toEqual({
+      label: "New installer",
+      explanation: "Explain installer",
+    });
     expect((await (await get(api)).json()).blocks).toEqual([action, board]);
     expect((await sessionLesson()).lesson.blocks).toEqual([action, board]);
     expect((await (await get("/api/public/boards/" + v1)).json()).name).toBe("Node setup v1");

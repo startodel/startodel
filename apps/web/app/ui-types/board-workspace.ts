@@ -1,4 +1,4 @@
-import type { BoardDocument, BoardSnapshot } from "@startodel/core";
+import type { BoardDocument, BoardOperation, BoardSnapshot } from "@startodel/core";
 import { boardFootprint, boardShapes, displayContent, type BoardPoint } from "./board-scene";
 
 export type BoardSummary = { id: string; name: string; updatedAt: string };
@@ -24,7 +24,27 @@ export type BoardView = {
   viewport?: BoardPoint & { zoom: number };
   focus?: { stepId: string; inspecting?: boolean; overview?: BoardPoint & { zoom: number } };
 };
+export type BoardElementDraft =
+  | {
+      kind: "node";
+      id: string;
+      label: string;
+      explanation: string;
+      role: BoardScene["nodes"][number]["kind"];
+    }
+  | {
+      kind: "edge";
+      id?: string;
+      label: string;
+      explanation: string;
+      from: string;
+      to: string;
+      relation: BoardScene["edges"][number]["kind"];
+    }
+  | { kind: "step"; id?: string; label: string; targetId: string; order: string };
+
 export type BoardDraft =
+  | BoardElementDraft
   | { kind: "rename"; name: string }
   | { kind: "note"; label: string; explanation: string };
 export type BoardDetails = BoardDocument["nodes"][number]["content"];
@@ -86,6 +106,7 @@ export function publishedScene(id: string, snapshot: BoardSnapshot): BoardScene 
 
 export function reconcileBoardView(view: BoardView, scene: BoardScene) {
   const step = scene.steps.find((s) => s.id === view.focus?.stepId);
+  if (step && !view.focus?.inspecting) view.selected = step.targetId;
   if (view.focus && !step) {
     if (!view.focus.inspecting) view.selected = undefined;
     view.focus = undefined;
@@ -129,4 +150,68 @@ export function notePosition(
       }
   }
   return undefined;
+}
+
+// Build drafts from the display projection. Never copy a citation, note or position into a patch.
+export function elementDraft(
+  scene: BoardScene,
+  kind: BoardElementDraft["kind"],
+  id?: string,
+): BoardElementDraft | undefined {
+  if (kind === "node") {
+    const node = scene.nodes.find((n) => n.id === id);
+    if (!node) return;
+    return {
+      kind,
+      id: node.id,
+      label: node.content.label,
+      explanation: node.content.explanation,
+      role: node.kind,
+    };
+  }
+  if (kind === "edge") {
+    const edge = scene.edges.find((e) => e.id === id);
+    if (id && !edge) return;
+    return {
+      kind,
+      id,
+      label: edge?.content.label ?? "",
+      explanation: edge?.content.explanation ?? "",
+      from: edge?.from ?? scene.nodes[0]?.id ?? "",
+      to: edge?.to ?? scene.nodes[1]?.id ?? "",
+      relation: edge?.kind ?? "sequence",
+    };
+  }
+  const i = scene.steps.findIndex((s) => s.id === id);
+  const step = scene.steps[i];
+  if (id && !step) return;
+  return {
+    kind,
+    id,
+    label: step?.label ?? "",
+    targetId: step?.targetId ?? scene.nodes[0]?.id ?? "",
+    order: String(i < 0 ? scene.steps.length : i),
+  };
+}
+
+export function elementOperation(d: BoardElementDraft): BoardOperation {
+  const { id } = d;
+  const label = d.label.trim();
+  if (d.kind === "step") {
+    const fields = { label, targetId: d.targetId, index: Number(d.order) };
+    return id
+      ? { op: "editFocusStep", id, ...fields }
+      : { op: "addFocusStep", id: "s" + crypto.randomUUID(), ...fields };
+  }
+  const content = { label, explanation: d.explanation.trim() };
+  if (d.kind === "node") return { op: "editNode", id: d.id, kind: d.role, content };
+  const fields = { kind: d.relation, from: d.from, to: d.to };
+  return id
+    ? { op: "editEdge", id, ...fields, content }
+    : {
+        op: "addEdge",
+        id: "e" + crypto.randomUUID(),
+        ...fields,
+        content: { ...content, evidence: { kind: "editorial" } },
+      };
 }

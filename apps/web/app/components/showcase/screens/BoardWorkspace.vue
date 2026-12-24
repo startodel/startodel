@@ -71,6 +71,7 @@ watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
   details.value = false;
 });
 function edit(kind: BoardDraft["kind"]) {
+  if (kind !== "rename" && kind !== "note") return;
   draft.value =
     kind === "rename" ? { kind, name: scene.value.name } : { kind, label: "", explanation: "" };
 }

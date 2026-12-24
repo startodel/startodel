@@ -179,7 +179,16 @@ export async function checkBoardPublication({
       await tab.mouse.up();
       assert.notEqual(await camera(), zoomed);
       await button(tab, copy.boards.outline).click();
-      for (const label of [copy.boards.history, copy.boards.links])
+      await tab.locator(".s-work__picker").getByText(copy.boards.cards, { exact: true }).waitFor();
+      for (const label of [
+        copy.boards.history,
+        copy.boards.links,
+        copy.boards.addEdge,
+        copy.boards.addStep,
+        copy.boards.editItem.replace("{label}", "Источники"),
+        copy.boards.editItem.replace("{label}", "Какие факты нужны?"),
+        copy.boards.editItem.replace("{label}", "Кто будет учиться?"),
+      ])
         assert.equal(await button(tab, label).count(), 0);
       await tab.keyboard.press("Escape");
     }

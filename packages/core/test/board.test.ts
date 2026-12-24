@@ -209,3 +209,56 @@ test("a Board version has its own strict graph schema and no private identifiers
   ])
     expect(BoardSnapshot.safeParse({ ...snapshot, ...extra }).success).toBe(false);
 });
+
+test("strict patches guard existing sources, note privacy, endpoints and step order", () => {
+  const edit = { op: "editNode", id: "a", content: { label: "Revised" } };
+  for (const invalid of [
+    { op: "editNode", id: "a" },
+    { ...edit, kind: "unknown" },
+    { ...edit, created: 9 },
+    { ...edit, content: { label: " " } },
+    { ...edit, content: { presenterNote: null } },
+    { ...edit, content: { evidence: { kind: "instruction" } } },
+    { op: "editEdge", id: "ab" },
+    { op: "editFocusStep", id: "step", index: 32 },
+    { op: "removeNode", id: "a", cascade: true },
+    { op: "removeEdge", id: "ab", force: true },
+  ])
+    expect(() => batch(0, invalid)).toThrow();
+  const evidence = {
+    kind: "observation",
+    source: { kind: "web", url: "https://example.org", date: "2026-01-02" },
+  };
+  const { document } = applyBoardBatch(
+    empty,
+    0,
+    batch(
+      0,
+      { ...node("a"), content: { ...content, evidence, presenterNote: "secret" } },
+      node("b"),
+      edge,
+      step,
+    ),
+  );
+  const result = applyBoardBatch(
+    document,
+    1,
+    batch(1, edit, { op: "moveNode", id: "a", x: 23, y: 25 }),
+  );
+  expect(result.document.nodes[0]).toMatchObject({
+    content: { ...content, label: "Revised", evidence, presenterNote: "secret" },
+    position: { x: 23, y: 25 },
+  });
+  expect(JSON.stringify(result.inverse)).not.toContain("secret");
+  for (const op of [
+    { op: "editEdge", id: "ab", from: "b" },
+    { op: "editFocusStep", id: "step", index: 1 },
+  ])
+    expect(() => applyBoardBatch(document, 1, batch(1, edit, op))).toThrow(
+      "INVALID_GRAPH_OR_LIMIT",
+    );
+  expect(() =>
+    applyBoardBatch(document, 1, batch(1, edit, { op: "editEdge", id: "ab", to: "missing" })),
+  ).toThrow("MISSING_TARGET");
+  expect(document.nodes[0]?.content.label).toBe(content.label);
+});

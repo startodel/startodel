@@ -2,6 +2,8 @@ import { expect, test } from "vite-plus/test";
 import { boardShapes, boardRoute, boardRoutes } from "../app/ui-types/board-scene";
 import {
   boardScene,
+  elementDraft,
+  elementOperation,
   notePosition,
   reconcileBoardView,
   type BoardView,
@@ -40,6 +42,24 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
     explanation: "Текст",
     evidence: { kind: "instruction" },
   });
+  const draft = elementDraft(scene, "edge", "next")!;
+  draft.label = "Revised";
+  expect(elementOperation(draft)).toEqual({
+    op: "editEdge",
+    id: "next",
+    from: "start",
+    to: "answer",
+    kind: "sequence",
+    content: { label: "Revised", explanation: "Текст" },
+  });
+  const viewport = { x: 5, y: 10, zoom: 1 };
+  const active: BoardView = { focus: { stepId: "one" }, selected: "start", viewport };
+  reconcileBoardView(active, scene);
+  expect(active).toEqual({ focus: { stepId: "one" }, selected: "next", viewport });
+  active.focus!.inspecting = true;
+  active.selected = "answer";
+  reconcileBoardView(active, scene);
+  expect(active.selected).toBe("answer");
   const centre = { x: 102, y: 68 };
   expect(notePosition([], centre)).toEqual({ x: -12, y: 14 });
   expect(notePosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
