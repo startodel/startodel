@@ -34,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
+  dragStart: [];
   move: [id: string, position: BoardPoint];
 }>();
 const store = shallowRef<VueFlowStore>();
@@ -276,6 +277,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :max-zoom="3"
     @pane-ready="store = $event"
     @viewport-change-end="placed && emit('viewport', $event)"
+    @node-drag-start="emit('dragStart')"
     @node-drag-stop="release"
   >
     <template #node-item="{ data }">

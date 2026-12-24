@@ -26,6 +26,7 @@ const emit = defineEmits<{
   load: [];
   logout: [];
   inspect: [];
+  dragStart: [];
   move: [id: string, position: BoardPoint];
   edit: [kind: BoardDraft["kind"]];
   cancel: [leave?: boolean];
@@ -488,6 +489,7 @@ onBeforeUnmount(() => {
         :initial-viewport="view.viewport"
         @viewport="view.viewport = $event"
         @select="select"
+        @drag-start="$emit('dragStart')"
         @move="(id, p) => $emit('move', id, p)"
       />
       <div v-if="draft?.kind === 'note'" class="s-work__paper s-work__compose" @keydown.stop="key">

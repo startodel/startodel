@@ -104,6 +104,31 @@ async function inspect() {
   }
 }
 
+const dragging = ref<number>();
+function install(snapshot: Parameters<typeof boardScene>[0]) {
+  const current = boardScene(snapshot);
+  if (scene.value && current.revision < scene.value.revision) return scene.value;
+  scene.value = current;
+  const summary = list.items.find((item) => item.id === id);
+  if (summary) summary.name = current.name;
+  // Resolve an already open inspector from this same authenticated snapshot.
+  inspection++;
+  const target = view.value.selected;
+  if (target && (!view.value.focus || view.value.focus.inspecting)) {
+    details.value = [...snapshot.document.nodes, ...snapshot.document.edges].find(
+      (item) => item.id === target,
+    )?.content;
+    detailsFailed.value = false;
+  }
+  return current;
+}
+useBoardSync(
+  path,
+  () => (user.value ? scene.value?.revision : undefined),
+  () => dragging.value !== undefined || ["saving", "uncertain", "refresh"].includes(status.value),
+  install,
+);
+
 let pending: BoardBatch | undefined;
 let baseRevision = 0;
 let original = "";
@@ -156,7 +181,7 @@ async function signOut() {
   if (await canLeave()) await logout();
 }
 function edit(kind: BoardDraft["kind"]) {
-  if (!scene.value || pending || draft.value) return;
+  if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
   status.value = "saved";
   baseRevision = scene.value.revision;
   original = scene.value.name;
@@ -195,6 +220,8 @@ function save(position?: BoardPoint) {
   }
 }
 function move(target: string, position: BoardPoint) {
+  const base = dragging.value;
+  dragging.value = undefined;
   if (!scene.value || pending || draft.value) return;
   const node = scene.value.nodes.find((n) => n.id === target);
   if (!node || (node.position.x === position.x && node.position.y === position.y)) return;
@@ -203,7 +230,7 @@ function move(target: string, position: BoardPoint) {
     nodes: scene.value.nodes.map((n) => (n.id === target ? { ...n, position } : n)),
   };
   view.value.selected = target;
-  submit([{ op: "moveNode", id: target, ...position }], scene.value.revision);
+  submit([{ op: "moveNode", id: target, ...position }], base ?? scene.value.revision);
 }
 function submit(ops: BoardBatch["ops"], base: number) {
   pending = { ops, baseRevision: base, requestId: crypto.randomUUID() };
@@ -242,10 +269,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     }
   }
   try {
-    const current = boardScene(await $fetch(path, { retry: 0, timeout: 15000 }));
-    scene.value = current;
-    const summary = list.items.find((item) => item.id === id);
-    if (summary) summary.name = current.name;
+    const current = install(await $fetch(path, { retry: 0, timeout: 15000 }));
     const first = batch.ops[0]!;
     if (outcome === "saved") {
       draft.value = undefined;
@@ -290,6 +314,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     @save="save"
     @retry="retry"
     @stay="decide(false)"
+    @drag-start="dragging = scene.revision"
     @move="move"
     @load="load"
     @logout="signOut"
