@@ -41,6 +41,7 @@ import {
 import { registerBoardTools } from "./boards";
 import { registerCatalog } from "./catalog";
 import { registerPlatformTools, type PlatformStats } from "./platform";
+import { registerTeachingPlan } from "./teaching-plan";
 import { registerProbeValidity } from "./probe-validity";
 import { registerProbeEvidence } from "./probe-evidence";
 import { registerPractice } from "./practice";
@@ -283,6 +284,7 @@ export function createToolServer(
     { readOnlyHint: false },
     z.strictObject({ recorded: z.int().positive() }),
   );
+  registerTeachingPlan(register, data);
   registerProbeValidity(register, data);
   registerProbeEvidence(register, data);
   register(
@@ -324,7 +326,7 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Before grading, follow teaching-review and resume list_track_probes and get_probe_evidence even with green audits. The editorial readiness step points to get_track_scorecard for teaching.core and all editorial.issues and get_track_audit for current grades. The guide itself does not verify rubric freshness. For a full rebuild use read_guide with name rebuild-track even when all Topics have Lessons. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
+    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Before drafting or editing, read teaching-plan via read_guide and use check_teaching_plan. Before grading, follow teaching-review and resume list_track_probes and get_probe_evidence even with green audits. The editorial readiness step points to get_track_scorecard for teaching.core and all editorial.issues and get_track_audit for current grades. The guide itself does not verify rubric freshness. For a full rebuild use read_guide with name rebuild-track even when all Topics have Lessons. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
     z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
     ({ track, mode }) => guide(data, contractVersion, track, mode),
     { readOnlyHint: true },

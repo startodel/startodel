@@ -136,6 +136,150 @@ export function lessonReviewHttpTests(
     return { cookie, userId: user.id, track, topic, data, call, client, handle };
   }
 
+  test("teaching plan follows author MCP from proposed steps to current visible citations", async () => {
+    const { call, track, topic, data, handle, client } = await connect("plan-owner");
+    const other = await connect("plan-reader");
+    const tool = "check_teaching_plan";
+    const trackId = track.id;
+    await call("update_track", { id: trackId, audience: "Readers who count groups of eight" });
+    const guide = () => call("get_guide", { mode: "author", track: trackId });
+    expect((await guide()).nextSteps[0].tools).toContain(tool);
+    expect((await client.listTools()).tools.find((t) => t.name === tool)).toMatchObject({
+      annotations: { readOnlyHint: true },
+      inputSchema: {
+        additionalProperties: false,
+        properties: {
+          reading: { properties: { earlierLessonIds: { type: "array", maxItems: 6 } } },
+        },
+      },
+      outputSchema: { additionalProperties: false },
+    });
+    const { body } = await call("read_guide", { name: "teaching-plan" });
+    const sample = JSON.parse(/^```json\n([\s\S]*?)\n```$/m.exec(body)![1]!);
+    const plan = { ...sample, trackId };
+    expect(await call(tool, plan)).toMatchObject({
+      basis: "plan",
+      findings: [{ code: "same_prediction", key: "load" }],
+    });
+    const [left, load] = plan.steps;
+    const question = { ...load, contrast: { expected: "2", shortcut: "3" } };
+    const draft = { ...plan, steps: [left, question] };
+    expect((await call(tool, draft)).findings).toEqual([]);
+    expect((await call(tool, { ...draft, steps: [question, left] })).findings).toEqual([
+      { code: "use_before_teaching", key: "load", needs: "left" },
+    ]);
+    expect((await call(tool, { ...draft, steps: [question] })).findings).toEqual([
+      { code: "missing_premise", key: "load", needs: "left" },
+    ]);
+    expect(
+      (
+        await call(tool, {
+          ...plan,
+          priors: [{ key: "groups", audienceQuote: "division" }],
+          steps: [left],
+        })
+      ).findings,
+    ).toEqual([
+      { code: "prior_not_quoted", key: "groups" },
+      { code: "missing_premise", key: "left", needs: "groups" },
+    ]);
+    expect((await call(tool, { ...draft, steps: [left, left] }, true)).error).toContain(
+      "distinct key",
+    );
+    expect(await other.call(tool, draft, true)).toEqual({ error: "Not found" });
+
+    const reason = "Eight labels cover the first eight parcels. Eight more cover the rest.";
+    const ask = "How many sheets for sixteen parcels?";
+    const saved = await call("create_lesson", {
+      topic: topic.id,
+      title: "Packing orders",
+      blocks: [
+        {
+          ...program,
+          id: "demo",
+          code: "console.log(2)",
+          mode: "predict-output",
+          prediction: "What will the program print?",
+          expectedOutput: "2\n",
+          notes: [{ line: 1, text: reason }],
+        },
+        theory(ask),
+        { ...theory(reason), id: "later" },
+      ],
+    });
+    expect((await guide()).nextSteps[0].tools).toContain(tool);
+    const selector = { lessonId: saved.id, blockId: "same", side: "after" };
+    const read = () => call(name, { trackId, ...selector });
+    const before = await read();
+    const [code, prose] = before.learner.lessons[0].blocks;
+    expect(code.fields).toHaveProperty("prediction");
+    expect(code.fields["notes[0].text"]).toBeUndefined();
+    const cite = (text: string, start = 0) => ({ ref: prose.ref, field: "markdown", text, start });
+    const inspect = (snapshot: string, at: object, start = 0) => ({
+      ...plan,
+      reading: { ...selector, snapshot },
+      steps: [
+        { ...left, at },
+        { ...question, at: cite(ask, start) },
+      ],
+    });
+    const hidden = inspect(before.admin.snapshot, {
+      ...cite(reason),
+      ref: code.ref,
+      field: "notes[0].text",
+    });
+    const result = await call(tool, hidden);
+    expect(result).toMatchObject({
+      basis: "reading",
+      exposureIssues: [],
+      findings: [
+        { code: "unlocated", key: "left" },
+        { code: "missing_premise", key: "load", needs: "left" },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain(reason);
+    expect(await read()).toEqual(before);
+    await data.setTrackVisibility(track.id, "public", true);
+    expect(await other.data.enrollTrack(handle, track.slug)).toBeTruthy();
+    for (const args of [draft, hidden, { ...hidden, trackId: other.track.id }])
+      expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+
+    const revise = async (markdown: string) => {
+      await call("update_lesson", { lessonId: saved.id, blocks: [theory(markdown)] });
+      return (await read()).admin.snapshot;
+    };
+    const late = await revise(ask + " " + reason);
+    expect((await call(tool, hidden, true)).error).toContain("Reading changed");
+    expect((await call(tool, inspect(late, cite(reason, ask.length + 1)))).findings).toEqual([
+      { code: "use_before_teaching", key: "load", needs: "left" },
+    ]);
+    const first = "📦 " + reason;
+    const current = await revise(first + " " + ask);
+    const repaired = inspect(current, cite(reason, 3), first.length + 1);
+    expect(await call(tool, repaired)).toMatchObject({
+      basis: "reading",
+      findings: [],
+      exposureIssues: [],
+    });
+    expect(
+      (await call(tool, inspect(current, cite(reason, 2), first.length + 1))).findings[0].code,
+    ).toBe("unlocated");
+    expect(
+      (await call(tool, inspect(current, cite(first + " " + ask), first.length + 1))).findings,
+    ).toEqual([{ code: "order_unclear", key: "load", needs: "left" }]);
+
+    // A clean citation report still exposes the worked answer in this very Block.
+    const answer = "Load two sheets. No parcel is left.";
+    const worked = [first, ask, answer].join(" ");
+    const snapshot = await revise(worked);
+    const cited = inspect(snapshot, cite(reason, 3), first.length + 1);
+    expect((await call(tool, cited)).findings).toEqual([]);
+    expect((await read()).learner.lessons[0].blocks[0].fields.markdown).toBe(worked);
+    const prior = await call(name, { trackId, ...selector, side: "before" });
+    expect(prior.learner.lessons[0].blocks).toEqual([]);
+    expect(prior.admin.snapshot).not.toBe(snapshot);
+  });
+
   test("probe validity through author MCP keeps a matched Quiz boundary blind and suspends old packets", async () => {
     const { userId, track, topic, data, call, client, handle } = await connect("probe-owner");
     const other = await connect("probe-reader");
@@ -853,6 +997,69 @@ export function lessonReviewHttpTests(
       omittedEarlierLessons: 13,
     });
     expect(selected.admin.nextCursor).toBeUndefined();
+    // Replay exactly the selected distant premise and the target, never the scan or a joined page.
+    const plan = {
+      trackId: track.id,
+      priors: [],
+      steps: [
+        {
+          key: "origin",
+          needs: [],
+          at: {
+            ref: shown[0].blocks[0].ref,
+            field: "markdown",
+            start: 0,
+            text: "Explain Stage 0",
+          },
+        },
+        {
+          key: "use",
+          needs: ["origin"],
+          at: {
+            ref: shown.at(-1).blocks[0].ref,
+            field: "markdown",
+            start: 0,
+            text: "Explain Decision",
+          },
+        },
+      ],
+    };
+    const check = (snapshot: string, earlierLessonIds?: string[], error = false) =>
+      call(
+        "check_teaching_plan",
+        {
+          ...plan,
+          reading: {
+            lessonId: lesson.id,
+            blockId: args.blockId,
+            side: args.side,
+            snapshot,
+            earlierLessonIds,
+          },
+        },
+        error,
+      );
+    expect(await check(selected.admin.snapshot, [earliest])).toMatchObject({
+      basis: "reading",
+      findings: [],
+      exposureIssues: ["history_selection"],
+    });
+    expect(await check(recent.admin.snapshot)).toMatchObject({
+      exposureIssues: ["history_limit"],
+      findings: [
+        { code: "unlocated", key: "origin" },
+        { code: "missing_premise", key: "use", needs: "origin" },
+      ],
+    });
+    expect((await check(selected.admin.snapshot, undefined, true)).error).toMatch(
+      /Reading changed/,
+    );
+    expect((await check(selected.admin.snapshot, [order[1]!.id], true)).error).toMatch(
+      /Reading changed/,
+    );
+    expect((await check(selected.admin.snapshot, [independent.id], true)).error).toMatch(
+      /earlier required/,
+    );
     for (const change of [
       { cursor, side: "after" },
       { cursor, language: "ru" },
@@ -870,6 +1077,9 @@ export function lessonReviewHttpTests(
     await data.updateLesson(future.id, { title: "HiddenLater" });
     expect(await call(name, { ...args, cursor })).toEqual(middle);
     await data.updateLesson(earliest, { title: "Edited" });
+    expect((await check(selected.admin.snapshot, [earliest], true)).error).toMatch(
+      /Reading changed/,
+    );
     expect((await call(name, { ...args, cursor }, true)).error).toMatch(/Restart/);
     expect((await call(name, args)).admin.snapshot).not.toBe(recent.admin.snapshot);
 
@@ -1308,6 +1518,27 @@ export function lessonReviewHttpTests(
       { title: "VisibleVideo", note: "VisibleVideoNote" },
       earlier.blocks[1].fields,
     ]);
+    const cite = (key: string, field: string, text: string) => ({
+      key,
+      needs: [],
+      at: { ref: lesson.blocks[2].ref, field, text, start: 0 },
+    });
+    const tabCheck = await call("check_teaching_plan", {
+      trackId: track.id,
+      priors: [],
+      reading: {
+        lessonId: current.id,
+        blockId: args.blockId,
+        side: args.side,
+        snapshot: view.admin.snapshot,
+      },
+      steps: [
+        cite("source", "files[0].code", "OtherFile"),
+        cite("note", "files[0].notes[0].text", "FileNote"),
+        cite("old-preview", "code", "show(EntryCode)"),
+      ],
+    });
+    expect(tabCheck.findings).toEqual([{ code: "unlocated", key: "old-preview" }]);
     const before = await call(name, { ...args, side: "before" });
     expect(before.learner.lessons[1].blocks).toEqual(lesson.blocks.slice(0, -1));
     expect(before.admin.snapshot).not.toBe(view.admin.snapshot);
@@ -1419,6 +1650,33 @@ export function lessonReviewHttpTests(
     const fresh = await read();
     expect(fresh.admin.partial).toBe(false);
     expect(fresh.learner.audience).toBe("Основы языка");
+    expect(fresh.admin.audienceLanguage).toBe("ru");
+    const check = (audienceQuote: string, saved = false) => {
+      const at = {
+        ref: fresh.learner.lessons[1].blocks[0].ref,
+        field: "markdown",
+        start: 0,
+        text: "Цель",
+      };
+      return call("check_teaching_plan", {
+        trackId: track.id,
+        priors: [{ key: "basics", audienceQuote }],
+        steps: [{ key: "goal", needs: ["basics"], ...(saved && { at }) }],
+        ...(saved && {
+          reading: {
+            lessonId: last.id,
+            blockId: "same",
+            side: "after",
+            language: "ru",
+            snapshot: fresh.admin.snapshot,
+          },
+        }),
+      });
+    };
+    expect((await check("Basic JavaScript")).findings).toEqual([]);
+    expect((await check("Основы языка")).findings[0].code).toBe("prior_not_quoted");
+    expect((await check("Basic JavaScript", true)).findings[0].code).toBe("prior_not_quoted");
+    expect((await check("Основы языка", true)).findings).toEqual([]);
     const en = await call(name, args);
     await translate(first.id, "Новое начало");
     const revised = await read();

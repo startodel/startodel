@@ -353,6 +353,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         "cancel_track_verification",
         "edit_lesson_blocks",
         "get_lesson_review_view",
+        "check_teaching_plan",
         "record_probe_evidence",
         "retract_probe_isolation",
         "record_probe_validity",
@@ -390,7 +391,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 91, owner: 99 } as const;
+    const expectedCount = { learner: 92, owner: 100 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

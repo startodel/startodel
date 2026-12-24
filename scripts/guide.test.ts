@@ -22,6 +22,7 @@ import { mkdtemp, cp, appendFile, rm, readFile, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { checkGuide, buildGuide } from "./guide.mjs";
 import guide from "../apps/web/server/mcp/guide.generated.json";
+import { teachingPlan } from "../apps/web/server/mcp/teaching-plan";
 import { registerCatalog } from "../apps/web/server/mcp/catalog";
 import type { UserData } from "../apps/web/server/mcp/register";
 
@@ -32,12 +33,21 @@ test("the first 512 characters of MCP instructions carry the complete authoring 
     /get_guide.*create_track.*upsert_topics.*add_edges.*attach_topics_to_track.*create_lesson.*every Topic.*check_track/i,
   );
   expect(prefix).toContain("one observable outcome per Lesson");
+  expect(prefix).toMatch(/teaching-plan.*check_teaching_plan.*create_lesson/);
   expect(prefix).toContain("teaching-review");
   expect(prefix).toMatch(/how many Topics.*ready-to-paste/i);
 });
 
 test("committed MCP resources match the guide source", async () => {
   await checkGuide("docs/agent-guide", "apps/web/server/mcp/guide.generated.json");
+});
+
+test("the teaching plan distinguishes citation from an unexposed transfer question", () => {
+  const plan = guide.find(({ id }) => id === "references/teaching-plan")!.body;
+  expect(plan).toContain('side: "before"');
+  expect(plan).toMatch(/same Block[\s\S]*new transfer question/);
+  expect(plan).toMatch(/teaching-review[\s\S]*get_probe_packet/);
+  expect(plan).toMatch(/get_track[\s\S]*learner\.audience[\s\S]*admin\.audienceLanguage/);
 });
 
 test("the guide or Tool description documents every current check_track issue code", () => {
@@ -214,6 +224,10 @@ test("every worked reference payload passes its content write schema", () => {
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
     for (const [, , json] of fences) {
       const payload = JSON.parse(json);
+      if (id === "references/teaching-plan") {
+        teachingPlan.parse(payload);
+        continue;
+      }
       if (id === "references/teaching-review") {
         expect(ProbeWrite.parse(payload).batch.operation).toBe("propose");
         continue;

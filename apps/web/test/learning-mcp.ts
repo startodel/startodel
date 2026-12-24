@@ -7674,6 +7674,7 @@ export function learningMcpTests(
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
         ["lesson-design", "references/lesson-design", "reference"],
+        ["teaching-plan", "references/teaching-plan", "reference"],
         ["teaching-review", "references/teaching-review", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
@@ -7724,6 +7725,7 @@ export function learningMcpTests(
           .map((tool) => tool.name)
           .sort(),
       ).toEqual([
+        "check_teaching_plan",
         "check_track",
         "get_board",
         "get_grill",
@@ -8070,6 +8072,7 @@ export function learningMcpTests(
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
+        "references/teaching-plan",
         "references/teaching-review",
         "references/worker-threads",
       ];
@@ -8677,7 +8680,7 @@ export function learningMcpTests(
         emptyTopics: 0,
         next: [],
         message:
-          "Every Topic has Lessons. Use get_guide in author mode for this Track. Follow teaching-review across Topics before grading and check_track.",
+          "Every Topic has Lessons. Use get_guide in author mode for this Track. Recheck the saved reading with check_teaching_plan. Follow teaching-review across Topics before grading and check_track.",
       });
     });
 
@@ -8715,11 +8718,12 @@ export function learningMcpTests(
         dueReviews: 0,
         openGrills: 0,
       });
-      expect(scoped.nextSteps[0].why).toMatch(/write Lessons.*now.*intro/i);
+      expect(scoped.nextSteps[0].why).toMatch(/check_teaching_plan.*write Lessons.*intro/i);
+      expect(scoped.nextSteps[0].tools.slice(0, 2)).toEqual(["read_guide", "check_teaching_plan"]);
       expect(scoped.nextSteps[0].tools).toContain("create_lesson");
       await call("update_profile", { preferredLanguage: "ru" });
       expect((await call("get_guide", { track: course.id })).nextSteps[0].why).toMatch(
-        /Напишите уроки.*intro/,
+        /check_teaching_plan.*Напишите уроки.*intro/,
       );
       await call("update_profile", { preferredLanguage: "en" });
       expect(scoped.guideSections.map((s: { id: string }) => s.id)).toContain(
@@ -8784,7 +8788,10 @@ export function learningMcpTests(
         ],
       });
       await call("attach_topics_to_track", { trackId, slugs: ["scans", "joins"] });
-      const write = { topicId: scans, tools: ["create_lesson"] };
+      const write = {
+        topicId: scans,
+        tools: ["read_guide", "check_teaching_plan", "create_lesson"],
+      };
       expect(await steps()).toMatchObject([write, text, check]);
 
       await call("create_lesson", { topic: "joins", title: "Join order", blocks: [] });
@@ -12581,6 +12588,7 @@ export function learningMcpTests(
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
           ["get_lesson_review_view", { trackId, lessonId, blockId: "quiz", side: "after" }],
+          ["check_teaching_plan", { trackId, priors: [], steps: [{ key: "case", needs: [] }] }],
           ["update_lesson", { lessonId, title: "X" }],
           [
             "update_lesson_block",

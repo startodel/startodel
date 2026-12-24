@@ -43,7 +43,7 @@ test("one empty Topic tells the client to write its Lesson", async () => {
     emptyTopics: 1,
     next: [topic],
     message:
-      "1 of 1 Topic has no Lessons. Next: call create_lesson for intervals. Do not finish until emptyTopics is 0, or tell the user which Topics remain and give a continue prompt.",
+      "1 of 1 Topic has no Lessons. Read teaching-plan via read_guide and use check_teaching_plan before you call create_lesson for intervals. Do not finish until emptyTopics is 0, or tell the user which Topics remain and give a continue prompt.",
   });
 });
 
@@ -55,7 +55,7 @@ test("populated Topics lead to the teaching review before check_track", async ()
       emptyTopics: 0,
       next: [],
       message:
-        "Every Topic has Lessons. Use get_guide in author mode for this Track. Follow teaching-review across Topics before grading and check_track.",
+        "Every Topic has Lessons. Use get_guide in author mode for this Track. Recheck the saved reading with check_teaching_plan. Follow teaching-review across Topics before grading and check_track.",
     },
   );
 });

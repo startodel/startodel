@@ -460,6 +460,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     terms: LessonTermInputs.optional(),
   });
   const lessonWriting = [
+    "Before drafting or revising, read_guide teaching-plan. Solve contrasting cases and use check_teaching_plan. Verify the saved reading before scaling the approach.",
     "Teach one observable outcome in one coherent scenario. Connect the prerequisite to the next use. Show evidence such as a passage or a calculation. Choose a walkthrough, visual model, Comparison, experiment or practice first. No fixed Block order or required tip, recap, Diagram or Prediction. For an optional Board Block, use the exact versionId from a chosen public /b/ link with title and caption. Only its Owner can publish a Board in the app.",
     "Define unfamiliar words in the Lesson text and add them to the terms field. Show what changes under which condition, who acts and why. Keep the essential explanation visible in the Lesson feed without opening Code Notes or an API reference. Change one condition and ask for the reason without answer choices. Give feedback on the deciding distinction.",
     "Quiz prompts, option text and feedback use one line with only inline code, bold or italic markup. Only for a question about code, put its snippet in questions[i].code. Use { text, feedback? } options: explain each wrong choice in its feedback and the right answer in the question’s explanation. Keep authored order. Practice shuffles questions and options and keeps the option order on Re-ask. Refer to choices by content.",

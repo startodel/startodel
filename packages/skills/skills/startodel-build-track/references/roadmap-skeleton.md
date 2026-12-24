@@ -6,7 +6,7 @@
 | `audience`                  | For [learners] who know [prerequisites] and are new to [subject].                              |
 | `description` outcomes list | Two to six flat Markdown bullets, each naming something the learner will do.                   |
 
-For every objective keep a working row. Use existing titles, summaries and saved IDs when available. Update the row when a Lesson moves or a prerequisite changes. No extra fields on a Tool call are needed.
+For every objective keep a working row. Use existing titles, summaries and saved IDs when available. Update the row when a Lesson moves or a prerequisite changes. Keep these notes private. Before writing, develop each row into a [teaching plan](teaching-plan.md) and check the proposed dependencies with `check_teaching_plan`. Lesson writes use their usual fields.
 
 | Objective           | Starting knowledge           | Lesson and evidence                  | Deciding distinction            | Changed case and feedback              | Next use                                                       |
 | ------------------- | ---------------------------- | ------------------------------------ | ------------------------------- | -------------------------------------- | -------------------------------------------------------------- |

@@ -1,6 +1,6 @@
 # Review the teaching across a Track
 
-One author owns the plan, prose and repairs from first Lesson to final outcome. Use this loop during a build, rebuild or Content Audit, even at 100/100. Call `get_guide` with `mode: "author"` and `track` (slug or UUID). Read `content-audit` via `read_guide` for exact write fields. Keep one private working map across turns. The server stores probes and audit findings. The map, dispatch log and interpretation stay with the author. No learner needs to take a test or validate the work.
+One author owns the plan, prose and repairs from first Lesson to final outcome. Use this loop during a build, rebuild or Content Audit, even at 100/100. Call `get_guide` with `mode: "author"` and `track` (slug or UUID). Read `content-audit` via `read_guide` for exact write fields. Keep one private working map across turns. Before drafting or repairing, read `teaching-plan` via `read_guide`. Keep the worked decisions in this map. Use `check_teaching_plan` on proposed dependencies and then on the saved reading. The server stores probes and audit findings. The map, dispatch log and interpretation stay with the author. No learner needs to take a test or validate the work.
 
 ## Work backwards, then read forwards
 
