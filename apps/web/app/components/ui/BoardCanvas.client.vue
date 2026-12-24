@@ -9,6 +9,12 @@ import {
 } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import {
+  resizeCard,
+  resizeHandles,
+  type BoardResize,
+  type ResizeHandle,
+} from "../../ui-types/board-resize";
+import {
   boardFootprint,
   boardShapes,
   boardRoutes,
@@ -36,34 +42,49 @@ const emit = defineEmits<{
   viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
   dragStart: [];
+  resize: [result?: BoardResize];
   move: [id: string, position: BoardPoint];
 }>();
 const store = shallowRef<VueFlowStore>();
+// Pointer previews live in world coordinates. They never enter the saved view or an edit draft.
+const preview = shallowRef<BoardResize>();
+const cards = computed(() => {
+  const box = preview.value;
+  return box
+    ? props.nodes.map((item) => (item.id === box.id ? { ...item, ...box } : item))
+    : props.nodes;
+});
 const shapes = computed(() =>
-  props.workspace ? boardShapes(props.nodes, props.edges) : undefined,
+  props.workspace ? boardShapes(cards.value, props.edges) : undefined,
 );
 // Vue Flow measures the wrapped height in world units. Use the same box for
 // routes and framing, with the reserved footprint until the first measurement.
 function sizeOf(id: string) {
   const shape = shapes.value?.get(id);
   if (!shape) return boardFootprint;
+  if (shape.manual) return shape;
   const measured = store.value?.findNode("item-" + id)?.dimensions;
   return { width: shape.width, height: measured?.height || shape.height };
 }
 const nodes = computed(() =>
-  props.nodes.map((item) => ({
+  cards.value.map((item) => ({
     id: "item-" + item.id,
     type: "item",
     position: { x: item.position.x, y: item.position.y },
     data: {
       id: item.id,
       kind: item.kind,
+      size: item.size,
       position: { x: item.position.x, y: item.position.y },
       content: displayContent(item.content),
     },
     style: {
       width: (shapes.value?.get(item.id) ?? boardFootprint).width + "px",
-      height: props.workspace ? "auto" : boardFootprint.height + "px",
+      height: props.workspace
+        ? item.size
+          ? item.size.height + "px"
+          : "auto"
+        : boardFootprint.height + "px",
     },
   })),
 );
@@ -98,6 +119,74 @@ const positions = computed(
     ),
 );
 const routes = computed(() => boardRoutes(props.edges, positions.value));
+
+let gesture:
+  | {
+      start: BoardResize;
+      handle: ResizeHandle;
+      pointerId: number;
+      target: Element;
+      x: number;
+      y: number;
+      zoom: number;
+    }
+  | undefined;
+function beginResize(event: PointerEvent, item: BoardItem, handle: ResizeHandle) {
+  if (gesture || props.readonly || !event.isPrimary || event.button !== 0 || !store.value) return;
+  const target = event.currentTarget as Element;
+  target.setPointerCapture(event.pointerId);
+  const { width, height } = sizeOf(item.id);
+  gesture = {
+    start: { id: item.id, size: { width, height }, position: item.position },
+    handle,
+    target,
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    zoom: store.value.viewport.value.zoom,
+  };
+  emit("dragStart");
+  window.addEventListener("blur", cancelResize);
+  window.addEventListener("keydown", cancelKey, true);
+}
+function stretch(event: PointerEvent) {
+  if (!gesture || event.pointerId !== gesture.pointerId) return;
+  const { start, handle, x, y, zoom } = gesture;
+  const next = resizeCard(start, handle, {
+    x: (event.clientX - x) / zoom,
+    y: (event.clientY - y) / zoom,
+  });
+  preview.value =
+    next.size.width !== start.size.width || next.size.height !== start.size.height
+      ? next
+      : undefined;
+}
+function finishResize(event: PointerEvent) {
+  if (event.pointerId !== gesture?.pointerId) return;
+  stretch(event);
+  endResize(preview.value);
+}
+function cancelKey(event: KeyboardEvent) {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  cancelResize();
+}
+function cancelResize() {
+  endResize();
+}
+function endResize(result?: BoardResize) {
+  if (!gesture) return;
+  const { target, pointerId } = gesture;
+  gesture = undefined;
+  window.removeEventListener("blur", cancelResize);
+  window.removeEventListener("keydown", cancelKey, true);
+  if (target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
+  preview.value = undefined;
+  emit("resize", result);
+}
+watch([() => props.selected, () => props.readonly], cancelResize);
+onBeforeUnmount(cancelResize);
 function release({ node }: NodeDragEvent) {
   if (props.readonly) return;
   // A card held at the viewport edge can pan the map during its drag.
@@ -285,6 +374,27 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         @focus="focusItem($event, data)"
       />
       <Handle type="source" :position="Position.Right" />
+      <div
+        v-if="workspace && !readonly && selected === data.id"
+        class="s-board-resize nodrag nopan nowheel"
+        :style="{ '--grip-scale': 100 / zoom }"
+        aria-hidden="true"
+      >
+        <span
+          v-for="handle in resizeHandles"
+          :key="handle"
+          :data-handle="handle"
+          :class="{ 'is-corner': handle.length === 2 }"
+          :title="$t('boards.resizeHint')"
+          :style="{ cursor: handle + '-resize' }"
+          @pointerdown.stop.prevent="beginResize($event, data, handle)"
+          @pointermove="stretch"
+          @pointerup.stop="finishResize"
+          @pointercancel="cancelResize"
+          @lostpointercapture="cancelResize"
+          @click.stop
+        />
+      </div>
     </template>
     <template #edge-link="{ data }">
       <UiBoardEdge
@@ -337,6 +447,62 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 }
 .s-root .s-board-scene .vue-flow__edge {
   pointer-events: none;
+}
+/* The transparent edges are draggable along their length. Only the four
+   corner grips add ink. Keep pointer targets usable as the camera zooms. */
+.s-root .s-board-scene .vue-flow__node:has(.s-board-resize) {
+  z-index: 1 !important;
+}
+.s-root .s-board-resize {
+  --hit: calc(20px * var(--grip-scale));
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.s-root .s-board-resize > span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  width: min(var(--hit), 44%);
+  height: min(var(--hit), 56%);
+  transform: translate(-50%, -50%);
+}
+.s-root .s-board-resize > [data-handle^="s"] {
+  top: 100%;
+}
+.s-root .s-board-resize > [data-handle^="n"] {
+  top: 0;
+}
+.s-root .s-board-resize > [data-handle$="e"] {
+  left: 100%;
+}
+.s-root .s-board-resize > [data-handle$="w"] {
+  left: 0;
+}
+.s-root .s-board-resize > :is([data-handle="n"], [data-handle="s"]) {
+  width: 100%;
+  left: 50%;
+}
+.s-root .s-board-resize > :is([data-handle="e"], [data-handle="w"]) {
+  height: 100%;
+  top: 50%;
+}
+.s-root .s-board-resize > .is-corner::after {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--s-raised);
+  border: 2px solid var(--s-copper);
+  transform: scale(var(--grip-scale));
+}
+@media (pointer: coarse), (width <= 26rem) {
+  .s-root .s-board-resize {
+    --hit: calc(44px * var(--grip-scale));
+  }
 }
 /* Let distant content fade before it crosses the floating controls. */
 .s-root .s-board-scene.is-stepping .vue-flow__viewport {

@@ -11,7 +11,11 @@ const props = defineProps<{
 defineEmits<{ select: [] }>();
 // An authored first line can be a short caption. Selection and step focus
 // always show the complete explanation, including subsequent paragraphs.
-const caption = computed(() => props.item.content.explanation.split(/\r?\n/, 1)[0]);
+const caption = computed(() =>
+  props.item.size
+    ? props.item.content.explanation
+    : props.item.content.explanation.split(/\r?\n/, 1)[0],
+);
 const symbols: Record<string, IconName> = {
   goal: "goal",
   plan: "arrow-right",
@@ -28,6 +32,48 @@ const symbols: Record<string, IconName> = {
   example: "terminal",
   heading: "comment",
 };
+
+// A manual box can be shorter than its contents. Count only complete lines
+// inside the face, in untransformed CSS pixels, also after web fonts load.
+const copy = useTemplateRef("copy");
+watchPostEffect((cleanup) => {
+  const block = copy.value;
+  if (!props.item.size || !block) return;
+  const card = block.parentElement!;
+  const title = block.querySelector("strong")!;
+  const badge = card.querySelector<HTMLElement>(".s-board-node__symbol, .s-board-node__caption");
+  const extra = block.querySelector<HTMLElement>(".s-board-node__sub, .s-board-node__action");
+  function fit() {
+    const css = getComputedStyle(card);
+    const padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
+    const top = badge ? badge.offsetHeight + parseFloat(css.rowGap) : 0;
+    const available = Math.floor(card.clientHeight - padding - top);
+    const line = parseFloat(getComputedStyle(title).lineHeight);
+    const rows = Math.max(1, Math.floor(available / line));
+    title.style.webkitLineClamp = String(rows);
+    if (!extra) return;
+    const space = available - title.offsetHeight - parseFloat(getComputedStyle(block!).rowGap);
+    const lines = Math.floor(space / parseFloat(getComputedStyle(extra).lineHeight));
+    extra.style.webkitLineClamp = String(Math.max(1, lines));
+    extra.style.display = lines < 1 ? "none" : "";
+  }
+  let frame = 0;
+  const observer = new ResizeObserver(() => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  });
+  observer.observe(card);
+  observer.observe(title);
+  if (badge) observer.observe(badge);
+  fit();
+  cleanup(() => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    title.style.webkitLineClamp = "";
+    extra?.style.removeProperty("display");
+    extra?.style.removeProperty("-webkit-line-clamp");
+  });
+});
 </script>
 <template>
   <button
@@ -41,12 +87,20 @@ const symbols: Record<string, IconName> = {
         'is-active': active,
         'is-quiet': quiet,
         'is-workspace': shape,
+        'is-sized': shape && item.size,
         'is-expanded': shape?.expanded,
         'is-long': shape && item.content.label.length > 26,
         'is-dense': shape && item.content.label.length > 40,
       },
     ]"
-    :style="shape && { minHeight: shape.height + 'px' }"
+    :style="
+      item.size
+        ? {
+            '--card-height': item.size.height + 'px',
+            '--caption-lines': Math.max(1, Math.floor(item.size.height / 58)),
+          }
+        : shape && { minHeight: shape.height + 'px' }
+    "
     :aria-pressed="!!selected"
     :title="item.content.label"
     @click="$emit('select')"
@@ -108,7 +162,7 @@ const symbols: Record<string, IconName> = {
           :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
         />
       </span>
-      <span class="s-board-node__copy">
+      <span ref="copy" class="s-board-node__copy">
         <strong>{{ item.content.label }}</strong>
         <span
           v-if="shape.role !== 'heading' && shape.role !== 'example'"
@@ -596,5 +650,61 @@ const symbols: Record<string, IconName> = {
 .is-workspace:is(.as-heading, .as-note):is(:hover, .is-selected, :focus-visible) {
   outline: var(--weight) solid var(--highlight);
   outline-offset: 3px;
+}
+/* Only explicitly sized cards use their extra lines. The natural footprint
+   and its caption rules remain in force for every existing document. */
+.is-workspace.is-sized {
+  width: 100%;
+  height: var(--card-height);
+  --s-board-title: clamp(17px, calc(0.16 * var(--card-height)), 24px);
+  padding: 8px 14px;
+}
+.is-sized.as-decision {
+  padding-inline: 13%;
+}
+.is-sized.as-folder {
+  padding-top: calc(0.1 * var(--card-height) + 6px);
+}
+.is-sized.as-list {
+  padding-bottom: calc(0.14 * var(--card-height));
+}
+.is-sized:is(.as-goal, .as-outcome, .as-parallel, .as-repair) {
+  padding-inline: 14%;
+  padding-block: min(12%, calc(0.12 * var(--card-height)));
+}
+.is-sized.as-example {
+  padding: 12px 20px;
+}
+.is-sized .s-board-node__copy {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.is-sized .s-board-node__copy strong,
+.is-sized .s-board-node__copy .s-board-node__sub {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  white-space: pre-line;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.is-sized .s-board-node__copy strong {
+  flex-shrink: 0;
+}
+.is-sized .s-board-node__caption {
+  max-height: none;
+}
+.is-sized .s-board-node__caption > span {
+  display: -webkit-box;
+  -webkit-line-clamp: var(--caption-lines);
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.is-sized .s-board-node__symbol,
+.is-sized .s-board-node__caption > svg {
+  flex: none;
 }
 </style>

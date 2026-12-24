@@ -60,6 +60,7 @@ export type BoardStatus =
   | "uncertain"
   | "refresh"
   | "conflict"
+  | "resizeConflict"
   | "rejected"
   | "undoBlocked";
 
@@ -79,10 +80,11 @@ export function boardScene({
     id,
     name,
     revision,
-    nodes: document.nodes.map(({ id, kind, position: { x, y }, content }) => ({
+    nodes: document.nodes.map(({ id, kind, size, position: { x, y }, content }) => ({
       id,
       kind,
       position: { x, y },
+      ...(size && { size: { width: size.width, height: size.height } }),
       content: displayContent(content),
     })),
     edges: document.edges.map(({ id, kind, from, to, content }) => ({

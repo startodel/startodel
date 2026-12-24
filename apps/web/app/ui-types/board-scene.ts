@@ -1,3 +1,4 @@
+import type { BoardSize } from "@startodel/core";
 /** Display inputs only. A source stays with the caller, which owns the inspector. */
 export type BoardPoint = { x: number; y: number };
 export type BoardCameraRequest =
@@ -11,6 +12,7 @@ export type BoardContent = {
 export type BoardItem = {
   id: string;
   position: BoardPoint;
+  size?: BoardSize;
   content: BoardContent;
   kind: "question" | "step" | "decision" | "source" | "finding" | "outcome" | "note";
 };
@@ -399,7 +401,9 @@ export function boardShapes(nodes: readonly BoardItem[], edges: readonly BoardLi
   return new Map(
     nodes.map((n) => {
       const result = shape(n);
-      if (result.role !== "heading") Object.assign(result, boardCardSize(n.content));
+      // A manual footprint stays fixed as connections and content evolve.
+      if (n.size) Object.assign(result, n.size, { manual: true });
+      else if (result.role !== "heading") Object.assign(result, boardCardSize(n.content));
       return [n.id, result];
     }),
   );
@@ -408,6 +412,7 @@ export type BoardShape = {
   role: string;
   width: number;
   height: number;
+  manual?: boolean;
   expanded?: boolean;
   caption?: string;
   returning?: boolean;
