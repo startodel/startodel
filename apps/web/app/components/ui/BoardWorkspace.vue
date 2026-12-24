@@ -887,6 +887,9 @@ onBeforeUnmount(() => {
                   >
                 </strong>
                 <template v-if="item.kind === 'graph'">
+                  <span v-if="item.actor === 'mcp'" class="s-label">{{
+                    $t("boards.agentChange")
+                  }}</span>
                   <span class="s-label">{{ describeChange(item) }}</span>
                   <UiButton
                     v-if="item.status === 'available'"

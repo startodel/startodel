@@ -1,0 +1,85 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "vite-plus/test";
+import { BoardAgentBatch, BoardDocument, resolveBoardPlacement } from "@startodel/core";
+
+const content = { label: "Plan", explanation: "Choose a route", evidence: { kind: "editorial" } };
+const node = (id: string, near?: string) => ({ op: "addNode", kind: "step", id, content, near });
+const batch = (...ops: unknown[]) =>
+  BoardAgentBatch.parse({ requestId: randomUUID(), baseRevision: 1, ops });
+const board = BoardDocument.parse({
+  v: 1,
+  edges: [],
+  focusSteps: [],
+  nodes: [
+    {
+      id: "human",
+      kind: "step",
+      content,
+      created: 1,
+      position: { x: 50_000, y: 50_000, manual: true, changed: 2 },
+    },
+    {
+      id: "later",
+      kind: "step",
+      content,
+      created: 2,
+      position: { x: 49_672, y: 50_000, manual: false, changed: 2 },
+    },
+  ],
+});
+
+test("placement follows a moved anchor, considers occupied footprints and stays within bounds", () => {
+  const snapshot = structuredClone(board);
+  const input = batch(node("a", "human"), node("b", "a"), node("c", "human"));
+  const placed = resolveBoardPlacement(board, 2, input);
+  expect(placed[0]).toMatchObject({ x: 50_000, y: 49_780 });
+  const linked = batch(node("a"), {
+    op: "addEdge",
+    id: "link",
+    kind: "sequence",
+    from: "human",
+    to: "a",
+    content,
+  });
+  expect(resolveBoardPlacement(board, 2, linked)[0]).toEqual(placed[0]);
+  expect(new Set(placed.map((op) => op.op === "addNode" && [op.x, op.y].join(","))).size).toBe(3);
+  expect(resolveBoardPlacement(board, 2, input)).toEqual(placed);
+  expect(board).toEqual(snapshot);
+  expect(() => resolveBoardPlacement(board, 2, batch(node("a", "later")))).toThrow("STALE");
+  expect(() => resolveBoardPlacement(board, 2, batch(node("a", "b"), node("b")))).toThrow(
+    "MISSING_TARGET",
+  );
+});
+
+test("a standalone question reserves the wide heading and placement never adds an edge", () => {
+  const input = batch({ ...node("why"), kind: "question" }, node("near", "why"));
+  const placed = resolveBoardPlacement(board, 2, input);
+  expect(placed).toHaveLength(2);
+  expect(placed[0]).toMatchObject({ x: 0, y: 0 });
+  expect(placed[1]).toMatchObject({ x: -328, y: 0 });
+});
+
+test("agent batches reject private fields, position changes and oversized edits", () => {
+  for (const op of [
+    { ...node("a"), x: 0, y: 0 },
+    { ...node("a"), content: { ...content, presenterNote: "secret" } },
+    { op: "editNode", id: "a", content: { presenterNote: "hidden" } },
+    { op: "editEdge", id: "edge", content: { label: "Edit", presenterNote: "hidden" } },
+    { op: "editNode", id: "a", x: 10, y: 10 },
+    { op: "editFocusStep", id: "show", index: 32 },
+    { op: "removeNode", id: "a", cascade: true },
+    { op: "moveNode", id: "a", x: 0, y: 0 },
+    { op: "renameBoard", name: "Other" },
+    { op: "undo", targetRevision: 1 },
+  ])
+    expect(() => batch(op)).toThrow();
+  expect(() => batch()).toThrow();
+  expect(() => batch(...Array(33).fill(node("a")))).toThrow();
+  const evidence = {
+    kind: "instruction",
+    source: { kind: "web", url: "https://example.com/" + "x".repeat(2000), date: "2026-03-14" },
+  };
+  expect(() =>
+    batch(...Array(32).fill({ ...node("a"), content: { ...content, evidence } })),
+  ).toThrow();
+});

@@ -484,6 +484,13 @@
       "when": 1798107156036,
       "tag": "0068_board_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798112446699,
+      "tag": "0069_board_agent_receipts",
+      "breakpoints": true
     }
   ]
 }

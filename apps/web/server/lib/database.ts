@@ -80,8 +80,8 @@ export async function mcpData(plaintext: string, issuer: string) {
       : [];
   function bind(userId: string, credential: McpCredential) {
     const host = new URL(issuer).host.replace(/^www\./, "");
-    // Neither an MCP Token nor a Connection grants access to private Boards.
-    const { boards: _boards, ...account } = forUser(
+    // Keep the full Session service out of the Tool context.
+    const { boards, ...account } = forUser(
       db,
       userId,
       undefined,
@@ -89,7 +89,7 @@ export async function mcpData(plaintext: string, issuer: string) {
       config.appSecret,
     );
     return {
-      data: { ...account, userId },
+      data: { ...account, userId, boards: boards.forCredential(credential) },
       credential,
       platform: ownerIds.includes(userId)
         ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })

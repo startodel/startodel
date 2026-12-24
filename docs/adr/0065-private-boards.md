@@ -12,7 +12,7 @@ An Owner can arrange a question, research findings or a process as a graph. A Bo
 
 ## Decision
 
-Use the existing Session and Owner boundary in [ADR 0004](0004-authentication-and-per-user-isolation.md). A Board has no visibility setting. [ADR 0073](0073-board-publications.md) defines a separate public snapshot after explicit review. Exclude Board access from the account data bound to MCP Tokens and Connections. Any future agent access requires an explicit grant for the individual Board.
+Use the existing Session and Owner boundary in [ADR 0004](0004-authentication-and-per-user-isolation.md). A Board has no visibility setting. [ADR 0073](0073-board-publications.md) defines a separate public snapshot after explicit review. [ADR 0077](0077-board-learning-tools.md) supersedes the original exclusion of Boards from MCP and defines the learner Tools available through existing Connections and MCP Tokens.
 
 Store one versioned JSONB document in PostgreSQL. Both a flow view and a line view can use the same nodes, edges and focus steps. Steps refer to stable node or edge IDs. Keep selection, active step, pan and zoom local. Treat all labels, notes and source references as untrusted text. No request fetches a source.
 
@@ -46,7 +46,7 @@ Lock the Owner's Board row, check for a previous request and apply the batch to 
 
 Under the same lock, a rename updates only the name, its last-change revision, the Board revision and edit time; the first rename also saves the original name. Keep the receipt and metadata in the same transaction. Reject a rename if the title changed since the supplied base, even if it changed back. Report `STALE` with `field: "name"`. A position change since the base does not conflict with a rename, or vice versa.
 
-A UUID `requestId` identifies a creation per Owner or a batch per Board. Retrying identical normalized input returns the original receipt even after subsequent edits. Reusing the UUID with changed input fails. Missing and foreign Boards both return 404. Invalid input returns 400. Conflicts return 409 with `code`, `currentRevision` and an optional `field`. Read the current document and issue a fresh request after resolving the conflict.
+A UUID `requestId` identifies a creation per Owner or a batch per Board. Retrying identical normalized input as the original actor returns the original receipt even after subsequent edits. Reusing the UUID with changed input fails. Missing and foreign Boards both return 404. Invalid input returns 400. Conflicts return 409 with `code`, `currentRevision` and an optional `field`. Read the current document and issue a fresh request after resolving the conflict.
 
 ## Consequences
 

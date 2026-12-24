@@ -7670,6 +7670,7 @@ export function learningMcpTests(
       for (const [name, id, kind] of [
         ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
         ["rebuild-track", "rebuild-track", "chapter"],
+        ["boards", "boards", "chapter"],
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
         ["lesson-design", "references/lesson-design", "reference"],
@@ -7724,6 +7725,7 @@ export function learningMcpTests(
           .sort(),
       ).toEqual([
         "check_track",
+        "get_board",
         "get_grill",
         "get_grill_candidates",
         "get_guide",
@@ -8056,6 +8058,7 @@ export function learningMcpTests(
         "rules",
         "content-audit",
         "rebuild-track",
+        "boards",
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",

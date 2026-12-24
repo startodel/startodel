@@ -121,6 +121,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "review-rendering",
       "review-inline",
       "review-enrolled",
+      "board-mcp-peer",
+      "board-new-viewer",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

@@ -12,6 +12,8 @@ For a CLI or automation, create a personal MCP Token under **Advanced** at `/set
 
 Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
 
+Use the existing Connection or MCP Token to [create or edit a private Board](13-boards.md). Call `create_board` only on request. Use `get_board` and `apply_board_ops` with the exact Board ID from the Owner’s workspace link or the creation receipt. Call `read_guide` with `name: "boards"` for placement, evidence and retries.
+
 For a whole-Track build or rebuild, keep one author and one map from each objective to its prerequisites, Lesson evidence, changed case and next use. See the [worked progression across Topics](references/lesson-design.md). To [rebuild an existing Track](12-rebuild-track.md), call `get_guide` with `mode: "author"` and the Track slug or UUID in `track`, then `read_guide` with `name: "rebuild-track"`. Review the whole sequence, including already populated Topics. Follow [Review the teaching across a Track](references/teaching-review.md) before grading. Use `list_track_probes` to recover proposals and cases, including those with no frozen response. Reconcile all pages with `get_probe_evidence` and the map. One author arranges fresh contexts, repairs the earliest gap and retests the changed sequence. Inspect `teaching.core` in `get_track_scorecard` before recommending flagship. Report coverage limits even at 100.
 
 When writing or auditing Track text, follow the [editorial standard](references/editorial-standard.md). Call `read_guide` with `name: "editorial-standard"` for guidance on voice, terminology, technical accuracy and practice feedback.

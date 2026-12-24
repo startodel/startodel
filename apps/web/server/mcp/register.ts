@@ -1,7 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { mcpData } from "../lib/database";
 import { RunnerError } from "../lib/runner";
-import { isUuid, LessonTerm, MasteryLevel, TopicSlug, TrackSlug } from "@startodel/core";
+import {
+  BoardConflict,
+  isUuid,
+  LessonTerm,
+  MasteryLevel,
+  TopicSlug,
+  TrackSlug,
+} from "@startodel/core";
 import { z } from "zod";
 import { advertisedJsonSchema } from "./json-schema";
 
@@ -204,6 +211,10 @@ export function registerTools(server: McpServer, catalog?: ToolCatalog) {
         if (value !== undefined) return toolResult(name, value);
         return toolResult(name, { error: "Not found" }, true);
       } catch (error) {
+        if (error instanceof BoardConflict) {
+          const { code, currentRevision, field } = error;
+          return toolResult(name, { error: code, currentRevision, field }, true);
+        }
         if (error instanceof RunnerError)
           return toolResult(
             name,

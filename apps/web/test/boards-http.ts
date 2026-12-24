@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { randomUUID } from "node:crypto";
 import en from "../i18n/locales/en.json";
 import { expect, onTestFinished, test } from "vite-plus/test";
@@ -51,7 +52,7 @@ export function boardHttpTests(
     kind,
     content: content("Continue to " + to),
   });
-  test("private Board writes require the Owner's Session and same origin", async () => {
+  test("private Board Session endpoints require the Owner's Session and same origin", async () => {
     const { input, origin, post, cookie } = await session();
     const other = await signIn("board-visitor");
     expect((await post(root, input, { cookie: "" })).status).toBe(401);
@@ -78,7 +79,7 @@ export function boardHttpTests(
     const { result } = await (await rpc("tools/list", {}, { authorization })).json();
     const names = result.tools.map((tool: { name: string }) => tool.name);
     expect(names).toContain("get_guide");
-    expect(names.join(" ")).not.toMatch(/(?:^|[ _])boards?(?:[ _]|$)/i);
+    expect(names).toEqual(expect.arrayContaining(["create_board", "get_board", "apply_board_ops"]));
     expect((await fetch(origin + root, { headers: { authorization } })).status).toBe(401);
     expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
@@ -96,6 +97,381 @@ export function boardHttpTests(
     }
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
+
+  test.each(["2025-11-25", "2026-07-28"] as const)(
+    "existing learner Board tools on MCP %s",
+    async (revision) => {
+      const { post, input, origin } = await session();
+      const { id: boardId } = await (await post(root, input)).json();
+      const { token } = await (await post("/api/mcp-tokens", { name: "Board protocol" })).json();
+      const client = new Client(
+        { name: "Board protocol", version: revision },
+        {
+          supportedProtocolVersions: [revision],
+          versionNegotiation: { mode: revision === "2025-11-25" ? "legacy" : { pin: revision } },
+        },
+      );
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+            requestInit: { headers: { authorization: "Bearer " + token } },
+          }),
+        );
+        expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+        const tools = (await client.listTools()).tools.map((tool) => tool.name);
+        expect(tools).toEqual(
+          expect.arrayContaining(["create_board", "get_board", "apply_board_ops"]),
+        );
+        const guide = await client.callTool({ name: "get_guide", arguments: {} });
+        expect(guide.structuredContent).toMatchObject({
+          contractVersion: client.getServerVersion()?.version.slice("1.0.0+".length),
+        });
+        const added = await client.callTool({
+          name: "apply_board_ops",
+          arguments: {
+            boardId,
+            ...batch(0, [
+              {
+                op: "addNode",
+                id: "entry",
+                kind: "step",
+                content: {
+                  label: "Entry",
+                  explanation: "Open the guide",
+                  evidence: { kind: "editorial" },
+                },
+              },
+            ]),
+          },
+        });
+        expect(added.structuredContent).toEqual({ boardId, revision: 1, replayed: false });
+        const result = await client.callTool({ name: "get_board", arguments: { boardId } });
+        expect(result.structuredContent).toMatchObject({
+          boardId,
+          revision: 1,
+          document: { nodes: [{ id: "entry" }] },
+        });
+      } finally {
+        await client.close();
+      }
+    },
+  );
+
+  test("a new learner creates, fills and opens one private Board after losing the creation reply", async () => {
+    const { cookie, post } = await session("board-new-viewer");
+    const other = await session("board-mcp-peer");
+    const issue = async () => (await post("/api/mcp-tokens", { name: "Study" })).json();
+    const first = await issue();
+    const request = (name: string, args: object, token = first.token) =>
+      rpc(
+        "tools/call",
+        { name, arguments: args },
+        { authorization: "Bearer " + token, cookie: other.cookie },
+      );
+    const call = async (name: string, args: object, token = first.token) =>
+      (await (await request(name, args, token)).json()).result;
+    const list = async () =>
+      (await (await fetch(environment().origin + root, { headers: { cookie } })).json()).items;
+    const input = { title: "Learning plan", requestId: randomUUID() };
+    for (const args of [
+      { ...input, title: " " },
+      { ...input, title: "x".repeat(101) },
+      { title: input.title },
+      { ...input, ownerId: randomUUID() },
+      { ...input, visibility: "public" },
+    ])
+      expect((await call("create_board", args)).isError).toBe(true);
+    expect(await list()).toHaveLength(0);
+    const lost = await request("create_board", input);
+    await lost.body!.cancel();
+    await restart();
+    const created = (await call("create_board", input)).structuredContent;
+    const { boardId } = created;
+    expect(created).toEqual({
+      boardId: expect.any(String),
+      title: input.title,
+      revision: 0,
+      url: environment().publicOrigin + "/boards/" + boardId,
+    });
+    expect(await list()).toMatchObject([{ id: boardId, name: input.title, revision: 0 }]);
+    expect(
+      (await fetch(environment().origin + new URL(created.url).pathname, { headers: { cookie } }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(environment().origin + root + "/" + boardId, {
+          headers: { cookie: other.cookie },
+        })
+      ).status,
+    ).toBe(404);
+    const change = {
+      boardId,
+      ...batch(created.revision, [
+        {
+          op: "addNode",
+          id: "start",
+          kind: "step",
+          content: { label: "Start", explanation: "First step", evidence: { kind: "editorial" } },
+        },
+      ]),
+    };
+    expect((await call("apply_board_ops", change)).structuredContent).toEqual({
+      boardId,
+      revision: 1,
+      replayed: false,
+    });
+    expect((await call("get_board", { boardId })).structuredContent).toMatchObject({
+      boardId,
+      revision: 1,
+      document: { nodes: [{ id: "start" }] },
+    });
+    expect((await call("create_board", input)).structuredContent).toEqual(created);
+    expect(
+      (await call("create_board", { ...input, title: "Different" })).structuredContent.error,
+    ).toBe("REQUEST_REUSED");
+    const sibling = await issue();
+    expect((await call("create_board", input, sibling.token)).structuredContent.error).toBe(
+      "REQUEST_REUSED",
+    );
+    const manual = { name: input.title, requestId: input.requestId };
+    expect((await post(root, manual)).status).toBe(409);
+    const sessionId = randomUUID();
+    expect((await post(root, { ...manual, requestId: sessionId })).status).toBe(200);
+    expect(
+      (await call("create_board", { ...input, requestId: sessionId })).structuredContent.error,
+    ).toBe("REQUEST_REUSED");
+    const visitor = await (await other.post("/api/mcp-tokens", { name: "Peer" })).json();
+    const peer = (await call("create_board", input, visitor.token)).structuredContent;
+    expect(peer.boardId).toEqual(expect.any(String));
+    expect(peer.boardId).not.toBe(boardId);
+    expect((await call("get_board", { boardId: peer.boardId })).structuredContent).toEqual({
+      error: "Not found",
+    });
+    expect((await call("apply_board_ops", change, visitor.token)).structuredContent).toEqual({
+      error: "Not found",
+    });
+    expect(
+      (
+        await fetch(environment().origin + "/api/mcp-tokens/" + first.id, {
+          method: "DELETE",
+          headers: { cookie },
+        })
+      ).status,
+    ).toBe(204);
+    expect((await request("create_board", input)).status).toBe(401);
+    expect(await list()).toHaveLength(2);
+  }, 30000);
+
+  test("Board focus receipts cannot cross between a Session and an MCP credential", async () => {
+    const { input, post, origin, cookie } = await session();
+    const { id: boardId } = await (await post(root, input)).json();
+    const path = root + "/" + boardId;
+    const changes = path + "/changes";
+    const { token } = await (await post("/api/mcp-tokens", { name: "Focus" })).json();
+    await post(changes, batch(0, [node("goal", 0)]));
+    const apply = async (request: ReturnType<typeof batch>) => {
+      const response = await rpc(
+        "tools/call",
+        { name: "apply_board_ops", arguments: { boardId, ...request } },
+        { authorization: "Bearer " + token },
+      );
+      return (await response.json()).result;
+    };
+
+    // Both writers accept exactly the same focus step, including its normalized payload.
+    const step = { op: "addFocusStep", id: "intro", label: "Start", targetId: "goal" };
+    const agent = batch(1, [step]);
+    expect((await apply(agent)).structuredContent).toEqual({
+      boardId,
+      revision: 2,
+      replayed: false,
+    });
+    const conflict = await post(changes, agent);
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toEqual({ code: "REQUEST_REUSED", currentRevision: 2 });
+    expect((await apply(agent)).structuredContent).toEqual({
+      boardId,
+      revision: 2,
+      replayed: true,
+    });
+
+    const human = batch(2, [{ ...step, id: "recap", label: "Recap" }]);
+    expect(await (await post(changes, human)).json()).toEqual({ revision: 3 });
+    expect(await apply(human)).toMatchObject({
+      isError: true,
+      structuredContent: { error: "REQUEST_REUSED", currentRevision: 3 },
+    });
+    expect(await (await post(changes, human)).json()).toEqual({ revision: 3 });
+    const head = await (await fetch(origin + path, { headers: { cookie } })).json();
+    expect(head.revision).toBe(3);
+    expect(head.document.focusSteps.map((item: { id: string }) => item.id)).toEqual([
+      "intro",
+      "recap",
+    ]);
+  });
+
+  test("Board Tools scope data to the Owner and replay to the credential across restart", async () => {
+    const { cookie, post, input } = await session();
+    const other = await session("board-mcp-peer");
+    const create = async (send: typeof post) =>
+      (await (await send(root, { ...input, requestId: randomUUID() })).json()).id as string;
+    const boardId = await create(post);
+    const second = await create(post);
+    const foreign = await create(other.post);
+    const issue = async (send: typeof post) =>
+      (await send("/api/mcp-tokens", { name: "Desktop" })).json() as Promise<{
+        id: string;
+        token: string;
+      }>;
+    const first = await issue(post);
+    const sibling = await issue(post);
+    const visitor = await issue(other.post);
+    const bearer = (token: string) => ({ authorization: "Bearer " + token });
+    const call = async (token: string, name: string, args: object = {}) =>
+      (await (await rpc("tools/call", { name, arguments: args }, bearer(token))).json()).result;
+    const version = async () =>
+      (await call(first.token, "get_guide")).structuredContent.contractVersion;
+    const tools = async (token: string) =>
+      (await (await rpc("tools/list", {}, bearer(token))).json()).result.tools
+        .map((tool: { name: string }) => tool.name)
+        .filter((name: string) => name.includes("board"));
+    const initial = await version();
+    for (const token of [first.token, sibling.token, visitor.token])
+      expect(await tools(token)).toEqual(["create_board", "get_board", "apply_board_ops"]);
+    expect(
+      (await call(first.token, "get_board", { boardId: second })).structuredContent.boardId,
+    ).toBe(second);
+    for (const args of [
+      {},
+      { boardId: "missing" },
+      { boardId: "/boards/" + boardId },
+      { boardId, userId: randomUUID() },
+    ])
+      expect((await call(first.token, "get_board", args)).isError).toBe(true);
+    const action = {
+      op: "addNode",
+      id: "branch",
+      kind: "finding",
+      content: {
+        label: "A result",
+        explanation: "Follow the path",
+        evidence: { kind: "editorial" },
+      },
+    };
+    const change = { ...batch(1, [action]), boardId };
+    for (const [token, denied] of [
+      [visitor.token, boardId],
+      [first.token, foreign],
+      [first.token, randomUUID()],
+    ] as const) {
+      for (const [name, args] of [
+        ["get_board", { boardId: denied }],
+        ["apply_board_ops", { ...change, boardId: denied }],
+      ] as const)
+        expect(await call(token, name, args)).toMatchObject({
+          isError: true,
+          structuredContent: { error: "Not found" },
+        });
+    }
+    const source = {
+      kind: "web",
+      url: "https://example.org/private-canary",
+      date: "2026-01-02",
+      locator: "secret locator",
+    };
+    const saved = { ...content("Start"), evidence: { kind: "observation", source } };
+    expect(
+      (
+        await post(
+          root + "/" + boardId + "/changes",
+          batch(0, [
+            { ...node("start", 0), content: saved },
+            node("end", 340),
+            { ...edge("start", "end"), content: saved },
+          ]),
+        )
+      ).status,
+    ).toBe(200);
+    const read = await call(first.token, "get_board", { boardId });
+    expect(read.structuredContent.document.edges[0].content).toEqual({
+      label: "Start",
+      explanation: "Explain Start",
+      evidence: { kind: "observation" },
+    });
+    expect(JSON.stringify(read)).not.toMatch(
+      /private-canary|secret locator|Private note|presenterNote|userId/,
+    );
+    expect((await call(first.token, "get_board", { boardId, ownerId: randomUUID() })).isError).toBe(
+      true,
+    );
+    for (const ops of [
+      [node("a", 0)],
+      [{ ...action, content: content("unsafe") }],
+      [{ op: "undo", targetRevision: 1 }],
+      Array(33).fill(action),
+    ])
+      expect((await call(first.token, "apply_board_ops", { ...change, ops })).isError).toBe(true);
+    expect((await call(first.token, "apply_board_ops", change)).structuredContent).toEqual({
+      boardId,
+      revision: 2,
+      replayed: false,
+    });
+    await restart();
+    expect(await version()).toBe(initial);
+    expect((await call(first.token, "apply_board_ops", change)).structuredContent).toEqual({
+      boardId,
+      revision: 2,
+      replayed: true,
+    });
+    expect(
+      (
+        await call(first.token, "apply_board_ops", {
+          ...change,
+          ops: [{ ...action, near: "start" }],
+        })
+      ).structuredContent.error,
+    ).toBe("REQUEST_REUSED");
+    expect((await call(sibling.token, "apply_board_ops", change)).structuredContent.error).toBe(
+      "REQUEST_REUSED",
+    );
+    const edit = { op: "editNode", id: "branch", content: { label: "Checked" } };
+    expect(
+      (await call(sibling.token, "apply_board_ops", { boardId, ...batch(2, [edit]) }))
+        .structuredContent.revision,
+    ).toBe(3);
+    expect(
+      (
+        await call(first.token, "apply_board_ops", {
+          boardId,
+          ...batch(2, [{ ...edit, content: { label: "Stale" } }]),
+        })
+      ).structuredContent,
+    ).toMatchObject({ error: "STALE", currentRevision: 3, field: "branch.content" });
+    expect(
+      (await call(first.token, "get_board", { boardId })).structuredContent.document.nodes[2]
+        .content.label,
+    ).toBe("Checked");
+    expect(
+      (
+        await fetch(environment().origin + "/api/mcp-tokens/" + first.id, {
+          method: "DELETE",
+          headers: { cookie },
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (await rpc("tools/call", { name: "apply_board_ops", arguments: change }, bearer(first.token)))
+        .status,
+    ).toBe(401);
+    expect(
+      (await rpc("tools/call", { name: "get_board", arguments: { boardId } }, bearer(first.token)))
+        .status,
+    ).toBe(401);
+    expect((await call(sibling.token, "get_board", { boardId })).structuredContent.revision).toBe(
+      3,
+    );
+  }, 30000);
 
   test("Board history is private and reports exact counts and availability without content", async () => {
     const { cookie, origin, post, input } = await session();
@@ -704,7 +1080,8 @@ export function boardHttpTests(
   }, 30000);
 
   test("an Event Loop Lesson keeps the runtime check when its optional Board is revoked", async () => {
-    const { cookie, origin, post } = await session("board-owner");
+    const owner = await session("board-owner");
+    const { cookie, origin, post } = owner;
     const author = await session("lesson-board-author");
     const learner = await session("lesson-board-reader");
     const get = (path: string, session = "") =>
@@ -855,6 +1232,21 @@ export function boardHttpTests(
     expect(await change(3, { op: "undo", targetRevision: 3 })).toEqual({ revision: 4 });
     const restored = await (await get(path, cookie)).json();
     expect(restored.document.nodes[0].content).toEqual(installer.content);
+    const boardAgent = await mcp(owner);
+    const correction = batch(4, [{ ...edit, content: { label: "Private installer correction" } }]);
+    for (const boardId of [v1, v2])
+      expect(await boardAgent("apply_board_ops", { boardId, ...correction }, true)).toEqual({
+        error: "Not found",
+      });
+    expect(await boardAgent("apply_board_ops", { boardId: draft, ...correction })).toEqual({
+      boardId: draft,
+      revision: 5,
+      replayed: false,
+    });
+    expect((await (await get(path, cookie)).json()).document.nodes[0].content).toEqual({
+      ...installer.content,
+      label: "Private installer correction",
+    });
     const published = async (version: string) =>
       (await (await get("/api/public/boards/" + version)).json()).nodes[0].content;
     expect(await published(v1)).toEqual({ label: "installer", explanation: "Explain installer" });

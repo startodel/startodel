@@ -291,6 +291,50 @@ test("advertised patterns reject lookbehind", () => {
   expect(advertisedIssues({ type: "string", pattern: "(?:a)b" }, "schema")).toEqual([]);
 });
 
+test("Board Tools advertise bounded graph changes in both catalogs", async () => {
+  for (const platform of [undefined, {} as PlatformStats]) {
+    const { client, close } = await connect(platform);
+    try {
+      const tools = (await client.listTools()).tools.filter(
+        (t) => t.name.endsWith("_board") || t.name.endsWith("_board_ops"),
+      );
+      expect(tools.map((tool) => tool.name)).toEqual([
+        "create_board",
+        "get_board",
+        "apply_board_ops",
+      ]);
+      for (const { inputSchema } of tools) {
+        expect([
+          ...offenders(inputSchema),
+          ...advertisedIssues(inputSchema),
+          ...keywordIssues(inputSchema),
+        ]).toEqual([]);
+        expect(inputSchema.additionalProperties).toBe(false);
+      }
+      expect(tools[0]!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+      expect(tools[0]!.inputSchema).toMatchObject({ required: ["title", "requestId"] });
+      expect(tools[1]!.annotations).toMatchObject({ readOnlyHint: true });
+      expect(tools[2]!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      const schema = tools[2]!.inputSchema;
+      for (const op of [
+        "editNode",
+        "editEdge",
+        "editFocusStep",
+        "removeNode",
+        "removeEdge",
+        "removeFocusStep",
+      ])
+        expect(JSON.stringify(schema)).toContain(op);
+      expect(schema).toMatchObject({ properties: { ops: { minItems: 1, maxItems: 32 } } });
+      expect(JSON.stringify(schema)).not.toMatch(
+        /"(?:presenterNote|moveNode|renameBoard|ownerId|userId|publish|undo)"/,
+      );
+    } finally {
+      await close();
+    }
+  }
+});
+
 test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON Schema keywords", async () => {
   const learner = await connect();
   const owner = await connect({} as PlatformStats);
@@ -346,7 +390,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 88, owner: 96 } as const;
+    const expectedCount = { learner: 91, owner: 99 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

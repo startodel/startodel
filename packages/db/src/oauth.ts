@@ -28,6 +28,7 @@ const active = and(
   isNull(grants.revokedAt),
   gt(grants.lastUsedAt, sql`now() - interval '90 days'`),
 );
+export const exchangedConnection = and(active, sql`${grants.exchangedAt} is not null`);
 const usedNow = sql`clock_timestamp()`;
 
 export async function registerOAuthClient(
@@ -256,7 +257,7 @@ export function refreshOAuthGrant(
 
 export function hasOAuthConnection(userId: string) {
   return sql`exists(select 1 from ${grants} where ${grants.userId}=${userId}
-    and ${active} and ${grants.exchangedAt} is not null)`;
+    and ${exchangedConnection})`;
 }
 
 export type AccessGrant = { userId: string; grantId: string; clientId: string; resource: string };
@@ -271,7 +272,7 @@ export async function resolveOAuthAccess(db: Database, access: AccessGrant) {
   const [row] = await db
     .select({ userId: grants.userId })
     .from(grants)
-    .where(and(matchingGrant(access), active));
+    .where(and(matchingGrant(access), exchangedConnection));
   return row?.userId ?? null;
 }
 export async function revokeOAuthAccess(db: Database, access: AccessGrant) {
