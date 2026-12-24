@@ -510,18 +510,14 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 }
 .s-root .s-board-scene .s-board-node.is-editing {
   height: 100%;
-  padding: 2px 6px;
   pointer-events: auto;
   cursor: text;
 }
+/* Folded, tabbed and rounded cards keep the text insets of their paper shape. */
 .s-root .s-board-scene .s-board-node.is-editing:is(.as-note, .as-heading) {
+  padding: 2px 6px;
   background: var(--s-raised);
   border-radius: var(--s-radius-md);
-}
-.s-root
-  .s-board-scene
-  .s-board-node.is-editing:is(.as-goal, .as-outcome, .as-decision, .as-repair) {
-  padding-inline: var(--s-4);
 }
 .s-root .s-board-scene .vue-flow__handle {
   opacity: 0;
