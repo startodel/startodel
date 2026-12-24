@@ -153,6 +153,116 @@ export function boardHttpTests(
     expect((await post(changes, batch(3, [node("part", 200)]))).status).toBe(409);
   });
 
+  test("Board Session edits reconnect atomically, retry across clients and undo without disclosing notes", async () => {
+    const { cookie, post, input, origin } = await session();
+    const peer = await session();
+    const visitor = await signIn("board-visitor");
+    const { id } = await (await post(root, input)).json();
+    const path = root + "/" + id;
+    const changes = path + "/changes";
+    const get = async (suffix = "") =>
+      (await fetch(origin + path + suffix, { headers: { cookie } })).json();
+    const initial = batch(0, [
+      node("a", 0),
+      node("b", 250),
+      node("c", 500),
+      edge("a", "b"),
+      { op: "addFocusStep", id: "first", label: "One", targetId: "a-b" },
+    ]);
+    expect(await (await post(changes, initial)).json()).toEqual({ revision: 1 });
+    const edit = { op: "editNode", id: "a", content: { label: " Revised " } };
+    const patch = batch(1, [
+      edit,
+      {
+        op: "editEdge",
+        id: "a-b",
+        kind: "repair",
+        to: "c",
+        content: { explanation: "Follow the repair" },
+      },
+      { op: "editFocusStep", id: "first", targetId: "c", label: "Three" },
+      { op: "removeNode", id: "b" },
+    ]);
+    for (const target of [changes, root + "/" + randomUUID() + "/changes"])
+      expect((await post(target, patch, { cookie: visitor })).status).toBe(404);
+    for (const op of [
+      { ...edit, content: { presenterNote: "erase" } },
+      { ...edit, position: { x: 1, y: 2 } },
+      { ...edit, content: {} },
+      { ...edit, userId: randomUUID() },
+    ])
+      expect((await post(changes, batch(1, [op]))).status).toBe(400);
+    expect((await post(changes, batch(1, [edit, { op: "removeEdge", id: "a-b" }]))).status).toBe(
+      409,
+    );
+    expect((await get()).revision).toBe(1);
+    expect(
+      await (
+        await peer.post(changes, batch(1, [{ op: "moveNode", id: "a", x: 42, y: 16 }]))
+      ).json(),
+    ).toEqual({ revision: 2 });
+    // Lose the first response. The other Session retries normalized intent.
+    expect((await post(changes, patch)).status).toBe(200);
+    expect(
+      await (
+        await peer.post(changes, {
+          ...patch,
+          ops: [{ ...edit, content: { label: "Revised" } }, ...patch.ops.slice(1)],
+        })
+      ).json(),
+    ).toEqual({ revision: 3 });
+    expect(await get()).toMatchObject({
+      revision: 3,
+      document: {
+        nodes: [
+          { content: { ...content("a"), label: "Revised" }, position: { x: 42, y: 16 } },
+          { id: "c" },
+        ],
+        edges: [
+          {
+            id: "a-b",
+            to: "c",
+            kind: "repair",
+            content: { ...content("Continue to b"), explanation: "Follow the repair" },
+          },
+        ],
+        focusSteps: [{ id: "first", label: "Three", targetId: "c" }],
+      },
+    });
+    const history = await get("/changes");
+    expect(history.items[0]).toMatchObject({
+      revision: 3,
+      status: "available",
+      edits: 3,
+      removals: 1,
+    });
+    expect(JSON.stringify(history)).not.toMatch(
+      /Private note|Revised|repair|inverse|explanation|evidence/,
+    );
+    expect(await (await post(changes, { ...patch, ops: [edit] })).json()).toMatchObject({
+      code: "REQUEST_REUSED",
+    });
+    expect(await (await post(changes, batch(2, [edit]))).json()).toMatchObject({
+      code: "STALE",
+      field: "a.content",
+    });
+    const undo = batch(3, [{ op: "undo", targetRevision: 3 }]);
+    expect(await (await peer.post(changes, undo)).json()).toEqual({ revision: 4 });
+    expect(await (await post(changes, patch)).json()).toEqual({ revision: 3 });
+    expect(await get()).toMatchObject({
+      revision: 4,
+      document: {
+        nodes: [
+          { content: content("a"), position: { x: 42, y: 16 } },
+          { content: content("b"), created: 4 },
+          { id: "c" },
+        ],
+        edges: [{ to: "b", kind: "sequence", content: content("Continue to b") }],
+        focusSteps: [{ id: "first", label: "One", targetId: "a-b" }],
+      },
+    });
+  });
+
   test("Board streams resume at the committed head with revision numbers only", async () => {
     const { post, cookie, input } = await session();
     const { id } = await (await post(root, input)).json();

@@ -67,6 +67,12 @@ const edge = {
 };
 const step = { id: key, label: text(64), targetId: key };
 
+// Patches leave omitted fields intact. Presenter notes never enter an edit request.
+const patch = content
+  .omit({ presenterNote: true })
+  .partial()
+  .refine((value) => Object.values(value).some((field) => field !== undefined));
+const index = z.int().min(0).max(31);
 const stamp = revision.positive();
 const name = text(100);
 const rename = z.strictObject({ op: z.literal("renameBoard"), name });
@@ -81,7 +87,37 @@ export const BoardGraphBatch = z.strictObject({
         z.strictObject({ op: z.literal("addNode"), ...node, ...point }),
         z.strictObject({ op: z.literal("addEdge"), ...edge }),
         z.strictObject({ op: z.literal("moveNode"), id: key, ...point }),
-        z.strictObject({ op: z.literal("addFocusStep"), ...step }),
+        z.strictObject({ op: z.literal("addFocusStep"), ...step, index: index.optional() }),
+        z
+          .strictObject({
+            op: z.literal("editNode"),
+            id: key,
+            content: patch.optional(),
+            kind: node.kind.optional(),
+          })
+          .refine((a) => !!(a.content || a.kind)),
+        z
+          .strictObject({
+            op: z.literal("editEdge"),
+            id: key,
+            content: patch.optional(),
+            kind: edge.kind.optional(),
+            from: key.optional(),
+            to: key.optional(),
+          })
+          .refine((a) => !!(a.content || a.kind || a.from || a.to)),
+        z
+          .strictObject({
+            op: z.literal("editFocusStep"),
+            id: key,
+            label: step.label.optional(),
+            targetId: key.optional(),
+            index: index.optional(),
+          })
+          .refine((a) => !!(a.label || a.targetId) || a.index !== undefined),
+        z.strictObject({ op: z.literal("removeNode"), id: key }),
+        z.strictObject({ op: z.literal("removeEdge"), id: key }),
+        z.strictObject({ op: z.literal("removeFocusStep"), id: key }),
       ]),
     )
     .min(1)
@@ -100,11 +136,26 @@ export function isBoardUndo(ops: BoardBatch["ops"]): ops is [z.infer<typeof undo
   return ops.length === 1 && ops[0]?.op === "undo";
 }
 
-// One entry per accepted graph operation. Content, sources and prior documents stay out.
+export type BoardGraphBatch = z.infer<typeof BoardGraphBatch>;
+export type BoardOperation = BoardGraphBatch["ops"][number];
+type Node = BoardDocument["nodes"][number];
+type Edge = BoardDocument["edges"][number];
+type Step = BoardDocument["focusSteps"][number];
+// Only explicit removals need a complete previous element, including private cues.
+type Previous =
+  | { op: "removeNode"; item: Node; index: number }
+  | { op: "removeEdge"; item: Edge; index: number }
+  | { op: "removeFocusStep" | "editFocusStep"; item: Step; index: number }
+  | { op: "editNode"; item: Omit<Node, "position"> }
+  | { op: "editEdge"; item: Edge };
+
+export type BoardStamps = { editRevisions: Record<string, number>; focusRevision: number };
+
 export type BoardInverse = {
   nodes: string[];
   edges: string[];
   steps: string[];
+  before?: Previous[];
   moves: { id: string; x: number; y: number; manual: boolean }[];
 };
 
@@ -119,6 +170,8 @@ export type BoardChangeSummary = { revision: number } & (
       edges: number;
       steps: number;
       moves: number;
+      edits?: number;
+      removals?: number;
       firstId: string;
       status: "available" | "undone" | "changed" | "dependent";
     }
@@ -253,14 +306,46 @@ export class BoardConflict extends Error {
   }
 }
 
-// Additions depend on the identity of their endpoints, never their positions.
-// Only a move touches an existing position. The caller holds the Board row lock.
+const emptyStamps: BoardStamps = { editRevisions: {}, focusRevision: 0 };
+function edited(stamps: BoardStamps, id: string) {
+  return Object.hasOwn(stamps.editRevisions, id) ? stamps.editRevisions[id]! : 0;
+}
+function focusHead(document: BoardDocument, stamps: BoardStamps) {
+  // Writers before selective undo only stamped the new step.
+  return Math.max(stamps.focusRevision, ...document.focusSteps.map((s) => s.created));
+}
+export function changesFocus(inverse: BoardInverse) {
+  return (
+    !!inverse.steps.length ||
+    !!inverse.before?.some((p) => p.op === "editFocusStep" || p.op === "removeFocusStep")
+  );
+}
+
+export function removedIds(inverse: BoardInverse) {
+  return (inverse.before ?? []).filter((p) => p.op.startsWith("remove")).map((p) => p.item.id);
+}
+
+export function nextEditRevisions(stamps: BoardStamps, revision: number, inverse: BoardInverse) {
+  const result = { ...stamps.editRevisions };
+  for (const { op, item } of inverse.before ?? []) {
+    if (op.startsWith("remove")) delete result[item.id];
+    else result[item.id] = revision;
+  }
+  return result;
+}
+
+function editableContent({ label, explanation, evidence }: Node["content"]) {
+  return { label, explanation, evidence };
+}
+
+// The caller holds the Board lock. Content and position have independent clocks.
+// Each may be changed once per item. A removal consumes both.
 export function applyBoardBatch(
   current: BoardDocument,
   head: number,
-  batch: z.infer<typeof BoardGraphBatch>,
+  { baseRevision, ops }: BoardGraphBatch,
+  stamps: BoardStamps = emptyStamps,
 ) {
-  const { baseRevision, ops } = batch;
   if (baseRevision > head) throw new BoardConflict("FUTURE_BASE", head);
   const created = head + 1;
   const inverse: BoardInverse = { nodes: [], edges: [], steps: [], moves: [] };
@@ -273,20 +358,34 @@ export function applyBoardBatch(
       throw new BoardConflict("STALE", head, id);
     return target;
   }
+  function change<T extends Node | Edge | Step>(items: T[], id: string) {
+    const target = requireTarget(items, id);
+    if (
+      target.created === created ||
+      edited(stamps, id) > baseRevision ||
+      inverse.before?.some((p) => p.item.id === id)
+    )
+      throw new BoardConflict("STALE", head, id + ".content");
+    return target;
+  }
+  function insertStep(item: Step, at: number) {
+    if (at > focusSteps.length)
+      throw new BoardConflict("INVALID_GRAPH_OR_LIMIT", head, "focusSteps");
+    focusSteps.splice(at, 0, item);
+  }
+  const focus = focusHead(current, stamps);
   for (const action of ops) {
-    const { id } = action;
-    if (action.op === "moveNode") {
-      const n = requireTarget(nodes, id);
-      if (n.position.changed > baseRevision)
-        throw new BoardConflict("STALE", head, id + ".position");
-      const { x, y, manual } = n.position;
-      inverse.moves.push({ id, x, y, manual });
-      n.position = { x: action.x, y: action.y, manual: true, changed: created };
-      continue;
+    const { id, op } = action;
+    if (op === "addNode" || op === "addEdge" || op === "addFocusStep") {
+      if (ids.has(id)) throw new BoardConflict("DUPLICATE_ID", head, id);
+      ids.add(id);
     }
-    if (ids.has(id)) throw new BoardConflict("DUPLICATE_ID", head, id);
-    ids.add(id);
-    switch (action.op) {
+    if (
+      (op === "addFocusStep" || op === "editFocusStep" || op === "removeFocusStep") &&
+      focus > baseRevision
+    )
+      throw new BoardConflict("STALE", head, "focusSteps");
+    switch (op) {
       case "addNode": {
         const { x, y, kind, content } = action;
         inverse.nodes.push(id);
@@ -310,49 +409,112 @@ export function applyBoardBatch(
       case "addFocusStep": {
         const { targetId, label } = action;
         requireTarget([...nodes, ...edges], targetId);
-        const last = focusSteps.at(-1);
-        if (last && last.created > baseRevision && last.created !== created)
-          throw new BoardConflict("STALE", head, "focusSteps");
         inverse.steps.push(id);
-        focusSteps.push({ id, targetId, label, created });
+        insertStep({ id, targetId, label, created }, action.index ?? focusSteps.length);
+        break;
+      }
+      case "moveNode": {
+        const n = requireTarget(nodes, id);
+        if (n.position.changed > baseRevision)
+          throw new BoardConflict("STALE", head, id + ".position");
+        const { x, y, manual } = n.position;
+        inverse.moves.push({ id, x, y, manual });
+        n.position = { x: action.x, y: action.y, manual: true, changed: created };
+        break;
+      }
+      case "editNode": {
+        const n = change(nodes, id);
+        (inverse.before ??= []).push({
+          op,
+          item: { id, created: n.created, kind: n.kind, content: editableContent(n.content) },
+        });
+        n.content = { ...n.content, ...action.content };
+        n.kind = action.kind ?? n.kind;
+        break;
+      }
+      case "editEdge": {
+        const e = change(edges, id);
+        (inverse.before ??= []).push({ op, item: { ...e, content: editableContent(e.content) } });
+        if (action.from) e.from = requireTarget(nodes, action.from).id;
+        if (action.to) e.to = requireTarget(nodes, action.to).id;
+        e.kind = action.kind ?? e.kind;
+        e.content = { ...e.content, ...action.content };
+        break;
+      }
+      case "removeNode": {
+        const n = change(nodes, id);
+        if (n.position.changed > baseRevision)
+          throw new BoardConflict("STALE", head, id + ".position");
+        (inverse.before ??= []).push({
+          op,
+          item: n,
+          index: current.nodes.findIndex((v) => v.id === id),
+        });
+        nodes.splice(nodes.indexOf(n), 1);
+        break;
+      }
+      case "removeEdge": {
+        const e = change(edges, id);
+        (inverse.before ??= []).push({
+          op,
+          item: e,
+          index: current.edges.findIndex((v) => v.id === id),
+        });
+        edges.splice(edges.indexOf(e), 1);
+        break;
+      }
+      case "editFocusStep":
+      case "removeFocusStep": {
+        const s = change(focusSteps, id);
+        const at = focusSteps.indexOf(s);
+        (inverse.before ??= []).push({
+          op,
+          item: s,
+          index: current.focusSteps.findIndex((v) => v.id === id),
+        });
+        focusSteps.splice(at, 1);
+        if (op === "editFocusStep") {
+          const targetId = action.targetId ?? s.targetId;
+          requireTarget([...nodes, ...edges], targetId);
+          insertStep({ ...s, label: action.label ?? s.label, targetId }, action.index ?? at);
+        }
         break;
       }
     }
   }
-  return { document: validated({ v: current.v, nodes, edges, focusSteps }, head), inverse };
+  const document = { v: current.v, nodes, edges, focusSteps };
+  checkDependencies(document, head);
+  return { document: validated(document, head), inverse };
 }
 
+function checkDependencies({ nodes, edges, focusSteps }: BoardDocument, head: number) {
+  const ids = new Set(nodes.map((n) => n.id));
+  for (const e of edges)
+    if (!ids.has(e.from) || !ids.has(e.to)) throw new BoardConflict("DEPENDENT", head, e.id);
+  for (const e of edges) ids.add(e.id);
+  for (const s of focusSteps)
+    if (!ids.has(s.targetId)) throw new BoardConflict("DEPENDENT", head, s.id);
+}
 function validated(document: BoardDocument, head: number) {
   const result = BoardDocument.safeParse(document);
   if (!result.success) throw new BoardConflict("INVALID_GRAPH_OR_LIMIT", head);
   return result.data;
 }
 
-// Creation stamps identify immutable additions. A position is the only mutable field.
-// Even moving back to the same coordinates is a later edit and must be preserved.
-export function boardUndoConflict(current: BoardDocument, target: number, inverse: BoardInverse) {
-  const added = new Set([...inverse.nodes, ...inverse.edges, ...inverse.steps]);
-  for (const id of inverse.nodes) {
-    const node = current.nodes.find((n) => n.id === id);
-    if (node?.created !== target || node.position.changed !== target)
-      return { code: "STALE", field: id + ".position" } as const;
+// History and commit check the same candidate, including its references and size.
+export function boardUndoConflict(
+  current: BoardDocument,
+  head: number,
+  target: number,
+  inverse: BoardInverse,
+  stamps: BoardStamps,
+) {
+  try {
+    undoBoardChange(current, head, target, inverse, stamps);
+  } catch (error) {
+    if (error instanceof BoardConflict) return error;
+    throw error;
   }
-  for (const { id } of inverse.moves) {
-    if (current.nodes.find((n) => n.id === id)?.position.changed !== target)
-      return { code: "STALE", field: id + ".position" } as const;
-  }
-  for (const id of inverse.edges)
-    if (current.edges.find((e) => e.id === id)?.created !== target)
-      return { code: "STALE", field: id } as const;
-  for (const id of inverse.steps)
-    if (current.focusSteps.find((s) => s.id === id)?.created !== target)
-      return { code: "STALE", field: id } as const;
-  for (const edge of current.edges)
-    if (!added.has(edge.id) && (added.has(edge.from) || added.has(edge.to)))
-      return { code: "DEPENDENT", field: edge.id } as const;
-  for (const step of current.focusSteps)
-    if (!added.has(step.id) && added.has(step.targetId))
-      return { code: "DEPENDENT", field: step.id } as const;
 }
 
 export function undoBoardChange(
@@ -360,24 +522,89 @@ export function undoBoardChange(
   head: number,
   target: number,
   inverse: BoardInverse,
+  stamps: BoardStamps = emptyStamps,
 ) {
-  const conflict = boardUndoConflict(current, target, inverse);
-  if (conflict) throw new BoardConflict(conflict.code, head, conflict.field);
-  const nodes = current.nodes
-    .filter((n) => !inverse.nodes.includes(n.id))
-    .map((node) => {
-      const move = inverse.moves.find((m) => m.id === node.id);
-      if (!move) return node;
-      const { x, y, manual } = move;
-      return { ...node, position: { x, y, manual, changed: head + 1 } };
-    });
-  return validated(
-    {
-      v: current.v,
-      nodes,
-      edges: current.edges.filter((e) => !inverse.edges.includes(e.id)),
-      focusSteps: current.focusSteps.filter((s) => !inverse.steps.includes(s.id)),
-    },
-    head,
+  const revision = head + 1;
+  const before = inverse.before ?? [];
+  function stale(field: string): never {
+    throw new BoardConflict("STALE", head, field);
+  }
+  // Never undo an addition through a later content edit or a restored identity.
+  function withoutAdded<T extends Node | Edge | Step>(items: T[], added: string[]) {
+    for (const id of added) {
+      const item = items.find((n) => n.id === id);
+      if (!item || item.created !== target || edited(stamps, id) > target) stale(id);
+      if ("position" in item && item.position.changed !== target) stale(id + ".position");
+    }
+    return items.filter((n) => !added.includes(n.id));
+  }
+  const nodes = withoutAdded(current.nodes, inverse.nodes);
+  const edges = withoutAdded(current.edges, inverse.edges);
+  const focusSteps = withoutAdded(current.focusSteps, inverse.steps);
+  for (const { id, x, y, manual } of inverse.moves) {
+    const i = nodes.findIndex((n) => n.id === id);
+    const n = nodes[i];
+    if (!n || n.position.changed !== target) stale(id + ".position");
+    nodes[i] = { ...n, position: { x, y, manual, changed: revision } };
+  }
+  const restoring = new Set(removedIds(inverse));
+  const live = new Map(
+    [...current.nodes, ...current.edges, ...current.focusSteps].map((item) => [
+      item.id,
+      item.created,
+    ]),
   );
+  function checkReference(id: string) {
+    if (!restoring.has(id) && (live.get(id) ?? Infinity) > target)
+      throw new BoardConflict("DEPENDENT", head, id);
+  }
+  // Recover the original slots in ascending order, after taking out any reordered steps.
+  const slots = before.filter((p) => "index" in p).sort((a, b) => a.index - b.index);
+  for (const p of before) {
+    const id = p.item.id;
+    if (restoring.has(id)) {
+      if (live.has(id)) stale(id);
+    } else if (edited(stamps, id) !== target) stale(id + ".content");
+    if (p.op === "editNode") {
+      const i = nodes.findIndex((n) => n.id === id);
+      const n = nodes[i];
+      if (!n) stale(id);
+      nodes[i] = { ...n, kind: p.item.kind, content: { ...n.content, ...p.item.content } };
+    } else if (p.op === "editEdge") {
+      const i = edges.findIndex((e) => e.id === id);
+      const e = edges[i];
+      if (!e) stale(id);
+      checkReference(p.item.from);
+      checkReference(p.item.to);
+      edges[i] = { ...p.item, content: { ...e.content, ...p.item.content } };
+    } else if (p.op === "editFocusStep") {
+      const i = focusSteps.findIndex((s) => s.id === id);
+      if (i < 0) stale(id);
+      focusSteps.splice(i, 1);
+    }
+  }
+  for (const p of slots) {
+    if (p.op === "removeNode") {
+      nodes.splice(p.index, 0, {
+        ...p.item,
+        created: revision,
+        position: { ...p.item.position, changed: revision },
+      });
+    } else if (p.op === "removeEdge") {
+      checkReference(p.item.from);
+      checkReference(p.item.to);
+      edges.splice(p.index, 0, { ...p.item, created: revision });
+    } else {
+      if (focusHead(current, stamps) > target) stale("focusSteps");
+      checkReference(p.item.targetId);
+      focusSteps.splice(
+        p.index,
+        0,
+        p.op === "editFocusStep" ? p.item : { ...p.item, created: revision },
+      );
+    }
+  }
+  const document = { v: current.v, nodes, edges, focusSteps };
+  checkDependencies(document, head);
+  return validated(document, head);
 }

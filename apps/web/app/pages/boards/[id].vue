@@ -4,6 +4,8 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
   boardScene,
+  elementDraft,
+  elementOperation,
   reconcileBoardView,
   type BoardDraft,
   type BoardShareAction,
@@ -195,7 +197,7 @@ function dirty() {
   const d = draft.value;
   return (
     !!pending ||
-    (!!d && (d.kind === "rename" ? d.name.trim() !== original : !!(d.label || d.explanation)))
+    (!!d && (d.kind === "rename" ? d.name.trim() !== original : JSON.stringify(d) !== original))
   );
 }
 function unload(event: BeforeUnloadEvent) {
@@ -236,18 +238,36 @@ onBeforeRouteUpdate(canLeave);
 async function signOut() {
   if (await canLeave()) await logout();
 }
-function edit(kind: BoardDraft["kind"]) {
+function edit(kind: BoardDraft["kind"], target?: string) {
   if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
   status.value = "saved";
   baseRevision = scene.value.revision;
-  original = scene.value.name;
-  draft.value = kind === "rename" ? { kind, name: original } : { kind, label: "", explanation: "" };
+  draft.value =
+    kind === "rename"
+      ? { kind, name: scene.value.name }
+      : kind === "note"
+        ? { kind, label: "", explanation: "" }
+        : elementDraft(scene.value, kind, target);
+  original = kind === "rename" ? scene.value.name : JSON.stringify(draft.value);
 }
 function cancel(leave = false) {
   if (pending) return;
   draft.value = undefined;
   status.value = "saved";
   decide(leave);
+}
+function remove() {
+  const d = draft.value;
+  if (!d || pending || !("id" in d) || !d.id || status.value === "conflict") return;
+  submit(
+    [
+      {
+        op: d.kind === "node" ? "removeNode" : d.kind === "edge" ? "removeEdge" : "removeFocusStep",
+        id: d.id,
+      },
+    ],
+    baseRevision,
+  );
 }
 function save(position?: BoardPoint) {
   const d = draft.value;
@@ -256,6 +276,10 @@ function save(position?: BoardPoint) {
     if (!d.name.trim()) return;
     if (d.name.trim() === original) return cancel(true);
     submit([{ op: "renameBoard", name: d.name.trim() }], baseRevision);
+  } else if (d.kind !== "note") {
+    if (status.value === "conflict") return;
+    if (!dirty()) return cancel(true);
+    submit([elementOperation(d)], baseRevision);
   } else if (position && d.label.trim() && d.explanation.trim()) {
     submit(
       [
@@ -324,7 +348,11 @@ async function commit(batch: BoardBatch): Promise<boolean> {
       outcome =
         batch.ops[0]?.op === "undo" && response.status === 409
           ? "undoBlocked"
-          : response._data?.code === "STALE"
+          : response._data?.code === "STALE" ||
+              (response.status === 409 &&
+                draft.value &&
+                draft.value.kind !== "note" &&
+                draft.value.kind !== "rename")
             ? "conflict"
             : "rejected";
     }
@@ -335,7 +363,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     if (outcome === "saved") {
       draft.value = undefined;
       if (first.op === "addNode") view.value.selected = first.id;
-    } else {
+    } else if (draft.value?.kind === "rename") {
       baseRevision = current.revision;
       original = current.name;
     }
@@ -378,6 +406,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     @edit="edit"
     @cancel="cancel"
     @save="save"
+    @remove="remove"
     @retry="retry"
     @stay="decide(false)"
     @drag-start="dragging = scene.revision"

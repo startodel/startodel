@@ -4,6 +4,8 @@
 
 Proposed
 
+[ADR 0076](0076-board-element-edits.md) extends this decision to edits, removals and their inverses.
+
 ## Context
 
 An Owner can add a branch in one tab and move another card in a second tab. Replacing the document with a historical snapshot would lose that move. The ordered receipts in [ADR 0065](0065-private-boards.md) identify a revision within one Board. They do not contain prior positions.

@@ -6,6 +6,7 @@ import {
   notePosition,
   type BoardDetails,
   type BoardDraft,
+  type BoardElementDraft,
   type BoardListing,
   type BoardScene,
   type BoardShareAction,
@@ -36,7 +37,8 @@ const emit = defineEmits<{
   inspect: [];
   dragStart: [];
   move: [id: string, position: BoardPoint];
-  edit: [kind: BoardDraft["kind"]];
+  edit: [kind: BoardDraft["kind"], id?: string];
+  remove: [];
   cancel: [leave?: boolean];
   save: [position?: BoardPoint];
   retry: [];
@@ -78,6 +80,8 @@ function describeChange(item: Extract<BoardChangeSummary, { kind: "graph" }>) {
   if (item.edges) parts.push(t("boards.addedEdges", { count: item.edges }));
   if (item.steps) parts.push(t("boards.addedSteps", { count: item.steps }));
   if (item.moves) parts.push(t("boards.moves", { count: item.moves }));
+  if (item.edits) parts.push(t("boards.edits", { count: item.edits }));
+  if (item.removals) parts.push(t("boards.removals", { count: item.removals }));
   return parts.join(" · ");
 }
 function changeLabel(id: string) {
@@ -249,14 +253,76 @@ watch(
   },
   { flush: "post" },
 );
+const confirming = ref(false);
+const confirmation = useTemplateRef("confirmation");
+watch(
+  confirming,
+  (open) => {
+    if (open) confirmation.value?.focus();
+    else label.value?.focus();
+  },
+  { flush: "post" },
+);
+const editing = computed(() =>
+  draft.value && draft.value.kind !== "rename" && draft.value.kind !== "note"
+    ? draft.value
+    : undefined,
+);
+const conflict = computed(() => editing.value && props.status === "conflict");
+const cards = computed(() =>
+  props.scene.nodes.map((n) => ({ value: n.id, label: n.content.label })),
+);
+const edges = computed(() =>
+  props.scene.edges.map((e) => ({
+    value: e.id,
+    label: e.content.label + " · " + changeLabel(e.from) + " → " + changeLabel(e.to),
+  })),
+);
+const orders = computed(() =>
+  Array.from({ length: props.scene.steps.length + (editing.value?.id ? 0 : 1) }, (_, i) => ({
+    label: String(i + 1),
+    value: String(i),
+  })),
+);
+const dependency = computed(() => {
+  const id = editing.value?.id;
+  if (!id) return;
+  return (
+    props.scene.edges.find((e) => e.from === id || e.to === id)?.content.label ??
+    props.scene.steps.find((s) => s.targetId === id)?.label
+  );
+});
+function editElement(kind: BoardElementDraft["kind"], id?: string) {
+  outline.value = false;
+  emit("edit", kind, id);
+}
+const rows = computed(() =>
+  props.scene.nodes.flatMap((n) => [
+    { kind: "node" as const, id: n.id, label: n.content.label, text: n.content.label },
+    ...props.scene.edges
+      .filter((e) => e.from === n.id)
+      .map((e) => ({
+        kind: "edge" as const,
+        id: e.id,
+        label: e.content.label,
+        text: e.content.label + " · " + changeLabel(e.to),
+      })),
+  ]),
+);
 const valid = computed(() => {
   const d = draft.value;
-  return d?.kind === "rename" ? !!d.name.trim() : !!d?.label.trim() && !!d.explanation.trim();
+  if (!d || conflict.value || confirming.value) return false;
+  if (d.kind === "rename") return !!d.name.trim();
+  if (!d.label.trim()) return false;
+  if (d.kind === "step") return !!changeLabel(d.targetId) && Number(d.order) < orders.value.length;
+  if (d.kind === "edge" && (!changeLabel(d.from) || !changeLabel(d.to) || d.from === d.to))
+    return false;
+  return !!d.explanation.trim();
 });
 const noRoom = ref(false);
 function save() {
   if (!valid.value || locked.value) return;
-  if (draft.value?.kind === "rename") return emit("save");
+  if (draft.value?.kind !== "note") return emit("save");
   const { x, y, zoom } = view.value.viewport ?? { x: 0, y: 0, zoom: 1 };
   const position = notePosition(
     props.scene.nodes,
@@ -271,7 +337,10 @@ function save() {
 }
 function key(event: KeyboardEvent) {
   if (event.isComposing || locked.value) return;
-  if (event.key === "Escape") emit("cancel");
+  if (event.key === "Escape") {
+    if (confirming.value) confirming.value = false;
+    else emit("cancel");
+  }
   if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
     event.preventDefault();
     save();
@@ -279,6 +348,7 @@ function key(event: KeyboardEvent) {
 }
 function select(id?: string) {
   outline.value = false;
+  if (draft.value) return;
   if (!id) return overview();
   if (view.value.focus) view.value.focus.inspecting = true;
   view.value.selected = id;
@@ -291,9 +361,14 @@ watch(
   () => draft.value?.kind,
   (kind, old) => {
     noRoom.value = false;
+    confirming.value = false;
     if (kind === "rename") title.value?.focus();
-    else if (kind === "note") label.value?.focus();
+    else if (kind) label.value?.focus();
     else if (old === "rename") rename.value?.focus();
+    else if (old && old !== "note")
+      workspace.value
+        ?.querySelector<HTMLButtonElement>(".s-work__outline")
+        ?.focus({ preventScroll: true });
   },
   { flush: "post" },
 );
@@ -508,13 +583,18 @@ onBeforeUnmount(() => {
               ? $t('boards.rejected')
               : draft?.kind === 'rename'
                 ? $t('boards.conflict', { name: scene.name })
-                : $t('boards.moved')
+                : conflict
+                  ? $t('boards.editConflict')
+                  : $t('boards.moved')
         "
       >
         <template #actions>
-          <UiButton v-if="draft && status === 'conflict'" :disabled="!valid" @click="save">{{
-            $t("boards.resubmit")
-          }}</UiButton>
+          <UiButton
+            v-if="draft?.kind === 'rename' && status === 'conflict'"
+            :disabled="!valid"
+            @click="save"
+            >{{ $t("boards.resubmit") }}</UiButton
+          >
           <UiButton @click="$emit('cancel')">{{
             draft ? $t("boards.discard") : $t("boards.dismiss")
           }}</UiButton>
@@ -547,27 +627,106 @@ onBeforeUnmount(() => {
         @drag-start="$emit('dragStart')"
         @move="(id, p) => $emit('move', id, p)"
       />
-      <div v-if="draft?.kind === 'note'" class="s-work__paper s-work__compose" @keydown.stop="key">
-        <UiField :label="$t('boards.note')"
-          ><UiInput ref="label" v-model="draft.label" :disabled="locked" maxlength="64" required
-        /></UiField>
-        <UiField :label="$t('boards.explanation')"
-          ><UiTextarea
-            v-model="draft.explanation"
-            :disabled="locked"
-            maxlength="400"
-            :rows="3"
-            required
-        /></UiField>
-        <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')" />
-        <div class="s-work__actions">
-          <UiButton variant="primary" :disabled="locked || !valid" @click="save">{{
-            $t("common.save")
-          }}</UiButton>
-          <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel')">{{
+      <div
+        v-if="draft && draft.kind !== 'rename'"
+        class="s-work__paper s-work__compose"
+        @keydown.stop="key"
+      >
+        <template v-if="confirming && editing?.id">
+          <p ref="confirmation" tabindex="-1">
+            {{ $t("boards.confirmRemove", { label: changeLabel(editing.id) ?? editing.label }) }}
+          </p>
+          <UiButton
+            variant="danger"
+            :disabled="locked || !!conflict || !!dependency"
+            @click="$emit('remove')"
+            >{{ $t("boards.confirm") }}</UiButton
+          >
+          <UiButton :disabled="locked" @click="confirming = false">{{
             $t("common.cancel")
           }}</UiButton>
-        </div>
+        </template>
+        <template v-else>
+          <UiField :label="draft.kind === 'note' ? $t('boards.note') : $t('boards.label')"
+            ><UiInput ref="label" v-model="draft.label" :disabled="locked" maxlength="64" required
+          /></UiField>
+          <UiField v-if="draft.kind !== 'step'" :label="$t('boards.explanation')"
+            ><UiTextarea
+              v-model="draft.explanation"
+              :disabled="locked"
+              maxlength="400"
+              :rows="3"
+              required
+          /></UiField>
+          <UiField v-if="draft.kind === 'node'" :label="$t('boards.cardKind')">
+            <UiSelect
+              v-model="draft.role"
+              :disabled="locked"
+              :options="[
+                { value: 'question', label: $t('boards.question') },
+                { value: 'step', label: $t('boards.step') },
+                { value: 'decision', label: $t('boards.decision') },
+                { value: 'source', label: $t('boards.source') },
+                { value: 'finding', label: $t('boards.finding') },
+                { value: 'outcome', label: $t('boards.outcome') },
+                { value: 'note', label: $t('boards.note') },
+              ]"
+            />
+          </UiField>
+          <template v-if="draft.kind === 'edge'">
+            <UiField :label="$t('boards.from')"
+              ><UiSelect v-model="draft.from" :disabled="locked" :options="cards"
+            /></UiField>
+            <UiField :label="$t('boards.to')"
+              ><UiSelect v-model="draft.to" :disabled="locked" :options="cards"
+            /></UiField>
+            <UiField :label="$t('boards.relation')">
+              <UiSelect
+                v-model="draft.relation"
+                :disabled="locked"
+                :options="[
+                  { value: 'sequence', label: $t('boardScene.sequence') },
+                  { value: 'conditional', label: $t('boardScene.conditional') },
+                  { value: 'parallel', label: $t('boardScene.parallel') },
+                  { value: 'repair', label: $t('boardScene.repair') },
+                ]"
+              />
+            </UiField>
+          </template>
+          <template v-if="draft.kind === 'step'">
+            <UiField :label="$t('boards.target')"
+              ><UiSelect
+                v-model="draft.targetId"
+                :disabled="locked"
+                :options="[...cards, ...edges]"
+            /></UiField>
+            <UiField :label="$t('boards.order')"
+              ><UiSelect v-model="draft.order" :disabled="locked" :options="orders"
+            /></UiField>
+          </template>
+          <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')" />
+          <div class="s-work__actions">
+            <UiButton variant="primary" :disabled="locked || !valid" @click="save">{{
+              $t("common.save")
+            }}</UiButton>
+            <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel')">{{
+              $t("common.cancel")
+            }}</UiButton>
+            <UiButton
+              v-if="editing?.id"
+              icon="trash"
+              class="s-work__remove"
+              variant="ghost"
+              :label="$t('boards.remove')"
+              :title="$t('boards.remove')"
+              :disabled="locked || !!dependency || !!conflict"
+              @click="confirming = true"
+            />
+          </div>
+        </template>
+        <p v-if="dependency" class="s-label">
+          {{ $t("boards.beforeRemoval", { label: dependency }) }}
+        </p>
       </div>
       <div v-else-if="user && !scene.nodes.length" class="s-work__start">
         <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
@@ -679,6 +838,7 @@ onBeforeUnmount(() => {
             ><UiButton
               size="sm"
               class="s-work__outline"
+              :disabled="!!editing"
               :icon="scene.nodes.length ? 'list' : 'clock'"
               :label="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
               :title="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
@@ -744,32 +904,57 @@ onBeforeUnmount(() => {
             </template>
           </div>
           <div v-else class="s-work__picker">
-            <template v-if="scene.steps.length">
-              <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
+            <template v-if="user && !samplePath">
               <button
-                v-for="(s, index) in scene.steps"
-                :key="s.id"
+                v-if="scene.nodes.length > 1"
                 type="button"
                 :disabled="!!draft || locked"
-                @click="focusStep(index)"
+                @click="editElement('edge')"
               >
-                {{ s.label }}
+                <UiIcon name="link" />{{ $t("boards.addEdge") }}
+              </button>
+              <button
+                v-if="scene.steps.length < 32"
+                type="button"
+                :disabled="!!draft || locked"
+                @click="editElement('step')"
+              >
+                <UiIcon name="plus" />{{ $t("boards.addStep") }}
               </button>
             </template>
+            <template v-if="scene.steps.length">
+              <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
+              <div v-for="(s, index) in scene.steps" :key="s.id" class="s-work__row">
+                <button type="button" :disabled="!!draft || locked" @click="focusStep(index)">
+                  {{ s.label }}
+                </button>
+                <UiButton
+                  v-if="user && !samplePath"
+                  variant="ghost"
+                  size="sm"
+                  icon="exercise"
+                  :label="$t('boards.editItem', { label: s.label })"
+                  :disabled="!!draft || locked"
+                  @click="editElement('step', s.id)"
+                />
+              </div>
+            </template>
             <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
-            <div v-for="n in scene.nodes" :key="n.id">
-              <button type="button" @click="select(n.id)">{{ n.content.label }}</button>
-              <button
-                v-for="e in scene.edges.filter((edge) => edge.from === n.id)"
-                :key="e.id"
-                type="button"
-                @click="select(e.id)"
-              >
-                <UiIcon name="arrow-right" /><span
-                  >{{ e.content.label }} ·
-                  {{ scene.nodes.find((node) => node.id === e.to)?.content.label }}</span
-                >
+            <div v-for="item in rows" :key="item.id" class="s-work__row">
+              <button type="button" :disabled="!!draft || locked" @click="select(item.id)">
+                <UiIcon v-if="item.kind === 'edge'" name="arrow-right" /><span>{{
+                  item.text
+                }}</span>
               </button>
+              <UiButton
+                v-if="user && !samplePath"
+                variant="ghost"
+                size="sm"
+                icon="exercise"
+                :label="$t('boards.editItem', { label: item.label })"
+                :disabled="!!draft || locked"
+                @click="editElement(item.kind, item.id)"
+              />
             </div>
           </div>
         </UiPopover>
@@ -1044,6 +1229,18 @@ onBeforeUnmount(() => {
 .s-work__start h2 {
   font: 520 var(--s-text-2xl)/1.3 var(--s-font-read);
 }
+.s-work__compose {
+  z-index: 2;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: max(8rem, 100% - 216px);
+  overscroll-behavior: contain;
+}
+.s-work__compose .s-work__actions {
+  flex-wrap: wrap;
+}
+.s-work__compose .s-work__remove {
+  margin-left: auto;
+}
 .s-work__sheet {
   display: contents;
 }
@@ -1105,7 +1302,12 @@ onBeforeUnmount(() => {
   color: var(--s-ink);
   overflow-wrap: anywhere;
 }
-.s-work__picker button + button {
+.s-work__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.s-work__picker .s-work__row button:has(.s-icon),
+.s-work__picker > button {
   justify-content: flex-start;
   color: var(--s-stone);
   font-weight: 420;

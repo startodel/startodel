@@ -525,4 +525,207 @@ describe.skipIf(!url)("private Board storage", () => {
     expect(await apply(id, 22, undo(2))).toEqual({ revision: 23 });
     await expect(apply(id, 23, undo(2))).rejects.toThrow("ALREADY_UNDONE");
   });
+  test("two connections merge edits with moves and reject stale edits, removals and undo", async () => {
+    const { id } = await create();
+    const card = { ...add("a"), content: { ...content, presenterNote: "private" } };
+    await apply(id, 0, card, add("pin"));
+    const fresh = createDatabase(url!);
+    try {
+      const peer = forUser(fresh, owner).boards;
+      const edit = (label: string) => ({ op: "editNode", id: "a", content: { label } });
+      const first = batch(1, edit("Revised"));
+      const [receipt] = await Promise.all([
+        peer.apply(id, first, "session"),
+        apply(id, 1, drag("a", 68), drag("pin", 12)),
+      ]);
+      expect(await boards.apply(id, first, "session")).toEqual(receipt);
+      expect(await boards.read(id)).toMatchObject({
+        revision: 3,
+        document: {
+          nodes: [
+            { content: { label: "Revised", presenterNote: "private" }, position: { x: 68 } },
+            { position: { x: 12 } },
+          ],
+        },
+      });
+      await expect(apply(id, 1, edit("Stale"))).rejects.toMatchObject({
+        code: "STALE",
+        field: "a.content",
+      });
+      await expect(apply(id, 1, { op: "removeNode", id: "a" })).rejects.toThrow("STALE");
+      await expect(apply(id, 3, undo(1))).rejects.toThrow("STALE");
+      await apply(id, 3, undo(receipt!.revision));
+      expect((await peer.read(id))!.document.nodes[0]).toMatchObject({
+        content: card.content,
+        position: { x: 68 },
+      });
+      await expect(apply(id, 3, edit("ABA"))).rejects.toThrow("STALE");
+      const race = await Promise.allSettled([
+        apply(id, 4, edit("Left")),
+        peer.apply(id, batch(4, edit("Right")), "session"),
+      ]);
+      expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(race.find((r) => r.status === "rejected")).toMatchObject({
+        reason: { code: "STALE" },
+      });
+      expect((await boards.read(id))?.revision).toBe(5);
+    } finally {
+      await fresh.$client.end();
+    }
+  });
+
+  test("explicit dependencies, atomic reconnection, deletion undo and retired identities", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"), add("b"), add("c"), edge, step("show", "link"), step("next", "b"));
+    await expect(apply(id, 1, { op: "removeNode", id: "b" })).rejects.toThrow("DEPENDENT");
+    await expect(apply(id, 1, { op: "removeEdge", id: "link" })).rejects.toThrow("DEPENDENT");
+    const revision = batch(
+      1,
+      { op: "editEdge", id: "link", to: "c", kind: "repair", content: { label: "Again" } },
+      { op: "editFocusStep", id: "next", index: 0, label: "Check", targetId: "c" },
+      { op: "removeNode", id: "b" },
+    );
+    await boards.apply(id, revision, "session");
+    expect((await boards.read(id))?.document).toMatchObject({
+      edges: [{ id: "link", to: "c", kind: "repair", content: { label: "Again" } }],
+      focusSteps: [{ id: "next", label: "Check", targetId: "c" }, { id: "show" }],
+    });
+    await expect(apply(id, 1, step("stale", "a"))).rejects.toThrow("STALE");
+    await expect(apply(id, 2, add("b"))).rejects.toThrow("DUPLICATE_ID");
+    await apply(id, 2, drag("a", 45));
+    await apply(id, 3, undo(2));
+    expect((await boards.read(id))?.document).toMatchObject({
+      nodes: [{ id: "a", position: { x: 45 } }, { id: "b", created: 4 }, { id: "c" }],
+      edges: [{ id: "link", to: "b", kind: "parallel" }],
+      focusSteps: [{ id: "show" }, { id: "next", targetId: "b" }],
+    });
+    await expect(apply(id, 3, drag("b", 78))).rejects.toThrow("STALE");
+    await expect(apply(id, 3, { ...edge, id: "second" })).rejects.toThrow("STALE");
+    expect(await boards.apply(id, revision, "session")).toEqual({ revision: 2 });
+    const remove = [
+      { op: "removeFocusStep", id: "show" },
+      { op: "removeFocusStep", id: "next" },
+      { op: "removeEdge", id: "link" },
+      { op: "removeNode", id: "b" },
+    ];
+    await apply(id, 4, ...remove);
+    await apply(id, 5, undo(5));
+    await apply(id, 6, ...remove);
+    for (const key of ["show", "next", "link", "b"])
+      await expect(apply(id, 7, add(key))).rejects.toThrow("DUPLICATE_ID");
+    await expect(apply(id, 7, undo(5))).rejects.toThrow("ALREADY_UNDONE");
+    expect((await boards.read(id))?.revision).toEqual(7);
+  });
+  test("the previous undo writer cannot erase edited items or execute half of a mixed inverse", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"));
+    await apply(id, 1, { op: "editNode", id: "a", content: { label: "Revised" } }, add("b"));
+    const before = (await boards.read(id))!;
+    const old = await db.$client.query(
+      "select inverse from board_changes where user_id=$1 and board_id=$2 and revision=2",
+      [owner, id],
+    );
+    expect(old.rows).toEqual([{ inverse: null }]);
+    // The previous image sees only created and position.changed. It removes a,
+    // reserves the ID and then tries to record the reversal in this transaction.
+    await expect(
+      db.transaction(async (tx) => {
+        await tx.execute(sql`select id from boards where user_id=${owner} and id=${id} for update`);
+        await tx.execute(
+          sql`insert into board_retired_ids(user_id,board_id,item_id) values(${owner},${id},'a')`,
+        );
+        const document = { ...before.document, nodes: before.document.nodes.slice(1) };
+        await tx.execute(
+          sql`update boards set document=${JSON.stringify(document)},revision=3 where user_id=${owner} and id=${id}`,
+        );
+        await tx.execute(sql`insert into board_changes(user_id,board_id,revision,base_revision,request_id,ops,actor,undo_of)
+        values(${owner},${id},3,2,${randomUUID()},${JSON.stringify([undo(1)])},'session',1)`);
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
+    expect(await boards.read(id)).toEqual(before);
+    await expect(apply(id, 2, undo(1))).rejects.toThrow("STALE");
+    await apply(id, 2, undo(2));
+    expect((await boards.read(id))?.document.nodes).toMatchObject([{ id: "a", content }]);
+    await expect(apply(id, 3, add("b"))).rejects.toThrow("DUPLICATE_ID");
+    await apply(id, 3, { op: "removeNode", id: "a" });
+  });
+
+  test("undo rollback retains reservations and stamps, and later edits block the whole batch", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"), add("b"), add("c"), edge, step("one", "link"));
+    await apply(
+      id,
+      1,
+      { op: "editEdge", id: "link", to: "c" },
+      { op: "removeNode", id: "b" },
+      { op: "editFocusStep", id: "one", label: "Changed" },
+    );
+    const before = await boards.read(id);
+    const query = async () =>
+      (
+        await db.$client.query(
+          "select edit_revisions,focus_revision from boards where user_id=$1 and id=$2",
+          [owner, id],
+        )
+      ).rows;
+    const stamps = await query();
+    expect(stamps).toEqual([{ edit_revisions: { link: 2, one: 2 }, focus_revision: 2 }]);
+    await db.$client.query(
+      "insert into board_changes(user_id,board_id,revision,base_revision,request_id,ops) values ($1,$2,3,2,$3,$4)",
+      [owner, id, randomUUID(), JSON.stringify([add("x")])],
+    );
+    await expect(apply(id, 2, undo(2))).rejects.toMatchObject({ cause: { code: "23505" } });
+    expect(await query()).toEqual(stamps);
+    expect(await boards.read(id)).toEqual(before);
+    await expect(apply(id, 2, add("b"))).rejects.toThrow("DUPLICATE_ID");
+    await db.$client.query(
+      "delete from board_changes where user_id=$1 and board_id=$2 and revision=3",
+      [owner, id],
+    );
+    await expect(apply(id, 1, { op: "removeEdge", id: "link" })).rejects.toThrow("STALE");
+    await apply(id, 2, { op: "editEdge", id: "link", kind: "repair" });
+    await expect(apply(id, 3, undo(2))).rejects.toThrow("STALE");
+    await expect(apply(id, 3, add("b"))).rejects.toThrow("DUPLICATE_ID");
+    expect((await boards.history(id))?.items[1]).toMatchObject({ status: "changed" });
+  });
+
+  test("deletion undo refuses a missing or recreated endpoint and a changed step order", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"), add("b"), edge, step("show", "a"));
+    await apply(id, 1, { op: "removeEdge", id: "link" });
+    await apply(id, 2, { op: "removeNode", id: "b" });
+    await expect(apply(id, 3, undo(2))).rejects.toThrow("DEPENDENT");
+    await apply(id, 3, undo(3));
+    await expect(apply(id, 4, undo(2))).rejects.toThrow("DEPENDENT");
+    await apply(id, 4, { op: "removeFocusStep", id: "show" });
+    await apply(id, 5, step("another", "b"));
+    await expect(apply(id, 6, undo(5))).rejects.toThrow("STALE");
+    await apply(id, 6, drag("a", 52));
+    await expect(apply(id, 6, { op: "removeNode", id: "a" })).rejects.toMatchObject({
+      code: "STALE",
+      field: "a.position",
+    });
+  });
+  test("a full deletion batch restores all 32 cards with private cues and fresh positions", async () => {
+    const { id } = await create();
+    const cards = Array.from({ length: 32 }, (_, i) => ({
+      ...add("item" + i),
+      content: { ...content, explanation: "文".repeat(400), presenterNote: "Ж".repeat(400) },
+    }));
+    await apply(id, 0, ...cards.slice(0, 16));
+    await apply(id, 1, ...cards.slice(16));
+    await apply(id, 2, ...cards.toReversed().map(({ id }) => ({ op: "removeNode", id })));
+    expect((await boards.read(id))?.document.nodes).toEqual([]);
+    expect(JSON.stringify(await boards.history(id))).not.toMatch(/[文Ж]/);
+    await apply(id, 3, undo(3));
+    expect((await boards.read(id))?.document.nodes).toEqual(
+      cards.map(({ id, content }) => ({
+        id,
+        content,
+        kind: "step",
+        created: 4,
+        position: { x: 10, y: 20, manual: false, changed: 4 },
+      })),
+    );
+  });
 });
