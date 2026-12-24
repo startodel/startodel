@@ -963,7 +963,7 @@ onBeforeUnmount(() => {
 .s-work__foot span {
   background: var(--s-surface);
 }
-.s-work__foot .s-work__outline {
+.s-work__outline {
   --_h: 46px;
 }
 .s-work__routes {

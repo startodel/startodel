@@ -262,7 +262,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 <template>
   <VueFlow
     class="s-board-scene s-grid"
-    :class="{ 'is-stepping': stepping }"
+    :class="{ 'is-stepping': stepping, 'is-readonly': readonly }"
     :aria-label="label"
     :nodes="nodes"
     :edges="edges"
@@ -333,6 +333,12 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
   );
   background-size: var(--s-6) var(--s-6);
   border-radius: var(--s-radius-lg);
+}
+/* Vue Flow disables hit testing on non-draggable, non-selectable wrappers.
+   Only the native card button needs pointer input for inspection. */
+.s-root .s-board-scene.is-readonly .s-board-node {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .s-root .s-board-scene .vue-flow__handle {
   opacity: 0;
