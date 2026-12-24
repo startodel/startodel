@@ -42,9 +42,7 @@ const copy = computed(() => {
 </script>
 <template>
   <div class="s-inspector" :class="{ 'is-step': step }">
-    <div class="s-inspector__kind">
-      {{ step && step.label !== item.content.label ? step.label : type }}
-    </div>
+    <div v-if="!step" class="s-inspector__kind">{{ type }}</div>
     <UiButton
       v-if="editable"
       class="s-inspector__edit"
@@ -159,6 +157,9 @@ const copy = computed(() => {
   letter-spacing: -0.03em;
   padding-right: 6px;
 }
+.s-inspector.is-step h2 {
+  padding-right: calc(var(--s-control-sm) - 6px);
+}
 .s-inspector__lead {
   white-space: pre-wrap;
   border-left: 3px solid var(--s-copper);
@@ -223,9 +224,6 @@ const copy = computed(() => {
   .s-inspector.is-step h2 {
     font-size: clamp(28px, 2.5vw, 44px);
     line-height: 1.18;
-  }
-  .s-inspector.is-step .s-inspector__kind {
-    font-size: clamp(13px, 1.15vw, 18px);
   }
   .s-inspector.is-step :is(.s-inspector__lead, .s-inspector__body) {
     font-size: clamp(19px, 1.7vw, 28px);

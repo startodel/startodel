@@ -1243,7 +1243,7 @@ export function boardHttpTests(
       const start = page.locator('.s-board-node[title="Start"]');
       const panel = page.locator(".s-work__detail");
       const toggle = panel.getByRole("button", { name: en.boards.privateNote });
-      await page.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      await page.getByRole("button", { name: en.boards.startExplanation, exact: true }).click();
       await panel.getByText(link.content.explanation).waitFor();
       expect(await panel.innerHTML()).not.toMatch(privateData);
       // Change only visible details through MCP while the step is open. The

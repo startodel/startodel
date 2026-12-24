@@ -137,7 +137,7 @@ export async function checkBoardSync(cookie: string, secret: string) {
     expect(await cards.count()).toBe(3);
     expect(await page.locator(".s-board-resize").count()).toBe(1);
 
-    await button(en.boards.nextStep).click();
+    await button(en.boards.startExplanation).click();
     await page
       .locator(".s-work__steps")
       .getByText(/1 \/ 1/)
@@ -262,7 +262,7 @@ export async function checkBoardSync(cookie: string, secret: string) {
     expect(await camera()).toBe(firstView);
     await write(9, [node("unrelated", 2300)]);
     await cards.filter({ hasText: "unrelated" }).waitFor();
-    await button(en.boards.nextStep).click();
+    await button(en.boards.startExplanation).click();
     await page.locator(".s-work__detail.is-step").waitFor();
     await frame();
     const focused = await camera();

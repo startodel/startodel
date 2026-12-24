@@ -44,6 +44,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
+  paneClick: [screen: BoardPoint, world: BoardPoint];
   edit: [id: string];
   dragStart: [];
   resize: [result?: BoardResize];
@@ -71,7 +72,19 @@ function sizeOf(id: string) {
   const measured = store.value?.findNode("item-" + id)?.dimensions;
   return { width: shape.width, height: measured?.height || shape.height };
 }
-defineExpose({ sizeOf });
+// Use the live transform, including pans on a still-empty Board.
+function screenPoint(screen: BoardPoint) {
+  return store.value?.screenToFlowCoordinate(screen);
+}
+defineExpose({ sizeOf, screenPoint });
+
+const panning = ref(false);
+function paneClick(event: MouseEvent) {
+  if (panning.value || props.editing || event.button !== 0) return;
+  const screen = { x: event.clientX, y: event.clientY };
+  const world = screenPoint(screen);
+  if (world) emit("paneClick", screen, world);
+}
 const nodes = computed(() =>
   cards.value.map((item) => ({
     id: "item-" + item.id,
@@ -422,6 +435,9 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :min-zoom="0.15"
     :max-zoom="3"
     @pane-ready="store = $event"
+    @pointerdown.capture="panning = !$event.isPrimary"
+    @viewport-change="panning = true"
+    @pane-click="paneClick"
     @viewport-change-end="placed && emit('viewport', $event)"
     @node-drag-start="emit('dragStart')"
     @node-drag-stop="release"

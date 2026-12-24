@@ -10,6 +10,9 @@ export const icons = {
   pin: path("M5.5 2h5l-.5 4 2 3H4l2-3zM8 9v5"),
   "zoom-in": path("M10.5 10.5 14 14M5 7h4M7 5v4") + `<circle cx="7" cy="7" r="4.5"/>`,
   "zoom-out": path("M10.5 10.5 14 14M5 7h4") + `<circle cx="7" cy="7" r="4.5"/>`,
+  fullscreen: path("M8.5 2.5h5v5M13.5 2.5l-4 4M7.5 13.5h-5v-5M2.5 13.5l4-4"),
+  "fullscreen-exit": path("M13.5 6.5h-4v-4M9.5 6.5l4-4M2.5 9.5h4v4M6.5 9.5l-4 4"),
+  crosshair: dot(8, 8, 4.5) + path("M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"),
   fit: path("M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"),
   list:
     path("M5.5 4h8M5.5 8h8M5.5 12h8") + dot(2.5, 4, 0.75) + dot(2.5, 8, 0.75) + dot(2.5, 12, 0.75),

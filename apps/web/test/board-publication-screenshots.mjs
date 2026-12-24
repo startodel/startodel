@@ -142,7 +142,7 @@ export async function checkBoardPublication({
       assert(await tab.locator(".s-work__title h1").evaluate((el) => el.clientWidth > 100));
       assert.equal(
         await tab
-          .locator(".s-work__title button,.s-work__palette,.s-account,.s-work__links")
+          .locator(".s-work__title button,.s-work__add,.s-board-resize,.s-account,.s-work__links")
           .count(),
         0,
       );
@@ -171,7 +171,10 @@ export async function checkBoardPublication({
       assert.equal(await button(tab, copy.boards.privateNote).count(), 0);
       await capture(tab, "public-card-" + width + "-" + theme);
       await button(tab, copy.boards.close).click();
-      await button(tab, copy.boards.nextStep).click();
+      assert.equal(await button(tab, copy.boards.addCard).count(), 0);
+      const startExplanation = button(tab, copy.boards.startExplanation);
+      if (width < 500) await startExplanation.tap();
+      else await startExplanation.click();
       await tab.locator(".s-work__detail.is-step").waitFor();
       await tab.keyboard.press("ArrowRight");
       await tab.getByText(/2 \/ 18/).waitFor();

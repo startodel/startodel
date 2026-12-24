@@ -8,7 +8,6 @@ import {
   freeCardPosition,
   draftNode,
   elementDraft,
-  type BoardCardDraft,
   type BoardDetails,
   type BoardDraft,
   type BoardElementDraft,
@@ -51,7 +50,10 @@ const draft = defineModel<BoardDraft>("draft");
 const view = defineModel<BoardView>("view", { required: true });
 const workspace = useTemplateRef("workspace");
 const stage = useTemplateRef("stage");
-const canvas = useTemplateRef<{ sizeOf(id: string): BoardSize }>("canvas");
+const canvas = useTemplateRef<{
+  sizeOf(id: string): BoardSize;
+  screenPoint(screen: BoardPoint): BoardPoint | undefined;
+}>("canvas");
 const title = useTemplateRef("title");
 const label = useTemplateRef("label");
 const rename = useTemplateRef("rename");
@@ -359,11 +361,73 @@ const valid = computed(() => {
   return !!d.explanation.trim();
 });
 const noRoom = ref(false);
-function createCard(role: BoardCardDraft["role"]) {
-  const room = stage.value;
+const adding = ref(false);
+const placing = ref(false);
+const anchor = shallowRef<{ world: BoardPoint; getBoundingClientRect: () => DOMRect }>();
+const addItems = computed(() => {
+  const items = tools.value.map(({ value, label, icon }) => ({ id: value, label, icon }));
+  return anchor.value
+    ? items
+    : [
+        ...items,
+        {
+          id: "place",
+          label: t("boards.choosePosition"),
+          icon: "crosshair" as const,
+          separated: true,
+        },
+      ];
+});
+function togglePicker(open: boolean) {
+  adding.value = open && !!props.user && !locked.value && !draft.value;
+  if (open) placing.value = false;
+  anchor.value = undefined;
+}
+function cancelPlacement() {
+  placing.value = false;
+  workspace.value?.querySelector<HTMLButtonElement>(".s-work__add")?.focus({ preventScroll: true });
+}
+// A pointer that dismisses a menu or blurs a draft must not also close the
+// explanation. Check before focusout, then act only on a real Vue Flow pane click.
+let dismissing = false;
+function beginPointer(event: PointerEvent) {
+  dismissing =
+    !!draft.value ||
+    adding.value ||
+    outline.value ||
+    sharingOpen.value ||
+    !!workspace.value?.querySelector('[aria-haspopup][aria-expanded="true"]');
+  if (
+    placing.value &&
+    event.target instanceof Element &&
+    !event.target.matches(".vue-flow__pane") &&
+    !event.target.closest(".s-work__place")
+  )
+    placing.value = false;
+}
+function paneClick(screen: BoardPoint, world: BoardPoint) {
+  if (dismissing || draft.value || adding.value || outline.value || sharingOpen.value) return;
+  if (!placing.value) return overview();
+  placing.value = false;
+  anchor.value = { world, getBoundingClientRect: () => new DOMRect(screen.x, screen.y, 0, 0) };
+  adding.value = true;
+}
+function chooseTool(id: string) {
+  const room = stage.value?.getBoundingClientRect();
   if (!room || !props.user || locked.value || draft.value) return;
-  const { x, y, zoom } = view.value.viewport ?? { x: 0, y: 0, zoom: 1 };
-  const centre = { x: (room.clientWidth / 2 - x) / zoom, y: (room.clientHeight / 2 - y) / zoom };
+  adding.value = false;
+  if (id === "place") {
+    placing.value = true;
+    return;
+  }
+  const role = tools.value.find((tool) => tool.value === id)?.value;
+  const centre =
+    anchor.value?.world ??
+    canvas.value?.screenPoint({
+      x: room.left + room.width / 2,
+      y: room.top + room.height / 2,
+    });
+  if (!role || !centre) return;
   const position = cardPosition(
     props.scene.nodes,
     centre,
@@ -459,6 +523,8 @@ function resizeKey(event: KeyboardEvent) {
     !props.user ||
     locked.value ||
     !manual.value ||
+    adding.value ||
+    placing.value ||
     !event.altKey ||
     !event.shiftKey ||
     event.ctrlKey ||
@@ -495,6 +561,7 @@ function navigateSteps(event: KeyboardEvent) {
     props.waiting ||
     locked.value ||
     sharingOpen.value ||
+    adding.value ||
     outline.value
   )
     return;
@@ -505,6 +572,10 @@ function navigateSteps(event: KeyboardEvent) {
       (target !== document.body && !workspace.value?.contains(target)))
   )
     return;
+  if (placing.value) {
+    if (event.key === "Escape") cancelPlacement();
+    return;
+  }
   if (event.key === "Escape" && (view.value.focus || selected.value)) return overview();
   if (!props.scene.steps.length || (event.key !== "ArrowLeft" && event.key !== "ArrowRight"))
     return;
@@ -536,11 +607,14 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
+  <!-- Vue Flow gives nodes their own pointer events. An outside tap on the
+       portalled Add menu should only dismiss it, even directly over a node. -->
   <main
     ref="workspace"
+    :inert="adding"
     @keydown.capture="resizeKey"
+    @pointerdown.capture="beginPointer"
     class="s-work"
-    :class="{ 's-work--reader': !user }"
   >
     <div class="s-work__bar">
       <NuxtLinkLocale
@@ -577,24 +651,27 @@ onBeforeUnmount(() => {
         </h1>
       </div>
       <div class="s-work__tools">
-        <div
-          v-if="user"
-          class="s-work__palette s-work__pill"
-          role="group"
-          :aria-label="$t('boards.addCard')"
-        >
-          <UiTooltip v-for="tool in tools" :key="tool.value" :text="tool.label" side="bottom">
+        <div class="s-work__pill">
+          <UiMenu
+            v-if="user"
+            :open="adding"
+            :items="addItems"
+            :reference="anchor"
+            :align="anchor ? 'start' : 'end'"
+            @update:open="togglePicker"
+            @select="chooseTool"
+            @close-auto-focus="card && $event.preventDefault()"
+          >
             <UiButton
+              class="s-work__add"
               size="sm"
               variant="ghost"
-              :icon="tool.icon"
-              :label="tool.label"
+              icon="plus"
+              :label="$t('boards.addCard')"
+              :title="$t('boards.addCard')"
               :disabled="locked || !!draft"
-              @click="createCard(tool.value)"
             />
-          </UiTooltip>
-        </div>
-        <div v-if="!user || supported" class="s-work__pill">
+          </UiMenu>
           <UiButton
             v-if="!user"
             size="sm"
@@ -611,7 +688,7 @@ onBeforeUnmount(() => {
             v-if="supported"
             size="sm"
             variant="ghost"
-            icon="fit"
+            :icon="fullscreen ? 'fullscreen-exit' : 'fullscreen'"
             :aria-pressed="fullscreen"
             :label="fullscreen ? $t('boards.window') : $t('boards.full')"
             :title="fullscreen ? $t('boards.window') : $t('boards.full')"
@@ -743,7 +820,7 @@ onBeforeUnmount(() => {
         </template>
       </UiNotice>
     </div>
-    <section ref="stage" class="s-work__stage">
+    <section ref="stage" class="s-work__stage" :class="{ 'is-placing': placing }">
       <UiBoardCanvas
         ref="canvas"
         workspace
@@ -760,6 +837,7 @@ onBeforeUnmount(() => {
         :initial-viewport="view.viewport"
         @viewport="view.viewport = $event"
         @select="select"
+        @pane-click="paneClick"
         @drag-start="$emit('dragStart')"
         @resize="$emit('resize', $event)"
         @move="(id, p) => $emit('move', id, p)"
@@ -781,6 +859,16 @@ onBeforeUnmount(() => {
           />
         </template>
       </UiBoardCanvas>
+      <div v-if="placing" class="s-work__place s-work__pill">
+        <span role="status">{{ $t("boards.placeCard") }}</span>
+        <UiButton
+          size="sm"
+          variant="ghost"
+          icon="x"
+          :label="$t('common.cancel')"
+          @click="cancelPlacement"
+        />
+      </div>
       <div
         v-if="preview"
         ref="measure"
@@ -892,7 +980,8 @@ onBeforeUnmount(() => {
           aria-live="polite"
           :aria-label="selected.content.label"
           :aria-description="
-            user && manual && 'position' in selected ? $t('boards.resizeHint') : undefined
+            currentStep?.label ??
+            (user && manual && 'position' in selected ? $t('boards.resizeHint') : undefined)
           "
         >
           <UiBoardInspector
@@ -942,6 +1031,7 @@ onBeforeUnmount(() => {
         :aria-label="$t('boards.steps')"
       >
         <UiButton
+          v-if="step >= 0"
           size="sm"
           variant="ghost"
           icon="arrow-left"
@@ -952,16 +1042,23 @@ onBeforeUnmount(() => {
         <UiButton
           size="sm"
           variant="ghost"
-          :label="step < 0 ? $t('boards.steps') : $t('boards.overview')"
+          :icon="step < 0 ? 'play' : undefined"
+          :label="step < 0 ? $t('boards.startExplanation') : $t('boards.overview')"
+          :aria-description="
+            step < 0
+              ? $t('boards.stepCount', { count: scene.steps.length })
+              : step + 1 + ' / ' + scene.steps.length
+          "
           :disabled="!!draft || locked"
           @click="step < 0 ? advance(1) : overview()"
         >
-          <template v-if="step < 0">{{ $t("boards.steps") }}</template>
+          <template v-if="step < 0">{{ $t("boards.startExplanation") }}</template>
           <template v-else
             >{{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length }}</template
           >
         </UiButton>
         <UiButton
+          v-if="step >= 0"
           size="sm"
           variant="ghost"
           icon="arrow-right"
@@ -1187,10 +1284,17 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   flex: none;
 }
-/* Keep the title legible when an incoming card lands beneath the header. */
-.s-work__bar > :is(.s-work__brand, .s-work__links, .s-work__title) {
-  background: var(--s-surface);
-  box-shadow: 0 0 0 var(--s-2) var(--s-surface);
+/* Let the graph fade behind the text. The canvas grid and the spaces
+   between the controls stay visible even when a card passes underneath. */
+.s-work__stage
+  :deep(.s-board-scene:where(:not(.is-stepping, :has(.is-editing))) .vue-flow__viewport) {
+  mask-image:
+    linear-gradient(
+      to bottom,
+      transparent calc(var(--pad) + 35px + env(safe-area-inset-top)),
+      black calc(var(--pad) + 68px + env(safe-area-inset-top))
+    ),
+    linear-gradient(to right, transparent 44rem, black 51rem);
 }
 .s-work__brand {
   display: flex;
@@ -1232,17 +1336,24 @@ onBeforeUnmount(() => {
 .s-work__title {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 30rem;
   padding-inline: var(--s-3);
+}
+.s-work__title::before {
+  content: "";
+  height: 18px;
+  margin-right: var(--s-2);
   border-left: 1px solid var(--s-divider);
 }
 .s-work__title h1 {
   font: 490 13px/1.45 var(--s-font-mono);
-  overflow-wrap: anywhere;
+  min-width: 0;
 }
 .s-work__title h1 :is(button, span) {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   overflow: hidden;
   text-align: left;
   font: inherit;
@@ -1271,17 +1382,26 @@ onBeforeUnmount(() => {
   background: var(--s-raised);
   gap: 1px;
 }
-.s-work__palette {
-  margin-right: var(--s-2);
-}
-.s-work__palette :deep(.s-button:disabled) {
-  --_bg: transparent;
-  --_line: transparent;
-  opacity: 0.55;
-}
-.s-work__palette :deep(.s-icon) {
+.s-work__tools .s-work__pill :deep(.s-icon) {
   width: 18px;
   height: 18px;
+}
+.s-work__stage.is-placing :deep(.vue-flow__pane) {
+  cursor: crosshair;
+}
+.s-work__place {
+  position: absolute;
+  top: calc(var(--pad) + 60px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - var(--s-4));
+  padding-left: var(--s-4);
+  font: 500 var(--s-text-xs)/1.4 var(--s-font-mono);
+  z-index: 1;
+}
+.s-work__steps :deep(.s-icon:first-child:not(:last-child)) {
+  color: var(--s-copper);
 }
 .s-work__stage :deep(.vue-flow__panel.bottom.left) {
   margin: 0;
@@ -1414,7 +1534,7 @@ onBeforeUnmount(() => {
     top: 50%;
     translate: 0 -50%;
     width: 40%;
-    right: min(12.5%, 11rem);
+    right: 12.5%;
     padding: clamp(24px, 2.5vw, 48px);
   }
 }
@@ -1502,24 +1622,6 @@ onBeforeUnmount(() => {
   .s-work {
     --pad: 10px;
   }
-  .s-work--reader .s-work__bar {
-    flex-wrap: wrap;
-  }
-  .s-work--reader .s-work__title {
-    flex-basis: 100%;
-    padding: var(--s-2);
-    border: 0;
-    order: 2;
-  }
-  .s-work__tools .s-work__palette {
-    position: absolute;
-    top: 50px;
-    left: 50%;
-    translate: -50% 0;
-    padding: 2px;
-    gap: 0;
-    margin: 0;
-  }
   .s-work__links {
     padding-right: var(--s-2);
   }
@@ -1589,20 +1691,30 @@ onBeforeUnmount(() => {
   }
   .s-work__brand {
     width: 93px;
-    margin: 0;
+    margin-inline: var(--s-2) var(--s-3);
   }
   .s-work__tools {
     gap: 2px;
   }
-  .s-work:not(.s-work--reader) .s-work__brand {
-    width: 24px;
-    overflow: hidden;
-    margin-right: var(--s-2);
+  .s-work__bar {
+    flex-wrap: wrap;
   }
-  .s-work:not(.s-work--reader) .s-work__brand img {
-    width: 130px;
-    max-width: none;
-    flex: none;
+  .s-work__title {
+    flex-basis: 100%;
+    order: 2;
+  }
+  .s-work__title::before {
+    display: none;
+  }
+  .s-work__stage :deep(.s-board-scene:not(:has(.is-editing)) .vue-flow__viewport) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent calc(86px + env(safe-area-inset-top)),
+      black calc(110px + env(safe-area-inset-top))
+    );
+  }
+  .s-work__place {
+    top: calc(102px + env(safe-area-inset-top));
   }
   .s-work__tools .s-work__pill {
     padding: 2px;

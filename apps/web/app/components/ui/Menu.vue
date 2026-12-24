@@ -2,6 +2,7 @@
 import type { LinkTarget } from "../../ui-types/nav";
 import {
   DropdownMenuContent,
+  type DropdownMenuContentProps,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
@@ -34,6 +35,8 @@ export interface MenuItem {
 withDefaults(
   defineProps<{
     items: MenuItem[];
+    /** Optionally anchor at a point on the canvas while keeping the original trigger. */
+    reference?: DropdownMenuContentProps["reference"];
     /** A small heading at the top of the menu. */
     label?: string;
     align?: "start" | "center" | "end";
@@ -53,6 +56,7 @@ const layer = useLayer();
       <DropdownMenuContent
         class="s-popup s-menu"
         @close-auto-focus="$emit('closeAutoFocus', $event)"
+        :reference="reference"
         :align="align"
         :side="side"
         :side-offset="6"
