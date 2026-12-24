@@ -84,4 +84,4 @@
 - [ADR 0075. Withdraw an isolation claim without changing the observation](adr/0075-probe-isolation-retractions.md)
 - [ADR 0076. Edit individual Board elements](adr/0076-board-element-edits.md)
 - [ADR 0077. Use the existing learner Connection for private Boards](adr/0077-board-learning-tools.md)
-- [ADR 0075. Check teaching dependencies before and after drafting](adr/0075-teaching-plan.md)
+- [ADR 0078. Check teaching dependencies before and after drafting](adr/0078-teaching-plan.md)

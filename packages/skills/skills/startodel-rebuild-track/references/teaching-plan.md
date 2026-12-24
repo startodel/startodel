@@ -70,9 +70,12 @@ For a program, trace the same object from input to observation. Before running i
 Preview the selected draft within the agreed scope. After saving, locate the first deciding use with `get_lesson_review_view`. Use `side: "after"` **for citation only**. It includes the entire Block, even text after the quoted span. Send the plan to `check_teaching_plan` with these changes.
 
 - Add `reading` with `lessonId`, `blockId`, `side`, optional `language` and `snapshot` copied from `admin.snapshot`. Reopen the view on a stale snapshot.
+- For a distant premise, follow `admin.nextCursor` in `get_lesson_review_view` to find the required Lesson. Reopen the original boundary without a cursor, selecting up to six distinct required earlier Lessons in reading order with `earlierLessonIds`. Copy that exact list into `reading.earlierLessonIds` with the new snapshot. A history page lacks the target. Never join pages to extend the packet. A `history_selection` issue means omitted teaching may still matter.
 - Quote each prior again from `learner.audience` in `admin.audienceLanguage`. Check it against the original meaning. The Audience can fall back to another language even when the Lesson is translated. Keep both sources in the private entry and investigate any change in the assumed knowledge.
 - For each step add `at` with the Block `ref` from `learner.lessons`, its `field`, zero-based UTF-16 `start` and exact `text` from that field. For example, a `markdown` field beginning “Eight parcels” gives `start` 0 for “Eight”. Cite first instruction and first use separately, even in one paragraph. Earlier required Lessons can supply premises.
 - Read `basis`, `exposureIssues` and all `findings`. Missing history, projection limits or a language fallback limit the conclusion. Reopen the earlier sources and check the join manually. An absent quote in a partial reading cannot establish a defect. Recheck the next use in its own window.
+
+Use the actual `cold-narrow` v2 fields. Inspect all authored tabs, including `files[i].code` for a group. A pending Prediction hides the lead and Code Notes. Cite visible notes only where the reader can open them before Run. For a declared edit, use the experiment replay in `check_track` to check the result separately. For an optional Board Block cite only its `title` or literal `caption`. A pin or link cannot teach the contents of the drawing. Check availability separately with `check_track` and keep essential reasoning in the Lesson.
 
 ## Keep the transfer question unseen
 

@@ -1193,22 +1193,41 @@ export function boardHttpTests(
     expect((await content({ format: "markdown" })).markdown).toContain("/b/" + v1);
     for (const format of ["json", "markdown"])
       expect(JSON.stringify(await content({ format, exclude: ["links"] }))).not.toContain(v1);
-    const review = async () =>
-      (
-        await call("get_lesson_review_view", {
-          trackId,
-          lessonId: id,
-          blockId: board.id,
-          side: "after",
-        })
-      ).learner;
-    const inline = await review();
+    const selector = { lessonId: id, blockId: board.id, side: "after" };
+    const review = () => call("get_lesson_review_view", { trackId, ...selector });
+    const { learner: inline, admin } = await review();
     expect(inline.lessons[0].blocks[1].fields).toEqual({
       title: board.title,
       caption: board.caption,
     });
     expect(JSON.stringify(inline)).not.toContain(v1);
     expect(JSON.stringify(inline)).not.toContain("Node setup");
+    const citeBoard = (snapshot: string) => {
+      const cite = (key: string, field: string, text: string) => ({
+        key,
+        needs: [],
+        at: { ref: inline.lessons[0].blocks[1].ref, field, start: 0, text },
+      });
+      return call("check_teaching_plan", {
+        trackId,
+        priors: [],
+        reading: { ...selector, snapshot },
+        steps: [
+          cite("name", "title", board.title),
+          cite("instruction", "caption", board.caption),
+          cite("pin", "versionId", v1),
+          cite("link", "href", "/b/" + v1),
+          cite("drawing", "caption", "Explain installer"),
+        ],
+      });
+    };
+    const checked = await citeBoard(admin.snapshot);
+    expect(checked.findings).toEqual([
+      { code: "unlocated", key: "pin" },
+      { code: "unlocated", key: "link" },
+      { code: "unlocated", key: "drawing" },
+    ]);
+    expect(JSON.stringify(checked)).not.toContain(v1);
     const shared = await fetch(origin + "/api/tracks/" + trackId + "/visibility", {
       method: "PATCH",
       headers: { cookie: author.cookie, "content-type": "application/json" },
@@ -1300,7 +1319,9 @@ export function boardHttpTests(
     expect((await get("/api/public/boards/" + v1)).status).toBe(404);
     expect((await sessionLesson()).lesson.blocks).toEqual([action, board]);
     await checkFeed();
-    expect(await review()).toEqual(inline);
+    const revoked = await review();
+    expect(revoked.learner).toEqual(inline);
+    expect(await citeBoard(revoked.admin.snapshot)).toEqual(checked);
     const unavailable = expect.objectContaining({
       code: "board_version_unavailable",
       severity: "warning",

@@ -7,6 +7,7 @@ const reading = ProbeProposal.pick({
   blockId: true,
   side: true,
   language: true,
+  earlierLessonIds: true,
   snapshot: true,
 });
 const citation = ProbeClaim.omit({ kind: true });
@@ -121,7 +122,7 @@ export function tracePlan(plan: Plan, { audience, lessons, issues }: Exposure) {
 export function registerTeachingPlan(register: Register, data: UserData) {
   register(
     "check_teaching_plan",
-    "Owner only. Before drafting or repairing, read_guide teaching-plan. Give priors with exact Track Audience quotes, then steps in proposed order. Each needs list names earlier keys. Optional contrast compares the same observable under the rule and a plausible shortcut. After saving, supply reading from get_lesson_review_view (selector and snapshot) and each step’s at (Block ref, field, UTF-16 start, exact text). Checks declared dependencies against that prefix. No storage, execution, semantic verdict or grade.",
+    "Owner only. Before drafting or repairing, read_guide teaching-plan. Give priors with exact Track Audience quotes, then steps in proposed order. Each needs list names earlier keys. Optional contrast compares the same observable under the rule and a plausible shortcut. After saving, copy the boundary and snapshot from get_lesson_review_view into reading, including the same ordered earlierLessonIds if selected. Cite each step’s at (Block ref, field, UTF-16 start, exact text). For an optional Board cite only its title or literal caption. A pin or link supplies no evidence from the destination. Checks declared dependencies in this packet. No storage, execution, semantic verdict or grade.",
     teachingPlan,
     async (plan) => {
       if (!plan.reading) {
