@@ -91,6 +91,11 @@ const name = text(100);
 const rename = z.strictObject({ op: z.literal("renameBoard"), name });
 const undo = z.strictObject({ op: z.literal("undo"), targetRevision: stamp });
 export const BoardCreate = z.strictObject({ name, requestId });
+export const BoardList = z.strictObject({
+  query: name.optional(),
+  before: z.uuid().toLowerCase().optional(),
+});
+export const BoardRename = z.strictObject({ title: name, baseRevision: revision, requestId });
 // Session and MCP use the same patches, step ordering and explicit removals.
 const sharedGraphOps = [
   z.strictObject({ op: z.literal("addFocusStep"), ...step, index: index.optional() }),
@@ -206,7 +211,7 @@ export type BoardInverse = {
 
 export type BoardChangeSummary = { revision: number } & (
   | { kind: "legacy"; actor: null }
-  | { kind: "rename"; actor: "session" }
+  | { kind: "rename"; actor: "session" | "mcp" }
   | { kind: "undo"; actor: "session"; targetRevision: number }
   | {
       kind: "graph";

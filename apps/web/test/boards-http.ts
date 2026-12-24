@@ -79,7 +79,15 @@ export function boardHttpTests(
     const { result } = await (await rpc("tools/list", {}, { authorization })).json();
     const names = result.tools.map((tool: { name: string }) => tool.name);
     expect(names).toContain("get_guide");
-    expect(names).toEqual(expect.arrayContaining(["create_board", "get_board", "apply_board_ops"]));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "create_board",
+        "get_board",
+        "apply_board_ops",
+        "list_boards",
+        "rename_board",
+      ]),
+    );
     expect((await fetch(origin + root, { headers: { authorization } })).status).toBe(401);
     expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
@@ -101,8 +109,9 @@ export function boardHttpTests(
   test.each(["2025-11-25", "2026-07-28"] as const)(
     "existing learner Board tools on MCP %s",
     async (revision) => {
-      const { post, input, origin } = await session();
-      const { id: boardId } = await (await post(root, input)).json();
+      const { post, input, origin, cookie } = await session("board-sdk-" + revision);
+      const title = "Learning C++";
+      const { id: boardId } = await (await post(root, { ...input, name: title })).json();
       const { token } = await (await post("/api/mcp-tokens", { name: "Board protocol" })).json();
       const client = new Client(
         { name: "Board protocol", version: revision },
@@ -120,11 +129,22 @@ export function boardHttpTests(
         expect(client.getNegotiatedProtocolVersion()).toBe(revision);
         const tools = (await client.listTools()).tools.map((tool) => tool.name);
         expect(tools).toEqual(
-          expect.arrayContaining(["create_board", "get_board", "apply_board_ops"]),
+          expect.arrayContaining([
+            "create_board",
+            "get_board",
+            "apply_board_ops",
+            "list_boards",
+            "rename_board",
+          ]),
         );
         const guide = await client.callTool({ name: "get_guide", arguments: {} });
         expect(guide.structuredContent).toMatchObject({
           contractVersion: client.getServerVersion()?.version.slice("1.0.0+".length),
+        });
+        const found = await client.callTool({ name: "list_boards", arguments: { query: "c++" } });
+        expect(found.structuredContent).toEqual({
+          items: [{ boardId, title, revision: 0 }],
+          nextCursor: null,
         });
         const added = await client.callTool({
           name: "apply_board_ops",
@@ -146,16 +166,164 @@ export function boardHttpTests(
         });
         expect(added.structuredContent).toEqual({ boardId, revision: 1, replayed: false });
         const result = await client.callTool({ name: "get_board", arguments: { boardId } });
+        if (!result.structuredContent || typeof result.structuredContent !== "object")
+          throw new Error("Expected a Board document");
         expect(result.structuredContent).toMatchObject({
           boardId,
           revision: 1,
           document: { nodes: [{ id: "entry" }] },
+        });
+        const rename = { boardId, baseRevision: 1, title: "Why C++?", requestId: randomUUID() };
+        const renamed = await client.callTool({ name: "rename_board", arguments: rename });
+        expect(renamed.structuredContent).toEqual({
+          boardId,
+          title: rename.title,
+          revision: 2,
+          replayed: false,
+        });
+        const read = await client.callTool({ name: "get_board", arguments: { boardId } });
+        expect(read.structuredContent).toEqual({
+          ...result.structuredContent,
+          name: rename.title,
+          revision: 2,
+        });
+        const changes = root + "/" + boardId + "/changes";
+        const history = await (await fetch(origin + changes, { headers: { cookie } })).json();
+        expect(history.items).toEqual([
+          { actor: "mcp", kind: "rename", revision: 2 },
+          expect.objectContaining({
+            actor: "mcp",
+            kind: "graph",
+            revision: 1,
+            status: "available",
+          }),
+        ]);
+        const undo = async (targetRevision: number) =>
+          (await post(changes, batch(2, [{ op: "undo", targetRevision }]))).json();
+        expect(await undo(2)).toEqual({ code: "UNDO_UNAVAILABLE", currentRevision: 2 });
+        expect(await undo(1)).toEqual({ revision: 3 });
+        expect(
+          (await client.callTool({ name: "get_board", arguments: { boardId } })).structuredContent,
+        ).toMatchObject({
+          boardId,
+          revision: 3,
+          name: rename.title,
+          document: { nodes: [] },
         });
       } finally {
         await client.close();
       }
     },
   );
+
+  test("private Board discovery is literal, paginated and scoped to the active credential", async () => {
+    const owner = await session("board-finder");
+    const visitor = await session("board-finder-other");
+    const create = async (send: typeof owner.post, title: string) => {
+      const { id } = await (await send(root, { name: title, requestId: randomUUID() })).json();
+      expect(id).toEqual(expect.any(String));
+      return { boardId: id as string, title, revision: 0 };
+    };
+    const issue = async () => (await owner.post("/api/mcp-tokens", { name: "Search" })).json();
+    const first = await issue();
+    const sibling = await issue();
+    const request = (name: string, args: object, token = first.token) =>
+      rpc(
+        "tools/call",
+        { name, arguments: args },
+        { authorization: "Bearer " + token, cookie: visitor.cookie },
+      );
+    const call = async (name: string, args: object, token = first.token) =>
+      (await (await request(name, args, token)).json()).result;
+    const list = async (args: object) => (await call("list_boards", args)).structuredContent;
+    const foreign = await create(visitor.post, "C++ 100%_foreign");
+    expect(await list({ query: "C++" })).toEqual({ items: [], nextCursor: null });
+    const chosen = await create(owner.post, "C++ 100%_Доска");
+    const other = await create(owner.post, "C++ 100ab");
+    const descending = (a: typeof chosen, b: typeof chosen) => b.boardId.localeCompare(a.boardId);
+    expect(await list({ query: "c++" })).toEqual({
+      items: [chosen, other].sort(descending),
+      nextCursor: null,
+    });
+    for (const query of ["%", "_", "доска"])
+      expect(await list({ query })).toEqual({ items: [chosen], nextCursor: null });
+    const pages = [];
+    for (let i = 0; i < 21; i++) pages.push(await create(owner.post, "Page " + i));
+    pages.sort(descending);
+    const page = await list({ query: "page" });
+    expect(page).toEqual({ items: pages.slice(0, 20), nextCursor: pages[19]!.boardId });
+    expect(await list({ query: "page", before: page.nextCursor })).toEqual({
+      items: pages.slice(20),
+      nextCursor: null,
+    });
+    expect((await list({})).items).toHaveLength(20);
+    for (const args of [
+      { query: " " },
+      { query: "x".repeat(101) },
+      { before: "invalid" },
+      { ownerId: randomUUID() },
+      { limit: 200 },
+    ])
+      expect((await call("list_boards", args)).isError).toBe(true);
+    const { boardId } = chosen;
+    const rename = { boardId, baseRevision: 0, title: "New", requestId: randomUUID() };
+    for (const args of [
+      { title: " " },
+      { title: "x".repeat(101) },
+      { title: "bad\0title" },
+      { baseRevision: -1 },
+      { baseRevision: 1.5 },
+      { requestId: "invalid" },
+      { boardId: "bad" },
+      { userId: randomUUID() },
+      { ops: [] },
+    ])
+      expect((await call("rename_board", { ...rename, ...args })).isError).toBe(true);
+    for (const denied of [foreign.boardId, randomUUID()])
+      expect(
+        (await call("rename_board", { ...rename, boardId: denied })).structuredContent,
+      ).toEqual({ error: "Not found" });
+    const lost = await request("rename_board", rename);
+    await lost.body!.cancel();
+    await restart();
+    expect((await call("rename_board", rename)).structuredContent).toEqual({
+      boardId,
+      title: "New",
+      revision: 1,
+      replayed: true,
+    });
+    expect((await call("rename_board", rename, sibling.token)).structuredContent.error).toBe(
+      "REQUEST_REUSED",
+    );
+    for (const args of [{ title: "Other" }, { baseRevision: 1 }])
+      expect((await call("rename_board", { ...rename, ...args })).structuredContent.error).toBe(
+        "REQUEST_REUSED",
+      );
+    const changes = root + "/" + boardId + "/changes";
+    const replay = {
+      requestId: rename.requestId,
+      baseRevision: 0,
+      ops: [{ op: "renameBoard", name: "New" }],
+    };
+    expect(await (await owner.post(changes, replay)).json()).toEqual({
+      code: "REQUEST_REUSED",
+      currentRevision: 1,
+    });
+    expect(
+      (await call("rename_board", { ...rename, requestId: randomUUID() })).structuredContent,
+    ).toEqual({ error: "STALE", field: "name", currentRevision: 1 });
+    expect(await list({ query: "C++" })).toEqual({ items: [other], nextCursor: null });
+    expect(
+      (
+        await fetch(environment().origin + "/api/mcp-tokens/" + first.id, {
+          method: "DELETE",
+          headers: { cookie: owner.cookie },
+        })
+      ).status,
+    ).toBe(204);
+    expect((await request("list_boards", {})).status).toBe(401);
+    expect((await request("rename_board", rename)).status).toBe(401);
+  }, 30000);
 
   test("a new learner creates, fills and opens one private Board after losing the creation reply", async () => {
     const { cookie, post } = await session("board-new-viewer");
@@ -338,7 +506,13 @@ export function boardHttpTests(
         .filter((name: string) => name.includes("board"));
     const initial = await version();
     for (const token of [first.token, sibling.token, visitor.token])
-      expect(await tools(token)).toEqual(["create_board", "get_board", "apply_board_ops"]);
+      expect(await tools(token)).toEqual([
+        "create_board",
+        "get_board",
+        "apply_board_ops",
+        "list_boards",
+        "rename_board",
+      ]);
     expect(
       (await call(first.token, "get_board", { boardId: second })).structuredContent.boardId,
     ).toBe(second);
@@ -409,6 +583,7 @@ export function boardHttpTests(
       [node("a", 0)],
       [{ ...action, content: content("unsafe") }],
       [{ op: "undo", targetRevision: 1 }],
+      [{ op: "renameBoard", name: "Hidden rename" }],
       Array(33).fill(action),
     ])
       expect((await call(first.token, "apply_board_ops", { ...change, ops })).isError).toBe(true);

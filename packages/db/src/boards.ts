@@ -8,6 +8,8 @@ import {
   BoardBatch,
   BoardConflict,
   BoardCreate,
+  BoardList,
+  BoardRename,
   type BoardChangeSummary,
   type BoardInverse,
   boardUndoConflict,
@@ -33,7 +35,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
   return {
     ...publicationsForOwner(db, userId),
 
-    // Separate from the three operations passed to the existing Board Tools.
+    // Keep review findings separate from the Board Tools.
     reviewsForCredential(credential: McpCredential) {
       return reviewsForCredential(db, userId, credential, appSecret);
     },
@@ -41,6 +43,29 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
     // Keep Session-only reads, undo and publication out of the MCP context.
     forCredential(credential: McpCredential) {
       return {
+        async list(input: unknown) {
+          const { query, before } = BoardList.parse(input);
+          const size = 20;
+          return db.transaction(async (tx) => {
+            if (!(await lockCredential(tx, userId, credential))) return;
+            const rows = await tx
+              .select({ boardId: boards.id, title: boards.name, revision: boards.revision })
+              .from(boards)
+              .where(
+                and(
+                  own,
+                  before ? lt(boards.id, before) : undefined,
+                  query
+                    ? sql`strpos(lower(${boards.name} collate pg_catalog.pg_unicode_fast), lower(${query}::text collate pg_catalog.pg_unicode_fast)) > 0`
+                    : undefined,
+                ),
+              )
+              .orderBy(desc(boards.id))
+              .limit(size + 1);
+            const items = rows.slice(0, size);
+            return { items, nextCursor: rows.length > size ? items[size - 1]!.boardId : null };
+          });
+        },
         async create(input: unknown) {
           return db.transaction(async (tx) => {
             if (!(await lockCredential(tx, userId, credential))) return;
@@ -64,7 +89,21 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
           });
         },
         async apply(id: string, input: unknown) {
-          return commit(id, { actor: "mcp", credential, batch: BoardAgentBatch.parse(input) });
+          return commit(id, {
+            actor: "mcp",
+            credential,
+            kind: "graph",
+            batch: BoardAgentBatch.parse(input),
+          });
+        },
+        async rename(id: string, input: unknown) {
+          const { title, ...receipt } = BoardRename.parse(input);
+          return commit(id, {
+            actor: "mcp",
+            credential,
+            kind: "rename",
+            batch: { ...receipt, ops: [{ op: "renameBoard", name: title }] },
+          });
         },
       };
     },
@@ -121,6 +160,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
               inverse: boardChanges.inverse,
               editInverse: boardChanges.editInverse,
               undoOf: boardChanges.undoOf,
+              rename: sql<boolean>`${boardChanges.ops}->0->>'op' = 'renameBoard'`,
             })
             .from(boardChanges)
             .where(changes(id))
@@ -128,13 +168,20 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
             .limit(20);
           const undone = new Set(rows.map((row) => row.undoOf));
           const items = rows.map(
-            ({ revision, actor, inverse: basic, editInverse, undoOf }): BoardChangeSummary => {
+            ({
+              revision,
+              actor,
+              inverse: basic,
+              editInverse,
+              undoOf,
+              rename,
+            }): BoardChangeSummary => {
               const inverse = editInverse ?? basic;
               if (!actor) return { revision, actor, kind: "legacy" };
               if (undoOf && actor === "session")
                 return { revision, actor, kind: "undo", targetRevision: undoOf };
               if (!inverse) {
-                if (actor === "mcp") throw new Error("Missing Board graph inverse");
+                if (actor === "mcp" && !rename) throw new Error("Missing Board graph inverse");
                 return { revision, actor, kind: "rename" };
               }
               const { nodes, edges, steps, moves } = inverse;
@@ -214,7 +261,13 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
     id: string,
     request:
       | { actor: "session"; batch: BoardBatch }
-      | { actor: "mcp"; credential: McpCredential; batch: BoardAgentBatch },
+      | { actor: "mcp"; credential: McpCredential; kind: "graph"; batch: BoardAgentBatch }
+      | {
+          actor: "mcp";
+          credential: McpCredential;
+          kind: "rename";
+          batch: BoardBatch & { ops: [{ op: "renameBoard"; name: string }] };
+        },
   ) {
     const { actor, batch } = request;
     const { requestId, baseRevision } = batch;
@@ -258,7 +311,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
       if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
       const revision = head.revision + 1;
       const ops =
-        request.actor === "mcp"
+        request.actor === "mcp" && request.kind === "graph"
           ? resolveBoardPlacement(head.document, head.revision, request.batch)
           : request.batch.ops;
       let inverse: BoardInverse | undefined;

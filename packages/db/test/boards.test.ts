@@ -272,6 +272,121 @@ describe.skipIf(!url)("private Board storage", () => {
     expect((await second.read(id))?.document.nodes).toEqual([]);
   });
 
+  test("Agent rename keeps the graph, manual placement, original creation and published version", async () => {
+    const tokens = forUser(db, owner).mcpTokens;
+    const token = await tokens.create("Desktop");
+    const agent = boards.forCredential({ kind: "token", id: token.id });
+    const foreign = await forUser(db, visitor).mcpTokens.create("Other");
+    const wrong = boards.forCredential({ kind: "token", id: foreign.id });
+    const create = { name: "C++", requestId: randomUUID() };
+    const created = (await agent.create(create))!;
+    const { id } = created;
+    await boards.apply(id, batch(0, add("pin")), "session");
+    const preview = (await boards.publications(id))!.preview!;
+    const { versionId } = (await boards.publish(id, {
+      confirm: true,
+      review: preview.review,
+      acceptTerms: true,
+    }))!;
+    const rename = { title: "C++ and Rust", baseRevision: 1, requestId: randomUUID() };
+    await boards.apply(
+      id,
+      batch(
+        1,
+        { op: "moveNode", id: "pin", x: -90, y: 130 },
+        { op: "resizeNode", id: "pin", width: 422, height: 242 },
+      ),
+      "session",
+    );
+    const before = await boards.read(id);
+    expect(await wrong.list({})).toBeUndefined();
+    expect(await wrong.rename(id, rename)).toBeUndefined();
+    expect(await agent.rename(versionId, rename)).toBeUndefined();
+    expect(await Promise.all([agent.rename(id, rename), agent.rename(id, rename)])).toEqual(
+      expect.arrayContaining([
+        { revision: 3, replayed: false },
+        { revision: 3, replayed: true },
+      ]),
+    );
+    expect(await boards.read(id)).toEqual({ ...before, name: rename.title, revision: 3 });
+    expect(await publicReader(db).boardVersion(versionId)).toEqual(preview.snapshot);
+    expect(await agent.create(create)).toEqual(created);
+    const session = batch(3, { op: "renameBoard", name: "Owner choice" });
+    await boards.apply(id, session, "session");
+    await expect(
+      agent.rename(id, {
+        ...rename,
+        title: "Owner choice",
+        baseRevision: 3,
+        requestId: session.requestId,
+      }),
+    ).rejects.toThrow("REQUEST_REUSED");
+    await expect(
+      agent.rename(id, { ...rename, baseRevision: 3, requestId: randomUUID() }),
+    ).rejects.toMatchObject({ code: "STALE", field: "name", currentRevision: 4 });
+    expect(await agent.rename(id, rename)).toEqual({ revision: 3, replayed: true });
+    expect((await boards.read(id))!.name).toBe("Owner choice");
+    await tokens.revoke(token.id);
+    expect(await agent.rename(id, rename)).toBeUndefined();
+    expect(await agent.list({ query: "Owner" })).toBeUndefined();
+  });
+
+  test("the Agent receipt check permits only a lone rename without a graph inverse", async () => {
+    const token = await forUser(db, owner).mcpTokens.create("Editor");
+    const agent = boards.forCredential({ kind: "token", id: token.id });
+    const { id } = await boards.create({ name: "C++", requestId: randomUUID() });
+    await agent.apply(id, batch(0, { op: "addNode", id: "step", kind: "step", content }));
+    await agent.rename(id, { title: "Updated", baseRevision: 1, requestId: randomUUID() });
+    const { rows } = await db.$client.query(
+      "select actor,ops,agent,inverse,edit_inverse,undo_of from board_changes where user_id=$1 and board_id=$2 order by revision",
+      [owner, id],
+    );
+    expect(rows[1]).toEqual({
+      actor: "mcp",
+      ops: [{ op: "renameBoard", name: "Updated" }],
+      agent: { binding: rows[0].agent.binding, positions: [] },
+      inverse: null,
+      edit_inverse: null,
+      undo_of: null,
+    });
+    const reject = (patch: object, revision = 2) => {
+      const row = { ...rows[revision - 1], ...patch };
+      return expect(
+        db.$client.query(
+          `update board_changes set actor=$4, agent=$5, ops=$6, inverse=$7, edit_inverse=$8, undo_of=$9
+           where user_id=$1 and board_id=$2 and revision=$3`,
+          [
+            owner,
+            id,
+            revision,
+            row.actor,
+            row.agent,
+            JSON.stringify(row.ops),
+            row.inverse,
+            row.edit_inverse,
+            row.undo_of,
+          ],
+        ),
+      ).rejects.toMatchObject({ code: "23514", constraint: "board_changes_agent" });
+    };
+    await reject({ inverse: null }, 1);
+    for (const patch of [
+      { actor: "session" },
+      { actor: null },
+      { agent: null },
+      { agent: {} },
+      { undo_of: 1 },
+      { inverse: {} },
+      { edit_inverse: {} },
+      { ops: [...rows[1].ops, ...rows[1].ops] },
+      { ops: [...rows[1].ops, ...rows[0].ops] },
+      { ops: [{ op: "renameBoard" }] },
+      { ops: [{ op: "renameBoard", name: null }] },
+      { ops: [{}] },
+    ])
+      await reject(patch);
+  });
+
   test("creation and change receipts are scoped to the Owner and Board", async () => {
     const input = { requestId: randomUUID(), name: "Plan" };
     const [first, retry] = await Promise.all([boards.create(input), boards.create(input)]);

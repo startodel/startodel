@@ -301,13 +301,13 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
   for (const platform of [undefined, {} as PlatformStats]) {
     const { client, close } = await connect(platform);
     try {
-      const tools = (await client.listTools()).tools.filter(
-        (t) => t.name.endsWith("_board") || t.name.endsWith("_board_ops"),
-      );
+      const tools = (await client.listTools()).tools.filter((t) => t.name.includes("board"));
       expect(tools.map((tool) => tool.name)).toEqual([
         "create_board",
         "get_board",
         "apply_board_ops",
+        "list_boards",
+        "rename_board",
       ]);
       for (const { inputSchema } of tools) {
         expect([
@@ -321,6 +321,15 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
       expect(tools[0]!.inputSchema).toMatchObject({ required: ["title", "requestId"] });
       expect(tools[1]!.annotations).toMatchObject({ readOnlyHint: true });
       expect(tools[2]!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      expect(tools[3]!.annotations).toMatchObject({ readOnlyHint: true });
+      expect(tools[3]!.inputSchema).toMatchObject({
+        properties: { query: { maxLength: 100 }, before: { type: "string" } },
+      });
+      expect(tools[4]!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+      expect(tools[4]!.inputSchema).toMatchObject({
+        required: ["boardId", "title", "baseRevision", "requestId"],
+        properties: { title: { minLength: 1, maxLength: 100 }, baseRevision: { minimum: 0 } },
+      });
       const schema = tools[2]!.inputSchema;
       for (const op of [
         "editNode",
@@ -467,7 +476,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 92, owner: 100 } as const;
+    const expectedCount = { learner: 94, owner: 102 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],
