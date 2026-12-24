@@ -1,3 +1,4 @@
+import { reviewsForCredential } from "./board-reviews.ts";
 import { publicationsForOwner } from "./board-publications.ts";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
@@ -23,7 +24,7 @@ import { agentDocument, lockCredential } from "./board-agent.ts";
 import type { Connection, McpCredential } from "./index.ts";
 import { boards, boardChanges, boardRetiredIds } from "./schema.ts";
 
-export function boardsForOwner(db: Connection, userId: string) {
+export function boardsForOwner(db: Connection, userId: string, appSecret?: string) {
   const own = eq(boards.userId, userId);
   const byId = (id: string) => and(own, eq(boards.id, id));
   const changes = (id: string) =>
@@ -31,6 +32,11 @@ export function boardsForOwner(db: Connection, userId: string) {
   const fields = { id: boards.id, name: boards.name, revision: boards.revision };
   return {
     ...publicationsForOwner(db, userId),
+
+    // Separate from the three operations passed to the existing Board Tools.
+    reviewsForCredential(credential: McpCredential) {
+      return reviewsForCredential(db, userId, credential, appSecret);
+    },
 
     // Keep Session-only reads, undo and publication out of the MCP context.
     forCredential(credential: McpCredential) {
