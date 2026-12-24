@@ -16,13 +16,19 @@ const program = {
 };
 const instructions = (markdown: string) => ({ id: "steps", type: "theory", markdown });
 
-async function target(call: Call, trackId: string, id: string, language = "en") {
+async function target(
+  call: Call,
+  trackId: string,
+  id: string,
+  language = "en",
+  instructionBlockId = "steps",
+) {
   const { topics } = await call("get_track_content", { trackId });
   const lesson = topics[0].lessons[0];
   const { admin } = await call("get_lesson_review_view", {
     trackId,
     lessonId: id,
-    blockId: "steps",
+    blockId: instructionBlockId,
     side: "after",
     language,
   });
@@ -32,7 +38,7 @@ async function target(call: Call, trackId: string, id: string, language = "en") 
     revision: lesson.revision,
     hash: lesson.blocks[0].hash,
     language,
-    instructionBlockId: "steps",
+    instructionBlockId,
     snapshot: admin.snapshot,
   };
 }
@@ -41,7 +47,11 @@ export async function experimentControls(call: Call, trackId: string, id: string
   async function check(
     block: object,
     baseline: unknown,
-    steps: { replace?: { quote: string }; reset?: string; expect: unknown }[],
+    steps: {
+      replace?: { quote: string; find: string; with: string; path?: string };
+      reset?: string;
+      expect: unknown;
+    }[],
     stdout: string[],
     status: string,
   ) {
@@ -62,6 +72,8 @@ export async function experimentControls(call: Call, trackId: string, id: string
     const report = await call("check_track", { trackId, experiment });
     expect(report.experimentCheck, JSON.stringify(report.experimentCheck)).toMatchObject({
       status,
+      scope: "declared_observations",
+      causalityChecked: false,
     });
     expect(fake?.replies ?? []).toHaveLength(0);
     expect(
@@ -186,8 +198,92 @@ console.log("peak="+peak)`,
       ],
     });
 
+  // Compare the decimal the learner sees, including at a large offset.
+  const increase = (byAtLeast: number) => ({ direction: "increase", byAtLeast });
+  const offset = (start: number, n: number) => ({
+    code: `const n = ${n}; console.log("x=" + (${start} + n/10))`,
+  });
+  const triple = { quote: "Set n to 3.", find: "n = 1", with: "n = 3" };
+  const zero = { prefix: "x=", min: 0, max: 0 };
+  await check(
+    offset(0, 1),
+    { ...zero, min: 0.1, max: 0.1 },
+    [{ replace: triple, expect: increase(0.2) }],
+    ["x=0.1\n", "x=0.3\n"],
+    "verified",
+  );
+  const large = 1_000_000_000_000_000;
+  const rounded = await check(
+    offset(large, 0),
+    { ...zero, min: large, max: large },
+    [{ replace: { quote: "Set n to 1.", find: "n = 0", with: "n = 1" }, expect: increase(0.12) }],
+    ["x=1000000000000000\n", "x=1000000000000000.1\n"],
+    "contradicted",
+  );
+  expect(rounded[1].decimal).toBe("1000000000000000.1");
+
   // Inspect the files sent across successive Runs through the loopback fixture.
   if (!fake) return;
+  const count = { code: 'const n = 1; console.log("x=" + (n - 1))' };
+  const reset = "Reset to the original.";
+  const up = { replace: triple, expect: increase(1) };
+  const down = { reset, expect: { direction: "decrease", byAtLeast: 1 } };
+  const noisy = { ...zero, max: 1, variable: true };
+  const changed = ["x=0\n", "x=2\n", "x=1\n"];
+  const stored = await check(
+    { ...count, expectedOutput: changed[0] },
+    noisy,
+    [up, down],
+    changed,
+    "contradicted",
+  );
+  expect(stored[2].sourceHash).toBe(stored[0].sourceHash);
+  await check(count, { ...zero, max: 1 }, [up, down], changed, "contradicted");
+  await check(count, noisy, [up, down], changed, "verified");
+  await check(count, noisy, [up, down], ["x=0\n", "x=3\n", "x=2\n"], "inconclusive");
+  await check(count, zero, [up, down, up], ["x=0\n", "x=2\n", "x=0.0\n", "x=3\n"], "contradicted");
+  await check(
+    count,
+    changed[0],
+    [
+      { replace: triple, expect: changed[1] },
+      { reset, expect: changed[2] },
+    ],
+    changed,
+    "contradicted",
+  );
+  await check(
+    count,
+    { ...zero, min: -0.3, max: -0.3 },
+    [{ ...up, expect: increase(0.2) }],
+    ["x=-0.3\n", "x=-0.1\n"],
+    "verified",
+  );
+  await check(
+    count,
+    zero,
+    [{ ...up, expect: increase(1e-7) }],
+    ["x=0\n", "x=0.0000001\n"],
+    "verified",
+  );
+  await check(
+    count,
+    zero,
+    [{ ...up, expect: increase(Number.MIN_VALUE) }],
+    ["x=0\n", "x=0." + "0".repeat(323) + "5\n"],
+    "verified",
+  );
+  await check(count, zero, [up], ["x=0." + "0".repeat(324) + "5\n"], "contradicted");
+  await check(count, { ...zero, max: 1e21 }, [up], ["x=9007199254740991.1\n"], "contradicted");
+  await check(
+    count,
+    { ...zero, min: large, max: large },
+    [up],
+    ["x=1000000000000000.01\n"],
+    "contradicted",
+  );
+  await check(count, zero, [up], ["x=1e99999999\n"], "contradicted");
+  await check(count, zero, [up], ["x=" + "0".repeat(4000) + "\n"], "contradicted");
   const cleanup = {
     code: 'await Promise.resolve("kept").finally(() => Promise.reject("lost")).then(console.log,console.log)',
   };
@@ -379,6 +475,24 @@ export async function experimentGuards(
   fake.replies.push({}, { stdout: step.expect });
   expect(await check(original)).toMatchObject({ status: "stale" });
   expect(await check(original)).toMatchObject({ status: "stale", runs: [] });
+
+  // Only the Code explanation is cited. A missing title cannot invalidate that quote.
+  await call("update_lesson", { id, blocks: [{ ...block, title: "Pair", explanation: quote }] });
+  const lead = (fields: object) =>
+    call("update_lesson", {
+      id,
+      language: "ru",
+      title: "Пара",
+      blocks: [{ id: "demo", type: "code", ...fields }],
+    });
+  const reading = () => target(call, trackId, id, "ru", "demo");
+  await lead({ title: "Пара" });
+  expect(await check(await reading())).toMatchObject({ status: "inconclusive", runs: [] });
+  await lead({ explanation: ruQuote });
+  fake.replies.push({}, { stdout: step.expect });
+  expect(await check({ ...(await reading()), steps: ru.steps })).toMatchObject({
+    status: "verified",
+  });
 }
 
 // Same MCP controls on a dedicated test Engine. Never run submitted source on the host.

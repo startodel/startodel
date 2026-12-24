@@ -140,13 +140,23 @@ function prepare(
   return { requests };
 }
 
+// Use integer units of 10^-324. This covers even the smallest finite JSON
+// number received by MCP (5e-324). Only such numbers can supply an exponent.
+// Never convert a printed decimal to a binary float for a comparison.
+function units(value: number | string) {
+  const [coefficient, exponent = "0"] = String(value).split("e");
+  const [whole, fraction = ""] = coefficient!.split(".");
+  return BigInt(whole! + fraction) * BigInt(10) ** BigInt(324 + Number(exponent) - fraction.length);
+}
+
 function measure(stdout: string, prefix: string) {
   const rows = stdout.split(/\r?\n/).filter((line) => line.startsWith(prefix));
   if (rows.length !== 1) return;
   const text = rows[0]!.slice(prefix.length);
-  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return;
-  const value = Number(text);
-  if (Math.abs(value) <= Number.MAX_SAFE_INTEGER) return value;
+  if (!/^-?\d{1,16}(?:\.\d{1,324})?$/.test(text)) return;
+  const value = units(text);
+  const limit = units(Number.MAX_SAFE_INTEGER);
+  if (value >= -limit && value <= limit) return { text, value };
 }
 
 type Observation = {
@@ -157,6 +167,7 @@ type Observation = {
   stdout: string;
   clipped: boolean;
   exitCode: number | null;
+  decimal?: string;
   value?: number;
 };
 async function execute(
@@ -169,7 +180,8 @@ async function execute(
 ) {
   const limit = validationLimit(userId, deadline, requests.length);
   if (limit) return { status: "inconclusive", ...limit };
-  let previous: string | number | undefined;
+  const observations = new Map<string, string | bigint>();
+  let previous: string | bigint | undefined;
   for (const [step, request] of requests.entries()) {
     const fail = (status: "unchanged" | "contradicted" | "inconclusive", reason: string) => ({
       status,
@@ -200,9 +212,13 @@ async function execute(
     if (deadline.aborted) return fail("inconclusive", "timeout");
     if (incomplete) return fail("inconclusive", incomplete);
     if (exitCode !== 0) return fail("contradicted", "nonzero exit");
-    if (!step && block.expectedOutput !== undefined && stdout !== block.expectedOutput)
-      return fail("contradicted", "baseline differs from stored expectedOutput");
+    const original = run.sourceHash === runs[0]!.sourceHash;
+    if (original && block.expectedOutput !== undefined && stdout !== block.expectedOutput)
+      return fail("contradicted", "original program differs from stored expectedOutput");
+    const prior = observations.get(run.sourceHash);
     if (typeof expected === "string") {
+      if (prior !== undefined && prior !== stdout)
+        return fail("contradicted", "different stdout for the same files");
       if (previous === stdout) return fail("unchanged", "identical stdout");
       const output = compareExpectedOutput(expected, result);
       if (output.status === "mismatch") return fail("contradicted", output.diff);
@@ -210,19 +226,25 @@ async function execute(
     } else {
       const baseline = plan.baseline;
       if (typeof baseline === "string") throw new Error("Mixed experiment expectations");
-      const value = measure(stdout, baseline.prefix);
-      if (value === undefined)
-        return fail("contradicted", "expected one labeled decimal measurement");
-      run.value = value;
+      const measured = measure(stdout, baseline.prefix);
+      if (!measured) return fail("contradicted", "expected one labeled decimal measurement");
+      const { text, value } = measured;
+      run.decimal = text;
+      run.value = Number(text);
+      if (!baseline.variable && prior !== undefined && prior !== value)
+        return fail("contradicted", "different measurement for the same files");
       const miss = baseline.variable ? "inconclusive" : "contradicted";
-      if ("direction" in expected && typeof previous === "number") {
+      if (original && (value < units(baseline.min) || value > units(baseline.max)))
+        return fail(miss, "baseline outside declared range");
+      if ("direction" in expected && typeof previous === "bigint") {
         const delta = expected.direction === "increase" ? value - previous : previous - value;
         if (!delta && !baseline.variable) return fail("unchanged", "identical measurement");
-        if (delta < expected.byAtLeast) return fail(miss, "change outside declared condition");
-      } else if (value < baseline.min || value > baseline.max)
-        return fail(miss, "baseline outside declared range");
+        if (delta < units(expected.byAtLeast))
+          return fail(miss, "change outside declared condition");
+      }
       previous = value;
     }
+    observations.set(run.sourceHash, previous);
   }
   return { status: "verified" };
 }
@@ -242,17 +264,16 @@ async function reading(data: UserData, trackId: string, plan: Experiment) {
   const source = view.admin.lessons.at(-1)!;
   const instruction = view.learner.lessons.at(-1)!.blocks.at(-1)!;
   if (source.revision !== plan.revision) return;
+  const field =
+    instruction.type === "code" && blockId === plan.blockId ? "explanation" : "markdown";
   if (
     !view.admin.visible ||
     view.admin.readingLanguage !== language ||
     !["original", "up_to_date"].includes(source.translation) ||
-    source.fallbacks.some((key) => key.startsWith(instruction.ref + "."))
+    source.fallbacks.includes(instruction.ref + "." + field)
   )
     return { reason: "instruction unavailable in this language" };
-  const text =
-    instruction.type === "code" && blockId === plan.blockId
-      ? instruction.fields.explanation
-      : instruction.fields.markdown;
+  const text = instruction.fields[field];
   if (!text) return { reason: "expected a visible Theory, Callout or Code Block lead" };
   return { text };
 }
@@ -306,6 +327,8 @@ export async function checkExperiment(
     runnerBudget: authorRunnerBudget(data.userId),
     experimentCheck: {
       ...outcome,
+      scope: "declared_observations",
+      causalityChecked: false,
       trackId,
       lessonId,
       blockId,
