@@ -31,7 +31,7 @@ function flowchart(direction: string, lines: string[]) {
   for (const line of lines) {
     // Mermaid consumes this phrase even inside a quoted label.
     if (/direction\s+(?:LR|RL|TB|BT|TD)/.test(line)) return;
-    const parts = line.split(/\s*-->\s*/);
+    const parts = line.split("-->");
     if (
       parts.length < 2 ||
       edges.length + parts.length - 1 > 100 ||
@@ -39,10 +39,12 @@ function flowchart(direction: string, lines: string[]) {
     )
       return;
     let previous: string | undefined;
-    for (const part of parts) {
-      const match = /^(?:\|([\p{L}\p{N} .,!?_-]+)\|\s*)?([A-Za-z][A-Za-z0-9_]*)(.*)$/u.exec(part);
+    for (const raw of parts) {
+      const part = raw.trim();
+      const match = /^(?:\|([\p{L}\p{N} .,!?_-]+)\|\s*)?([A-Za-z]\w*)/u.exec(part);
       if (!match) return;
-      const [, arrow, id, shape] = match;
+      const [, arrow, id] = match;
+      const shape = part.slice(match[0].length);
       if (!id || reservedNode.test(id) || (arrow && (!previous || !arrow.trim()))) return;
       nodes.add(id);
       if (shape) {
@@ -96,23 +98,24 @@ function sequence(lines: string[]) {
   const reserved =
     /^(?:participant|actor|create|destroy|box|end|as|over|sequenceDiagram|off|note|activate|deactivate|loop|alt|else|opt|par|par_over|and|critical|option|break|rect|autonumber|link|links|properties|details|title|accTitle|accDescr)$/i;
   for (const line of lines) {
-    const declaration = /^participant +([A-Za-z]\w*) +as +([\p{L}\p{N} ._-]+)$/u.exec(line);
+    // Consume separators once, then validate the entire remaining label.
+    const declaration = /^participant +([A-Za-z]\w*) +as +/.exec(line);
     if (declaration) {
       const id = declaration[1]!;
+      const alias = line.slice(declaration[0].length);
+      if (!/^[\p{L}\p{N} ._-]+$/u.test(alias)) return;
       if (messages.length || reserved.test(id) || participants.has(id)) return;
-      participants.set(id, declaration[2]!.trim());
+      participants.set(id, alias);
       continue;
     }
-    const match =
-      /^([A-Za-z]\w*)\s*(-{1,2}>>)\s*([A-Za-z]\w*)\s*:\s*([\p{L}\p{N}\p{M} .,!?_:()+/=-]+)$/u.exec(
-        line,
-      );
+    const match = /^([A-Za-z]\w*)\s*(-{1,2}>>)\s*([A-Za-z]\w*)\s*:\s*/.exec(line);
     if (!match || messages.length >= 100) return;
-    const [, from, arrow, to, text] = match;
+    const [, from, arrow, to] = match;
+    const text = line.slice(match[0].length);
     if (
       !from ||
       !to ||
-      !text ||
+      !/^[\p{L}\p{N}\p{M} .,!?_:()+/=-]+$/u.test(text) ||
       /^(?:no)?wrap:/i.test(text) ||
       reserved.test(from) ||
       reserved.test(to)

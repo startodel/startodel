@@ -139,7 +139,12 @@ test("accepts only the reader's supported flowchart syntax and edge budget", () 
     "Начало → queue.pop()",
   );
   expect(draw('A[Input] --> B("-2")').reading.blocks[0]!.fields.source).toBe("Input → ⟮-2⟯");
+  expect(draw("A01[Start]\t-->\t|next| B_2[End]").reading.blocks[0]!.fields.source).toBe(
+    "Start → next → End",
+  );
   for (const body of [
+    "A --!> B",
+    "A --> B_2[End] extra",
     "A[Input] --> B(-2)",
     "A[Input] --> B(-pending)",
     "A[Input] --> B( -2)",
@@ -217,7 +222,14 @@ test("projects sequence aliases and rejects partial, ambiguous or hidden diagram
     source: "Parent → Worker: Start\nWorker ⇢ Parent: Done",
   });
   expect(JSON.stringify(sequence)).not.toMatch(/Hidden|Secret/);
+  expect(
+    draw("participant A as   New worker\nA ->> B :   Step 1: send").reading.blocks[0]!.fields
+      .source,
+  ).toBe("New worker → B: Step 1: send");
   for (const body of [
+    "participant A as   Worker #Secret\nA->>B: Begin",
+    "A->>B:   Start #Secret",
+    "A->>B:   ",
     "A->>B: Start\nNote over B: Secret",
     "A->>B: Start\nB-->>A: wrap:Secret",
     "A->>B: Start\nB-->>A: Done #Secret",
