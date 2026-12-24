@@ -1243,8 +1243,13 @@ export function boardHttpTests(
       const start = page.locator('.s-board-node[title="Start"]');
       const panel = page.locator(".s-work__detail");
       const toggle = panel.getByRole("button", { name: en.boards.privateNote });
-      await page.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      const camera = () =>
+        page.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
+      await start.waitFor();
+      const overview = await camera();
+      await page.getByRole("button", { name: en.boards.startExplanation, exact: true }).click();
       await panel.getByText(link.content.explanation).waitFor();
+      expect(await panel.locator(".s-inspector__subtitle").innerText()).toBe("Start → end");
       expect(await panel.innerHTML()).not.toMatch(privateData);
       // Change only visible details through MCP while the step is open. The
       // revision stream refreshes the selected edge without changing focus.
@@ -1300,13 +1305,35 @@ export function boardHttpTests(
       expect(JSON.stringify(await (await get("/scene")).json())).not.toMatch(privateData);
       expect(snapshot.nodes[0].content.details).toEqual(details);
       expect(snapshot.edges[0].content.details).toEqual(details);
+
+      // A later edit to this edge alone updates the open step, never the
+      // endpoint cards or the version already issued to readers.
+      const cardsBefore = (await (await get("")).json()).document.nodes;
+      const replacement = { type: "paragraph", text: "Try reversing the two steps." };
+      const change = { ...edit, content: { details: [replacement] } };
+      expect(await agent("apply_board_ops", { boardId: id, ...batch(2, [change]) })).toMatchObject({
+        revision: 3,
+      });
+      await page.locator(".s-work__detail.is-step").getByText(replacement.text).waitFor();
+      expect(await panel.locator(".s-inspector__lead").innerText()).toBe(link.content.explanation);
+      expect(await panel.locator(".s-inspector__subtitle").innerText()).toBe("Start → end");
+      expect((await (await get("")).json()).document.nodes).toEqual(cardsBefore);
+      expect(await (await fetch(origin + "/api/public/boards/" + versionId)).json()).toEqual(
+        snapshot,
+      );
+      expect(await camera()).not.toBe(overview);
+      await page.locator(".vue-flow__pane").click({ position: { x: 30, y: 160 } });
+      await panel.waitFor({ state: "hidden" });
+      await expect.poll(camera).toBe(overview);
+      await page.getByRole("button", { name: en.boards.startExplanation, exact: true }).click();
+      await panel.getByText(replacement.text).waitFor();
       const reader = await browser.newPage({
         reducedMotion: "reduce",
         viewport: { width: 390, height: 844 },
       });
       await reader.goto(origin + "/b/" + versionId);
       await reader.locator(".s-board-scene").waitFor();
-      await reader.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      await reader.getByRole("button", { name: en.boards.startExplanation, exact: true }).click();
       await checkDetails(reader.locator(".s-work__detail.is-step"));
       await reader.close();
       await start.press("Enter");

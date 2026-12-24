@@ -127,7 +127,7 @@ export async function checkBoardMcp(
       .getByRole("textbox", { name: en.boards.name })
       .fill("How does an agent build a Track?");
     await button(en.boards.create).click();
-    await button(en.boards.note).waitFor();
+    await button(en.boards.addCard).waitFor();
     const route = new URL(page.url()).pathname;
     const boardId = route.split("/").at(-1)!;
     const opened = peer.waitForResponse(b.origin + "/api" + route + "/events");
@@ -334,8 +334,8 @@ async function checkBoardPlacement(
   const title = page.getByRole("textbox", { name: en.boards.label, exact: true });
   const camera = () =>
     page.locator(".vue-flow__transformationpane").evaluate((el) => el.style.transform);
-  // The editor starts at the centre of an empty canvas. Occupy that spot
-  // from another process, both during typing and just after measurement.
+  // Occupy the chosen spot from another process, both during typing at
+  // the centre and just after measurement of an explicitly placed card.
   for (const racing of [false, true]) {
     const created = await page.request.post(origin + "/api/boards", {
       headers: { origin },
@@ -349,7 +349,13 @@ async function checkBoardPlacement(
     await Promise.all([page.goto(origin + path), peer.goto(remote + path)]);
     for (const tab of [page, peer])
       await tab.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-    await page.getByRole("button", { name: en.boards.note, exact: true }).click();
+    await page.getByRole("button", { name: en.boards.addCard, exact: true }).click();
+    if (racing) {
+      await page.getByRole("menuitem", { name: en.boards.choosePosition }).click();
+      await page.getByText(en.boards.placeCard).waitFor();
+      await page.mouse.click(230, 330);
+    }
+    await page.getByRole("menuitem", { name: en.boards.note, exact: true }).click();
     const explanation = page.getByRole("textbox", { name: en.boards.explanation, exact: true });
     const label = racing ? "Short" : "A human note that wraps across several lines of the card";
     const body = racing ? "Keep me" : "An observation from the first lesson.\nAnd a second line.";

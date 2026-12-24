@@ -24,6 +24,21 @@ export async function checkBoardWorkspace({
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
   const box = (name) => page.getByRole("textbox", { name, exact: true });
+  const menuItem = (tab, name) => tab.getByRole("menuitem", { name, exact: true });
+  async function openAdd(role, tab = page, touch = false, copy = ru) {
+    const activate = (item) => (touch ? item.tap() : item.click());
+    await activate(tab.getByRole("button", { name: copy.boards.addCard, exact: true }));
+    await activate(menuItem(tab, copy.boards[role]));
+  }
+  async function dismissAdd(tab, x, y, touch = false) {
+    // Reka installs its outside listener after the opening pointerdown.
+    // Wait for an actionable item before sending the next real press.
+    await menuItem(tab, ru.boards.note).click({ trial: true });
+    if (touch) await tab.touchscreen.tap(x, y);
+    else await tab.mouse.click(x, y);
+    await tab.getByRole("menu").waitFor({ state: "hidden" });
+    await tab.locator(".s-work__add:focus").waitFor();
+  }
   const api = origin + "/api/boards";
   const post = async (path, data) => {
     const response = await request.post(api + path, { data, headers: { origin: publicOrigin } });
@@ -110,14 +125,31 @@ export async function checkBoardWorkspace({
   assert.equal((await (await request.get(api)).json()).items.length, 1);
   assert.equal(await page.locator(".s-shell").count(), 0);
   await scene.waitFor();
-  await button(ru.boards.note).waitFor();
+  const add = button(ru.boards.addCard);
+  await add.waitFor();
+  assert.equal(await frame.locator(".s-work__steps").count(), 0);
   assert.equal(await account.innerText(), "МО");
   assert.equal(await account.locator("img").count(), 0);
   await screen("blank");
   const cardTitle = box(ru.boards.label);
-  for (const role of ["question", "step", "decision", "source", "finding", "outcome"]) {
-    const tool = button(ru.boards[role]);
-    await tool.click();
+  const draftWrites = [];
+  const trackWrites = (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/changes")) draftWrites.push(r.url());
+  };
+  page.on("request", trackWrites);
+  await frame.locator("h1 button").focus();
+  await page.keyboard.press("Tab");
+  assert(await add.evaluate((el) => document.activeElement === el));
+  await page.keyboard.press("Enter");
+  await menu.waitFor();
+  await screen("add");
+  await page.keyboard.press("Escape");
+  await frame.locator(".s-work__add:focus").waitFor();
+  await add.click();
+  await dismissAdd(page, 100, 200);
+  const roles = ["note", "question", "step", "decision", "source", "finding", "outcome"];
+  for (const role of roles) {
+    await openAdd(role);
     await scene.locator(".s-board-node.is-" + role + " textarea:focus").waitFor();
     assert.equal(await page.locator(".s-work__compose,[role=dialog]").count(), 0);
     assert(await button(ru.common.save).isDisabled());
@@ -125,7 +157,13 @@ export async function checkBoardWorkspace({
     await cardTitle.waitFor({ state: "detached" });
   }
   assert.equal((await read(id)).revision, 0);
-  await button(ru.boards.note).click();
+  assert.deepEqual(draftWrites, []);
+  page.off("request", trackWrites);
+  await add.press("Enter");
+  await menuItem(page, ru.boards.note).waitFor();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await page.locator(".s-card-editor__label:focus").waitFor();
   const label = "Что уже знает ученик?";
   await cardTitle.fill(label);
   await cardTitle.press("Enter");
@@ -277,7 +315,7 @@ export async function checkBoardWorkspace({
     await boards.click();
     await page.locator(".s-boards__link[href='/boards/" + target + "']").click();
   };
-  await button(en.boards.source).click();
+  await openAdd("source", page, false, en);
   await box(en.boards.label).fill("Ещё без пояснения");
   await boards.click();
   await button(en.boards.stay).click();
@@ -331,7 +369,7 @@ export async function checkBoardWorkspace({
   await status(en);
   await openBoard(other.id);
   await page.waitForURL(origin + "/boards/" + other.id);
-  await button(en.boards.note).waitFor();
+  await button(en.boards.addCard).waitFor();
   assert.equal(await frame.locator("h1").innerText(), other.name);
   assert.equal((await read(other.id)).revision, 0);
   assert.equal((await read(id)).revision, 7);
@@ -381,7 +419,7 @@ export async function checkBoardWorkspace({
       const label = field(ru.boards.label);
       const text = field(ru.boards.explanation);
       const complete = "Проверьте источник.\nУкажите дату.";
-      await activate(action(ru.boards.source));
+      await openAdd("source", tab, touch);
       await tab.locator(".s-board-node.is-source textarea:focus").waitFor();
       await label.fill("Данные");
       if (touch) {
@@ -439,7 +477,7 @@ export async function checkBoardWorkspace({
         await save();
         assert.notEqual((await read(direct.id)).document.nodes[0].position.x, first.position.x);
       }
-      await activate(action(ru.boards.finding));
+      await openAdd("finding", tab, touch);
       await label.fill("Наблюдение");
       await text.fill("Данные совпадают.");
       await activate(action(ru.common.save));
@@ -461,6 +499,61 @@ export async function checkBoardWorkspace({
       assert.equal(graph.edges[0].to, graph.nodes[1].id);
       await activate(action(ru.board.fit));
       await capture("connected");
+
+      // Anchor near a corner on a transformed canvas. Measure in the world
+      // before the editor temporarily pans the camera to reveal the draft.
+      await activate(action(ru.board.zoomOut));
+      const { width, height } = tab.viewportSize();
+      const x = width - 14,
+        y = height - 160;
+      const at = () => (touch ? tab.touchscreen.tap(x, y) : tab.mouse.click(x, y));
+      const before = await read(direct.id);
+      const anchor = async () => {
+        await openAdd("choosePosition", tab, touch);
+        await tab.getByText(ru.boards.placeCard).waitFor();
+        await at();
+        const popup = tab.getByRole("menu");
+        await menuItem(tab, ru.boards.note).waitFor();
+        await capture("anchor");
+        const bounds = await popup.boundingBox();
+        assert(
+          bounds.x >= 0 &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.width <= width &&
+            bounds.y + bounds.height <= height &&
+            bounds.y > 120,
+          JSON.stringify(bounds),
+        );
+        assert.equal(await popup.getByRole("menuitem").count(), 7);
+      };
+      const target = await tab.locator(".vue-flow__transformationpane").evaluate(
+        (el, point) => {
+          const transform = new DOMMatrix(getComputedStyle(el).transform);
+          const world = transform.inverse().transformPoint(point);
+          return { x: world.x, y: world.y, zoom: transform.a };
+        },
+        { x, y },
+      );
+      assert.notEqual(target.zoom, 1);
+      await anchor();
+      await tab.keyboard.press("Escape");
+      await tab.locator(".s-work__add:focus").waitFor();
+      assert.equal((await read(direct.id)).revision, before.revision);
+      await anchor();
+      await activate(menuItem(tab, ru.boards.note));
+      const draft = tab.locator(".s-board-node.is-editing");
+      const size = await draft.evaluate((el) => ({
+        width: el.parentElement.offsetWidth,
+        height: el.parentElement.offsetHeight,
+      }));
+      await label.fill("На полях");
+      await text.fill("Вернуться к этому месту.");
+      await activate(action(ru.common.save));
+      await save();
+      const after = await read(direct.id);
+      assert.deepEqual(after.document.nodes.slice(0, 2), before.document.nodes);
+      assert.equal(after.document.nodes[2].position.x, Math.round(target.x - size.width / 2));
+      assert.equal(after.document.nodes[2].position.y, Math.round(target.y - size.height / 2));
     } finally {
       await context.close();
     }
@@ -779,7 +872,12 @@ export async function checkBoardWorkspace({
   async function checkStep(item) {
     const detail = frame.locator(".s-work__detail.is-step");
     await detail.waitFor();
-    assert.equal(await detail.locator(".s-inspector__edit").count(), 0);
+    assert.equal(await detail.locator(".s-inspector__edit,.s-inspector__kind").count(), 0);
+    if (item.from)
+      assert.equal(
+        await detail.locator(".s-inspector__subtitle").innerText(),
+        [item.from, item.to].map((id) => cards.find((n) => n.id === id).content.label).join(" → "),
+      );
     assert.equal(await detail.locator("h2").innerText(), item.content.label);
     assert.equal(
       await detail
@@ -880,7 +978,16 @@ export async function checkBoardWorkspace({
       assert.equal((await caption.textContent()).trim(), "Node.js · Event loop");
       assert(await caption.evaluate((el) => el.clientHeight >= 16));
       assert.equal(await frame.locator(".s-lang__trigger,.s-work__rename").count(), 0);
-      assert.equal(await frame.locator(".s-work__palette button").count(), 7);
+      assert.equal(await button(copy.boards.addCard).count(), 1);
+      assert.equal(
+        await frame.locator(".s-work__tools .s-work__pill button").count(),
+        await page.evaluate(() => (document.fullscreenEnabled ? 2 : 1)),
+      );
+      assert.equal(await button(copy.boards.nextStep).count(), 0);
+      assert.equal(
+        await button(copy.boards.startExplanation).getAttribute("aria-description"),
+        copy.boards.stepCount.replace("{count}", "18"),
+      );
       assert.equal(await frame.locator("h1 button").getAttribute("title"), question);
       assert.equal(await frame.locator(".s-lang__option").count(), 0);
       assert.equal(await account.innerText(), "МО");
@@ -952,13 +1059,20 @@ export async function checkBoardWorkspace({
         const counter = frame.locator(".s-work__steps");
         const note = frame.locator(".s-work__detail.is-step");
         assert.match(await counter.innerText(), /1 \/ 18/);
-        assert.match(await note.innerText(), /Кто будет учиться/i);
+        assert.equal(await note.getAttribute("aria-description"), "Кто будет учиться?");
         const samples = await page.evaluate(() => new Set(window.cameraFrames).size);
         if (theme === "dark") assert(samples <= 1, "Reduced motion changes the camera immediately");
         else assert(samples > 1, "The camera has intermediate positions");
         const first = await camera();
         assert.notEqual(first, original);
-        await button(ru.boards.question).click();
+        await add.click();
+        await menu.waitFor();
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Escape");
+        await frame.locator(".s-work__add:focus").waitFor();
+        assert.equal(await camera(), first);
+        assert.match(await counter.innerText(), /1 \/ 18/);
+        await openAdd("question");
         await scene.locator(".s-card-editor textarea:focus").waitFor();
         await page.keyboard.press("Escape");
         await scene.locator(".s-card-editor").waitFor({ state: "detached" });
@@ -967,7 +1081,7 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("ArrowRight");
         await checkStep(cards[1]);
         assert.match(await counter.innerText(), /2 \/ 18/);
-        assert.match(await note.innerText(), /Какой результат он покажет/i);
+        assert.equal(await note.getAttribute("aria-description"), "Какой результат он покажет?");
         assert.equal(await camera(), first);
         await screen("step-" + version);
         await page.keyboard.press("ArrowRight");
@@ -977,7 +1091,7 @@ export async function checkBoardWorkspace({
         await page.keyboard.press("ArrowLeft");
         await checkStep(cards[1]);
         assert.match(await counter.innerText(), /2 \/ 18/);
-        assert.match(await note.innerText(), /Какой результат он покажет/i);
+        assert.equal(await note.getAttribute("aria-description"), "Какой результат он покажет?");
         assert.equal(await camera(), first);
         await page.keyboard.press("ArrowRight");
         await page.keyboard.press("ArrowRight");
@@ -989,10 +1103,7 @@ export async function checkBoardWorkspace({
           }
           assert.match(await counter.innerText(), /18 \/ 18/);
         }
-        assert.equal(
-          await frame.locator(".s-account,.s-work__palette,.s-zoom-controls").count(),
-          3,
-        );
+        assert.equal(await frame.locator(".s-account,.s-work__add,.s-zoom-controls").count(), 3);
         await page.keyboard.press("Escape");
         assert.equal(await settled(), original);
         assert.equal(await scene.locator(".is-selected").count(), 0);
@@ -1058,6 +1169,7 @@ export async function checkBoardWorkspace({
         await checkWidth();
         await box(copy.boards.name).press("Escape");
         const initialCamera = await camera();
+        await button(copy.boards.startExplanation).click();
         await button(copy.boards.previousStep).click();
         await scene.locator(".as-example.is-selected").waitFor();
         await button(copy.boards.overview).click();
@@ -1078,11 +1190,11 @@ export async function checkBoardWorkspace({
         assert.equal(await scene.locator(".s-board-edge.is-active").count(), 0);
         const fullMap = await camera();
         await scene.locator(".as-goal").click();
-        await button(copy.boards.steps).waitFor();
+        await button(copy.boards.startExplanation).waitFor();
         assert.equal(await frame.locator(".s-work__detail.is-step").count(), 0);
         assert.equal(await camera(), fullMap);
         await button(copy.boards.close).click();
-        await button(copy.boards.steps).press("Enter");
+        await button(copy.boards.startExplanation).press("Enter");
         await checkStep(cards[1]);
         await button(copy.boards.nextStep).click();
         await checkStep(cards[1]);
@@ -1108,13 +1220,26 @@ export async function checkBoardWorkspace({
         assert.equal(await frame.locator(".s-work__detail").count(), 0);
         assert.equal((await read(graph.id)).revision, 2);
         if (await button(copy.boards.full).isVisible()) {
-          await button(copy.boards.full).click();
+          const glyph = (label) => button(label).locator("svg path").getAttribute("d");
+          const fit = await glyph(copy.board.fit);
+          const expand = await glyph(copy.boards.full);
+          assert.notEqual(expand, fit);
+          await button(copy.boards.full).press("Enter");
           await button(copy.boards.window).waitFor();
+          assert(await page.evaluate(() => !!document.fullscreenElement));
+          assert(![fit, expand].includes(await glyph(copy.boards.window)));
+          await button(copy.board.zoomIn).click();
+          const zoomed = await camera();
+          await button(copy.board.fit).press("Space");
+          assert.notEqual(await settled(), zoomed);
+          assert(await page.evaluate(() => !!document.fullscreenElement));
           await button(copy.nav.account).click();
           await page.locator(".s-account__theme").waitFor();
           await page.keyboard.press("Escape");
           await button(copy.boards.window).click();
           await button(copy.boards.full).waitFor();
+          assert(await page.evaluate(() => !document.fullscreenElement));
+          assert.equal((await read(graph.id)).revision, 2);
         }
       }
     }
@@ -1122,6 +1247,34 @@ export async function checkBoardWorkspace({
   await checkBoardPublication({ page, origin, publicOrigin, graphPath, localRequests, directory });
   // A manual inspection during a step keeps the route position and the
   // original camera. Exercise the actual coordinates, not rounded zoom text.
+  async function emptySpot(tab, from = 140, touch = false) {
+    // At a different zoom a fixed point can hit a card or an edge.
+    // Chromium can retarget a tap to a nearby button. Leave an entire
+    // fingertip clear of the cards and the edge hit areas.
+    const gap = await tab.locator(".vue-flow__pane").evaluate(
+      (el, { from, touch }) => {
+        const offsets = touch ? [-14, 0, 14] : [0];
+        for (let y = from; y < innerHeight - 150; y += 8) {
+          for (let x = 20; x < innerWidth - 80; x += 16) {
+            if (
+              offsets.every((dx) =>
+                offsets.every((dy) => document.elementFromPoint(x + dx, y + dy) === el),
+              )
+            )
+              return { x, y };
+          }
+        }
+      },
+      { from, touch },
+    );
+    assert(gap);
+    return gap;
+  }
+  async function clickGap(tab, touch) {
+    const { x, y } = await emptySpot(tab, 140, touch);
+    if (touch) await tab.touchscreen.tap(x, y);
+    else await tab.mouse.click(x, y);
+  }
   async function detour(tab, touch = false) {
     const map = tab.locator(".s-board-scene");
     const viewport = () => settled(map.locator(".vue-flow__transformationpane"));
@@ -1139,8 +1292,16 @@ export async function checkBoardWorkspace({
     const source = map.locator(".as-folder");
     await source.waitFor();
     const initial = await viewport();
-    const right = () =>
-      touch ? activate(action(ru.boards.nextStep)) : tab.keyboard.press("ArrowRight");
+    const right = async () => {
+      if (!touch) return tab.keyboard.press("ArrowRight");
+      await activate(
+        action(
+          (await action(ru.boards.startExplanation).isVisible())
+            ? ru.boards.startExplanation
+            : ru.boards.nextStep,
+        ),
+      );
+    };
     async function inspectSource() {
       await activate(source);
       await manual.getByRole("heading", { name: "Источники" }).waitFor();
@@ -1166,16 +1327,7 @@ export async function checkBoardWorkspace({
     await activate(action(ru.board.zoomIn));
     if (!touch) {
       const zoomed = await viewport();
-      // Pick actual empty canvas. A fixed point can hit a card at the
-      // new zoom and exercise drag auto-pan instead of panning the map.
-      const gap = await map.locator(".vue-flow__pane").evaluate((el) => {
-        for (let y = 160; y < innerHeight - 150; y += 24) {
-          for (let x = 90; x < innerWidth - 150; x += 24) {
-            if (document.elementFromPoint(x, y) === el) return { x, y };
-          }
-        }
-      });
-      assert(gap);
+      const gap = await emptySpot(tab);
       await tab.mouse.move(gap.x, gap.y);
       await tab.mouse.down();
       await tab.mouse.move(gap.x + 33, gap.y + 36, { steps: 8 });
@@ -1192,11 +1344,53 @@ export async function checkBoardWorkspace({
     await right();
     await step.waitFor();
     assert.match(await counter.innerText(), /2 \/ 18/);
-    assert.match(await step.innerText(), /КАКОЙ РЕЗУЛЬТАТ ОН ПОКАЖЕТ/i);
+    assert.equal(await step.getAttribute("aria-description"), "Какой результат он покажет?");
     await viewport();
     await inspectSource();
     if (touch) await activate(action(ru.boards.overview));
     else await tab.keyboard.press("Escape");
+    await manual.waitFor({ state: "hidden" });
+    assert.equal(await viewport(), custom);
+    await right();
+    await step.waitFor();
+    const focused = await viewport();
+    await activate(action(ru.boards.addCard));
+    await dismissAdd(tab, 20, 230, touch);
+    assert(await step.isVisible());
+    assert.equal(await viewport(), focused);
+    if (touch) {
+      const session = await tab.context().newCDPSession(tab);
+      const fingers = (span) => [
+        { x: 180 - span, y: 145, id: 1 },
+        { x: 180 + span, y: 145, id: 2 },
+      ];
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: fingers(35),
+      });
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: fingers(55),
+      });
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.detach();
+    } else {
+      const gap = await emptySpot(tab);
+      await tab.mouse.move(gap.x, gap.y);
+      await tab.mouse.down();
+      await tab.mouse.move(gap.x + 42, gap.y + 14, { steps: 8 });
+      await tab.mouse.up();
+    }
+    assert.notEqual(await viewport(), focused);
+    assert(await step.isVisible());
+    await clickGap(tab, touch);
+    await step.waitFor({ state: "hidden" });
+    assert.equal(await viewport(), custom);
+    await right();
+    await step.waitFor();
+    await viewport();
+    await inspectSource();
+    await clickGap(tab, touch);
     await manual.waitFor({ state: "hidden" });
     assert.equal(await viewport(), custom);
     const switchTo = async (target) => {
@@ -1205,7 +1399,7 @@ export async function checkBoardWorkspace({
       await tab.waitForURL(origin + "/ru/boards/" + target);
     };
     await switchTo(other.id);
-    await action(ru.boards.note).waitFor();
+    await action(ru.boards.addCard).waitFor();
     await switchTo(graph.id);
     await source.waitFor();
     assert.equal(await viewport(), custom);
@@ -1556,6 +1750,99 @@ export async function checkBoardWorkspace({
     await page.keyboard.press("Escape");
     assert.equal(await settled(), before);
   }
+  // A full-length title over a live graph, with one continuous paragraph
+  // in the inspector. Pan beneath the real header, leaving saved nodes intact.
+  const longName =
+    "Как агент составляет план уроков по Node.js с учётом опыта ученика, цели курса и доступного времени?";
+  assert.equal(longName.length, 100);
+  const dense = await post("", { name: longName, requestId: randomUUID() });
+  await post("/" + dense.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: 0,
+    ops: [
+      // Centre the wider two-line preview between its neighbours.
+      ...cards.map((n) =>
+        n.id === "checks" ? card(n.id, n.kind, 249, 534, n.content.label, prose) : n,
+      ),
+      ...links,
+      { op: "addFocusStep", id: "audit", targetId: "checks", label: "Какие проверки нужны?" },
+      { op: "addFocusStep", id: "end", targetId: "ready", label: "Результат" },
+    ],
+  });
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [390, 844],
+  ]) {
+    for (const theme of ["light", "dark"]) {
+      const version = width + "x" + height + "-" + theme;
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await visit("/ru/boards/" + dense.id);
+      const goal = scene.locator(".as-goal");
+      await goal.waitFor();
+      await settled();
+      await checkWidth();
+      assert.equal(await rename.getAttribute("title"), longName);
+      assert.equal(
+        await rename.getAttribute("aria-label"),
+        ru.boards.editItem.replace("{label}", longName),
+      );
+      assert(
+        await frame.locator(".s-work__brand,.s-work__links,.s-work__title").evaluateAll(
+          (els) =>
+            els.length === 3 &&
+            els.every((el) => {
+              const style = getComputedStyle(el);
+              return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.boxShadow === "none";
+            }),
+        ),
+      );
+      await rename.click();
+      assert.equal(await input.inputValue(), longName);
+      await input.press("Escape");
+      await frame.locator("h1 button:focus").waitFor();
+      await button(ru.board.fit).click();
+      await settled();
+      const checks = await scene.locator('.s-board-node[title="Проверки"]').boundingBox();
+      const rubric = await scene.locator('.s-board-node[title="Оценка уроков"]').boundingBox();
+      assert(checks.x + checks.width < rubric.x);
+      await screen("long-" + version);
+      const spot = await emptySpot(page, Math.round(height * 0.55));
+      const box = await goal.boundingBox();
+      await page.mouse.move(spot.x, spot.y);
+      await page.mouse.down();
+      await page.mouse.move(spot.x, spot.y + 45 - box.y - box.height / 2, { steps: 10 });
+      await page.mouse.up();
+      const prior = await settled();
+      const behind = await goal.boundingBox();
+      assert(behind.y < 60 && behind.y + behind.height > 30);
+      await screen("overlap-" + version);
+      await button(ru.boards.startExplanation).click();
+      const detail = frame.locator(".s-work__detail.is-step");
+      await detail.waitFor();
+      await settled();
+      assert.equal(await detail.locator(".s-inspector__lead").innerText(), prose);
+      const panel = await detail.boundingBox();
+      const active = await scene.locator(".is-selected.as-decision").boundingBox();
+      if (width > 784) {
+        assert(
+          active.x >= width / 8 - 1 &&
+            active.x + active.width < panel.x &&
+            panel.x + panel.width <= (width * 7) / 8 + 1,
+        );
+      } else assert(active.y + active.height < panel.y);
+      await screen("focus-" + version);
+      if (width > 784)
+        await page.screenshot({
+          path: directory + "/boards-focus-centre-" + version + ".png",
+          clip: { x: width / 8, y: 0, width: (width * 3) / 4, height },
+        });
+      await button(ru.boards.close).click();
+      assert.equal(await settled(), prior);
+    }
+  }
+  assert.equal((await read(dense.id)).revision, 1);
   const maxCards = routeCards.map((n, i) => ({
     id: n.id,
     op: "editNode",

@@ -44,12 +44,19 @@ const props = defineProps<{
 const emit = defineEmits<{
   viewport: [view: BoardPoint & { zoom: number }];
   select: [id: string];
+  paneClick: [screen: BoardPoint, world: BoardPoint];
   edit: [id: string];
   dragStart: [];
   resize: [result?: BoardResize];
   move: [id: string, position: BoardPoint];
 }>();
 const store = shallowRef<VueFlowStore>();
+function ready(flow: VueFlowStore) {
+  // zoomOnDoubleClick filters mouse events only. D3 otherwise consumes
+  // a quick second tap at the same position after the picker was dismissed.
+  if (props.workspace) flow.d3Zoom.value?.tapDistance(0);
+  store.value = flow;
+}
 // Pointer previews live in world coordinates. They never enter the saved view or an edit draft.
 const preview = shallowRef<BoardResize>();
 const cards = computed(() => {
@@ -71,7 +78,26 @@ function sizeOf(id: string) {
   const measured = store.value?.findNode("item-" + id)?.dimensions;
   return { width: shape.width, height: measured?.height || shape.height };
 }
-defineExpose({ sizeOf });
+// Use the live transform, including pans on a still-empty Board.
+function screenPoint(screen: BoardPoint) {
+  return store.value?.screenToFlowCoordinate(screen);
+}
+defineExpose({ sizeOf, screenPoint });
+
+// Releasing a cancelled resize over empty canvas also produces a pane
+// click. Accept only presses that began on the pane and never moved it.
+let panePressed = false;
+function beginPane(event: PointerEvent) {
+  panePressed =
+    event.isPrimary && event.target instanceof Element && event.target.matches(".vue-flow__pane");
+}
+function paneClick(event: MouseEvent) {
+  if (!panePressed || props.editing || event.button !== 0) return;
+  panePressed = false;
+  const screen = { x: event.clientX, y: event.clientY };
+  const world = screenPoint(screen);
+  if (world) emit("paneClick", screen, world);
+}
 const nodes = computed(() =>
   cards.value.map((item) => ({
     id: "item-" + item.id,
@@ -421,7 +447,11 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :zoom-on-double-click="false"
     :min-zoom="0.15"
     :max-zoom="3"
-    @pane-ready="store = $event"
+    @pane-ready="ready"
+    @pointerdown.capture="beginPane"
+    @pointercancel="panePressed = false"
+    @viewport-change="panePressed = false"
+    @pane-click="paneClick"
     @viewport-change-end="placed && emit('viewport', $event)"
     @node-drag-start="emit('dragStart')"
     @node-drag-stop="release"

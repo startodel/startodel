@@ -37,6 +37,27 @@ export async function checkBoardPublication({
         });
     }
     const button = (p, name) => p.getByRole("button", { name, exact: true });
+    // D3 suppresses compatibility mouse events just after a touch. Continue
+    // with a finger on the phone, including the pan after tapping a card.
+    const drag = async (p, x, y, dx, dy) => {
+      if (p === desktop) {
+        await p.mouse.move(x, y);
+        await p.mouse.down();
+        await p.mouse.move(x + dx, y + dy, { steps: 5 });
+        await p.mouse.up();
+        return;
+      }
+      const session = await p.context().newCDPSession(p);
+      try {
+        const touch = (type, touchPoints) =>
+          session.send("Input.dispatchTouchEvent", { type, touchPoints });
+        await touch("touchStart", [{ x, y }]);
+        await touch("touchMove", [{ x: x + dx, y: y + dy }]);
+        await touch("touchEnd", []);
+      } finally {
+        await session.detach();
+      }
+    };
     // A drag can pan the viewport. It must never move the card inside the graph.
     const checkFixedCard = async (p, card) => {
       const transform = () => card.evaluate((el) => el.closest(".vue-flow__node").style.transform);
@@ -46,10 +67,7 @@ export async function checkBoardPublication({
       const box = await card.boundingBox();
       const x = box.x + box.width / 2,
         y = box.y + box.height / 2;
-      await p.mouse.move(x, y);
-      await p.mouse.down();
-      await p.mouse.move(x + 46, y + 32, { steps: 5 });
-      await p.mouse.up();
+      await drag(p, x, y, 46, 32);
       assert.equal(await transform(), before);
     };
     const capture = async (p, name) => {
@@ -142,7 +160,7 @@ export async function checkBoardPublication({
       assert(await tab.locator(".s-work__title h1").evaluate((el) => el.clientWidth > 100));
       assert.equal(
         await tab
-          .locator(".s-work__title button,.s-work__palette,.s-account,.s-work__links")
+          .locator(".s-work__title button,.s-work__add,.s-board-resize,.s-account,.s-work__links")
           .count(),
         0,
       );
@@ -171,7 +189,10 @@ export async function checkBoardPublication({
       assert.equal(await button(tab, copy.boards.privateNote).count(), 0);
       await capture(tab, "public-card-" + width + "-" + theme);
       await button(tab, copy.boards.close).click();
-      await button(tab, copy.boards.nextStep).click();
+      assert.equal(await button(tab, copy.boards.addCard).count(), 0);
+      const startExplanation = button(tab, copy.boards.startExplanation);
+      if (width < 500) await startExplanation.tap();
+      else await startExplanation.click();
       await tab.locator(".s-work__detail.is-step").waitFor();
       await tab.keyboard.press("ArrowRight");
       await tab.getByText(/2 \/ 18/).waitFor();
@@ -188,10 +209,7 @@ export async function checkBoardPublication({
       await button(tab, copy.board.zoomIn).click();
       assert.notEqual(await camera(), start);
       const zoomed = await camera();
-      await tab.mouse.move(8, 150);
-      await tab.mouse.down();
-      await tab.mouse.move(65, 185, { steps: 5 });
-      await tab.mouse.up();
+      await drag(tab, 8, 150, 57, 35);
       assert.notEqual(await camera(), zoomed);
       await button(tab, copy.boards.outline).click();
       await tab.locator(".s-work__picker").getByText(copy.boards.cards, { exact: true }).waitFor();
