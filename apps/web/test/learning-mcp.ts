@@ -8718,11 +8718,12 @@ export function learningMcpTests(
         dueReviews: 0,
         openGrills: 0,
       });
-      expect(scoped.nextSteps[0].why).toMatch(/write Lessons.*now.*intro/i);
+      expect(scoped.nextSteps[0].why).toMatch(/check_teaching_plan.*write Lessons.*intro/i);
+      expect(scoped.nextSteps[0].tools.slice(0, 2)).toEqual(["read_guide", "check_teaching_plan"]);
       expect(scoped.nextSteps[0].tools).toContain("create_lesson");
       await call("update_profile", { preferredLanguage: "ru" });
       expect((await call("get_guide", { track: course.id })).nextSteps[0].why).toMatch(
-        /Напишите уроки.*intro/,
+        /check_teaching_plan.*Напишите уроки.*intro/,
       );
       await call("update_profile", { preferredLanguage: "en" });
       expect(scoped.guideSections.map((s: { id: string }) => s.id)).toContain(
@@ -12587,6 +12588,7 @@ export function learningMcpTests(
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
           ["get_lesson_review_view", { trackId, lessonId, blockId: "quiz", side: "after" }],
+          ["check_teaching_plan", { trackId, priors: [], steps: [{ key: "case", needs: [] }] }],
           ["update_lesson", { lessonId, title: "X" }],
           [
             "update_lesson_block",
