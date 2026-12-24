@@ -1,9 +1,9 @@
 import { env } from "node:process";
 import { BoardConflict, canonicalHash, type BoardBatch, type BoardDocument } from "@startodel/core";
 
-// Phase one ships readers only. Change this in a separate release after all
-// readers of this database (including the rollback image) understand details.
-const released = false;
+// Deploy only after verifying compatible readers and rollback images.
+// See "Rolling out Board details" in docs/deploy.md.
+const released = true;
 
 export function boardDetailsWritable() {
   // Exercise both release phases on isolated fixtures, never via a request.
