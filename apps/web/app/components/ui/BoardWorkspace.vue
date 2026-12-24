@@ -8,15 +8,18 @@ import {
   type BoardDraft,
   type BoardListing,
   type BoardScene,
+  type BoardShareAction,
+  type BoardSharing,
   type BoardStatus,
   type BoardView,
 } from "../../ui-types/board-workspace";
 
 const props = defineProps<{
   scene: BoardScene;
-  user: NavUser;
-  list: BoardListing;
+  user?: NavUser;
+  list?: BoardListing;
   status: BoardStatus;
+  sharing?: BoardSharing;
   history?: BoardChangeSummary[] | "failed";
   waiting?: boolean;
   details?: BoardDetails;
@@ -26,6 +29,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   load: [];
+  share: [action?: BoardShareAction];
   history: [];
   undo: [revision: number];
   logout: [];
@@ -49,6 +53,17 @@ const cameraRequest = shallowRef<BoardCameraRequest>();
 const switching = ref(false);
 const outline = ref(false);
 const recent = ref(false);
+const sharingOpen = ref(false);
+function openLinks() {
+  outline.value = false;
+  sharingOpen.value = true;
+  emit("share");
+}
+async function closeLinks() {
+  sharingOpen.value = false;
+  await nextTick();
+  workspace.value?.querySelector<HTMLButtonElement>(".s-work__outline")?.focus();
+}
 const showingHistory = computed(() => outline.value && (recent.value || !props.scene.nodes.length));
 watch(outline, (open) => {
   if (!open) recent.value = false;
@@ -230,7 +245,7 @@ function overview() {
 watch(
   [manual, selected],
   ([open]) => {
-    if (open && !props.details && !locked.value) emit("inspect");
+    if (props.user && open && !props.details && !locked.value) emit("inspect");
   },
   { flush: "post" },
 );
@@ -283,7 +298,7 @@ watch(
   { flush: "post" },
 );
 watch(switching, (open) => {
-  if (open && !props.list.items.length) emit("load");
+  if (open && !props.list?.items.length) emit("load");
 });
 function navigateSteps(event: KeyboardEvent) {
   if (
@@ -296,6 +311,7 @@ function navigateSteps(event: KeyboardEvent) {
     draft.value ||
     props.waiting ||
     locked.value ||
+    sharingOpen.value ||
     switching.value ||
     outline.value
   )
@@ -326,7 +342,7 @@ async function toggleFull() {
   }
 }
 onMounted(() => {
-  if (manual.value) emit("inspect");
+  if (props.user && manual.value) emit("inspect");
   supported.value = !!document.fullscreenEnabled;
   syncFull();
   document.addEventListener("fullscreenchange", syncFull);
@@ -339,18 +355,18 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main ref="workspace" class="s-work">
+  <main ref="workspace" class="s-work" :class="{ 's-work--reader': !user }">
     <div class="s-work__bar">
       <NuxtLinkLocale
         class="s-work__brand"
-        :to="samplePath ?? '/dashboard'"
-        :aria-label="$t('nav.dashboard')"
-        :title="$t('nav.dashboard')"
+        :to="user ? (samplePath ?? '/dashboard') : '/'"
+        :aria-label="user ? $t('nav.dashboard') : $t('brand')"
+        :title="user ? $t('nav.dashboard') : $t('brand')"
       >
         <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
         <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />
       </NuxtLinkLocale>
-      <div class="s-work__links">
+      <div v-if="user" class="s-work__links">
         <UiButton
           :to="samplePath ?? '/boards'"
           icon="chevron-left"
@@ -389,6 +405,7 @@ onBeforeUnmount(() => {
         <h1 :title="scene.name">{{ scene.name }}</h1>
         <button
           type="button"
+          v-if="user"
           ref="rename"
           class="s-work__rename"
           :aria-label="$t('boards.rename')"
@@ -399,7 +416,12 @@ onBeforeUnmount(() => {
           <UiIcon name="exercise" />
         </button>
       </div>
-      <UiPopover v-model:open="switching" :title="$t('boards.switch')" align="start">
+      <UiPopover
+        v-if="user && list"
+        v-model:open="switching"
+        :title="$t('boards.switch')"
+        align="start"
+      >
         <template #trigger
           ><UiButton
             variant="ghost"
@@ -426,7 +448,7 @@ onBeforeUnmount(() => {
       </UiPopover>
       <div class="s-work__tools">
         <UiButton
-          v-if="scene.nodes.length"
+          v-if="user && scene.nodes.length"
           size="sm"
           icon="plus"
           class="s-work__add"
@@ -458,7 +480,7 @@ onBeforeUnmount(() => {
             @click="toggleFull"
           />
         </div>
-        <UiNavAccount top-bar floating :user="user" @logout="$emit('logout')" />
+        <UiNavAccount v-if="user" top-bar floating :user="user" @logout="$emit('logout')" />
       </div>
     </div>
     <div v-if="waiting || status !== 'saved' || fullError" class="s-work__feedback">
@@ -518,7 +540,7 @@ onBeforeUnmount(() => {
         :active-path="activePath"
         :camera-request="cameraRequest"
         :stepping="!!currentStep"
-        :readonly="locked || !!draft"
+        :readonly="!user || locked || !!draft"
         :initial-viewport="view.viewport"
         @viewport="view.viewport = $event"
         @select="select"
@@ -547,7 +569,7 @@ onBeforeUnmount(() => {
           }}</UiButton>
         </div>
       </div>
-      <div v-else-if="!scene.nodes.length" class="s-work__start">
+      <div v-else-if="user && !scene.nodes.length" class="s-work__start">
         <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
           $t("boards.first")
         }}</UiButton>
@@ -640,7 +662,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="s-work__foot">
         <span
-          v-if="status === 'saved' && !draft"
+          v-if="user && status === 'saved' && !draft"
           class="s-label"
           :class="{ 's-sr': !justSaved }"
           role="status"
@@ -662,7 +684,16 @@ onBeforeUnmount(() => {
               :title="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
           /></template>
           <UiButton
-            v-if="!samplePath && scene.nodes.length"
+            v-if="user && sharing && !recent"
+            size="sm"
+            variant="ghost"
+            icon="share"
+            :disabled="locked || !!draft"
+            @click="openLinks"
+            >{{ $t("boards.links") }}</UiButton
+          >
+          <UiButton
+            v-if="user && !samplePath && scene.nodes.length"
             size="sm"
             variant="ghost"
             :icon="recent ? 'arrow-left' : 'clock'"
@@ -744,6 +775,13 @@ onBeforeUnmount(() => {
         </UiPopover>
       </div>
     </section>
+    <UiBoardPublications
+      v-if="user && sharing && sharingOpen"
+      :revision="scene.revision"
+      :sharing="sharing"
+      @share="$emit('share', $event)"
+      @close="closeLinks"
+    />
   </main>
 </template>
 <style scoped>
@@ -925,7 +963,7 @@ onBeforeUnmount(() => {
 .s-work__foot span {
   background: var(--s-surface);
 }
-.s-work__outline {
+.s-work__foot .s-work__outline {
   --_h: 46px;
 }
 .s-work__routes {
@@ -1132,6 +1170,10 @@ onBeforeUnmount(() => {
   .s-work__title {
     flex: 1;
     max-width: none;
+  }
+  .s-work--reader .s-work__title {
+    flex-basis: 100%;
+    padding: var(--s-2);
   }
   .s-work__title:has(.s-input) {
     max-width: none;

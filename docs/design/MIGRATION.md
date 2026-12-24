@@ -159,6 +159,10 @@ The app layout adds My boards to the rail and narrow top bar. [Board list](/desi
 
 The focus layout gives [Board workspace](/design/screens/board-workspace) the entire viewport. `UiBoardWorkspace` uses the controlled [Board canvas](BOARD.md). Step navigation and the overview share the same controls.
 
+### `/b/[version]`
+
+The focus layout reuses `UiBoardWorkspace` read-only with the published snapshot. The private workspace and its showcase include `UiBoardPublications` under the outline. [Board sharing](BOARD.md#sharing-a-version) describes the review and revocation flow.
+
 ### `/grills`
 
 - Step 10 · `app` layout · `grill` screen

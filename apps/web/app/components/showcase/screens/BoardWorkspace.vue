@@ -98,6 +98,25 @@ const { push } = useToast();
     :sample-path="screenPath('board-list')"
     :scene="scene"
     :user="sampleUser"
+    :sharing="{
+      busy: false,
+      links: {
+        items: [],
+        accepted: false,
+        preview: {
+          revision: 1,
+          review: 'sample',
+          snapshot: {
+            v: 1,
+            name: scene.name,
+            nodes: scene.nodes,
+            edges: scene.edges,
+            steps: scene.steps,
+          },
+        },
+      },
+    }"
+    @share="(action) => action && push({ title: $t('boards.links'), text: $t('showcase.mock') })"
     :list="{ items: [{ ...scene, updatedAt: '' }], more: false, failed: false, loading: false }"
     status="saved"
     :details="

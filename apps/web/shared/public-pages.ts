@@ -1,8 +1,14 @@
 import { basePath } from "./locale";
+// A version link is unlisted, including in traffic reports and shared caches.
+export function isBoardLink(path: string) {
+  return /^\/(?:api\/public\/boards|b)(?:\/|$)/i.test(basePath(path));
+}
+
 export function isPublicPage(path: string) {
   path = basePath(path);
   return (
     path === "/" ||
+    /^\/b\/[^/]+\/?$/.test(path) ||
     path.startsWith("/u/") ||
     path.startsWith("/t/") ||
     /^\/(rules|terms|privacy|overlay)\/?$/.test(path)

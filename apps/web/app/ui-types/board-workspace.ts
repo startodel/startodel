@@ -1,4 +1,4 @@
-import type { BoardDocument } from "@startodel/core";
+import type { BoardDocument, BoardSnapshot } from "@startodel/core";
 import { boardFootprint, boardShapes, displayContent, type BoardPoint } from "./board-scene";
 
 export type BoardSummary = { id: string; name: string; updatedAt: string };
@@ -7,6 +7,17 @@ export type BoardListing = {
   more: boolean;
   loading: boolean;
   failed: boolean;
+};
+export type BoardPublications = {
+  items: { revision: number; versionId: string }[];
+  accepted: boolean;
+  preview: { revision: number; review: string; snapshot: BoardSnapshot } | null;
+};
+export type BoardShareAction = { review: string; agree: boolean } | { versionId: string };
+export type BoardSharing = {
+  links?: BoardPublications;
+  busy: boolean;
+  problem?: "stale" | "failed";
 };
 export type BoardView = {
   selected?: string;
@@ -59,6 +70,19 @@ export function boardScene({
   };
 }
 export type BoardScene = ReturnType<typeof boardScene>;
+
+// The workspace renderer needs a neutral marker. Evidence is never in the wire format.
+export function publishedScene(id: string, snapshot: BoardSnapshot): BoardScene {
+  const evidence = { kind: "editorial" } as const;
+  return {
+    id,
+    revision: 0,
+    name: snapshot.name,
+    steps: snapshot.steps,
+    nodes: snapshot.nodes.map((node) => ({ ...node, content: { ...node.content, evidence } })),
+    edges: snapshot.edges.map((edge) => ({ ...edge, content: { ...edge.content, evidence } })),
+  };
+}
 
 export function reconcileBoardView(view: BoardView, scene: BoardScene) {
   const step = scene.steps.find((s) => s.id === view.focus?.stepId);

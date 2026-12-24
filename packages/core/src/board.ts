@@ -150,7 +150,86 @@ export const BoardDocument = z
   .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= 128 * 1024);
 export type BoardDocument = z.infer<typeof BoardDocument>;
 
+// This is a separate wire and storage schema. Do not spread draft records into it.
+const publicContent = z.strictObject({ label: text(64), explanation: text(400) });
+const publicNode = z.string().regex(/^n[0-9]+$/);
+const publicEdge = z.string().regex(/^e[0-9]+$/);
+export const BoardSnapshot = z.strictObject({
+  v: z.literal(1),
+  name,
+  nodes: z
+    .array(
+      z.strictObject({
+        id: publicNode,
+        kind: node.kind,
+        position: z.strictObject(point),
+        content: publicContent,
+      }),
+    )
+    .min(1)
+    .max(80),
+  edges: z
+    .array(
+      z.strictObject({
+        id: publicEdge,
+        kind: edge.kind,
+        from: publicNode,
+        to: publicNode,
+        content: publicContent,
+      }),
+    )
+    .max(160),
+  steps: z
+    .array(
+      z.strictObject({
+        id: z.string().regex(/^s[0-9]+$/),
+        targetId: z.union([publicNode, publicEdge]),
+        label: text(64),
+      }),
+    )
+    .max(32),
+});
+export type BoardSnapshot = z.infer<typeof BoardSnapshot>;
+
+export function boardSnapshot(name: string, document: BoardDocument): BoardSnapshot {
+  // Item IDs are authored strings too. Only graph-local references survive.
+  const ids = new Map<string, string>();
+  document.nodes.forEach(({ id }, index) => ids.set(id, "n" + index));
+  document.edges.forEach(({ id }, index) => ids.set(id, "e" + index));
+  const copy = ({ label, explanation }: z.infer<typeof content>) => ({ label, explanation });
+  return BoardSnapshot.parse({
+    v: 1,
+    name,
+    nodes: document.nodes.map(({ id, kind, position: { x, y }, content }) => ({
+      id: ids.get(id),
+      kind,
+      position: { x, y },
+      content: copy(content),
+    })),
+    edges: document.edges.map(({ id, kind, from, to, content }) => ({
+      id: ids.get(id),
+      kind,
+      from: ids.get(from),
+      to: ids.get(to),
+      content: copy(content),
+    })),
+    steps: document.focusSteps.map(({ label, targetId }, index) => ({
+      id: "s" + index,
+      label,
+      targetId: ids.get(targetId),
+    })),
+  });
+}
+
+export const BoardPublish = z.strictObject({
+  review: z.string().regex(/^[0-9a-f]{64}$/),
+  confirm: z.literal(true),
+  acceptTerms: z.literal(true).optional(),
+});
+export const BoardRevoke = z.strictObject({ versionId: z.uuidv4() });
+
 type ConflictCode =
+  | "TERMS_REQUIRED"
   | "FUTURE_BASE"
   | "STALE"
   | "DUPLICATE_ID"

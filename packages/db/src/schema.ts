@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
   BoardDocument,
+  BoardSnapshot,
   BoardBatch,
   BoardInverse,
   AuditRubric,
@@ -1602,5 +1603,29 @@ export const boardRetiredIds = pgTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.boardId, t.itemId] }),
     parentKey(t.userId, t.boardId, boards),
+  ],
+);
+
+export const boardPublications = pgTable(
+  "board_publications",
+  {
+    versionId: uuid("version_id").defaultRandom().primaryKey(),
+    userId: owner(),
+    boardId: uuid("board_id").notNull(),
+    revision: integer("revision").notNull(),
+    review: text("review").notNull(),
+    snapshot: jsonb("snapshot").$type<BoardSnapshot>().notNull(),
+    publishedTermsVersion: text("published_terms_version").notNull(),
+    publishedAt: time("published_at").defaultNow().notNull(),
+    revokedAt: time("revoked_at"),
+  },
+  (t) => [
+    parentKey(t.userId, t.boardId, boards),
+    unique().on(t.userId, t.boardId, t.review),
+    uniqueIndex("board_publications_active_revision")
+      .on(t.userId, t.boardId, t.revision)
+      .where(sql`${t.revokedAt} is null`),
+    check("board_publications_revision", sql`${t.revision} > 0`),
+    check("board_publications_v1", sql`${t.snapshot} @> '{"v":1}'::jsonb`),
   ],
 );

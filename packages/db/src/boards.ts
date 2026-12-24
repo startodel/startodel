@@ -1,3 +1,4 @@
+import { publicationsForOwner } from "./board-publications.ts";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   applyBoardBatch,
@@ -23,6 +24,7 @@ export function boardsForOwner(db: Connection, userId: string) {
     and(eq(boardChanges.userId, userId), eq(boardChanges.boardId, id));
   const fields = { id: boards.id, name: boards.name, revision: boards.revision };
   return {
+    ...publicationsForOwner(db, userId),
     async create(input: unknown) {
       const { requestId, name } = BoardCreate.parse(input);
       const document = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
