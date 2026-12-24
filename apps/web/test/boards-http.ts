@@ -201,6 +201,8 @@ export function boardHttpTests(
         await peer.post(changes, batch(1, [{ op: "moveNode", id: "a", x: 42, y: 16 }]))
       ).json(),
     ).toEqual({ revision: 2 });
+    const preview = async () => (await get("/publications")).preview;
+    const beforeEdit = await preview();
     // Lose the first response. The other Session retries normalized intent.
     expect((await post(changes, patch)).status).toBe(200);
     expect(
@@ -246,9 +248,22 @@ export function boardHttpTests(
       code: "STALE",
       field: "a.content",
     });
+    const publish = (review: string) =>
+      post(path + "/publish", { review, confirm: true, acceptTerms: true });
+    expect((await publish(beforeEdit.review)).status).toBe(409);
+    const edited = await preview();
+    const version = await (await publish(edited.review)).json();
+    expect(version.revision).toBe(3);
+    expect(JSON.stringify(edited.snapshot)).not.toMatch(/Private note|evidence|inverse|a-b/);
     const undo = batch(3, [{ op: "undo", targetRevision: 3 }]);
     expect(await (await peer.post(changes, undo)).json()).toEqual({ revision: 4 });
     expect(await (await post(changes, patch)).json()).toEqual({ revision: 3 });
+    // Undo restores the private graph only. A reviewed version keeps its own topology.
+    expect((await preview()).snapshot).toEqual(beforeEdit.snapshot);
+    const pinned = await fetch(origin + "/api/public/boards/" + version.versionId);
+    expect(await pinned.json()).toEqual(edited.snapshot);
+    expect(edited.snapshot.edges).toMatchObject([{ kind: "repair", from: "n0", to: "n1" }]);
+    expect(edited.snapshot.steps).toMatchObject([{ label: "Three", targetId: "n1" }]);
     expect(await get()).toMatchObject({
       revision: 4,
       document: {
