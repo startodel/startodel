@@ -18,6 +18,8 @@ export async function checkBoardSync(cookie: string, secret: string) {
     await context.addCookies([{ name: name!, value: value!, url: a.origin }]);
     const page = await context.newPage();
     const peer = await context.newPage();
+    // Keep the tab receiving pointer gestures and animation frames in front.
+    await page.bringToFront();
     page.setDefaultTimeout(7000);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await page.goto(a.origin + "/boards");
@@ -188,6 +190,106 @@ export async function checkBoardSync(cookie: string, secret: string) {
     await page.getByText(en.boards.moved).waitFor();
     expect(await cards.count()).toBe(6);
     expect(await camera()).toBe(firstView);
+
+    // Add an entire branch on B, then drag an unrelated card on A.
+    await button(en.boards.dismiss).click();
+    await write(6, [
+      node("branch", 900),
+      {
+        op: "addEdge",
+        kind: "parallel",
+        id: "join",
+        from: "check",
+        to: "branch",
+        content: content("Join"),
+      },
+      { op: "addFocusStep", id: "show", targetId: "join", label: "Show branch" },
+    ]);
+    const branch = cards.filter({ hasText: "branch" });
+    const remoteBranch = peer.locator(".s-board-node").filter({ hasText: "branch" });
+    await branch.waitFor();
+    await remoteBranch.waitFor();
+    await frame();
+    const read = () => page.evaluate(async (path) => (await fetch(path)).json(), path);
+    const prior = await read();
+    const start = (await card.boundingBox())!;
+    await page.mouse.move(start.x + 45, start.y + 48);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 98, start.y + 91, { steps: 8 });
+    const dragged = page.waitForResponse(a.origin + path + "/changes");
+    await page.mouse.up();
+    expect(await (await dragged).json()).toEqual({ revision: 8 });
+    await page.getByText(en.boards.saved, { exact: true }).waitFor();
+    const pin = await card.boundingBox();
+    expect(pin).not.toEqual(start);
+    const snapshot = await read();
+    const openHistory = async () => {
+      await button(en.boards.outline).click();
+      await button(en.boards.history).click();
+    };
+    const undo = (revision: number) =>
+      button(en.boards.undoRevision.replace("{revision}", String(revision)));
+    await openHistory();
+    await undo(7).waitFor();
+    const receipt = page.waitForResponse(
+      (r) => r.url() === a.origin + path + "/changes" && r.request().method() === "POST",
+    );
+    await undo(7).press("Enter");
+    expect(await (await receipt).json()).toEqual({ revision: 9 });
+    await branch.waitFor({ state: "detached" });
+    await remoteBranch.waitFor({ state: "detached" });
+    await frame();
+    expect(await camera()).toBe(firstView);
+    expect(await card.boundingBox()).toEqual(pin);
+    expect(await card.getAttribute("aria-pressed")).toBe("true");
+    const after = await read();
+    expect(after.document).toEqual({
+      ...snapshot.document,
+      nodes: snapshot.document.nodes.slice(0, -1),
+      edges: snapshot.document.edges.slice(0, -1),
+      focusSteps: snapshot.document.focusSteps.slice(0, -1),
+    });
+    await page.reload();
+    await card.waitFor();
+    await frame();
+    expect(await card.boundingBox()).toEqual(pin);
+    expect(await camera()).toBe(firstView);
+    await write(9, [node("unrelated", 2300)]);
+    await cards.filter({ hasText: "unrelated" }).waitFor();
+    await button(en.boards.nextStep).click();
+    await page.locator(".s-work__detail.is-step").waitFor();
+    await frame();
+    const focused = await camera();
+    await openHistory();
+    await undo(8).waitFor();
+    // Drop a committed POST response, then use the real Retry control.
+    const writes: unknown[] = [];
+    await page.route(a.origin + path + "/changes", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      writes.push(route.request().postDataJSON());
+      const saved = await route.fetch();
+      expect(await saved.json()).toEqual({ revision: 11 });
+      if (writes.length === 1) return route.abort("connectionreset");
+      await route.fulfill({ response: saved });
+    });
+    await undo(8).click();
+    await page.getByText(en.boards.uncertain).waitFor();
+    await button(en.common.retry).click();
+    await page.getByText(en.boards.saved, { exact: true }).waitFor();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+    const restored = await read();
+    expect(restored.revision).toBe(11);
+    expect(restored.document.nodes[0].position).toEqual({
+      ...prior.document.nodes[0].position,
+      changed: 11,
+    });
+    expect(restored.document.nodes.at(-1).id).toBe("unrelated");
+    expect(await camera()).toBe(focused);
+    expect(await page.locator(".s-work__detail.is-step").isVisible()).toBe(true);
+    await peer.reload();
+    await peer.locator(".s-board-node").filter({ hasText: "unrelated" }).waitFor();
+    expect(await remoteBranch.count()).toBe(0);
   } finally {
     release();
     await browser.close();

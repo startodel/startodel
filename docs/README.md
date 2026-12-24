@@ -78,3 +78,4 @@
 - [ADR 0069. Resume a teaching review across the Track](adr/0069-track-teaching-review.md)
 - [ADR 0070. Keep an open core teaching gap visible in flagship eligibility](adr/0070-flagship-teaching-evidence.md)
 - [ADR 0071. Follow private Board revisions with server-sent events](adr/0071-board-revision-events.md)
+- [ADR 0072. Undo one committed Board revision](adr/0072-selective-board-undo.md)

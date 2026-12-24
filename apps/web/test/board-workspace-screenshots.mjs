@@ -832,6 +832,24 @@ export async function checkBoardWorkspace({
         assert.equal(await settled(), original);
         assert.equal(await scene.locator(".is-selected").count(), 0);
       }
+      if (width === 360 || (width === 1404 && theme === "light")) {
+        const before = await settled();
+        await button(copy.boards.outline).click();
+        await button(copy.boards.history).click();
+        const history = page.locator(".s-work__history");
+        const undo = button(copy.boards.undoRevision.replace("{revision}", "2"));
+        await undo.waitFor();
+        assert.equal(await history.getByRole("button").count(), 1);
+        assert.equal(await history.getByText(copy.boards.dependent).count(), 1);
+        assert(await history.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        const bounds = await undo.boundingBox();
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width);
+        assert(bounds.y >= 0 && bounds.y + bounds.height <= height);
+        await screen("history-" + version);
+        await page.keyboard.press("Escape");
+        await history.waitFor({ state: "hidden" });
+        assert.equal(await settled(), before);
+      }
       if (lang === "ru" && (width === 360 || (width === 1404 && theme === "light"))) {
         const beforeMenu = await camera();
         await language.press("ArrowDown");

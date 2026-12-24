@@ -1,19 +1,26 @@
-import { and, desc, eq, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   applyBoardBatch,
   BoardBatch,
   BoardConflict,
   BoardCreate,
+  type BoardChangeSummary,
+  type BoardInverse,
+  boardUndoConflict,
+  undoBoardChange,
+  isBoardUndo,
   BoardDocument,
   canonicalHash,
   isBoardRename,
 } from "@startodel/core";
 import type { Connection } from "./index.ts";
-import { boards, boardChanges } from "./schema.ts";
+import { boards, boardChanges, boardRetiredIds } from "./schema.ts";
 
 export function boardsForOwner(db: Connection, userId: string) {
   const own = eq(boards.userId, userId);
   const byId = (id: string) => and(own, eq(boards.id, id));
+  const changes = (id: string) =>
+    and(eq(boardChanges.userId, userId), eq(boardChanges.boardId, id));
   const fields = { id: boards.id, name: boards.name, revision: boards.revision };
   return {
     async create(input: unknown) {
@@ -61,13 +68,68 @@ export function boardsForOwner(db: Connection, userId: string) {
       return row && { ...row, document: BoardDocument.parse(row.document) };
     },
 
-    async apply(id: string, input: unknown) {
+    async history(id: string) {
+      // Read the head and its latest receipts in the same snapshot. A reversal of
+      // any item in this window must also be in the window, ahead of that item.
+      return db.transaction(
+        async (tx) => {
+          const [head] = await tx
+            .select({ revision: boards.revision, document: boards.document })
+            .from(boards)
+            .where(byId(id));
+          if (!head) return undefined;
+          const rows = await tx
+            .select({
+              revision: boardChanges.revision,
+              actor: boardChanges.actor,
+              inverse: boardChanges.inverse,
+              undoOf: boardChanges.undoOf,
+            })
+            .from(boardChanges)
+            .where(changes(id))
+            .orderBy(desc(boardChanges.revision))
+            .limit(20);
+          const undone = new Set(rows.map((row) => row.undoOf));
+          const items = rows.map(({ revision, actor, inverse, undoOf }): BoardChangeSummary => {
+            if (!actor) return { revision, actor, kind: "legacy" };
+            if (undoOf) return { revision, actor, kind: "undo", targetRevision: undoOf };
+            if (!inverse) return { revision, actor, kind: "rename" };
+            const { nodes, edges, steps, moves } = inverse;
+            const conflict = boardUndoConflict(head.document, revision, inverse);
+            return {
+              revision,
+              actor,
+              kind: "graph",
+              nodes: nodes.length,
+              edges: edges.length,
+              steps: steps.length,
+              moves: moves.length,
+              firstId: nodes[0] ?? edges[0] ?? steps[0] ?? moves[0]!.id,
+              status: undone.has(revision)
+                ? "undone"
+                : conflict?.code === "DEPENDENT"
+                  ? "dependent"
+                  : conflict
+                    ? "changed"
+                    : "available",
+            };
+          });
+          return { revision: head.revision, items };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
+
+    // Actor identity is the authenticated userId. Only the Session handler supplies
+    // the authentication kind, never the request body or a credential identifier.
+    async apply(id: string, input: unknown, actor: "session") {
       const { requestId, baseRevision, ops } = BoardBatch.parse(input);
       return db.transaction(async (tx) => {
         const [head] = await tx
           .select({
             revision: boards.revision,
             nameRevision: boards.nameRevision,
+            focusRevision: boards.focusRevision,
             document: boards.document,
           })
           .from(boards)
@@ -77,15 +139,13 @@ export function boardsForOwner(db: Connection, userId: string) {
 
         // The first writer may have committed while this request waited for the lock.
         const [prior] = await tx
-          .select()
+          .select({
+            revision: boardChanges.revision,
+            baseRevision: boardChanges.baseRevision,
+            ops: boardChanges.ops,
+          })
           .from(boardChanges)
-          .where(
-            and(
-              eq(boardChanges.userId, userId),
-              eq(boardChanges.boardId, id),
-              eq(boardChanges.requestId, requestId),
-            ),
-          );
+          .where(and(changes(id), eq(boardChanges.requestId, requestId)));
         if (prior) {
           if (
             prior.baseRevision !== baseRevision ||
@@ -95,9 +155,11 @@ export function boardsForOwner(db: Connection, userId: string) {
           return { revision: prior.revision };
         }
 
+        if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
         const revision = head.revision + 1;
+        let inverse: BoardInverse | undefined;
+        let undoOf: number | undefined;
         if (isBoardRename(ops)) {
-          if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
           if (head.nameRevision > baseRevision)
             throw new BoardConflict("STALE", head.revision, "name");
           await tx
@@ -111,19 +173,76 @@ export function boardsForOwner(db: Connection, userId: string) {
             })
             .where(byId(id));
         } else {
-          const document = applyBoardBatch(head.document, head.revision, {
-            requestId,
-            baseRevision,
-            ops,
-          });
+          let document: BoardDocument;
+          let focusRevision: number | undefined;
+          if (isBoardUndo(ops)) {
+            undoOf = ops[0].targetRevision;
+            if (undoOf > baseRevision)
+              throw new BoardConflict("STALE", head.revision, "targetRevision");
+            const [target] = await tx
+              .select({ inverse: boardChanges.inverse })
+              .from(boardChanges)
+              .where(and(changes(id), eq(boardChanges.revision, undoOf)));
+            if (!target?.inverse) throw new BoardConflict("UNDO_UNAVAILABLE", head.revision);
+            const [reversal] = await tx
+              .select({ revision: boardChanges.revision })
+              .from(boardChanges)
+              .where(and(changes(id), eq(boardChanges.undoOf, undoOf)));
+            if (reversal) throw new BoardConflict("ALREADY_UNDONE", head.revision);
+            document = undoBoardChange(head.document, head.revision, undoOf, target.inverse);
+            const { nodes, edges, steps } = target.inverse;
+            if (steps.length) focusRevision = revision;
+            const retired = [...nodes, ...edges, ...steps];
+            if (retired.length)
+              await tx
+                .insert(boardRetiredIds)
+                .values(retired.map((itemId) => ({ userId, boardId: id, itemId })));
+          } else {
+            const result = applyBoardBatch(head.document, head.revision, {
+              requestId,
+              baseRevision,
+              ops,
+            });
+            document = result.document;
+            inverse = result.inverse;
+            // A removal can make the last surviving step older than the writer's base.
+            if (inverse.steps.length) {
+              if (head.focusRevision > baseRevision)
+                throw new BoardConflict("STALE", head.revision, "focusSteps");
+              focusRevision = revision;
+            }
+            const added = [...inverse.nodes, ...inverse.edges, ...inverse.steps];
+            if (added.length) {
+              const [retired] = await tx
+                .select({ id: boardRetiredIds.itemId })
+                .from(boardRetiredIds)
+                .where(
+                  and(
+                    eq(boardRetiredIds.userId, userId),
+                    eq(boardRetiredIds.boardId, id),
+                    inArray(boardRetiredIds.itemId, added),
+                  ),
+                )
+                .limit(1);
+              if (retired) throw new BoardConflict("DUPLICATE_ID", head.revision, retired.id);
+            }
+          }
           await tx
             .update(boards)
-            .set({ document, revision, updatedAt: new Date() })
+            .set({ document, revision, focusRevision, updatedAt: new Date() })
             .where(byId(id));
         }
-        await tx
-          .insert(boardChanges)
-          .values({ userId, boardId: id, revision, requestId, baseRevision, ops });
+        await tx.insert(boardChanges).values({
+          userId,
+          boardId: id,
+          revision,
+          requestId,
+          baseRevision,
+          ops,
+          actor,
+          inverse,
+          undoOf,
+        });
         // PostgreSQL delivers the wake-up only after this transaction commits.
         await tx.execute(
           sql`select pg_notify('board_revision', ${id.toLowerCase()} || ':' || ${revision}::text)`,

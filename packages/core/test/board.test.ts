@@ -131,7 +131,7 @@ test("rename is the sole operation and shares normalized Board creation names", 
 });
 
 test("Board references must exist at the base or earlier in this batch", () => {
-  const graph = applyBoardBatch(empty, 0, batch(0, node("a"), node("b"), edge, step));
+  const { document: graph } = applyBoardBatch(empty, 0, batch(0, node("a"), node("b"), edge, step));
   expect(graph.edges[0]?.kind).toBe("parallel");
   expect(() => applyBoardBatch(empty, 0, batch(0, edge))).toThrow("MISSING_TARGET");
   expect(() => applyBoardBatch(graph, 1, batch(0, { ...edge, id: "ab2" }))).toThrow("STALE");
@@ -140,7 +140,24 @@ test("Board references must exist at the base or earlier in this batch", () => {
   expect(() => applyBoardBatch(graph, 1, batch(1, { ...edge, id: "aa", to: "a" }))).toThrow(
     "INVALID_GRAPH_OR_LIMIT",
   );
-  const later = applyBoardBatch(graph, 1, batch(1, { ...step, id: "s2" }));
+  const { document: later } = applyBoardBatch(graph, 1, batch(1, { ...step, id: "s2" }));
   expect(() => applyBoardBatch(later, 2, batch(1, { ...step, id: "s3" }))).toThrow("STALE");
   expect(graph.focusSteps).toHaveLength(1);
+});
+
+test("undo is a standalone positive revision, with no supplied actor or inverse", () => {
+  const change = { requestId: randomUUID(), baseRevision: 7 };
+  const undo = { op: "undo", targetRevision: 3 };
+  expect(BoardBatch.parse({ ...change, ops: [undo] }).ops).toEqual([undo]);
+  for (const ops of [
+    [node("a"), undo],
+    [undo, { op: "renameBoard", name: "B" }],
+    [undo, undo],
+    [{ ...undo, targetRevision: 0 }],
+    [{ ...undo, targetRevision: 1.5 }],
+    [{ ...undo, boardId: randomUUID() }],
+    [{ ...undo, inverse: [] }],
+  ])
+    expect(BoardBatch.safeParse({ ...change, ops }).success).toBe(false);
+  expect(BoardBatch.safeParse({ ...change, ops: [undo], actor: "session" }).success).toBe(false);
 });

@@ -17,7 +17,14 @@ export type BoardDraft =
   | { kind: "rename"; name: string }
   | { kind: "note"; label: string; explanation: string };
 export type BoardDetails = BoardDocument["nodes"][number]["content"];
-export type BoardStatus = "saved" | "saving" | "uncertain" | "refresh" | "conflict" | "rejected";
+export type BoardStatus =
+  | "saved"
+  | "saving"
+  | "uncertain"
+  | "refresh"
+  | "conflict"
+  | "rejected"
+  | "undoBlocked";
 
 // Only this projection enters the Nuxt payload. Owner citations and notes stay out of the scene.
 export function boardScene({
@@ -52,6 +59,21 @@ export function boardScene({
   };
 }
 export type BoardScene = ReturnType<typeof boardScene>;
+
+export function reconcileBoardView(view: BoardView, scene: BoardScene) {
+  const step = scene.steps.find((s) => s.id === view.focus?.stepId);
+  if (view.focus && !step) {
+    if (!view.focus.inspecting) view.selected = undefined;
+    view.focus = undefined;
+  }
+  if (
+    view.selected &&
+    ![...scene.nodes, ...scene.edges].some((item) => item.id === view.selected)
+  ) {
+    view.selected = step?.targetId;
+    if (view.focus) view.focus.inspecting = false;
+  }
+}
 
 // Look for a free footprint around the centre of the current view without moving existing cards.
 export function notePosition(

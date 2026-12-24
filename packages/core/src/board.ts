@@ -67,8 +67,10 @@ const edge = {
 };
 const step = { id: key, label: text(64), targetId: key };
 
+const stamp = revision.positive();
 const name = text(100);
 const rename = z.strictObject({ op: z.literal("renameBoard"), name });
+const undo = z.strictObject({ op: z.literal("undo"), targetRevision: stamp });
 export const BoardCreate = z.strictObject({ name, requestId });
 export const BoardGraphBatch = z.strictObject({
   requestId,
@@ -85,16 +87,43 @@ export const BoardGraphBatch = z.strictObject({
     .min(1)
     .max(32),
 });
-// A title is Board metadata. Do not mix it with edits to the versioned graph.
+// A rename or an undo always occupies its own revision.
 export const BoardBatch = BoardGraphBatch.extend({
-  ops: z.union([z.tuple([rename]), BoardGraphBatch.shape.ops]),
+  ops: z.union([z.tuple([rename]), z.tuple([undo]), BoardGraphBatch.shape.ops]),
 });
 export type BoardBatch = z.infer<typeof BoardBatch>;
 export function isBoardRename(ops: BoardBatch["ops"]): ops is [z.infer<typeof rename>] {
   return ops.length === 1 && ops[0]?.op === "renameBoard";
 }
 
-const stamp = revision.positive();
+export function isBoardUndo(ops: BoardBatch["ops"]): ops is [z.infer<typeof undo>] {
+  return ops.length === 1 && ops[0]?.op === "undo";
+}
+
+// One entry per accepted graph operation. Content, sources and prior documents stay out.
+export type BoardInverse = {
+  nodes: string[];
+  edges: string[];
+  steps: string[];
+  moves: { id: string; x: number; y: number; manual: boolean }[];
+};
+
+export type BoardChangeSummary = { revision: number } & (
+  | { kind: "legacy"; actor: null }
+  | { kind: "rename"; actor: "session" }
+  | { kind: "undo"; actor: "session"; targetRevision: number }
+  | {
+      kind: "graph";
+      actor: "session";
+      nodes: number;
+      edges: number;
+      steps: number;
+      moves: number;
+      firstId: string;
+      status: "available" | "undone" | "changed" | "dependent";
+    }
+);
+
 export const BoardDocument = z
   .strictObject({
     v: z.literal(1),
@@ -127,6 +156,9 @@ type ConflictCode =
   | "DUPLICATE_ID"
   | "MISSING_TARGET"
   | "REQUEST_REUSED"
+  | "UNDO_UNAVAILABLE"
+  | "ALREADY_UNDONE"
+  | "DEPENDENT"
   | "INVALID_GRAPH_OR_LIMIT";
 
 export class BoardConflict extends Error {
@@ -151,6 +183,7 @@ export function applyBoardBatch(
   const { baseRevision, ops } = batch;
   if (baseRevision > head) throw new BoardConflict("FUTURE_BASE", head);
   const created = head + 1;
+  const inverse: BoardInverse = { nodes: [], edges: [], steps: [], moves: [] };
   const { nodes, edges, focusSteps } = structuredClone(current);
   const ids = new Set([...nodes, ...edges, ...focusSteps].map((item) => item.id));
   function requireTarget<T extends { id: string; created: number }>(items: T[], id: string) {
@@ -166,6 +199,8 @@ export function applyBoardBatch(
       const n = requireTarget(nodes, id);
       if (n.position.changed > baseRevision)
         throw new BoardConflict("STALE", head, id + ".position");
+      const { x, y, manual } = n.position;
+      inverse.moves.push({ id, x, y, manual });
       n.position = { x: action.x, y: action.y, manual: true, changed: created };
       continue;
     }
@@ -174,6 +209,7 @@ export function applyBoardBatch(
     switch (action.op) {
       case "addNode": {
         const { x, y, kind, content } = action;
+        inverse.nodes.push(id);
         nodes.push({
           id,
           kind,
@@ -187,6 +223,7 @@ export function applyBoardBatch(
         const { from, to, kind, content } = action;
         requireTarget(nodes, from);
         requireTarget(nodes, to);
+        inverse.edges.push(id);
         edges.push({ id, from, to, kind, content, created });
         break;
       }
@@ -196,12 +233,71 @@ export function applyBoardBatch(
         const last = focusSteps.at(-1);
         if (last && last.created > baseRevision && last.created !== created)
           throw new BoardConflict("STALE", head, "focusSteps");
+        inverse.steps.push(id);
         focusSteps.push({ id, targetId, label, created });
         break;
       }
     }
   }
-  const result = BoardDocument.safeParse({ v: current.v, nodes, edges, focusSteps });
+  return { document: validated({ v: current.v, nodes, edges, focusSteps }, head), inverse };
+}
+
+function validated(document: BoardDocument, head: number) {
+  const result = BoardDocument.safeParse(document);
   if (!result.success) throw new BoardConflict("INVALID_GRAPH_OR_LIMIT", head);
   return result.data;
+}
+
+// Creation stamps identify immutable additions. A position is the only mutable field.
+// Even moving back to the same coordinates is a later edit and must be preserved.
+export function boardUndoConflict(current: BoardDocument, target: number, inverse: BoardInverse) {
+  const added = new Set([...inverse.nodes, ...inverse.edges, ...inverse.steps]);
+  for (const id of inverse.nodes) {
+    const node = current.nodes.find((n) => n.id === id);
+    if (node?.created !== target || node.position.changed !== target)
+      return { code: "STALE", field: id + ".position" } as const;
+  }
+  for (const { id } of inverse.moves) {
+    if (current.nodes.find((n) => n.id === id)?.position.changed !== target)
+      return { code: "STALE", field: id + ".position" } as const;
+  }
+  for (const id of inverse.edges)
+    if (current.edges.find((e) => e.id === id)?.created !== target)
+      return { code: "STALE", field: id } as const;
+  for (const id of inverse.steps)
+    if (current.focusSteps.find((s) => s.id === id)?.created !== target)
+      return { code: "STALE", field: id } as const;
+  for (const edge of current.edges)
+    if (!added.has(edge.id) && (added.has(edge.from) || added.has(edge.to)))
+      return { code: "DEPENDENT", field: edge.id } as const;
+  for (const step of current.focusSteps)
+    if (!added.has(step.id) && added.has(step.targetId))
+      return { code: "DEPENDENT", field: step.id } as const;
+}
+
+export function undoBoardChange(
+  current: BoardDocument,
+  head: number,
+  target: number,
+  inverse: BoardInverse,
+) {
+  const conflict = boardUndoConflict(current, target, inverse);
+  if (conflict) throw new BoardConflict(conflict.code, head, conflict.field);
+  const nodes = current.nodes
+    .filter((n) => !inverse.nodes.includes(n.id))
+    .map((node) => {
+      const move = inverse.moves.find((m) => m.id === node.id);
+      if (!move) return node;
+      const { x, y, manual } = move;
+      return { ...node, position: { x, y, manual, changed: head + 1 } };
+    });
+  return validated(
+    {
+      v: current.v,
+      nodes,
+      edges: current.edges.filter((e) => !inverse.edges.includes(e.id)),
+      focusSteps: current.focusSteps.filter((s) => !inverse.steps.includes(s.id)),
+    },
+    head,
+  );
 }

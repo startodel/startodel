@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { isUuid, type BoardBatch } from "@startodel/core";
+import { isUuid, type BoardBatch, type BoardChangeSummary } from "@startodel/core";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
   boardScene,
+  reconcileBoardView,
   type BoardDraft,
   type BoardDetails,
   type BoardView,
@@ -102,6 +103,33 @@ async function inspect() {
   } catch {
     if (token === inspection) detailsFailed.value = true;
   }
+}
+
+// An undo can remove a selected item or a step during a live refresh or a remount.
+watch(
+  scene,
+  (current) => {
+    if (current) reconcileBoardView(view.value, current);
+  },
+  { immediate: true },
+);
+
+const history = shallowRef<BoardChangeSummary[] | "failed">();
+let historyRequest = 0;
+async function loadHistory() {
+  const request = ++historyRequest;
+  history.value = undefined;
+  try {
+    const result = await $fetch(`${path}/changes`, { retry: 0, timeout: 15000 });
+    if (request === historyRequest)
+      history.value = result.revision === scene.value?.revision ? result.items : "failed";
+  } catch {
+    if (request === historyRequest) history.value = "failed";
+  }
+}
+function undo(targetRevision: number) {
+  if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
+  submit([{ op: "undo", targetRevision }], scene.value.revision);
 }
 
 const dragging = ref<number>();
@@ -238,7 +266,7 @@ function submit(ops: BoardBatch["ops"], base: number) {
 }
 
 // A lost POST reply must replay the original intent. A known receipt only needs another GET.
-let outcome: "saved" | "conflict" | "rejected" | undefined;
+let outcome: "saved" | "conflict" | "rejected" | "undoBlocked" | undefined;
 function retry() {
   if (!pending || saving) return;
   const batch = pending;
@@ -265,7 +293,12 @@ async function commit(batch: BoardBatch): Promise<boolean> {
         decide(false);
         return false;
       }
-      outcome = response._data?.code === "STALE" ? "conflict" : "rejected";
+      outcome =
+        batch.ops[0]?.op === "undo" && response.status === 409
+          ? "undoBlocked"
+          : response._data?.code === "STALE"
+            ? "conflict"
+            : "rejected";
     }
   }
   try {
@@ -304,6 +337,9 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     :user="user"
     :list="list"
     :status="status"
+    :history="history"
+    @history="loadHistory"
+    @undo="undo"
     :waiting="waiting"
     :before-switch="canLeave"
     :details="details"
