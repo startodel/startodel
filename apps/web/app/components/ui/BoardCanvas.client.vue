@@ -51,6 +51,12 @@ const emit = defineEmits<{
   move: [id: string, position: BoardPoint];
 }>();
 const store = shallowRef<VueFlowStore>();
+function ready(flow: VueFlowStore) {
+  // zoomOnDoubleClick filters mouse events only. D3 otherwise consumes
+  // a quick second tap at the same position after the picker was dismissed.
+  if (props.workspace) flow.d3Zoom.value?.tapDistance(0);
+  store.value = flow;
+}
 // Pointer previews live in world coordinates. They never enter the saved view or an edit draft.
 const preview = shallowRef<BoardResize>();
 const cards = computed(() => {
@@ -441,7 +447,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :zoom-on-double-click="false"
     :min-zoom="0.15"
     :max-zoom="3"
-    @pane-ready="store = $event"
+    @pane-ready="ready"
     @pointerdown.capture="beginPane"
     @pointercancel="panePressed = false"
     @viewport-change="panePressed = false"
