@@ -66,6 +66,7 @@ function sizeOf(id: string) {
   const measured = store.value?.findNode("item-" + id)?.dimensions;
   return { width: shape.width, height: measured?.height || shape.height };
 }
+defineExpose({ sizeOf });
 const nodes = computed(() =>
   cards.value.map((item) => ({
     id: "item-" + item.id,

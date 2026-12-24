@@ -1,4 +1,4 @@
-import type { BoardSize } from "@startodel/core";
+import { boardShortTitle, type BoardSize } from "@startodel/core";
 /** Display inputs only. A source stays with the caller, which owns the inspector. */
 export type BoardPoint = { x: number; y: number };
 export type BoardCameraRequest =
@@ -346,7 +346,7 @@ export function boardRoutes(
 // the full space already reserved by resolveBoardPlacement. Heights are minima:
 // the browser wraps the actual glyphs, including long unbroken words.
 export function boardCardSize({ label, explanation }: Pick<BoardContent, "label" | "explanation">) {
-  if (label.length > 16 || explanation.split(/\r?\n/, 1)[0]!.length > 26)
+  if (label.length > boardShortTitle || explanation.split(/\r?\n/, 1)[0]!.length > 26)
     return { width: 264, height: 156, expanded: true };
 }
 

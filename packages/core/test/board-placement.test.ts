@@ -125,3 +125,26 @@ test("a single large anchor at the world corner still has room for a neighbor", 
     y: -50000,
   });
 });
+
+test("placement reserves the final title in both directions and keeps an explicit height", () => {
+  const long = "Ж".repeat(26);
+  const current = {
+    ...board,
+    nodes: [0, 1, 2, 3].map((i) => ({
+      ...board.nodes[0]!,
+      id: "n" + i,
+      position: { x: 328 * i, y: 0, manual: false, changed: 1 },
+    })),
+  };
+  const ops = batch(node("next", "n3"), { op: "editNode", id: "n3", content: { label: long } });
+  expect(resolveBoardPlacement(current, 2, ops)[0]).toMatchObject({ x: 984, y: 320 });
+  Object.assign(current.nodes[3]!, { size: { width: 264, height: 410 }, sizeChanged: 2 });
+  expect(resolveBoardPlacement(current, 2, ops)[0]).toMatchObject({ x: 984, y: 474 });
+  // At the world limit the tempting row above the anchor is too short for the new card.
+  const [placed] = resolveBoardPlacement(
+    board,
+    2,
+    batch({ ...node("tall", "human"), content: { ...content, label: long } }),
+  );
+  expect(placed).not.toMatchObject({ x: 50_000, y: 49_780 });
+});

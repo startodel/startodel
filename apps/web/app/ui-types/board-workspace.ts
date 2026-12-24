@@ -1,4 +1,10 @@
-import type { BoardDocument, BoardOperation, BoardSnapshot } from "@startodel/core";
+import {
+  boardRowSpan,
+  type BoardDocument,
+  type BoardOperation,
+  type BoardSnapshot,
+  type BoardSize,
+} from "@startodel/core";
 import {
   boardCardSize,
   boardFootprint,
@@ -134,26 +140,36 @@ export function notePosition(
   centre: BoardPoint,
   edges: BoardScene["edges"] = [],
   draft?: { label: string; explanation: string },
+  measure?: (id: string) => BoardSize,
 ) {
   const { width, height } = (draft && boardCardSize(draft)) ?? boardFootprint;
   const shapes = boardShapes(nodes, edges);
+  const span = boardRowSpan(draft?.label ?? "");
+  // Read the current world boxes once, outside the placement search. The
+  // draft has no DOM yet, so reserve the same row as Agent placement.
+  const occupied = nodes.map(({ id, position, size, content }) => {
+    const box = size ?? measure?.(id);
+    return {
+      ...position,
+      width: box?.width ?? shapes.get(id)!.width,
+      span: box ? box.height + 16 : boardRowSpan(content.label),
+    };
+  });
   for (let ring = 0; ring <= 10; ring++) {
     for (let i = -ring; i <= ring; i++)
       for (let j = -ring; j <= ring; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
         const x = Math.round(centre.x - width / 2) + i * (width + 64);
-        const y = Math.round(centre.y - height / 2) + j * (height + 56);
+        const y = Math.round(centre.y - height / 2) + j * span;
         if (Math.abs(x) > 50000 || Math.abs(y) > 50000) continue;
         if (
-          nodes.every(({ id, position: p }) => {
-            const box = shapes.get(id)!;
-            return (
-              x + width + 16 <= p.x ||
-              p.x + box.width + 16 <= x ||
-              y + height + 16 <= p.y ||
-              p.y + box.height + 16 <= y
-            );
-          })
+          occupied.every(
+            (box) =>
+              x + width + 16 <= box.x ||
+              box.x + box.width + 16 <= x ||
+              y + span <= box.y ||
+              box.y + box.span <= y,
+          )
         )
           return { x, y };
       }

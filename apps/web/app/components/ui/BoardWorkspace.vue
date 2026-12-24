@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { BoardChangeSummary } from "@startodel/core";
+import type { BoardChangeSummary, BoardSize } from "@startodel/core";
 import type { NavUser } from "../../ui-types/nav";
 import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
-import { boardShapes, type BoardPoint, type BoardCameraRequest } from "../../ui-types/board-scene";
+import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
 import {
   notePosition,
   type BoardDetails,
@@ -50,6 +50,7 @@ const draft = defineModel<BoardDraft>("draft");
 const view = defineModel<BoardView>("view", { required: true });
 const workspace = useTemplateRef("workspace");
 const stage = useTemplateRef("stage");
+const canvas = useTemplateRef<{ sizeOf(id: string): BoardSize }>("canvas");
 const title = useTemplateRef("title");
 const label = useTemplateRef("label");
 const rename = useTemplateRef("rename");
@@ -348,6 +349,7 @@ function save() {
     },
     props.scene.edges,
     draft.value,
+    canvas.value?.sizeOf,
   );
   noRoom.value = !position;
   if (position) emit("save", position);
@@ -415,13 +417,8 @@ function resizeKey(event: KeyboardEvent) {
   event.preventDefault();
   event.stopPropagation();
   const { id, position } = item;
-  const shape = boardShapes(props.scene.nodes, props.scene.edges).get(id)!;
-  const size = item.size ?? {
-    width: shape.width,
-    height:
-      stage.value?.querySelector<HTMLElement>(".s-board-node.is-selected")?.offsetHeight ||
-      shape.height,
-  };
+  const size = canvas.value?.sizeOf(id);
+  if (!size) return;
   const result = resizeCard({ id, position, size }, "se", { x, y });
   if (result.size.width !== size.width || result.size.height !== size.height)
     emit("resize", result);
@@ -675,6 +672,7 @@ onBeforeUnmount(() => {
     </div>
     <section ref="stage" class="s-work__stage">
       <UiBoardCanvas
+        ref="canvas"
         workspace
         :label="scene.name"
         :nodes="scene.nodes"

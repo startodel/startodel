@@ -202,4 +202,68 @@ export async function checkBoardResize(
   await card(peer).click();
   expect(await peer.locator(".s-board-resize").count()).toBe(0);
   expect((await box(peer)).width).toBe(size.width);
+
+  // The fourth automatic card is taller than the old row pitch. Place a
+  // linked card beneath it, then grab the lower edge at the measured height.
+  const tallLabel = "Ж".repeat(26);
+  const { id: tallBoard } = await post("/api/boards", {
+    name: "Tall cards",
+    requestId: randomUUID(),
+  });
+  const tallPath = "/api/boards/" + tallBoard + "/changes";
+  await post(
+    tallPath,
+    batch(
+      0,
+      ...[0, 1, 2, 3].map((i) => ({
+        ...node,
+        id: "n" + i,
+        x: 328 * i,
+        kind: i === 3 ? "outcome" : "step",
+        content: { ...content, label: i === 3 ? tallLabel : "Step " + i },
+      })),
+    ),
+  );
+  const added = await rpc(b, {
+    boardId: tallBoard,
+    ...batch(
+      1,
+      { op: "addNode", id: "next", kind: "decision", near: "n3", content },
+      { op: "addEdge", id: "down", from: "n3", to: "next", kind: "sequence", content },
+    ),
+  });
+  expect((await added.json()).result.structuredContent.revision).toBe(2);
+  await page.goto(a + "/boards/" + tallBoard);
+  const tall = page.locator(".s-board-node.is-outcome");
+  const next = page.locator(".s-board-node.is-decision");
+  await next.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const height = await tall.evaluate((el) => (el as HTMLElement).offsetHeight);
+  expect(height).toBeGreaterThan(156);
+  const checkPorts = async () => {
+    const first = (await tall.boundingBox())!;
+    const last = (await next.boundingBox())!;
+    expect(last.y - first.y - first.height).toBeGreaterThan(16);
+    const ports = await line.evaluate((el) => {
+      const path = el as SVGPathElement;
+      const transform = path.getScreenCTM()!;
+      return [0, path.getTotalLength()].map(
+        (distance) => path.getPointAtLength(distance).matrixTransform(transform).y,
+      );
+    });
+    expect(ports[0]).toBeCloseTo(first.y + first.height, 0);
+    expect(ports[1]).toBeCloseTo(last.y, 0);
+  };
+  await checkPorts();
+  await tall.click();
+  await handle("s").waitFor();
+  await begin("s", 0, 24);
+  const stretched = page.waitForResponse(a + tallPath);
+  await page.mouse.up();
+  expect((await stretched).request().postDataJSON().ops).toEqual([
+    { op: "resizeNode", id: "n3", width: 264, height: height + 24 },
+  ]);
+  await saved();
+  await checkPorts();
+  expect(await tall.locator("strong").textContent()).toBe(tallLabel);
 }
