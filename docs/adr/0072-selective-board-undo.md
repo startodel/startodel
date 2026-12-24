@@ -30,4 +30,6 @@ An undo appends an immutable receipt with a unique, Owner-scoped reference to th
 
 ## Consequences
 
-Apply the additive migration first. Replace old writers before enabling undo, since they cannot check retired IDs or detect removed steps. Existing creation, rename and graph requests still replay. There is no redo or history truncation. New writes grow the receipt log and removals grow the indexed set of retired IDs. Both follow Board deletion.
+Apply migrations 0064 and 0065 before serving undo. During a rolling update or rollback, the previous writer still locks the Board and inserts a receipt in the same transaction. It omits `actor`, so a trigger checks those inserts for retired IDs and focus appends based on an outdated revision. The previous writer already checks the last surviving step and position stamps. The trigger covers removals that are invisible in the current document. A conflict aborts the entire write before notification. Compatible writers check these conditions in the application and return a specific conflict.
+
+Existing creation, rename and graph requests still replay without inserting another receipt. Valid writes from the previous image remain possible and have the same limits as historical receipts. There is no redo or history truncation. New writes grow the receipt log and removals grow the indexed set of retired IDs. Both follow Board deletion.

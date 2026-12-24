@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { applyBoardBatch, type BoardDocument, BoardGraphBatch } from "@startodel/core";
 import { createDatabase, forUser } from "@startodel/db";
 import { users } from "@startodel/db/schema";
+import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -262,6 +264,57 @@ describe.skipIf(!url)("private Board storage", () => {
     expect(await boards.history(id)).toEqual(history);
     const second = await create();
     expect(await apply(second.id, 0, add("b"), add("link"), add("show"))).toEqual({ revision: 1 });
+  });
+
+  test("a previous writer cannot append stale steps or reuse retired IDs after undo", async () => {
+    // Reproduce the previous writer's transaction with its original column lists.
+    // It sees the current document but knows nothing about removals.
+    const legacyWrite = (id: string, input: ReturnType<typeof batch>) =>
+      db.transaction(async (tx) => {
+        const change = BoardGraphBatch.parse(input);
+        const head = await tx.execute<{ revision: number; document: BoardDocument }>(sql`
+          select revision, document from boards where user_id=${owner} and id=${id} for update`);
+        const { revision, document } = head.rows[0]!;
+        const next = applyBoardBatch(document, revision, change);
+        await tx.execute(sql`
+          update boards set revision=${revision + 1}, document=${JSON.stringify(next.document)}
+          where user_id=${owner} and id=${id}`);
+        await tx.execute(sql`
+          insert into board_changes(user_id,board_id,revision,base_revision,request_id,ops)
+          values (${owner},${id},${revision + 1},${change.baseRevision},${change.requestId},${JSON.stringify(change.ops)})`);
+      });
+
+    const { id } = await create();
+    await apply(id, 0, add("a"));
+    const branch = batch(1, add("b"), edge, step("show", "link"));
+    await boards.apply(id, branch, "session");
+    await apply(id, 2, undo(2));
+    const head = await boards.read(id);
+    const history = await boards.history(id);
+    const stale = batch(2, drag("a", 42), step("later", "a"));
+    await expect(legacyWrite(id, stale)).rejects.toMatchObject({ cause: { code: "23514" } });
+    expect(await boards.read(id)).toEqual(head);
+    expect(await boards.history(id)).toEqual(history);
+
+    const fresh = batch(3, step("fresh", "a"));
+    await legacyWrite(id, fresh);
+    const after = await boards.read(id);
+    const log = await boards.history(id);
+    expect(log?.items[0]).toEqual({ kind: "legacy", actor: null, revision: 4 });
+    for (const key of ["b", "link", "show"]) {
+      const reuse = batch(4, add("safe"), add(key));
+      await expect(legacyWrite(id, reuse)).rejects.toMatchObject({ cause: { code: "23514" } });
+      await expect(boards.apply(id, reuse, "session")).rejects.toThrow("DUPLICATE_ID");
+    }
+    expect(await boards.read(id)).toEqual(after);
+    expect(await boards.history(id)).toEqual(log);
+    expect(await boards.apply(id, fresh, "session")).toEqual({ revision: 4 });
+    expect(await boards.apply(id, branch, "session")).toEqual({ revision: 2 });
+    expect(await apply(id, 4, add("safe"))).toEqual({ revision: 5 });
+
+    const other = await create();
+    await legacyWrite(other.id, batch(0, add("b"), step("show", "b")));
+    expect((await boards.read(other.id))?.revision).toBe(1);
   });
 
   test("a mixed inverse keeps only IDs and prior coordinates, restores a manual move and fences stale writers", async () => {

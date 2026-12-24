@@ -119,3 +119,5 @@ docker run --rm -e DATABASE_URL startodel:local node migrate.mjs
 ```
 
 You can then start the application with `RUN_MIGRATIONS=false`. This flag skips the automatic step only. Take a database backup before upgrading. To roll back the application, redeploy the previous image or rebuild its commit. Applied migrations persist. If that version requires the old schema, stop all application replicas, restore the matching backup and start the previous version. Restoring a backup discards writes made after that backup.
+
+For [Board undo](adr/0072-selective-board-undo.md), apply both 0064 and 0065 before serving the new image. Keep both migrations when rolling back to the preceding Board revision events image. During overlap or rollback, PostgreSQL rejects attempts by that image to reuse a retired ID or append a focus step from a stale base. The previous image reports HTTP 500 for these conflicts and the transaction rolls back. Reload the Board and submit the edit against the current revision with fresh IDs. The new image reports HTTP 409. Edits committed by the previous image remain in history without an undo action.
