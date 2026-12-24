@@ -1,4 +1,5 @@
 import {
+  boardCoordinateLimit,
   boardRowSpan,
   type BoardDocument,
   type BoardOperation,
@@ -186,7 +187,7 @@ export function cardPosition(
       ] as const) {
         const x = Math.round(centre.x - width / 2) + dx * (width + 64);
         const y = Math.round(centre.y - height / 2) + dy * span;
-        if (Math.abs(x) > 50000 || Math.abs(y) > 50000) continue;
+        if (Math.abs(x) > boardCoordinateLimit || Math.abs(y) > boardCoordinateLimit) continue;
         if (
           occupied.every(
             (box) =>
@@ -200,6 +201,45 @@ export function cardPosition(
       }
   }
   return undefined;
+}
+
+// Each axis of the nearest free position either stays put or abuts a padded
+// card boundary. Search those intersections only, in unscaled world units.
+export function freeCardPosition(
+  preferred: BoardPoint,
+  { width, height }: BoardSize,
+  occupied: readonly (BoardPoint & BoardSize)[],
+): BoardPoint | undefined {
+  const gap = 16;
+  const xs = new Set([preferred.x]);
+  const ys = new Set([preferred.y]);
+  for (const box of occupied) {
+    xs.add(Math.ceil(box.x + box.width + gap)).add(Math.floor(box.x - width - gap));
+    ys.add(Math.ceil(box.y + box.height + gap)).add(Math.floor(box.y - height - gap));
+  }
+  let best: BoardPoint | undefined;
+  let distance = Infinity;
+  for (const x of xs) {
+    for (const y of ys) {
+      const d = (x - preferred.x) ** 2 + (y - preferred.y) ** 2;
+      if (d >= distance || Math.abs(x) > boardCoordinateLimit || Math.abs(y) > boardCoordinateLimit)
+        continue;
+      if (
+        occupied.some(
+          (box) =>
+            x < box.x + box.width + gap &&
+            box.x < x + width + gap &&
+            y < box.y + box.height + gap &&
+            box.y < y + height + gap,
+        )
+      )
+        continue;
+      if (!d) return preferred;
+      best = { x, y };
+      distance = d;
+    }
+  }
+  return best;
 }
 
 // Build drafts from the display projection. Never copy a citation, note or position into a patch.

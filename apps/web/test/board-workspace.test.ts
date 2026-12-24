@@ -7,6 +7,7 @@ import {
   elementDraft,
   elementOperation,
   cardPosition,
+  freeCardPosition,
   reconcileBoardView,
   type BoardView,
 } from "../app/ui-types/board-workspace";
@@ -66,6 +67,20 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
   expect(cardPosition([], centre)).toEqual({ x: -30, y: -10 });
   expect(cardPosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
   expect(cardPosition([], { x: 100000, y: 100000 })).toBeUndefined();
+});
+
+test("new cards keep free coordinates or move the shortest distance around measured boxes", () => {
+  const point = { x: 508, y: 322 };
+  const size = { width: 264, height: 156 };
+  const row = [328, 656].map((x) => ({ x, y: 220, ...size }));
+  expect(freeCardPosition(point, size, [])).toEqual(point);
+  expect(freeCardPosition(point, size, row)).toEqual({ x: 508, y: 392 });
+  // A wrapped title grows below the nominal height of the left neighbour.
+  row[0]!.height = 190;
+  expect(freeCardPosition(point, size, row)).toEqual({ x: 508, y: 426 });
+  const lower = [{ x: 508, y: 500, ...size }];
+  expect(freeCardPosition(point, size, lower)).toEqual(point);
+  expect(freeCardPosition(point, { ...size, height: 200 }, lower)).toEqual({ x: 508, y: 284 });
 });
 
 test("card drafts reserve the chosen footprint and only persist typed, complete content", () => {

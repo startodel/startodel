@@ -6,5 +6,8 @@ import { found, rowId } from "../../../utils/input";
 export default defineHandler(async (event) => {
   const { boards } = await userData(event);
   const id = rowId(event);
-  return boardWrite(event, async (input) => found(await boards.apply(id, input, "session")));
+  const requireCurrentRevision = event.req.headers.get("x-startodel-board-placement") === "auto";
+  return boardWrite(event, async (input) =>
+    found(await boards.apply(id, input, "session", { requireCurrentRevision })),
+  );
 });

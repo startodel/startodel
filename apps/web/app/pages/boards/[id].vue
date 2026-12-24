@@ -35,6 +35,7 @@ const {
 // error renderer replaces the private no-store header on an unhandled 404.
 const missing = computed(() => !isUuid(id) || error.value?.statusCode === 404);
 if (import.meta.server && missing.value) setResponseStatus(useRequestEvent()!, 404);
+const workspace = useTemplateRef<{ newCardPosition(): BoardPoint | undefined }>("workspace");
 const draft = ref<BoardDraft>();
 const status = ref<BoardStatus>("saved");
 const waiting = ref(false);
@@ -242,7 +243,7 @@ function edit(next: BoardDraft) {
   original = next.kind === "rename" ? next.name : JSON.stringify(next);
 }
 function cancel(leave = false) {
-  if (pending) return;
+  if (pending || saving) return;
   draft.value = undefined;
   status.value = "saved";
   decide(leave);
@@ -262,7 +263,7 @@ function remove() {
 }
 function save() {
   const d = draft.value;
-  if (!d || pending) return;
+  if (!d || pending || saving) return;
   if (d.kind === "rename") {
     if (!d.name.trim()) return;
     if (d.name.trim() === original) return cancel(true);
@@ -270,6 +271,7 @@ function save() {
   } else {
     if (status.value === "conflict") return;
     if (!dirty()) return cancel(true);
+    if (d.kind === "node" && !d.id) return retry();
     submit([elementOperation(d)], baseRevision);
   }
 }
@@ -311,19 +313,39 @@ function submit(ops: BoardBatch["ops"], base: number) {
 // A lost POST reply must replay the original intent. A known receipt only needs another GET.
 let outcome: "saved" | "conflict" | "resizeConflict" | "rejected" | "undoBlocked" | undefined;
 function retry() {
-  if (!pending || saving) return;
+  if (saving) return;
   const batch = pending;
   status.value = "saving";
   saving = commit(batch).finally(() => {
     saving = undefined;
   });
 }
-async function commit(batch: BoardBatch): Promise<boolean> {
+async function commit(batch: BoardBatch | undefined, canReposition = true): Promise<boolean> {
+  // No pending receipt means a new automatic placement. Lock the editor and
+  // let the latest scene render before measuring, including after a stale POST.
+  if (!batch) {
+    await nextTick();
+    const d = draft.value;
+    const position = workspace.value?.newCardPosition();
+    if (!scene.value || d?.kind !== "node" || d.id || !position) {
+      status.value = "rejected";
+      decide(false);
+      return false;
+    }
+    batch = {
+      requestId: crypto.randomUUID(),
+      baseRevision: scene.value.revision,
+      ops: [elementOperation({ ...d, position })],
+    };
+    pending = batch;
+  }
+  const first = batch.ops[0]!;
   if (!outcome) {
     try {
       await $fetch(`/api/boards/${id}/changes`, {
         method: "POST",
         body: batch,
+        headers: first.op === "addNode" ? { "x-startodel-board-placement": "auto" } : undefined,
         retry: 0,
         timeout: 15000,
       });
@@ -352,10 +374,26 @@ async function commit(batch: BoardBatch): Promise<boolean> {
   }
   try {
     const current = install(await $fetch(`${path}/scene`, { retry: 0, timeout: 15000 }));
-    const first = batch.ops[0]!;
+    if (outcome === "conflict" && first.op === "addNode") {
+      // Only a definite rejection can use a new request ID. Bound retries if
+      // writers keep racing, leaving the original text ready for manual save.
+      if (canReposition) {
+        outcome = undefined;
+        pending = undefined;
+        return commit(undefined, false);
+      }
+      outcome = "rejected";
+    }
     if (outcome === "saved") {
+      // Don't pan the user away from their view to inspect a displaced card.
+      if (
+        first.op === "addNode" &&
+        draft.value?.kind === "node" &&
+        first.x === draft.value.position.x &&
+        first.y === draft.value.position.y
+      )
+        view.value.selected = first.id;
       draft.value = undefined;
-      if (first.op === "addNode") view.value.selected = first.id;
     } else if (draft.value?.kind === "rename") {
       baseRevision = current.revision;
       original = current.name;
@@ -380,6 +418,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
   </main>
   <UiBoardWorkspace
     v-else-if="scene && user"
+    ref="workspace"
     v-model:draft="draft"
     v-model:view="view"
     :scene="scene"

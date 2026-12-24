@@ -2,9 +2,10 @@
 import type { BoardChangeSummary, BoardSize } from "@startodel/core";
 import type { NavUser } from "../../ui-types/nav";
 import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
-import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
+import { boardShapes, type BoardPoint, type BoardCameraRequest } from "../../ui-types/board-scene";
 import {
   cardPosition,
+  freeCardPosition,
   draftNode,
   elementDraft,
   type BoardCardDraft,
@@ -373,6 +374,46 @@ function createCard(role: BoardCardDraft["role"]) {
   noRoom.value = !position;
   if (position) emit("edit", { kind: "node", role, label: "", explanation: "", position });
 }
+// The editor has its own fixed size. Lay out the finished card once at save
+// time so wrapped titles and native silhouettes use their actual footprint.
+const measure = useTemplateRef("measure");
+const preview = computed(() => {
+  const d = card.value;
+  if (props.status !== "saving" || !d || d.id) return;
+  const item = draftNode(d);
+  item.content.label = d.label.trim();
+  item.content.explanation = d.explanation.trim();
+  return { item, shape: boardShapes([item], []).get(item.id)! };
+});
+function newCardPosition() {
+  const target = measure.value;
+  const root = stage.value;
+  const next = preview.value;
+  if (!root || !target?.offsetHeight || !next) return;
+  // offset dimensions are world units, independent of camera zoom. Read the
+  // current DOM directly, before Vue Flow's next ResizeObserver callback.
+  const cards = new Map(
+    Array.from(
+      root.querySelectorAll<HTMLElement>("[data-card-id]"),
+      (el) => [el.dataset.cardId, el] as const,
+    ),
+  );
+  const shapes = boardShapes(props.scene.nodes, props.scene.edges);
+  const occupied = [];
+  for (const { id, position } of props.scene.nodes) {
+    const el = cards.get(id);
+    if (!el?.offsetHeight) return;
+    // A phone can narrow a heading inside its full-width routing box.
+    const width = Math.max(el.offsetWidth, shapes.get(id)!.width);
+    occupied.push({ ...position, width, height: el.offsetHeight });
+  }
+  return freeCardPosition(
+    next.item.position,
+    { width: next.shape.width, height: target.offsetHeight },
+    occupied,
+  );
+}
+defineExpose({ newCardPosition });
 function save() {
   if (valid.value && !locked.value) emit("save");
 }
@@ -741,6 +782,16 @@ onBeforeUnmount(() => {
         </template>
       </UiBoardCanvas>
       <div
+        v-if="preview"
+        ref="measure"
+        class="s-work__measure"
+        inert
+        aria-hidden="true"
+        :style="{ width: preview.shape.width + 'px' }"
+      >
+        <UiBoardNode :item="preview.item" :shape="preview.shape" />
+      </div>
+      <div
         v-if="draft && (draft.kind === 'edge' || draft.kind === 'step')"
         ref="compose"
         class="s-work__paper s-work__compose"
@@ -1088,6 +1139,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: var(--s-surface);
 }
+.s-work__measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .s-work__stage {
   position: absolute;
   inset: 0;
@@ -1129,6 +1186,11 @@ onBeforeUnmount(() => {
 .s-work__bar > * {
   pointer-events: auto;
   flex: none;
+}
+/* Keep the title legible when an incoming card lands beneath the header. */
+.s-work__bar > :is(.s-work__brand, .s-work__links, .s-work__title) {
+  background: var(--s-surface);
+  box-shadow: 0 0 0 var(--s-2) var(--s-surface);
 }
 .s-work__brand {
   display: flex;

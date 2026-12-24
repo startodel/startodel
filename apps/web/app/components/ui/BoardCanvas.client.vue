@@ -427,6 +427,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       <Handle type="target" :position="Position.Left" />
       <UiBoardNode
         :item="data"
+        :data-card-id="data.id"
         :shape="shapes?.get(data.id)"
         :quiet="workspace && (stepping || path.size > 0) && !activeNodes.has(data.id)"
         :active="activeNodes.has(data.id)"
