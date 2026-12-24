@@ -137,16 +137,25 @@ export async function checkBoardResize(
   expect(await camera(page)).toBe(view);
   const copy = card(page).locator("strong, .s-board-node__sub");
   expect(await copy.allTextContents()).toEqual([edited.label, edited.explanation]);
-  expect(
-    await copy.evaluateAll((lines) =>
-      lines.every(
-        (el) =>
-          el.clientHeight > 0 &&
-          el.scrollHeight <= el.clientHeight + 1 &&
-          el.scrollWidth <= el.clientWidth + 1,
-      ),
-    ),
-  ).toBe(true);
+  // Chromium includes glyph overhang in scrollHeight. Compare with the
+  // same text wrapped at the same width, with no clamp or flex shrink.
+  await page.evaluate(() => document.fonts.ready);
+  const clipped = await copy.evaluateAll((lines) =>
+    lines.flatMap((el) => {
+      const natural = el.cloneNode(true) as HTMLElement;
+      natural.style.cssText =
+        "position:absolute;visibility:hidden;display:block;width:" + el.clientWidth + "px";
+      el.after(natural);
+      const height = natural.clientHeight;
+      natural.remove();
+      return el.clientHeight > 0 &&
+        height === el.clientHeight &&
+        el.scrollWidth <= el.clientWidth + 1
+        ? []
+        : [{ text: el.textContent, height, rendered: el.clientHeight }];
+    }),
+  );
+  expect(clipped).toEqual([]);
   await card(page).click();
   await begin("e", 30, 0);
   await post(
