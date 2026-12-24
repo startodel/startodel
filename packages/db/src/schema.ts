@@ -1662,7 +1662,16 @@ export const boardChanges = pgTable(
     check("board_changes_actor", sql`${t.actor} in ('session', 'mcp')`),
     check(
       "board_changes_agent",
-      sql`(${t.actor} is not distinct from 'mcp') = (${t.agent} is not null) and (${t.agent} is null or (num_nonnulls(${t.inverse}, ${t.editInverse}) = 1 and ${t.undoOf} is null))`,
+      sql`(${t.actor} is not distinct from 'mcp') = (${t.agent} is not null)
+        and (${t.agent} is null or (
+          ${t.undoOf} is null and
+          case when ${t.ops} @> '[{"op":"renameBoard"}]'::jsonb then
+            num_nonnulls(${t.inverse}, ${t.editInverse}) = 0
+            and ${t.ops} = jsonb_build_array(jsonb_build_object('op', 'renameBoard', 'name', ${t.ops}->0->>'name'))
+            and (char_length(btrim(${t.ops}->0->>'name')) between 1 and 100) is true
+            and (jsonb_typeof(${t.agent}->'binding') = 'string') is true
+          else num_nonnulls(${t.inverse}, ${t.editInverse}) = 1 end
+        ))`,
     ),
     check(
       "board_changes_edit_inverse",

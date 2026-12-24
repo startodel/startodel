@@ -1,3 +1,4 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { cookie as readCookie, cookieHeader } from "./cookies";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
@@ -257,7 +258,7 @@ export function oauthHttpTests(
         url: publicOrigin + "/boards/" + boardId,
       });
       const manual = await owner.boards.create({
-        name: "Existing",
+        name: "Intro to C++",
         requestId: crypto.randomUUID(),
       });
       expect(
@@ -267,7 +268,7 @@ export function oauthHttpTests(
         await get("/api/boards", {
           method: "POST",
           headers: { cookie: a, origin: publicOrigin, "content-type": "application/json" },
-          body: JSON.stringify({ name: "Other", requestId: crypto.randomUUID() }),
+          body: JSON.stringify({ name: "C++ private", requestId: crypto.randomUUID() }),
         })
       ).json();
       expect(foreign.id).toEqual(expect.any(String));
@@ -289,9 +290,42 @@ export function oauthHttpTests(
       expect(
         await boardTool(first.access_token, "apply_board_ops", { boardId: foreign.id, ...append }),
       ).toEqual({ error: "Not found" });
+      const rename = {
+        boardId: manual.id,
+        title: "Why C++?",
+        baseRevision: 1,
+        requestId: crypto.randomUUID(),
+      };
       expect(
-        await boardTool(first.access_token, "apply_board_ops", { boardId: manual.id, ...append }),
-      ).toMatchObject({ revision: 1, replayed: false });
+        await boardTool(first.access_token, "rename_board", { ...rename, boardId: foreign.id }),
+      ).toEqual({ error: "Not found" });
+      const sdk = new Client({ name: "Study Desk", version: "4.1" });
+      try {
+        await sdk.connect(
+          new StreamableHTTPClientTransport(new URL("/mcp", env().origin), {
+            requestInit: { headers: headers(first.access_token) },
+          }),
+        );
+        const invoke = async (name: string, args: Record<string, unknown>) =>
+          (await sdk.callTool({ name, arguments: args })).structuredContent;
+        expect(await invoke("list_boards", { query: "C++" })).toEqual({
+          items: [{ boardId: manual.id, title: manual.name, revision: 0 }],
+          nextCursor: null,
+        });
+        expect(await invoke("apply_board_ops", { boardId: manual.id, ...append })).toEqual({
+          boardId: manual.id,
+          revision: 1,
+          replayed: false,
+        });
+        expect(await invoke("rename_board", rename)).toEqual({
+          boardId: manual.id,
+          title: rename.title,
+          revision: 2,
+          replayed: false,
+        });
+      } finally {
+        await sdk.close();
+      }
       expect(
         await boardTool(first.access_token, "apply_board_ops", { boardId, ...append }),
       ).toMatchObject({
@@ -306,6 +340,19 @@ export function oauthHttpTests(
       const final = await tokens({ ...refresh, refresh_token: retried.refresh_token! });
       expect((await call(final.access_token)).status).toBe(200);
       expect(await boardTool(final.access_token, "create_board", creation)).toEqual(created);
+      expect(await boardTool(final.access_token, "rename_board", rename)).toEqual({
+        boardId: manual.id,
+        title: rename.title,
+        revision: 2,
+        replayed: true,
+      });
+      expect(
+        await boardTool(final.access_token, "get_board", { boardId: manual.id }),
+      ).toMatchObject({
+        name: rename.title,
+        revision: 2,
+        document: { nodes: [{ id: "one" }] },
+      });
       expect(await boardTool(final.access_token, "get_board", { boardId })).toMatchObject({
         boardId,
         revision: 1,
@@ -341,6 +388,8 @@ export function oauthHttpTests(
       expect((await call(first.access_token)).status).toBe(401);
       for (const [name, args] of [
         ["create_board", creation],
+        ["list_boards", { query: "C++" }],
+        ["rename_board", rename],
         ["get_board", { boardId }],
         ["apply_board_ops", { boardId, ...append }],
       ] as const)

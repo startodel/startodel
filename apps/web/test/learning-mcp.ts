@@ -7751,6 +7751,7 @@ export function learningMcpTests(
         "get_track_verification",
         "get_translation_status",
         "list_audit_runs",
+        "list_boards",
         "list_due_reviews",
         "list_exercise_attempts",
         "list_flags",

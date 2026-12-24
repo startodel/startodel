@@ -128,6 +128,15 @@ For [Board undo](adr/0072-selective-board-undo.md), apply both 0064 and 0065 bef
 
 Once a resize has committed, **keep a resize-aware image on every replica**, including during rollback. Undo leaves a size revision and immutable receipts. Old writers also cannot check the size revision before deleting a card. Roll forward with a compatible fix or revert only the UI while retaining the document, receipt and snapshot support. Never strip dimensions or rewrite an issued version.
 
+### Rolling out Board title changes
+
+Migration 0071 changes only the Agent receipt check. The previous check rejects Agent renames. The previous history reader throws on their inverse-free receipts, including after another title change.
+
+1. At every ingress, including internal callers, return 503 for all `/mcp` requests. Drain in-flight calls. Verify an unauthenticated POST returns 503 before authentication. If any caller can bypass the block, use maintenance mode.
+2. Apply 0071 once and keep MCP blocked until **every** replica serving Boards and history runs the compatible image. During overlap, old graph and Session writes still work. On a disposable upgraded database, use an existing credential to find a Board, add a card and rename it. Verify the Owner’s `GET /api/boards/<uuid>/changes` returns an Agent rename without undo, the graph change can still be undone and the same credential replays the rename across replicas. Then restore MCP traffic.
+3. To roll back before any Agent rename, block and drain MCP again. Verify `SELECT NOT EXISTS (SELECT 1 FROM board_changes WHERE actor = 'mcp' AND inverse IS NULL AND edit_inverse IS NULL)` returns true. Retain 0071. After replacing all replicas, verify the prior catalog omits both new Tools before reopening MCP.
+4. After a rename or if uncertain, roll forward or disable the new Tools while retaining compatible history readers. Never route history to the old image. For an emergency mixed rollback, block and drain `/mcp` and all reads of `/api/boards/<uuid>/changes` (including HEAD) at every ingress before introducing an old replica. Probe both routes for 503 and keep them blocked until all readers are compatible. Use maintenance mode if isolation cannot be guaranteed. Keep the migration and every receipt intact. Also follow the older restrictions below if rolling back further.
+
 ### Rolling back Board Tools
 
 Apply migration 0069 before starting the [Board Tools](adr/0077-board-learning-tools.md) image. It extends creation and graph receipts. Existing MCP Tokens and Connections acquire these Tools as soon as they reach a new replica. Block `/mcp` and drain requests throughout the switch until all replicas support actor-aware replay.
