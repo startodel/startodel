@@ -82,7 +82,7 @@ export function boardHttpTests(
     expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
 
-    for (const suffix of ["/revision", "/events"]) {
+    for (const suffix of ["/revision", "/events", "/changes"]) {
       for (const headers of [undefined, { authorization }])
         expect((await fetch(origin + path + suffix, { headers })).status).toBe(401);
       for (const url of [path, root + "/" + randomUUID()])
@@ -94,6 +94,62 @@ export function boardHttpTests(
       ).toBe(400);
     }
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
+  });
+
+  test("Board history is private and reports exact counts and availability without content", async () => {
+    const { cookie, origin, post, input } = await session();
+    const visitor = await signIn("board-visitor");
+    const { id } = await (await post(root, input)).json();
+    const path = root + "/" + id;
+    const changes = path + "/changes";
+    const history = async () => {
+      const result = await fetch(origin + changes, { headers: { cookie } });
+      expect(result.headers.get("cache-control")).toContain("private, no-store");
+      return result.json();
+    };
+    const undo = batch(2, [{ op: "undo", targetRevision: 2 }]);
+    expect(await history()).toEqual({ revision: 0, items: [] });
+    for (const url of [changes, root + "/" + randomUUID() + "/changes"]) {
+      expect((await fetch(origin + url, { headers: { cookie: visitor } })).status).toBe(404);
+      expect((await post(url, undo, { cookie: visitor })).status).toBe(404);
+    }
+    expect((await post(changes, { ...undo, actor: "session" })).status).toBe(400);
+    expect((await post(changes, batch(0, [node("goal", 0)]))).status).toBe(200);
+    const branch = batch(1, [
+      node("part", 200),
+      edge("goal", "part"),
+      { op: "addFocusStep", id: "step", targetId: "goal-part", label: "Part" },
+    ]);
+    expect((await post(changes, branch)).status).toBe(200);
+    const base = { kind: "graph", actor: "session", status: "available", moves: 0, nodes: 1 };
+    const first = { ...base, revision: 1, firstId: "goal", edges: 0, steps: 0 };
+    const second = { ...base, revision: 2, firstId: "part", edges: 1, steps: 1 };
+    expect(await history()).toEqual({
+      revision: 2,
+      items: [second, { ...first, status: "dependent" }],
+    });
+    const blocked = await post(changes, batch(2, [{ op: "undo", targetRevision: 1 }]));
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({
+      code: "DEPENDENT",
+      field: "goal-part",
+      currentRevision: 2,
+    });
+    for (let i = 0; i < 2; i++)
+      expect(await (await post(changes, undo)).json()).toEqual({ revision: 3 });
+    expect(await history()).toEqual({
+      revision: 3,
+      items: [
+        { revision: 3, actor: "session", kind: "undo", targetRevision: 2 },
+        { ...second, status: "undone" },
+        first,
+      ],
+    });
+    expect(await (await post(changes, { ...undo, requestId: randomUUID() })).json()).toEqual({
+      code: "ALREADY_UNDONE",
+      currentRevision: 3,
+    });
+    expect((await post(changes, batch(3, [node("part", 200)]))).status).toBe(409);
   });
 
   test("Board streams resume at the committed head with revision numbers only", async () => {

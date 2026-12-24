@@ -3,6 +3,7 @@ import type {
   AnswerSource,
   BoardDocument,
   BoardBatch,
+  BoardInverse,
   AuditRubric,
   LessonRubric,
   BlockAudit,
@@ -1543,6 +1544,7 @@ export const boards = pgTable(
     requestId: uuid("request_id").notNull(),
     name: varchar("name", { length: 100 }).notNull(),
     creationName: varchar("creation_name", { length: 100 }),
+    focusRevision: integer("focus_revision").notNull().default(0),
     nameRevision: integer("name_revision").notNull().default(0),
     revision: integer("revision").notNull().default(0),
     document: jsonb("document").$type<BoardDocument>().notNull(),
@@ -1551,6 +1553,7 @@ export const boards = pgTable(
     unique().on(t.userId, t.id),
     unique().on(t.userId, t.requestId),
     check("boards_revision", sql`${t.revision} >= 0`),
+    check("boards_focus_revision", sql`${t.focusRevision} between 0 and ${t.revision}`),
     check("boards_name_revision", sql`${t.nameRevision} between 0 and ${t.revision}`),
     check("boards_document_v1", sql`${t.document} @> '{"v":1}'::jsonb`),
   ],
@@ -1564,6 +1567,9 @@ export const boardChanges = pgTable(
     revision: integer("revision").notNull(),
     requestId: uuid("request_id").notNull(),
     baseRevision: integer("base_revision").notNull(),
+    actor: text("actor").$type<"session">(),
+    inverse: jsonb("inverse").$type<BoardInverse>(),
+    undoOf: integer("undo_of"),
     ops: jsonb("ops").$type<BoardBatch["ops"]>().notNull(),
     createdAt: time("created_at").defaultNow().notNull(),
   },
@@ -1571,6 +1577,30 @@ export const boardChanges = pgTable(
     primaryKey({ columns: [t.userId, t.boardId, t.revision] }),
     unique().on(t.userId, t.boardId, t.requestId),
     parentKey(t.userId, t.boardId, boards),
+    uniqueIndex("board_changes_undo")
+      .on(t.userId, t.boardId, t.undoOf)
+      .where(sql`${t.undoOf} is not null`),
+    foreignKey({
+      columns: [t.userId, t.boardId, t.undoOf],
+      foreignColumns: [t.userId, t.boardId, t.revision],
+      name: "board_changes_undo_target",
+    }),
+    check("board_changes_undo_order", sql`${t.undoOf} between 1 and ${t.baseRevision}`),
+    check("board_changes_actor", sql`${t.actor} = 'session'`),
+    check("board_changes_inverse", sql`octet_length(${t.inverse}::text) <= 4096`),
     check("board_changes_base", sql`${t.baseRevision} >= 0 and ${t.baseRevision} < ${t.revision}`),
+  ],
+);
+
+export const boardRetiredIds = pgTable(
+  "board_retired_ids",
+  {
+    userId: owner(),
+    boardId: uuid("board_id").notNull(),
+    itemId: varchar("item_id", { length: 40 }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.boardId, t.itemId] }),
+    parentKey(t.userId, t.boardId, boards),
   ],
 );

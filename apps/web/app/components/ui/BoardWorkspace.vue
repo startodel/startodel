@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BoardChangeSummary } from "@startodel/core";
 import type { NavUser } from "../../ui-types/nav";
 import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
 import {
@@ -16,6 +17,7 @@ const props = defineProps<{
   user: NavUser;
   list: BoardListing;
   status: BoardStatus;
+  history?: BoardChangeSummary[] | "failed";
   waiting?: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
@@ -24,6 +26,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   load: [];
+  history: [];
+  undo: [revision: number];
   logout: [];
   inspect: [];
   dragStart: [];
@@ -44,6 +48,33 @@ const rename = useTemplateRef("rename");
 const cameraRequest = shallowRef<BoardCameraRequest>();
 const switching = ref(false);
 const outline = ref(false);
+const recent = ref(false);
+const showingHistory = computed(() => outline.value && (recent.value || !props.scene.nodes.length));
+watch(outline, (open) => {
+  if (!open) recent.value = false;
+});
+watch([showingHistory, () => props.scene.revision], ([open]) => {
+  if (open) emit("history");
+});
+const { t } = useI18n();
+function describeChange(item: Extract<BoardChangeSummary, { kind: "graph" }>) {
+  const parts = [];
+  if (item.nodes) parts.push(t("boards.addedCards", { count: item.nodes }));
+  if (item.edges) parts.push(t("boards.addedEdges", { count: item.edges }));
+  if (item.steps) parts.push(t("boards.addedSteps", { count: item.steps }));
+  if (item.moves) parts.push(t("boards.moves", { count: item.moves }));
+  return parts.join(" · ");
+}
+function changeLabel(id: string) {
+  return (
+    [...props.scene.nodes, ...props.scene.edges].find((item) => item.id === id)?.content.label ??
+    props.scene.steps.find((step) => step.id === id)?.label
+  );
+}
+function undo(revision: number) {
+  outline.value = false;
+  emit("undo", revision);
+}
 const fullscreen = ref(false);
 const supported = ref(false);
 const fullError = ref(false);
@@ -446,14 +477,16 @@ onBeforeUnmount(() => {
         >
       </UiNotice>
       <UiNotice
-        v-else-if="status === 'conflict' || status === 'rejected'"
+        v-else-if="status === 'conflict' || status === 'rejected' || status === 'undoBlocked'"
         tone="warning"
         :title="
-          status === 'rejected'
-            ? $t('boards.rejected')
-            : draft?.kind === 'rename'
-              ? $t('boards.conflict', { name: scene.name })
-              : $t('boards.moved')
+          status === 'undoBlocked'
+            ? $t('boards.undoBlocked')
+            : status === 'rejected'
+              ? $t('boards.rejected')
+              : draft?.kind === 'rename'
+                ? $t('boards.conflict', { name: scene.name })
+                : $t('boards.moved')
         "
       >
         <template #actions>
@@ -614,21 +647,72 @@ onBeforeUnmount(() => {
           ><UiIcon name="check" :size="14" />{{ $t("boards.saved") }}</span
         >
         <UiPopover
-          v-if="scene.nodes.length"
+          v-if="scene.nodes.length || scene.revision"
           v-model:open="outline"
           side="top"
           align="end"
-          :title="$t('boards.outline')"
+          :title="showingHistory ? $t('boards.history') : $t('boards.outline')"
         >
           <template #trigger
             ><UiButton
               size="sm"
               class="s-work__outline"
-              icon="list"
-              :label="$t('boards.outline')"
-              :title="$t('boards.outline')"
+              :icon="scene.nodes.length ? 'list' : 'clock'"
+              :label="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
+              :title="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
           /></template>
-          <div class="s-work__picker">
+          <UiButton
+            v-if="!samplePath && scene.nodes.length"
+            size="sm"
+            variant="ghost"
+            :icon="recent ? 'arrow-left' : 'clock'"
+            @click="recent = !recent"
+          >
+            {{ recent ? $t("boards.outline") : $t("boards.history") }}
+          </UiButton>
+          <div v-if="showingHistory" class="s-work__history">
+            <UiSkeletonList v-if="!history" />
+            <UiButton v-else-if="history === 'failed'" @click="$emit('history')">{{
+              $t("common.retry")
+            }}</UiButton>
+            <template v-else>
+              <p class="s-label">{{ $t("boards.historyHint") }}</p>
+              <div v-for="item in history" :key="item.revision" class="s-work__change">
+                <strong
+                  >{{ $t("boards.revision", { revision: item.revision }) }}
+                  <template v-if="item.kind === 'graph' && changeLabel(item.firstId)">
+                    · {{ changeLabel(item.firstId) }}</template
+                  >
+                </strong>
+                <template v-if="item.kind === 'graph'">
+                  <span class="s-label">{{ describeChange(item) }}</span>
+                  <UiButton
+                    v-if="item.status === 'available'"
+                    size="sm"
+                    :label="$t('boards.undoRevision', { revision: item.revision })"
+                    :disabled="locked || !!draft"
+                    @click="undo(item.revision)"
+                    >{{ $t("boards.undo") }}</UiButton
+                  >
+                  <span v-else class="s-label">{{
+                    item.status === "undone"
+                      ? $t("boards.undone")
+                      : item.status === "changed"
+                        ? $t("boards.changed")
+                        : $t("boards.dependent")
+                  }}</span>
+                </template>
+                <span v-else class="s-label">{{
+                  item.kind === "undo"
+                    ? $t("boards.reverted", { revision: item.targetRevision })
+                    : item.kind === "rename"
+                      ? $t("boards.renamed")
+                      : $t("boards.legacy")
+                }}</span>
+              </div>
+            </template>
+          </div>
+          <div v-else class="s-work__picker">
             <template v-if="scene.steps.length">
               <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
               <button
@@ -942,6 +1026,25 @@ onBeforeUnmount(() => {
 .s-work__detail.is-west {
   left: var(--pad);
   right: auto;
+}
+.s-work__history,
+.s-work__change {
+  display: grid;
+  gap: var(--s-2);
+}
+.s-work__history {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(52dvh, 26rem);
+  margin-top: var(--s-2);
+}
+.s-work__change {
+  border-top: 1px solid var(--s-line);
+  padding: var(--s-2) var(--s-1);
+  justify-items: start;
+}
+.s-work__change strong {
+  color: var(--s-ink);
 }
 .s-work__picker {
   display: grid;

@@ -46,20 +46,22 @@ describe.skipIf(!url)("private Board storage", () => {
     const second = await boards.create({ ...input, requestId: randomUUID() });
     const change = batch(0, add("a"));
     expect(await other.read(first.id)).toBeUndefined();
-    expect(await other.apply(first.id, change)).toBeUndefined();
+    expect(await other.apply(first.id, change, "session")).toBeUndefined();
     await expect(
       db.$client.query(insert, [visitor, first.id, randomUUID(), JSON.stringify(change.ops)]),
     ).rejects.toMatchObject({ code: "23503" });
     for (const board of [first, second]) {
-      const apply = () => boards.apply(board.id, change);
+      const apply = () => boards.apply(board.id, change, "session");
       expect(await Promise.all([apply(), apply()])).toEqual([{ revision: 1 }, { revision: 1 }]);
-      await expect(boards.apply(board.id, { ...change, ops: [add("b")] })).rejects.toThrow(
-        "REQUEST_REUSED",
-      );
+      await expect(
+        boards.apply(board.id, { ...change, ops: [add("b")] }, "session"),
+      ).rejects.toThrow("REQUEST_REUSED");
     }
     const fresh = createDatabase(url!);
     try {
-      expect(await forUser(fresh, owner).boards.apply(first.id, change)).toEqual({ revision: 1 });
+      expect(await forUser(fresh, owner).boards.apply(first.id, change, "session")).toEqual({
+        revision: 1,
+      });
     } finally {
       await fresh.$client.end();
     }
@@ -72,9 +74,9 @@ describe.skipIf(!url)("private Board storage", () => {
 
   test("a conflicting position loses the race while independent edits survive", async () => {
     const { id } = await boards.create({ requestId: randomUUID(), name: "Plan" });
-    await boards.apply(id, batch(0, add("a"), add("b")));
+    await boards.apply(id, batch(0, add("a"), add("b")), "session");
     const move = (target: string, x: number) =>
-      boards.apply(id, batch(1, { op: "moveNode", id: target, x, y: 0 }));
+      boards.apply(id, batch(1, { op: "moveNode", id: target, x, y: 0 }), "session");
     const results = await Promise.allSettled([move("a", 100), move("a", 200), move("b", 300)]);
     expect(
       results
@@ -110,7 +112,7 @@ describe.skipIf(!url)("private Board storage", () => {
     const id = legacy.rows[0].id;
     const original = { id, name: input.name, revision: 0 };
     const rename = batch(0, { op: "renameBoard", name: "  Current  " });
-    expect(await boards.apply(id, rename)).toEqual({ revision: 1 });
+    expect(await boards.apply(id, rename, "session")).toEqual({ revision: 1 });
     const fresh = createDatabase(url!);
     try {
       const reopened = forUser(fresh, owner).boards;
@@ -120,7 +122,11 @@ describe.skipIf(!url)("private Board storage", () => {
         currentRevision: 1,
       });
       expect(
-        await reopened.apply(id, { ...rename, ops: [{ op: "renameBoard", name: "Current" }] }),
+        await reopened.apply(
+          id,
+          { ...rename, ops: [{ op: "renameBoard", name: "Current" }] },
+          "session",
+        ),
       ).toEqual({ revision: 1 });
       expect(await reopened.read(id)).toEqual({
         id,
@@ -147,10 +153,15 @@ describe.skipIf(!url)("private Board storage", () => {
   test("same-base competing renames commit once; a concurrent drag is independent", async () => {
     const input = { requestId: randomUUID(), name: "A" };
     const { id } = await boards.create(input);
-    await boards.apply(id, batch(0, add("pin")));
-    const rename = (name: string) => boards.apply(id, batch(1, { op: "renameBoard", name }));
+    await boards.apply(id, batch(0, add("pin")), "session");
+    const rename = (name: string) =>
+      boards.apply(id, batch(1, { op: "renameBoard", name }), "session");
     const drag = batch(1, { op: "moveNode", id: "pin", x: 70, y: 80 });
-    const results = await Promise.allSettled([rename("B"), rename("C"), boards.apply(id, drag)]);
+    const results = await Promise.allSettled([
+      rename("B"),
+      rename("C"),
+      boards.apply(id, drag, "session"),
+    ]);
     expect(
       results
         .slice(0, 2)
@@ -173,7 +184,9 @@ describe.skipIf(!url)("private Board storage", () => {
     const before = await boards.read(id);
     const change = batch(0, { op: "renameBoard", name: "New" });
     await db.$client.query(insert, [owner, id, randomUUID(), JSON.stringify(change.ops)]);
-    await expect(boards.apply(id, change)).rejects.toMatchObject({ cause: { code: "23505" } });
+    await expect(boards.apply(id, change, "session")).rejects.toMatchObject({
+      cause: { code: "23505" },
+    });
     expect(await boards.read(id)).toEqual(before);
     expect(
       (
@@ -190,7 +203,196 @@ describe.skipIf(!url)("private Board storage", () => {
     const before = await boards.read(id);
     const change = batch(0, add("a"));
     await db.$client.query(insert, [owner, id, randomUUID(), JSON.stringify(change.ops)]);
-    await expect(boards.apply(id, change)).rejects.toMatchObject({ cause: { code: "23505" } });
+    await expect(boards.apply(id, change, "session")).rejects.toMatchObject({
+      cause: { code: "23505" },
+    });
     expect(await boards.read(id)).toEqual(before);
+  });
+
+  const undo = (targetRevision: number) => ({ op: "undo", targetRevision });
+  const drag = (id: string, x: number) => ({ op: "moveNode", id, x, y: 70 });
+  const edge = { op: "addEdge", kind: "parallel", id: "link", from: "a", to: "b", content };
+  const step = (id: string, targetId: string) => ({
+    op: "addFocusStep",
+    id,
+    targetId,
+    label: "Plan",
+  });
+  const create = () => boards.create({ name: "Plan", requestId: randomUUID() });
+  const apply = (id: string, base: number, ...ops: unknown[]) =>
+    boards.apply(id, batch(base, ...ops), "session");
+
+  test("selective undo preserves unrelated work and permanently reserves all removed IDs on this Board", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"), add("pin"));
+    const branch = batch(1, add("b"), edge, step("show", "link"));
+    await boards.apply(id, branch, "session");
+    const revert = batch(2, undo(2));
+    await apply(id, 2, drag("pin", 48), step("keep", "a"));
+    await apply(id, 3, { op: "renameBoard", name: "Draft" });
+    const before = (await boards.read(id))!;
+    const retry = () => boards.apply(id, revert, "session");
+    expect(await Promise.all([retry(), retry()])).toEqual([{ revision: 5 }, { revision: 5 }]);
+    expect(await boards.read(id)).toEqual({
+      ...before,
+      revision: 5,
+      document: {
+        v: 1,
+        nodes: before.document.nodes.slice(0, 2),
+        edges: [],
+        focusSteps: before.document.focusSteps.slice(1),
+      },
+    });
+    const history = await boards.history(id);
+    expect(history?.items.slice(0, 2)).toEqual([
+      { kind: "undo", revision: 5, actor: "session", targetRevision: 2 },
+      { kind: "rename", revision: 4, actor: "session" },
+    ]);
+    expect(history?.items[3]).toMatchObject({ status: "undone" });
+    expect(await boards.apply(id, branch, "session")).toEqual({ revision: 2 });
+    await expect(apply(id, 5, undo(2))).rejects.toThrow("ALREADY_UNDONE");
+    for (const target of [4, 5])
+      await expect(apply(id, 5, undo(target))).rejects.toThrow("UNDO_UNAVAILABLE");
+    await expect(boards.apply(id, { ...revert, ops: [undo(1)] }, "session")).rejects.toThrow(
+      "REQUEST_REUSED",
+    );
+    await expect(apply(id, 4, step("later", "a"))).rejects.toThrow("STALE");
+    for (const key of ["b", "link", "show"])
+      await expect(apply(id, 5, add(key))).rejects.toThrow("DUPLICATE_ID");
+    expect(await boards.history(id)).toEqual(history);
+    const second = await create();
+    expect(await apply(second.id, 0, add("b"), add("link"), add("show"))).toEqual({ revision: 1 });
+  });
+
+  test("a mixed inverse keeps only IDs and prior coordinates, restores a manual move and fences stale writers", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"), add("pin"));
+    await apply(id, 1, drag("pin", 25));
+    await apply(id, 2, add("b"), edge, step("show", "link"), drag("pin", 45));
+    await apply(id, 3, add("extra"));
+    const { rows } = await db.$client.query(
+      "select actor, inverse from board_changes where user_id=$1 and board_id=$2 and revision=3",
+      [owner, id],
+    );
+    expect(rows).toEqual([
+      {
+        actor: "session",
+        inverse: {
+          nodes: ["b"],
+          edges: ["link"],
+          steps: ["show"],
+          moves: [{ id: "pin", x: 25, y: 70, manual: true }],
+        },
+      },
+    ]);
+    await expect(apply(id, 2, undo(3))).rejects.toThrow("STALE");
+    await expect(apply(id, 5, undo(3))).rejects.toThrow("FUTURE_BASE");
+    await apply(id, 4, undo(3));
+    expect((await boards.read(id))?.document).toMatchObject({
+      nodes: [
+        { id: "a" },
+        { id: "pin", position: { x: 25, y: 70, manual: true, changed: 5 } },
+        { id: "extra" },
+      ],
+      edges: [],
+      focusSteps: [],
+    });
+    await expect(apply(id, 4, drag("pin", 10))).rejects.toThrow("STALE");
+    await expect(apply(id, 5, undo(2))).rejects.toThrow("STALE");
+    expect((await boards.history(id))?.items[3]).toMatchObject({ status: "changed" });
+  });
+
+  test("later edges, steps on nodes or edges and moves block the entire inverse", async () => {
+    for (const dependent of [
+      edge,
+      step("later", "b"),
+      step("later", "link"),
+      drag("b", 60),
+      drag("pin", 40),
+    ]) {
+      const { id } = await create();
+      await apply(id, 0, add("a"), add("pin"));
+      await apply(id, 1, add("b"), drag("pin", 40), ...(dependent === edge ? [] : [edge]));
+      await apply(id, 2, dependent);
+      const before = await boards.read(id);
+      const history = await boards.history(id);
+      const moved = dependent.op === "moveNode";
+      expect(history?.items[1]).toMatchObject({ status: moved ? "changed" : "dependent" });
+      await expect(apply(id, 3, undo(2))).rejects.toThrow(moved ? "STALE" : "DEPENDENT");
+      expect(await boards.read(id)).toEqual(before);
+      expect(await boards.history(id)).toEqual(history);
+    }
+  });
+
+  test("undo and a later dependent edge serialize to one successful revision", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("a"));
+    await apply(id, 1, add("b"));
+    const results = await Promise.allSettled([apply(id, 2, undo(2)), apply(id, 2, edge)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const removed = results[0]!.status === "fulfilled";
+    expect(results[removed ? 1 : 0]).toMatchObject({
+      reason: { code: removed ? "MISSING_TARGET" : "DEPENDENT" },
+    });
+    const board = await boards.read(id);
+    expect(board?.revision).toBe(3);
+    expect(board?.document.nodes.length).toBe(removed ? 1 : 2);
+    expect(board?.document.edges.length).toBe(removed ? 0 : 1);
+  });
+
+  test("a failed undo receipt rolls back removal, the step stamp and retired IDs", async () => {
+    const { id } = await create();
+    await apply(id, 0, add("pin"), step("show", "pin"));
+    const before = await boards.read(id);
+    await db.$client.query(
+      "insert into board_changes(user_id,board_id,revision,base_revision,request_id,ops) values ($1,$2,2,1,$3,$4)",
+      [owner, id, randomUUID(), JSON.stringify([add("b")])],
+    );
+    await expect(apply(id, 1, undo(1))).rejects.toMatchObject({ cause: { code: "23505" } });
+    expect(await boards.read(id)).toEqual(before);
+    const result = await db.$client.query(
+      "select focus_revision from boards where user_id=$1 and id=$2",
+      [owner, id],
+    );
+    expect(result.rows).toEqual([{ focus_revision: 1 }]);
+    expect(
+      (
+        await db.$client.query(
+          "select item_id from board_retired_ids where user_id=$1 and board_id=$2",
+          [owner, id],
+        )
+      ).rowCount,
+    ).toBe(0);
+  });
+
+  test("a maximum batch of moves fits the inverse bound and restores automatic positions", async () => {
+    const { id } = await create();
+    const keys = Array.from({ length: 32 }, (_, i) => ("n" + i).padEnd(40, "x"));
+    await apply(id, 0, ...keys.map((key) => ({ ...add(key), x: -50000, y: -50000 })));
+    await apply(id, 1, ...keys.map((key) => drag(key, 50000)));
+    await apply(id, 2, undo(2));
+    expect((await boards.read(id))?.document.nodes.map((n) => n.position)).toEqual(
+      keys.map(() => ({ x: -50000, y: -50000, manual: false, changed: 3 })),
+    );
+  });
+
+  test("old receipts remain replayable without guessing their actor or reconstructing inverses", async () => {
+    const { id } = await create();
+    const old = batch(0, add("a"));
+    await db.$client.query(insert, [owner, id, old.requestId, JSON.stringify(old.ops)]);
+    await db.$client.query("update boards set revision=1 where user_id=$1 and id=$2", [owner, id]);
+    expect(await boards.apply(id, old, "session")).toEqual({ revision: 1 });
+    await expect(apply(id, 1, undo(1))).rejects.toThrow("UNDO_UNAVAILABLE");
+    expect(await boards.history(id)).toEqual({
+      revision: 1,
+      items: [{ kind: "legacy", actor: null, revision: 1 }],
+    });
+    for (let i = 1; i <= 21; i++) await apply(id, i, add("n" + i));
+    const history = await boards.history(id);
+    expect(history?.items.map((r) => r.revision)).toEqual(
+      Array.from({ length: 20 }, (_, i) => 22 - i),
+    );
+    expect(await apply(id, 22, undo(2))).toEqual({ revision: 23 });
+    await expect(apply(id, 23, undo(2))).rejects.toThrow("ALREADY_UNDONE");
   });
 });

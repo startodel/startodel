@@ -1,6 +1,11 @@
 import { expect, test } from "vite-plus/test";
 import { boardShapes, boardRoute, boardRoutes } from "../app/ui-types/board-scene";
-import { boardScene, notePosition } from "../app/ui-types/board-workspace";
+import {
+  boardScene,
+  notePosition,
+  reconcileBoardView,
+  type BoardView,
+} from "../app/ui-types/board-workspace";
 
 test("the Board projection keeps stable IDs and display data without Owner-only fields", () => {
   const content = {
@@ -39,6 +44,42 @@ test("the Board projection keeps stable IDs and display data without Owner-only 
   expect(notePosition([], centre)).toEqual({ x: -12, y: 14 });
   expect(notePosition(scene.nodes, centre)).not.toEqual(scene.nodes[0]?.position);
   expect(notePosition([], { x: 100000, y: 100000 })).toBeUndefined();
+});
+
+test("losing a selection or step keeps unrelated focus and the local camera", () => {
+  const viewport = { x: 25, y: 30, zoom: 1.1 };
+  const scene = boardScene({
+    id: "board",
+    name: "Draft",
+    revision: 3,
+    document: {
+      v: 1,
+      nodes: [
+        {
+          id: "kept",
+          kind: "note",
+          created: 1,
+          content: { label: "Kept", explanation: "Text", evidence: { kind: "editorial" } },
+          position: { x: 12, y: 23, manual: false, changed: 1 },
+        },
+      ],
+      edges: [],
+      focusSteps: [{ id: "one", label: "Step", targetId: "kept", created: 1 }],
+    },
+  });
+  const view: BoardView = {
+    selected: "gone",
+    focus: { stepId: "one", inspecting: true },
+    viewport,
+  };
+  reconcileBoardView(view, scene);
+  expect(view).toEqual({ selected: "kept", focus: { stepId: "one", inspecting: false }, viewport });
+  view.focus = { stepId: "removed", inspecting: true };
+  reconcileBoardView(view, scene);
+  expect(view).toEqual({ selected: "kept", viewport });
+  view.selected = "gone";
+  reconcileBoardView(view, scene);
+  expect(view).toEqual({ viewport });
 });
 
 test("owner layouts distinguish free questions and reserve their full world footprint", () => {
