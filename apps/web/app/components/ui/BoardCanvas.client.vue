@@ -78,9 +78,16 @@ function screenPoint(screen: BoardPoint) {
 }
 defineExpose({ sizeOf, screenPoint });
 
-const panning = ref(false);
+// Releasing a cancelled resize over empty canvas also produces a pane
+// click. Accept only presses that began on the pane and never moved it.
+let panePressed = false;
+function beginPane(event: PointerEvent) {
+  panePressed =
+    event.isPrimary && event.target instanceof Element && event.target.matches(".vue-flow__pane");
+}
 function paneClick(event: MouseEvent) {
-  if (panning.value || props.editing || event.button !== 0) return;
+  if (!panePressed || props.editing || event.button !== 0) return;
+  panePressed = false;
   const screen = { x: event.clientX, y: event.clientY };
   const world = screenPoint(screen);
   if (world) emit("paneClick", screen, world);
@@ -435,8 +442,9 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
     :min-zoom="0.15"
     :max-zoom="3"
     @pane-ready="store = $event"
-    @pointerdown.capture="panning = !$event.isPrimary"
-    @viewport-change="panning = true"
+    @pointerdown.capture="beginPane"
+    @pointercancel="panePressed = false"
+    @viewport-change="panePressed = false"
     @pane-click="paneClick"
     @viewport-change-end="placed && emit('viewport', $event)"
     @node-drag-start="emit('dragStart')"
