@@ -21,6 +21,7 @@ const scene = ref<BoardScene>({
     {
       id: "session",
       kind: "source",
+      hasNote: true,
       position: { x: 310, y: 0 },
       content: {
         label: "Read the Session",
@@ -127,22 +128,13 @@ const { push } = useToast();
     @share="(action) => action && push({ title: $t('boards.links'), text: $t('showcase.mock') })"
     :list="{ items: [{ ...scene, updatedAt: '' }], more: false, failed: false, loading: false }"
     status="saved"
-    :details="
-      details
-        ? {
-            label: '',
-            explanation: '',
-            evidence: { kind: 'editorial' },
-            presenterNote: 'Try another Owner.',
-          }
-        : undefined
-    "
+    :details="details ? { presenterNote: 'Try another Owner.' } : undefined"
     @move="move"
     @resize="resize"
     @edit="edit"
     @cancel="draft = undefined"
     @save="save"
-    @inspect="details = true"
+    @inspect="details = !details"
     @logout="push({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })"
   />
 </template>

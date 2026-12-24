@@ -64,7 +64,10 @@ export async function checkBoardPublication({
     const dialog = editor.getByRole("dialog");
     await button(editor, ru.boards.preview.replace("{revision}", "2")).tap();
     await dialog.locator(".s-board-node.as-folder").waitFor();
-    assert.doesNotMatch(await dialog.innerText(), /source-canary|Private note canary|SKILL.md/);
+    assert.doesNotMatch(
+      await dialog.innerHTML(),
+      /source-canary|Private note canary|SKILL\.md|4b6cf64/,
+    );
     const publish = button(editor, ru.boards.publish);
     assert(await publish.isDisabled());
     assert(
@@ -164,6 +167,10 @@ export async function checkBoardPublication({
       await tab.locator(".s-work__detail.is-step").waitFor();
       await tab.keyboard.press("ArrowRight");
       await tab.getByText(/2 \/ 18/).waitFor();
+      assert.doesNotMatch(
+        await tab.content(),
+        /source-canary|Private note canary|SKILL\.md|4b6cf64/,
+      );
       await capture(tab, "public-focus-" + width + "-" + theme);
       await button(tab, copy.boards.overview).click();
       await checkFixedCard(tab, target);

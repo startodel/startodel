@@ -84,7 +84,7 @@ export function boardHttpTests(
     expect((await fetch(origin + path, { headers: { authorization } })).status).toBe(401);
     expect((await post(changes, first, { cookie: "", authorization })).status).toBe(401);
 
-    for (const suffix of ["/revision", "/events", "/changes"]) {
+    for (const suffix of ["/revision", "/events", "/changes", "/scene", "/notes/goal"]) {
       for (const headers of [undefined, { authorization }])
         expect((await fetch(origin + path + suffix, { headers })).status).toBe(401);
       for (const url of [path, root + "/" + randomUUID()])
@@ -697,7 +697,7 @@ export function boardHttpTests(
         const { origin, post, cookie, input } = await session();
         const { id } = await (await post(root, input)).json();
         const path = root + "/" + id;
-        const endpoint = origin + path + suffix;
+        const endpoint = origin + path + (suffix || "/scene");
         const browser = await chromium.launch({ executablePath: chromePath() });
         let release!: () => void;
         const hold = new Promise<void>((resolve) => (release = resolve));
@@ -743,7 +743,12 @@ export function boardHttpTests(
           expect(requests).toEqual([events, endpoint]);
           const latest = page.locator(".s-board-node").filter({ hasText: "latest" });
           await latest.waitFor({ timeout: 7000 });
-          expect(requests).toEqual([events, endpoint, ...(suffix ? [events] : []), origin + path]);
+          expect(requests).toEqual([
+            events,
+            endpoint,
+            ...(suffix ? [events] : []),
+            origin + path + "/scene",
+          ]);
           release();
           await page.evaluate(() => new Promise(requestAnimationFrame));
           expect(await latest.isVisible()).toBe(true);
@@ -800,6 +805,108 @@ export function boardHttpTests(
     expect(robots).toContain("Disallow: /boards");
     expect(robots).toContain("Disallow: /ru/boards");
   });
+
+  test.runIf(!!chromePath())(
+    "Board inspections use display data and read one private note only on request",
+    async () => {
+      const { origin, post, cookie, input } = await session();
+      const { id } = await (await post(root, input)).json();
+      const path = root + "/" + id;
+      const url = origin + path;
+      const source = {
+        kind: "git",
+        repository: "private-canary/reference",
+        commit: "d".repeat(40),
+        path: "internal/detail.md",
+        line: 92,
+      };
+      const a = {
+        ...node("start", 0),
+        content: { ...content("Start"), evidence: { kind: "instruction", source } },
+      };
+      const link = {
+        ...edge("start", "end"),
+        content: {
+          ...content("Suggested next step"),
+          explanation: "Another order may also work.",
+          evidence: {
+            kind: "observation",
+            source: { kind: "web", url: "https://source.invalid/hidden", date: "2026-01-10" },
+          },
+        },
+      };
+      const ops = [
+        a,
+        node("end", 340),
+        link,
+        { op: "addFocusStep", id: "show", label: "Why here?", targetId: link.id },
+      ];
+      expect((await post(path + "/changes", batch(0, ops))).status).toBe(200);
+      const get = (suffix: string) => fetch(url + suffix, { headers: { cookie } });
+      const privateData =
+        /detail\.md|private-canary|ddddddd|source\.invalid|2026-01-10|Private note for/;
+      const scene = await get("/scene");
+      expect(scene.headers.get("cache-control")).toBe("private, no-store");
+      const display = await scene.json();
+      expect(JSON.stringify(display)).not.toMatch(privateData);
+      expect(display.edges[0]).toMatchObject({
+        hasNote: true,
+        content: { explanation: link.content.explanation },
+      });
+      expect((await get("/notes/show")).status).toBe(404);
+      const note = await get("/notes/" + link.id);
+      expect(note.headers.get("cache-control")).toBe("private, no-store");
+      expect(await note.json()).toEqual({ revision: 1, presenterNote: link.content.presenterNote });
+      expect((await (await get("")).json()).document.nodes[0].content).toEqual(a.content);
+
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      onTestFinished(async () => {
+        await browser.close();
+      });
+      const page = await browser.newPage({ reducedMotion: "reduce" });
+      page.setDefaultTimeout(7000);
+      const [name, value] = cookie.split("=");
+      await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+      const reads: string[] = [];
+      page.on("request", (request) => {
+        if (request.url() === url || request.url().startsWith(url + "/notes/"))
+          reads.push(request.url());
+      });
+      await page.goto(origin + "/boards/" + id);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      const start = page.locator('.s-board-node[title="Start"]');
+      const panel = page.locator(".s-work__detail");
+      const toggle = panel.getByRole("button", { name: en.boards.privateNote });
+      await page.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      await panel.getByText(link.content.explanation).waitFor();
+      expect(await panel.innerHTML()).not.toMatch(privateData);
+      await start.press("Enter");
+      await panel.getByRole("heading", { name: "Start" }).waitFor();
+      expect(await page.locator(".s-work__steps").innerText()).toMatch(/1 \/ 1/);
+      expect(await toggle.count()).toBe(0);
+      expect(await panel.innerHTML()).not.toMatch(privateData);
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden" });
+      await start.press("Enter");
+      await toggle.waitFor();
+      expect(await panel.innerHTML()).not.toMatch(privateData);
+      expect(reads).toEqual([]);
+      const endpoint = url + "/notes/start";
+      await page.route(endpoint, (route) => route.abort(), { times: 1 });
+      await toggle.click();
+      await panel.getByRole("button", { name: en.common.retry }).click();
+      await panel.getByText(a.content.presenterNote).waitFor();
+      expect(reads).toEqual([endpoint, endpoint]);
+      await toggle.click();
+      expect(await panel.innerHTML()).not.toMatch(privateData);
+      await panel.locator("summary").click();
+      await panel.getByRole("button", { name: /Suggested next step/ }).click();
+      await panel.getByText(link.content.explanation).waitFor();
+      expect(await panel.innerHTML()).not.toMatch(privateData);
+      expect(reads).toEqual([endpoint, endpoint]);
+    },
+    30000,
+  );
 
   test("renames preserve original receipts and detect title changes even after reversal", async () => {
     const { cookie, input, post } = await session();
@@ -1118,7 +1225,17 @@ export function boardHttpTests(
       expect(result.status).toBe(200);
       return (await result.json()).versionId as string;
     };
-    const installer = node("installer", 0);
+    const originalInstaller = node("installer", 0);
+    const installer = {
+      ...originalInstaller,
+      content: {
+        ...originalInstaller.content,
+        evidence: {
+          kind: "instruction",
+          source: { kind: "web", url: "https://lesson-source.invalid/private", date: "2026-01-10" },
+        },
+      },
+    };
     await post(
       path + "/changes",
       batch(0, [installer, node("terminal", 330), edge("installer", "terminal")]),
@@ -1308,7 +1425,9 @@ export function boardHttpTests(
       }
       expect(await block.innerText()).toContain(board.caption);
       expect(await page.locator("#lesson-block-runtime").innerText()).toContain("node --version");
-      expect(await page.content()).not.toMatch(/Private note for|Node setup v/);
+      expect(await page.content()).not.toMatch(
+        /Private note for|Node setup v|lesson-source\.invalid/,
+      );
       expect(privateReads).toEqual([]);
     }
     page?.on("request", (request) => {
@@ -1318,6 +1437,17 @@ export function boardHttpTests(
       )
         privateReads.push(request.url());
     });
+    if (page) {
+      await page.goto(origin + "/b/" + v1);
+      await page.locator('.s-board-node[title="installer"]').press("Enter");
+      await page
+        .locator(".s-work__detail")
+        .getByText("Explain installer", { exact: true })
+        .waitFor();
+      expect(await page.content()).not.toMatch(/lesson-source\.invalid|Private note for/);
+      expect(await page.locator(".s-inspector__note").count()).toBe(0);
+      expect(privateReads).toEqual([]);
+    }
     await checkFeed(v1);
     const replace = { id, ops: [{ op: "patch", blockId: board.id, set: { versionId: v2 } }] };
     await read("edit_lesson_blocks", replace, true);

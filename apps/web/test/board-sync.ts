@@ -86,7 +86,7 @@ export async function checkBoardSync(cookie: string, secret: string) {
       capture = resolve;
     });
     await page.route(
-      a.origin + path,
+      a.origin + path + "/scene",
       async (route) => {
         const response = await route.fetch();
         capture((await response.json()).revision);
@@ -124,7 +124,10 @@ export async function checkBoardSync(cookie: string, secret: string) {
     const moved = await card.boundingBox();
     expect(moved!.x).not.toBe(box.x);
     expect(await camera()).toBe(firstView);
-    const late = page.waitForEvent("requestfinished", (r) => r.url() === a.origin + path);
+    const late = page.waitForEvent(
+      "requestfinished",
+      (r) => r.url() === a.origin + path + "/scene",
+    );
     release();
     await late;
     await frame();

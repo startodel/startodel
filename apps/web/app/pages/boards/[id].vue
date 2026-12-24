@@ -4,7 +4,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
-  boardScene,
+  type BoardScene,
   elementDraft,
   elementOperation,
   reconcileBoardView,
@@ -30,7 +30,7 @@ const {
   error,
   refresh,
 } = await useAsyncData("board:" + id, async () =>
-  isUuid(id) ? boardScene(await fetchBoard(path, { retry: 0, timeout: 15000 })) : null,
+  isUuid(id) ? await fetchBoard(`${path}/scene`, { retry: 0, timeout: 15000 }) : null,
 );
 // Render the same private 404 for invalid, absent and foreign IDs. Nuxt's global
 // error renderer replaces the private no-store header on an unhandled 404.
@@ -90,21 +90,30 @@ function rememberCamera() {
 // Saving it on pagehide is too late for a browser reload.
 watch(() => view.value.viewport, rememberCamera, { flush: "post" });
 let inspection = 0;
-watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
-  inspection++;
-  details.value = undefined;
-  detailsFailed.value = false;
-});
+watch(
+  [() => view.value.selected, () => view.value.focus, () => scene.value?.revision, draft],
+  () => {
+    inspection++;
+    details.value = undefined;
+    detailsFailed.value = false;
+  },
+);
 async function inspect() {
   const target = view.value.selected;
+  if (!target || view.value.focus || draft.value) return;
   const token = ++inspection;
   detailsFailed.value = false;
+  if (details.value) {
+    details.value = undefined;
+    return;
+  }
   try {
-    const { document, revision } = await $fetch(path, { retry: 0, timeout: 15000 });
+    const { presenterNote, revision } = await $fetch(`${path}/notes/${target}`, {
+      retry: 0,
+      timeout: 15000,
+    });
     if (token === inspection && revision === scene.value?.revision)
-      details.value = [...document.nodes, ...document.edges].find(
-        (item) => item.id === target,
-      )?.content;
+      details.value = { presenterNote };
   } catch {
     if (token === inspection) detailsFailed.value = true;
   }
@@ -164,21 +173,11 @@ async function share(action?: BoardShareAction) {
 }
 
 const dragging = ref<number>();
-function install(snapshot: Parameters<typeof boardScene>[0]) {
-  const current = boardScene(snapshot);
+function install(current: BoardScene) {
   if (scene.value && current.revision < scene.value.revision) return scene.value;
   scene.value = current;
   const summary = list.items.find((item) => item.id === id);
   if (summary) summary.name = current.name;
-  // Resolve an already open inspector from this same authenticated snapshot.
-  inspection++;
-  const target = view.value.selected;
-  if (target && (!view.value.focus || view.value.focus.inspecting)) {
-    details.value = [...snapshot.document.nodes, ...snapshot.document.edges].find(
-      (item) => item.id === target,
-    )?.content;
-    detailsFailed.value = false;
-  }
   return current;
 }
 useBoardSync(
@@ -378,7 +377,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     }
   }
   try {
-    const current = install(await $fetch(path, { retry: 0, timeout: 15000 }));
+    const current = install(await $fetch(`${path}/scene`, { retry: 0, timeout: 15000 }));
     const first = batch.ops[0]!;
     if (outcome === "saved") {
       draft.value = undefined;
