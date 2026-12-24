@@ -2,6 +2,8 @@
 
 Use this reference if your client shows `ops` as `unknown[]` or hides its nested fields. Every operation is an object with an `op` string. The generated signatures below show the remaining fields; `?` means optional. For an edit, supply at least one change. Omitted fields keep their saved values.
 
+The optional `details` field is available for writing only when the current `apply_board_ops` description says `content.details writes enabled`. If disabled or absent, omit the field even on edits. You can still read existing blocks. A `DETAILS_DISABLED` response rejects the entire batch, including a clear or a removal that would discard details.
+
 <!-- Generated Board signatures -->
 
 ```text
@@ -32,6 +34,8 @@ Give each node and edge a `label` (up to 64 characters) and an `explanation` (up
 - Code takes up to 1,600 characters and 24 lines, including a final empty line. CRLF and CR become LF. Keep indentation. Optional `language` is a display label such as `ts` or `c++`, up to 32 ASCII letters, digits or `_+#.-`, starting with a letter or digit.
 - String limits count UTF-16 code units. Text must be well-formed, nonblank and free of NUL. The server trims outer whitespace except in code text. The 64 KiB batch and 128 KiB Board limits still apply.
 - On `editNode` or `editEdge`, omit `details` to preserve the blocks, supply the whole new array to replace them or use `"details": null` to clear them. Empty arrays are invalid. Never send `null` on addition.
+
+When enabled, a folding example could add `"details": [{"type":"list","ordered":true,"items":["Open the strip.","Compare the two parts."]},{"type":"paragraph","text":"If one part sticks out when you fold it back, move the crease and try again."}]` to the card’s content.
 
 ## Worked calls
 
@@ -95,18 +99,7 @@ These three requests are examples on a disposable private Board. Use the actual 
       "op": "editNode",
       "id": "halves",
       "content": {
-        "explanation": "Fold until the ends meet.",
-        "details": [
-          {
-            "type": "list",
-            "ordered": true,
-            "items": ["Open the strip.", "Compare the two parts."]
-          },
-          {
-            "type": "paragraph",
-            "text": "If one part sticks out when you fold it back, the two pieces are unequal. Move the crease and try again."
-          }
-        ]
+        "explanation": "Fold until the ends meet. Open the strip and compare the two parts."
       }
     },
     { "op": "editEdge", "id": "fold", "content": { "label": "Compare before and after" } },

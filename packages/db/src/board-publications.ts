@@ -15,6 +15,7 @@ import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { boardPublications as versions, boards, users } from "./schema.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
+import { guardBoardDetails } from "./board-details.ts";
 
 // All public reads and Lesson checks fail closed on unsupported or unexpected fields.
 // Limit each result set since every snapshot can contain a whole Board.
@@ -137,6 +138,7 @@ export function publicationsForOwner(db: Connection, userId: string) {
         const proposal = await preview(tx, id, head);
         if (!proposal || proposal.review !== review)
           throw new BoardConflict("STALE", head.revision);
+        guardBoardDetails(head.revision, head.document);
         const [user] = await terms(tx).for("no key update");
         if (user?.version !== LEGAL_TERMS_VERSION || !user.at) {
           if (!acceptTerms) throw new BoardConflict("TERMS_REQUIRED", head.revision);

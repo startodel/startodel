@@ -181,7 +181,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     45000,
   );
 
-  async function startApp(built: boolean) {
+  async function startApp(built: boolean, phase?: "readers") {
     app = fork(new URL("./serve.mjs", import.meta.url), built ? ["--built"] : [], {
       execArgv: [],
       env: {
@@ -189,6 +189,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         DATABASE_URL: url,
         TRUST_PROXY_IP: undefined,
         TEST_FEATURED_TRACK: JSON.stringify(featured),
+        TEST_BOARD_DETAILS_WRITES: phase === "readers" ? undefined : "1",
         MAIL_TRANSPORT: "capture",
         NODE_ENV: "test",
         SMTP_HOST: "",
@@ -216,11 +217,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ]);
     origin = `http://127.0.0.1:${port}`;
   }
-  async function restartBuiltApp() {
+  async function restartBuiltApp(phase?: "readers") {
     const stopped = once(app, "exit");
     app.disconnect();
     await stopped;
-    await startApp(true);
+    await startApp(true, phase);
   }
   oauthHttpTests(() => ({ db, origin, publicOrigin, mail }), signIn, rpc, restartBuiltApp);
   beforeAll(async () => {

@@ -6,6 +6,7 @@ import {
   BoardRename,
   BoardReviewBatch,
 } from "@startodel/core";
+import { boardDetailsWritable } from "@startodel/db";
 import { z } from "zod";
 import type { Register, UserData } from "./register";
 
@@ -31,9 +32,12 @@ export function registerBoardTools(register: Register, data: UserData, origin: s
     ({ boardId }) => data.boards.read(boardId),
     { readOnlyHint: true },
   );
+  const details = boardDetailsWritable()
+    ? "content.details writes enabled. Use paragraphs, lists or inert code in focus. On edit omit to keep, replace the array or use null to clear."
+    : "content.details writes disabled. Omit details on additions and edits. Existing blocks remain readable. DETAILS_DISABLED rejects the entire batch.";
   register(
     "apply_board_ops",
-    "Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. Use content.details for paragraphs, lists or inert code in focus. On edit omit to keep, replace the array or use null to clear. Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. For the workflow, read_guide with name boards. For exact operation fields and request examples, use name board-operations.",
+    `Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. ${details} Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. For the workflow, read_guide with name boards. For exact operation fields and request examples, use name board-operations.`,
     BoardAgentBatch.safeExtend({ boardId }),
     async ({ boardId, ...batch }) => {
       const receipt = await data.boards.apply(boardId, batch);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { BOARD_REVIEW_POLICY, boardReviewIdentity, type BoardReviewBatch } from "@startodel/core";
 import { createDatabase, forUser, publicReader, type McpCredential } from "@startodel/db";
 import { oauthClients, oauthConnections, users } from "@startodel/db/schema";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 const url = process.env.DATABASE_URL_TEST;
 const secret = randomUUID();
@@ -134,6 +134,7 @@ describe.skipIf(!url)("private Board review receipts", () => {
     id = await mathBoard(boards);
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     try {
       await db.$client.query("delete from users where id=any($1)", [[owner, visitor]]);
     } finally {
@@ -169,7 +170,61 @@ describe.skipIf(!url)("private Board review receipts", () => {
       )
     ).rows;
 
+  test("readers protect details across ordinary edits, removal, undo and publication between releases", async () => {
+    const agent = boards.forCredential(credential);
+    const details = [{ type: "code", text: "  literal" }];
+    const add = batch(3, {
+      op: "addNode",
+      id: "example",
+      kind: "step",
+      content: {
+        label: "Example",
+        explanation: "Try it",
+        details,
+        evidence: { kind: "editorial" },
+      },
+    });
+    const disabled = { code: "DETAILS_DISABLED", field: "content.details" };
+    const undo = (targetRevision: number) => ({ op: "undo", targetRevision });
+    const remove = { op: "removeNode", id: "example" };
+    const last = async () => (await agent.read(id))!.document.nodes.at(-1)!.content;
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    expect(await agent.apply(id, add)).toMatchObject({ revision: 4 });
+    const review = (await boards.publications(id))!.preview!.review;
+    const publish = () => boards.publish(id, { review, confirm: true, acceptTerms: true });
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    expect(await agent.apply(id, add)).toMatchObject({ replayed: true, revision: 4 });
+    await expect(agent.apply(id, { ...add, ops: [remove] })).rejects.toThrow("REQUEST_REUSED");
+    await expect(apply(4, undo(4))).rejects.toMatchObject(disabled);
+    await expect(apply(4, remove)).rejects.toMatchObject(disabled);
+    await expect(publish()).rejects.toMatchObject(disabled);
+    expect(await boards.publications(id)).toMatchObject({ items: [], accepted: false });
+    expect((await last()).details).toEqual(details);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    const issued = (await publish())!;
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    expect(await publish()).toEqual(issued);
+    expect(await apply(4, { op: "editNode", id: "example", content: { label: "Edited" } })).toEqual(
+      { revision: 5 },
+    );
+    expect(await last()).toMatchObject({ label: "Edited", details });
+    expect(await apply(5, undo(5))).toEqual({ revision: 6 });
+    expect(await last()).toMatchObject({ label: "Example", details });
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    await apply(6, remove);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    await expect(apply(7, undo(7))).rejects.toMatchObject(disabled);
+    expect((await boards.read(id))!.revision).toBe(7);
+    expect(
+      (await publicReader(db).boardVersion(issued.versionId))!.nodes.at(-1)!.content.details,
+    ).toEqual(details);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    expect(await apply(7, undo(7))).toEqual({ revision: 8 });
+    expect((await last()).details).toEqual(details);
+  });
+
   test("rich edits preserve exact legacy and rich Lesson pins across replay, human edits, clear and undo", async () => {
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
     const details = [{ type: "list", ordered: false, items: ["Draw two similar triangles."] }];
     const beforeDetails = (await boards.publications(id))!.preview!;
     const legacy = (await boards.publish(id, {
@@ -488,6 +543,7 @@ describe.skipIf(!url)("private Board review receipts", () => {
   });
 
   test("a focus step on a full edge still fits the 64 KiB PostgreSQL review subject", async () => {
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
     // All three claims carry 6 KiB of details. Maximize JSON escaping,
     // multibyte citation text and the spaces PostgreSQL adds between items.
     const key = (n: number) => ("item" + n).padEnd(40, "x");

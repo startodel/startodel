@@ -9,7 +9,7 @@ export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
   signIn: (login: string) => Promise<string>,
   rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
-  restart: () => Promise<void>,
+  restart: (phase?: "readers") => Promise<void>,
 ) {
   const root = "/api/boards";
   async function session(login = "board-owner") {
@@ -119,6 +119,66 @@ export function boardHttpTests(
     }
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
+
+  test("Board readers advertise disabled writes and reject rich batches from both transports", async () => {
+    const viewer = await session();
+    const { id: boardId } = await (await viewer.post(root, viewer.input)).json();
+    const { token } = await (await viewer.post("/api/mcp-tokens", { name: "Rollout" })).json();
+    const agent = await mcp(viewer);
+    const description = async () => {
+      const { result } = await (
+        await rpc("tools/list", {}, { authorization: "Bearer " + token })
+      ).json();
+      return result.tools.find((tool: { name: string }) => tool.name === "apply_board_ops")
+        .description;
+    };
+    const contract = async () => (await agent("get_guide", {})).contractVersion;
+    const version = await contract();
+    expect(await description()).toContain("content.details writes enabled");
+    await restart("readers");
+    onTestFinished(() => restart());
+    expect(await description()).toContain("content.details writes disabled");
+    expect(await contract()).not.toBe(version);
+    for (const name of ["boards", "board-operations"])
+      expect((await agent("read_guide", { name })).body).toContain("DETAILS_DISABLED");
+
+    const changes = root + "/" + boardId + "/changes";
+    const plain = batch(0, [node("a", 0), node("b", 300), edge("a", "b")]);
+    expect(await (await viewer.post(changes, plain)).json()).toEqual({ revision: 1 });
+    const details = [{ type: "paragraph", text: "Hidden until enabled" }];
+    const content = { label: "New", explanation: "Lead", evidence: { kind: "editorial" }, details };
+    const first = { op: "editNode", id: "a", content: { label: "Must roll back" } };
+    const initial = await agent("get_board", { boardId });
+    const disabled = { currentRevision: 1, field: "content.details" };
+    for (const op of [
+      { op: "addNode", id: "c", kind: "step", content },
+      { op: "addEdge", id: "link", kind: "sequence", from: "b", to: "a", content },
+      { op: "editNode", id: "b", content: { details } },
+      { op: "editEdge", id: "a-b", content: { details: null } },
+    ]) {
+      const request = batch(1, [first, op]);
+      expect(await agent("apply_board_ops", { boardId, ...request }, true)).toEqual({
+        error: "DETAILS_DISABLED",
+        ...disabled,
+      });
+      const response = await viewer.post(changes, {
+        ...request,
+        ops: [first, op.op === "addNode" ? { ...op, x: 0, y: 0 } : op],
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ code: "DETAILS_DISABLED", ...disabled });
+    }
+    expect(await agent("get_board", { boardId })).toEqual(initial);
+    const accepted = { boardId, ...batch(1, [first]) };
+    expect(await agent("apply_board_ops", accepted)).toMatchObject({
+      revision: 2,
+      replayed: false,
+    });
+    expect(await agent("apply_board_ops", accepted)).toMatchObject({ revision: 2, replayed: true });
+    expect(
+      await (await viewer.post(changes, batch(2, [{ op: "undo", targetRevision: 2 }]))).json(),
+    ).toEqual({ revision: 3 });
+  }, 30000);
 
   test.each(["2025-11-25", "2026-07-28"] as const)(
     "existing learner Board tools on MCP %s",

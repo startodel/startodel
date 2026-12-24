@@ -1,4 +1,5 @@
 import { reviewsForCredential } from "./board-reviews.ts";
+import { guardBoardDetails } from "./board-details.ts";
 import { publicationsForOwner } from "./board-publications.ts";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
@@ -473,6 +474,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
             if (retired) throw new BoardConflict("DUPLICATE_ID", head.revision, retired.id);
           }
         }
+        guardBoardDetails(head.revision, document, { previous: head.document, ops });
         if (retire.length)
           await tx
             .insert(boardRetiredIds)

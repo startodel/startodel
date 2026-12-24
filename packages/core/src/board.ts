@@ -391,6 +391,7 @@ export const BoardVersionId = z.uuidv4().toLowerCase();
 export const BoardRevoke = z.strictObject({ versionId: BoardVersionId });
 
 type ConflictCode =
+  | "DETAILS_DISABLED"
   | "TERMS_REQUIRED"
   | "FUTURE_BASE"
   | "STALE"
