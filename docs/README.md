@@ -79,4 +79,5 @@
 - [ADR 0070. Keep an open core teaching gap visible in flagship eligibility](adr/0070-flagship-teaching-evidence.md)
 - [ADR 0071. Follow private Board revisions with server-sent events](adr/0071-board-revision-events.md)
 - [ADR 0072. Undo one committed Board revision](adr/0072-selective-board-undo.md)
+- [ADR 0073. Publish a reviewed Board version by link](adr/0073-board-publications.md)
 - [ADR 0074. Replay a declared experiment in an editable Code Block](adr/0074-lesson-experiment-replay.md)

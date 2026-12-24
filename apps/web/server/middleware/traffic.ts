@@ -1,3 +1,4 @@
+import { isBoardLink } from "../../shared/public-pages";
 import { defineHandler } from "nuxt/server";
 import { recordPageVisit } from "@startodel/db";
 import { basePath } from "../../shared/locale";
@@ -22,6 +23,7 @@ export default defineHandler((event) => {
   )
     return;
   const url = event.url;
+  if (isBoardLink(url.pathname)) return;
   if (
     /^\/(?:api|mcp|oauth|\.well-known|auth|_nuxt|__nuxt_error)(?:\/|$)/i.test(
       basePath(url.pathname),

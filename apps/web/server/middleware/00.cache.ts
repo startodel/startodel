@@ -2,13 +2,17 @@
 import { defineHandler, getRequestURL } from "nuxt/server";
 import { hasSessionCookie } from "../utils/require-user";
 import { basePath } from "../../shared/locale";
-import { isPublicPage } from "../../shared/public-pages";
+import { isBoardLink, isPublicPage } from "../../shared/public-pages";
 
 export default defineHandler((event) => {
   const { pathname } = getRequestURL(event);
   const path = basePath(pathname);
   const headers = event.res.headers;
-  if (/^\/(?:consent|reset-track)\/?$/i.test(path)) {
+  if (isBoardLink(pathname)) {
+    headers.set("cache-control", "private, no-store");
+    headers.set("x-robots-tag", "noindex, nofollow, noarchive");
+    headers.set("referrer-policy", "no-referrer");
+  } else if (/^\/(?:consent|reset-track)\/?$/i.test(path)) {
     headers.set("cache-control", "private, no-store");
     headers.set("content-security-policy", "frame-ancestors 'none'");
     headers.set("x-frame-options", "DENY");

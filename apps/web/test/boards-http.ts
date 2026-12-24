@@ -453,4 +453,127 @@ export function boardHttpTests(
     expect(saved.document.edges).toHaveLength(13);
     expect(saved.document.focusSteps[0].targetId).toBe("fix-review");
   });
+
+  test("Board versions require review, are unlisted and stay pinned across restart and revocation", async () => {
+    const { cookie, post, input } = await session();
+    const visitor = await signIn("board-visitor");
+    const { id } = await (await post(root, input)).json();
+    const get = (path: string, cookie = "") =>
+      fetch(environment().origin + path, { headers: { cookie }, redirect: "manual" });
+    const path = root + "/" + id;
+    const review = async () => (await get(path + "/publications", cookie)).json();
+    const issue = (data: unknown, override = {}) => post(path + "/publish", data, override);
+    const revoke = (versionId: string, override = {}) =>
+      post(path + "/revoke", { versionId }, override);
+    const publicApi = "/api/public/boards/";
+    const hidden = "privatesentinel";
+    const source = {
+      kind: "git",
+      repository: "team/" + hidden,
+      path: hidden + ".ts",
+      line: 42,
+      commit: "1".repeat(40),
+    };
+    const secret = {
+      ...content("Start"),
+      presenterNote: hidden,
+      evidence: { kind: "observation", source },
+    };
+    expect((await review()).preview).toBeNull();
+    await post(
+      path + "/changes",
+      batch(0, [
+        { ...node(hidden, 0), content: secret },
+        node("finish", 325),
+        { ...edge(hidden, "finish"), content: secret },
+        {
+          op: "addFocusStep",
+          id: "s" + hidden,
+          targetId: hidden + "-finish",
+          label: "Follow the path",
+        },
+      ]),
+    );
+    const { preview } = await review();
+    const intent = { review: preview.review, confirm: true, acceptTerms: true };
+    const unavailable = async (version: string) => {
+      for (const prefix of [publicApi, "/b/", "/ru/b/"]) {
+        for (const session of ["", cookie, visitor]) {
+          const response = await get(prefix + version, session);
+          expect(response.status, prefix).toBe(404);
+          expect(response.headers.get("cache-control")).toBe("private, no-store");
+          expect(response.headers.get("location")).toBeNull();
+          expect(await response.text()).not.toContain(input.name);
+        }
+      }
+    };
+    await unavailable(id);
+    expect((await get(publicApi)).status).toBe(404);
+    for (const [user, status] of [
+      ["", 401],
+      [visitor, 404],
+    ] as const) {
+      expect((await get(path + "/publications", user)).status).toBe(status);
+      expect((await issue(intent, { cookie: user })).status).toBe(status);
+      expect((await revoke(randomUUID(), { cookie: user })).status).toBe(status);
+    }
+    expect((await issue(intent, { origin: "https://other.example" })).status).toBe(403);
+    expect((await issue({ ...intent, snapshot: preview.snapshot })).status).toBe(400);
+    expect((await issue({ ...intent, confirm: false })).status).toBe(400);
+    await post(path + "/changes", batch(1, [{ op: "moveNode", id: hidden, x: 18, y: 40 }]));
+    expect((await issue(intent)).status).toBe(409);
+    const refreshed = (await review()).preview;
+    const confirmed = { ...intent, review: refreshed.review };
+    const [first, retry] = await Promise.all([issue(confirmed), issue(confirmed)]);
+    const receipt = await first.json();
+    expect(receipt).toEqual({ versionId: expect.any(String), revision: 2, revoked: false });
+    expect(await retry.json()).toEqual(receipt);
+    const v1 = receipt.versionId;
+    expect((await revoke(v1, { cookie: visitor })).status).toBe(404);
+    expect((await revoke(v1, { origin: "https://other.example" })).status).toBe(403);
+    expect((await get(path, visitor)).status).toBe(404);
+    expect((await get(publicApi + v1 + "/events")).status).toBe(404);
+    expect(await (await get("/sitemap.xml")).text()).not.toContain(v1);
+    const draft = "secret-edited-draft";
+    await post(path + "/changes", batch(2, [{ op: "renameBoard", name: draft }]));
+    await restart();
+    for (const session of ["", cookie, visitor]) {
+      for (const prefix of ["/b/", "/ru/b/", publicApi]) {
+        const response = await get(prefix + v1, session);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expect(response.headers.get("x-robots-tag")).toContain("noindex");
+        expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+        const body = await response.text();
+        if (prefix === publicApi) expect(JSON.parse(body)).toEqual(refreshed.snapshot);
+        expect(body).toContain(input.name);
+        for (const forbidden of [
+          hidden,
+          id,
+          draft,
+          "presenterNote",
+          "repository",
+          source.commit,
+          "board-owner",
+          "board-visitor",
+        ])
+          expect(body.includes(forbidden), forbidden).toBe(false);
+      }
+    }
+    const redirect = await get("/en/b/" + v1);
+    expect(redirect.headers.get("location")).toBe("/b/" + v1);
+    expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+    const { versionId: v2 } = await (
+      await issue({ ...intent, review: (await review()).preview.review })
+    ).json();
+    expect(v2).not.toBe(v1);
+    expect((await review()).items).toHaveLength(2);
+    expect((await revoke(v1)).status).toBe(200);
+    await restart();
+    await unavailable(v1);
+    expect(await (await issue(confirmed)).json()).toEqual({ ...receipt, revoked: true });
+    expect((await get(publicApi + v1)).status).toBe(404);
+    expect((await (await get(publicApi + v2)).json()).name).toBe(draft);
+    expect((await (await get(path, cookie)).json()).revision).toBe(3);
+  }, 30000);
 }

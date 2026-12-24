@@ -36,3 +36,11 @@ The workspace projects the Session read into display data before hydration. Open
 A pending write owns its Board ID, request ID, base revision and operation until reconciliation. Retry an uncertain POST unchanged. After a receipt, retry only the GET. A conflicting title keeps the draft beside the saved name until the Owner discards or resubmits it. Switching Boards, changing language and signing out wait for pending writes.
 
 For the private product journey, run `pnpm shots --board-workspace --deterministic` after a production build. It uses a local Session and exercises failures after the real handler commits. The list and workspace specimens are at `/design/screens/board-list` and `/design/screens/board-workspace`.
+
+## Sharing a version
+
+In **Board outline → Public links**, choose the revision to preview. Inspect the read-only canvas and scroll through the full title, cards, connections and ordered steps. The list includes text outside the current viewport. Check it for private information. Source metadata and presenter notes stay private. Confirm the review and accept the current terms if prompted, then choose **Publish this version**. A concurrent change requires a fresh review.
+
+Copy or open a link from **Public links**. Anyone with the link can pan, zoom, inspect cards and follow steps. Editing the private Board leaves earlier versions unchanged. **Revoke link** asks for confirmation and permanently closes that URL. If undo empties the Board, open **Recent changes** to reach **Public links**.
+
+See [ADR 0073](../adr/0073-board-publications.md) for version semantics. The Board workspace walkthrough uses disposable local versions and checks both locales, both themes, phone and desktop readers, and access after revocation.

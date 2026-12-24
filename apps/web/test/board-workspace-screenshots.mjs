@@ -1,3 +1,4 @@
+import { checkBoardPublication } from "./board-publication-screenshots.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import en from "../i18n/locales/en.json" with { type: "json" };
@@ -951,6 +952,7 @@ export async function checkBoardWorkspace({
       }
     }
   }
+  await checkBoardPublication({ page, origin, publicOrigin, graphPath, localRequests, directory });
   // A manual inspection during a step keeps the route position and the
   // original camera. Exercise the actual coordinates, not rounded zoom text.
   async function detour(tab, touch = false) {

@@ -6,6 +6,8 @@ import {
   BoardCreate,
   BoardDocument,
   BoardGraphBatch,
+  boardSnapshot,
+  BoardSnapshot,
 } from "@startodel/core";
 
 const empty = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
@@ -160,4 +162,50 @@ test("undo is a standalone positive revision, with no supplied actor or inverse"
   ])
     expect(BoardBatch.safeParse({ ...change, ops }).success).toBe(false);
   expect(BoardBatch.safeParse({ ...change, ops: [undo], actor: "session" }).success).toBe(false);
+});
+
+test("a Board version has its own strict graph schema and no private identifiers or sources", () => {
+  const hidden = "neverpublic";
+  const evidence = {
+    kind: "instruction",
+    source: {
+      kind: "web",
+      url: "https://example.org/" + hidden,
+      date: "2026-12-01",
+      locator: hidden,
+    },
+  };
+  const secret = { ...content, presenterNote: hidden, evidence };
+  const { document } = applyBoardBatch(
+    empty,
+    0,
+    batch(
+      0,
+      { ...node(hidden), content: secret },
+      node("b"),
+      { ...edge, from: hidden, content: secret },
+      { ...step, id: hidden + "step" },
+    ),
+  );
+  const snapshot = boardSnapshot("Plan", document);
+  const plain = { label: content.label, explanation: content.explanation };
+  expect(snapshot).toEqual({
+    v: 1,
+    name: "Plan",
+    nodes: ["n0", "n1"].map((id) => ({
+      id,
+      kind: "step",
+      position: { x: 10, y: 0 },
+      content: plain,
+    })),
+    edges: [{ id: "e0", from: "n0", to: "n1", kind: "parallel", content: plain }],
+    steps: [{ id: "s0", label: step.label, targetId: "e0" }],
+  });
+  expect(JSON.stringify(snapshot)).not.toContain(hidden);
+  for (const extra of [
+    { userId: hidden },
+    { edges: [{ ...snapshot.edges[0], content: secret }] },
+    { nodes: [{ ...snapshot.nodes[0], position: document.nodes[0]!.position }] },
+  ])
+    expect(BoardSnapshot.safeParse({ ...snapshot, ...extra }).success).toBe(false);
 });

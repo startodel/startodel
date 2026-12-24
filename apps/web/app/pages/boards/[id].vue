@@ -6,6 +6,8 @@ import {
   boardScene,
   reconcileBoardView,
   type BoardDraft,
+  type BoardShareAction,
+  type BoardSharing,
   type BoardDetails,
   type BoardView,
   type BoardStatus,
@@ -130,6 +132,32 @@ async function loadHistory() {
 function undo(targetRevision: number) {
   if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
   submit([{ op: "undo", targetRevision }], scene.value.revision);
+}
+
+const sharing = shallowReactive<BoardSharing>({ busy: false });
+async function share(action?: BoardShareAction) {
+  if (sharing.busy) return;
+  sharing.busy = true;
+  sharing.problem = undefined;
+  const options = { retry: 0, timeout: 15000 };
+  try {
+    if (action && "review" in action) {
+      const result = await $fetch(`${path}/publish`, {
+        ...options,
+        method: "POST",
+        body: { review: action.review, confirm: true, acceptTerms: action.agree || undefined },
+      });
+      if ("revoked" in result && result.revoked) sharing.problem = "stale";
+    } else if (action) {
+      await $fetch(`${path}/revoke`, { ...options, method: "POST", body: action });
+    }
+    sharing.links = await $fetch(`${path}/publications`, options);
+  } catch (error) {
+    sharing.links = undefined;
+    sharing.problem = (error as { status?: number }).status === 409 ? "stale" : "failed";
+  } finally {
+    sharing.busy = false;
+  }
 }
 
 const dragging = ref<number>();
@@ -339,6 +367,8 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     :status="status"
     :history="history"
     @history="loadHistory"
+    :sharing="sharing"
+    @share="share"
     @undo="undo"
     :waiting="waiting"
     :before-switch="canLeave"

@@ -1,5 +1,5 @@
 import { basePath, localizedPath, pageLocale } from "../shared/locale";
-import { cabinetResourceKind } from "../shared/public-pages";
+import { cabinetResourceKind, isBoardLink } from "../shared/public-pages";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
@@ -9,7 +9,14 @@ export default defineNitroErrorHandler(async (error, event) => {
   if (error.statusCode !== 404) return;
   const json = path.startsWith("/api/public/") || path.startsWith("/og/");
   const cabinet = cabinetResourceKind(path);
-  if (!json && !cabinet && !event.context.unmatchedPage && !/^\/(u|t)\//.test(basePath(path)))
+  const version = isBoardLink(path);
+  if (
+    !version &&
+    !json &&
+    !cabinet &&
+    !event.context.unmatchedPage &&
+    !/^\/(u|t)\//.test(basePath(path))
+  )
     return;
   const lang = pageLocale(path);
   const { brand, common, legal } = lang === "en" ? en : ru;
@@ -39,8 +46,9 @@ export default defineNitroErrorHandler(async (error, event) => {
     new Response(body, {
       status: 404,
       headers: {
-        ...(cabinet && { "cache-control": "private, no-store" }),
+        ...((cabinet || version) && { "cache-control": "private, no-store" }),
         "x-robots-tag": "noindex",
+        ...(version && { "referrer-policy": "no-referrer" }),
         "content-type": json ? "application/json" : "text/html; charset=utf-8",
       },
     }),

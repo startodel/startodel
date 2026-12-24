@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { applyBoardBatch, type BoardDocument, BoardGraphBatch } from "@startodel/core";
-import { createDatabase, forUser } from "@startodel/db";
+import { createDatabase, forUser, publicReader } from "@startodel/db";
 import { users } from "@startodel/db/schema";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -35,6 +35,83 @@ describe.skipIf(!url)("private Board storage", () => {
       await db.$client.query("delete from users where id=any($1)", [[owner, visitor]]);
     } finally {
       await db.$client.end();
+    }
+  });
+
+  test("a reviewed version survives draft changes but never revocation or Owner deletion", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "My graph" });
+    const read = (version: string) => publicReader(db).boardVersion(version);
+    const review = async () => (await boards.publications(id))!.preview!;
+    expect(await review()).toBeNull();
+    await boards.apply(id, batch(0, add("first")), "session");
+    const proposal = await review();
+    const publish = { confirm: true, review: proposal.review };
+    await expect(boards.publish(id, publish)).rejects.toThrow("TERMS_REQUIRED");
+    expect((await boards.publications(id))!.items).toEqual([]);
+    const issue = () => boards.publish(id, { ...publish, acceptTerms: true });
+    const [a, b] = await Promise.all([issue(), issue()]);
+    expect(a).toEqual(b);
+    const { versionId } = a!;
+    expect(await read(versionId)).toEqual(proposal.snapshot);
+    expect(await read(id)).toBeUndefined();
+    expect((await boards.publications(id))!.accepted).toBe(true);
+    expect(await review()).toBeNull();
+    const query = db.$client.query.bind(db.$client);
+    const terms = await query("select version, source from terms_acceptances where user_id=$1", [
+      owner,
+    ]);
+    expect(terms.rows).toEqual([{ version: expect.any(String), source: "publish" }]);
+    await expect(
+      query(
+        "insert into board_publications(user_id,board_id,revision,review,snapshot,published_terms_version) select $1,board_id,revision,review,snapshot,published_terms_version from board_publications where version_id=$2",
+        [visitor, versionId],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+    await expect(
+      query(
+        `update board_publications set snapshot=jsonb_set(snapshot,'{name}','"Replaced"'),revoked_at=now() where version_id=$1`,
+        [versionId],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await Promise.all([boards.revoke(id, { versionId }), boards.revoke(id, { versionId })]);
+    await expect(
+      query("update board_publications set revoked_at=null where version_id=$1", [versionId]),
+    ).rejects.toMatchObject({ code: "23514" });
+    expect(await issue()).toEqual({ ...a, revoked: true });
+    expect(await read(versionId)).toBeUndefined();
+    const second = await review();
+    expect(second.review).not.toEqual(proposal.review);
+    const next = await boards.publish(id, { confirm: true, review: second.review });
+    expect(next!.versionId).not.toEqual(versionId);
+    await boards.apply(id, batch(1, { op: "undo", targetRevision: 1 }), "session");
+    expect(await read(next!.versionId)).toEqual(proposal.snapshot);
+    expect(await review()).toBeNull();
+    expect((await boards.publications(id))!.items).toEqual([
+      { revision: 1, versionId: next!.versionId },
+    ]);
+    await query("delete from users where id=$1", [owner]);
+    expect(await read(next!.versionId)).toBeUndefined();
+  });
+
+  test("a concurrent edit either wins before review confirmation or leaves a precise snapshot", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "My graph" });
+    await boards.apply(id, batch(0, add("first")), "session");
+    const preview = (await boards.publications(id))!.preview!;
+    const publish = () =>
+      boards.publish(id, { confirm: true, review: preview.review, acceptTerms: true });
+    const [issued, changed] = await Promise.allSettled([
+      publish(),
+      boards.apply(id, batch(1, add("second")), "session"),
+    ]);
+    expect(changed).toMatchObject({ status: "fulfilled", value: { revision: 2 } });
+    if (issued.status === "fulfilled") {
+      expect(await publicReader(db).boardVersion(issued.value!.versionId)).toEqual(
+        preview.snapshot,
+      );
+      expect(await publish()).toEqual(issued.value);
+    } else {
+      expect(issued.reason).toMatchObject({ code: "STALE" });
+      expect((await boards.publications(id))!.items).toEqual([]);
     }
   });
 

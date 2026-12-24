@@ -10,7 +10,7 @@ An Owner can arrange a question, research findings or a process as a graph. A Bo
 
 ## Decision
 
-Use the existing Session and Owner boundary in [ADR 0004](0004-authentication-and-per-user-isolation.md). A Board has no visibility setting or public projection. Exclude Board access from the account data bound to MCP Tokens and Connections. Any future agent access requires an explicit grant for the individual Board.
+Use the existing Session and Owner boundary in [ADR 0004](0004-authentication-and-per-user-isolation.md). A Board has no visibility setting. [ADR 0073](0073-board-publications.md) defines a separate public snapshot after explicit review. Exclude Board access from the account data bound to MCP Tokens and Connections. Any future agent access requires an explicit grant for the individual Board.
 
 Store one versioned JSONB document in PostgreSQL. Both a flow view and a line view can use the same nodes, edges and focus steps. Steps refer to stable node or edge IDs. Keep selection, active step, pan and zoom local. Treat all labels, notes and source references as untrusted text. No request fetches a source.
 
@@ -48,4 +48,4 @@ A UUID `requestId` identifies a creation per Owner or a batch per Board. Retryin
 
 ## Consequences
 
-A bounded document keeps one edit transaction small and serializes writers per Board. The operation log grows with successful writes. Keep it for the lifetime of the Board so retries remain deterministic. Deleting the Owner cascades to the Board and its log. For rolling deployments, apply the additive migration first, then replace all old application instances before sending any renames. Old rows use their existing name as the creation receipt until the first rename; the stored original remains private and immutable afterwards. See [ADR 0072](0072-selective-board-undo.md) for recent changes and selective undo. Collaboration, public review and Lesson references need separate decisions before exposing them.
+A bounded document keeps one edit transaction small and serializes writers per Board. The operation log grows with successful writes. Keep it for the lifetime of the Board so retries remain deterministic. Deleting the Owner cascades to the Board and its log. For rolling deployments, apply the additive migration first, then replace all old application instances before sending any renames. Old rows use their existing name as the creation receipt until the first rename; the stored original remains private and immutable afterwards. See [ADR 0072](0072-selective-board-undo.md) for recent changes and selective undo. Collaboration and Lesson references need separate decisions before exposing them.

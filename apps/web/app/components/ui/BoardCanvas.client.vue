@@ -26,6 +26,7 @@ const props = defineProps<{
   selected?: string;
   activePath?: readonly string[];
   readonly?: boolean;
+  fitOverview?: boolean;
   cameraRequest?: BoardCameraRequest;
   stepping?: boolean;
   workspace?: boolean;
@@ -159,7 +160,7 @@ function fit(initial = false) {
   const room = flow.dimensions.value;
   const small = room.width < 700;
   const pad = props.workspace ? (small ? 16 : 54) : 24;
-  const clear = props.workspace ? (small ? 110 : 92) : 24;
+  const clear = props.fitOverview ? 64 : props.workspace ? (small ? 110 : 92) : 24;
   const usable = room.height - (props.workspace ? 0 : 56);
   const zoom = Math.max(
     initial ? (props.workspace ? (small ? 0.8 : 0.6) : 0.85) : 0.15,
@@ -252,7 +253,7 @@ watch(
     if (!flow || !hasItems || placed) return;
     placed = true;
     if (props.initialViewport) void flow.setViewport(props.initialViewport, { duration: 0 });
-    else fit(true);
+    else fit(!props.fitOverview);
   },
   { flush: "post" },
 );
@@ -261,7 +262,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 <template>
   <VueFlow
     class="s-board-scene s-grid"
-    :class="{ 'is-stepping': stepping }"
+    :class="{ 'is-stepping': stepping, 'is-readonly': readonly }"
     :aria-label="label"
     :nodes="nodes"
     :edges="edges"
@@ -332,6 +333,12 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
   );
   background-size: var(--s-6) var(--s-6);
   border-radius: var(--s-radius-lg);
+}
+/* Vue Flow disables hit testing on non-draggable, non-selectable wrappers.
+   Only the native card button needs pointer input for inspection. */
+.s-root .s-board-scene.is-readonly .s-board-node {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .s-root .s-board-scene .vue-flow__handle {
   opacity: 0;
