@@ -107,3 +107,21 @@ test("new Agent cards clear both dimensions of an enlarged card", () => {
     expect(op.x + 264 + 64 <= 0 || op.y + 156 + 64 <= 0 || op.x >= 1024 || op.y >= 614).toBe(true);
   }
 });
+
+test("a single large anchor at the world corner still has room for a neighbor", () => {
+  const corner = {
+    ...board,
+    nodes: [
+      {
+        ...board.nodes[0]!,
+        size: { width: 1024, height: 768 },
+        sizeChanged: 2,
+        position: { x: -50000, y: -50000, manual: true, changed: 2 },
+      },
+    ],
+  };
+  expect(resolveBoardPlacement(corner, 2, batch(node("a", "human")))[0]).toMatchObject({
+    x: -48688,
+    y: -50000,
+  });
+});

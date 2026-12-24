@@ -135,6 +135,18 @@ export async function checkBoardResize(
   await card(page).waitFor();
   await expect.poll(async () => (await box(page)).width).toBe(size.width);
   expect(await camera(page)).toBe(view);
+  const copy = card(page).locator("strong, .s-board-node__sub");
+  expect(await copy.allTextContents()).toEqual([edited.label, edited.explanation]);
+  expect(
+    await copy.evaluateAll((lines) =>
+      lines.every(
+        (el) =>
+          el.clientHeight > 0 &&
+          el.scrollHeight <= el.clientHeight + 1 &&
+          el.scrollWidth <= el.clientWidth + 1,
+      ),
+    ),
+  ).toBe(true);
   await card(page).click();
   await begin("e", 30, 0);
   await post(

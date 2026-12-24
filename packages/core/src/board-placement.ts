@@ -1,5 +1,6 @@
 import {
   boardCoordinateLimit,
+  boardSizeLimits,
   BoardConflict,
   type BoardAgentBatch,
   type BoardDocument,
@@ -31,8 +32,10 @@ function place(boxes: Map<string, Box>, width: number, anchor: Box | undefined, 
     if (free(x, y + row)) return { x, y: y + row };
   }
   // Search successive diamonds, preferring a continuation, then a branch.
-  // Keep the search finite even for an invalid batch at the document limit.
-  for (let distance = 1; distance <= boxes.size + 1; distance++) {
+  // At a world corner we may need to pass a whole stack of enlarged cards
+  // before the first free row. A card can block several grid rows.
+  const rowsPerCard = Math.ceil((boardSizeLimits.maxHeight + gap + row) / row);
+  for (let distance = 1; distance <= boxes.size * rowsPerCard + 1; distance++) {
     for (let dy = 0; dy <= distance; dy++) {
       const dx = (distance - dy) * column;
       for (const top of [y + dy * row, y - dy * row]) {
