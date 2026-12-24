@@ -87,25 +87,19 @@ export type OutputCheck =
   | { status: "mismatch"; diff: string; exitCode?: number }
   | { status: "not_verified"; reason?: string };
 
-function unverifiedReason(result: RunResult): string {
+export function incompleteRunReason(result: RunResult) {
   if (result.status !== "ok") return result.status;
   if (result.signal !== null) return "signal";
   if (result.stdoutTruncated) return "stdout_truncated";
   if (result.stderrTruncated) return "stderr_truncated";
-  return "no_exit_code";
+  if (result.exitCode === null) return "no_exit_code";
 }
 
 export function compareExpectedOutput(expected: string, result: RunResult): OutputCheck {
   const { stdout, exitCode } = result;
-  if (
-    result.status !== "ok" ||
-    exitCode === null ||
-    result.signal !== null ||
-    result.stdoutTruncated ||
-    result.stderrTruncated
-  )
-    return { status: "not_verified", reason: unverifiedReason(result) };
-  const exit = exitCode === 0 ? {} : { exitCode };
+  const reason = incompleteRunReason(result);
+  if (reason) return { status: "not_verified", reason };
+  const exit = exitCode ? { exitCode } : {};
   if (expected === stdout) return { status: "match", ...exit };
 
   // Keep the first difference visible even at the end of one very long line.

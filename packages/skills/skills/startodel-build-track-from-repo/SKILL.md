@@ -215,7 +215,7 @@ For an introductory output question, use the Code Block itself. Keep an independ
 
 ### Expected Output
 
-Use fixed inputs and set `expectedOutput` on a runnable example or group when its output is deterministic. Supply the entire stdout string, including spaces and newlines, up to 65,536 UTF-8 bytes. For `console.log(42)`, use `"expectedOutput": "42\n"`. Use `""` for silence. The server runs the authored files with empty stdin. Keep timestamps, random values and timing-dependent ordering out of the example unless they are the point of the Lesson. When output can vary, omit the field to skip verification.
+Use fixed inputs and set `expectedOutput` on a runnable example or group when its output is deterministic. Supply the entire stdout string, including spaces and newlines, up to 65,536 UTF-8 bytes. For `console.log(42)`, use `"expectedOutput": "42\n"`. Use `""` for silence. The server runs the authored files with empty stdin. Keep timestamps, random values and timing-dependent ordering out of the example unless they are the point of the Lesson. When output can vary, omit the field and check the relevant measurement in an experiment when possible.
 
 Only the Owner reads Expected Output in original Blocks. It affects the Block Hash and contributes to neither `textChars` nor `codeChars`. Patch `expectedOutput` on the original. Omit it from every Translation, which inherits the original program and Expected Output.
 
@@ -228,6 +228,26 @@ Pass `dryRun: true` to `edit_lesson_blocks`, `insert_lesson_block` or `update_le
 `check_track` checks every original runnable Block with Expected Output in Track order, one at a time. `expected_output_mismatch` is an advisory warning with `lessonId`, `blockId` and `diff`. `expected_output_not_verified` warns for an inconclusive run and includes the reason. `expected_output_nonzero_exit` warns when stdout matches but the program exited nonzero; that Block still counts as matched. Inspect the result before fixing the example or the expectation. Publishing and learner progress are independent of these checks.
 
 Read `outputChecks` when a Block opts in. `total` counts all candidates. For this call, `verified` is `matched` plus `mismatched`, and `notVerified` counts inconclusive runs such as incomplete output. Those runs also produce `expected_output_not_verified`. `pending` counts Blocks still to check, including an interrupted run. `runner_unavailable` stops the page: the current Block stays pending and later Blocks are not run. While `pending` is positive, pass `outputChecks.nextCursor` as `outputCursor` with the same Track. Each continuation repeats the full static report, counts earlier candidates in `checkedBefore` and reports output results only for this call. Keep mismatch, unverified and nonzero-exit warnings from every call.
+
+### Replay a learner’s experiment
+
+Start with the unmodified example. Name the visible result, the one change to make, the next result and why it follows. Give the exact tab and text. If a later run needs the original input, **say when to reset it**. Read the Lesson in order and follow it literally. A trace of callback order cannot show how late a timer was. Measure lateness in the example if that is the claim. Keep the explanation in the feed and independent tasks in optional Track Exercises.
+
+For a signed-in reader’s `edit-code` example, the Owner can send one `experiment` with `check_track`. This call returns the static report and replays only the declared experiment with empty stdin. Omit `outputCursor` and `recheck`. Run the usual Expected Output sweep separately.
+
+1. From original `get_track_content` copy the Lesson’s `id` and `revision`, plus the Code Block’s `id` and `hash`. Inspect the actual source and mode.
+2. Select the Theory, Callout or that Code Block’s visible lead containing the instructions. Call `get_lesson_review_view` with its Block ID, `side: "after"` and the reading language. Copy `admin.snapshot`. In the last Lesson’s last Block, quote each action in order from `fields.markdown` or `fields.explanation`. Check every language separately. A hidden language, stale Lesson Translation or fallback instruction cannot establish that reading.
+3. Pass the Track selector and an `experiment` object containing `lessonId`, `revision`, `blockId`, `hash`, `language`, `instructionBlockId`, `snapshot`, `baseline` and `steps`. For `console.log(2 * 3)` use `"baseline":"6\n"`. The two entries of `steps` could be
+   - `{"replace":{"quote":"Change 2 to 4.","find":"2","with":"4"},"expect":"12\n"}`
+   - `{"reset":"Reset the editor.","replace":{"quote":"Change 3 to 5.","find":"3","with":"5"},"expect":"10\n"}`
+
+Each of 1–3 steps runs the current copy after one literal replacement, Reset or both. Quote the reset separately from the replacement. For groups, Reset means Reset all and `replace.path` must name an existing tab. Omit the path for a single file. Use LF for edits. `find` must occur exactly once. Each step must change the source and demonstrate a contrast with the previous run. For fixed output, supply full stdout strings including newlines, up to 4096 characters each. A stored Expected Output must also match the baseline.
+
+For measurements use one labeled decimal on its own line, for example `late=3.5`. Give an inclusive baseline range such as `{"prefix":"late=","min":-5,"max":75,"variable":true}` and a relative condition such as `"expect":{"direction":"increase","byAtLeast":80}` for an example adding 200 ms of synchronous work. Choose bounds from the mechanism and units. A noisy sample outside the declared conditions is inconclusive. Report noise and repeat independently when needed. One pair of runs cannot establish a timing guarantee. For deterministic counts omit `variable`. Use `decrease` for a fall.
+
+Read `experimentCheck` even if `ok` is true. Step 0 is the baseline. Inspect each run’s source hash, exit, stdout preview and measured value. Only `verified` supports the declared contrast in this replay. The warning `experiment_not_verified` points to unchanged or contradicted behavior, an impossible action, stale material or an inconclusive run. Check the step and reason. Respect `retryAfterSeconds` and retry from the baseline. Keep the request and result with the review notes. Repairs require a fresh reading and replay.
+
+The Tool checks the quoted text and executes the supplied edits. The author still checks that those edits and expectations express the instructions faithfully. Record unsupported experiments, including unchanged controls, stdin changes and directions spread over several Blocks, for manual review. Ordinary prose needs no experiment. Background verification, grades, progress and learner Attempts are independent of this call.
 
 ### Whole-Track verification
 
