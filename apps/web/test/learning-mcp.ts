@@ -7725,6 +7725,7 @@ export function learningMcpTests(
           .sort(),
       ).toEqual([
         "check_track",
+        "get_board",
         "get_grill",
         "get_grill_candidates",
         "get_guide",
