@@ -14,13 +14,13 @@ defineEmits<{ select: [] }>();
 const caption = computed(() => props.item.content.explanation.split(/\r?\n/, 1)[0]);
 const symbols: Record<string, IconName> = {
   goal: "goal",
-  plan: "track",
+  plan: "arrow-right",
   folder: "search",
   pages: "lesson",
   list: "list",
-  review: "eye-off",
-  assessment: "scale",
-  decision: "quiz",
+  review: "review",
+  assessment: "arrow-right",
+  decision: "track",
   outcome: "check",
   repair: "review",
   parallel: "globe",
@@ -41,8 +41,12 @@ const symbols: Record<string, IconName> = {
         'is-active': active,
         'is-quiet': quiet,
         'is-workspace': shape,
+        'is-expanded': shape?.expanded,
+        'is-long': shape && item.content.label.length > 26,
+        'is-dense': shape && item.content.label.length > 40,
       },
     ]"
+    :style="shape && { minHeight: shape.height + 'px' }"
     :aria-pressed="!!selected"
     :title="item.content.label"
     @click="$emit('select')"
@@ -53,6 +57,7 @@ const symbols: Record<string, IconName> = {
         v-if="shape.role === 'folder'"
         class="s-board-node__face"
         aria-hidden="true"
+        preserveAspectRatio="none"
         viewBox="0 0 244 126"
       >
         <path
@@ -65,6 +70,7 @@ const symbols: Record<string, IconName> = {
         v-else-if="shape.role === 'list'"
         class="s-board-node__face"
         aria-hidden="true"
+        preserveAspectRatio="none"
         viewBox="0 0 224 132"
       >
         <path d="M15 1H209Q223 1 223 15V118C151 94 77 154 1 119V15Q1 1 15 1Z" />
@@ -73,18 +79,28 @@ const symbols: Record<string, IconName> = {
         v-else-if="shape.role === 'decision'"
         class="s-board-node__face"
         aria-hidden="true"
+        preserveAspectRatio="none"
         viewBox="0 0 206 132"
       >
         <path
           d="M31 1H175Q182 1 185 9L204 59Q207 66 204 73L185 123Q182 131 175 131H31Q24 131 21 123L2 73Q-1 66 2 59L21 9Q24 1 31 1Z"
         />
       </svg>
+      <svg
+        v-else-if="shape.role === 'example'"
+        class="s-board-node__face"
+        aria-hidden="true"
+        preserveAspectRatio="none"
+        viewBox="0 0 264 156"
+      >
+        <path d="M7 1H257Q263 1 263 7V131L239 155H7Q1 155 1 149V7Q1 1 7 1Z" />
+      </svg>
       <span
         v-if="shape.role === 'heading' || shape.role === 'example' || shape.caption"
         class="s-board-node__caption"
       >
         <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
-        {{ shape.caption ?? caption }}
+        <span>{{ shape.caption ?? caption }}</span>
       </span>
       <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
         <UiIcon
@@ -158,7 +174,7 @@ const symbols: Record<string, IconName> = {
   z-index: -1;
 }
 .s-board-node:not(.is-note, .is-workspace)::before,
-.is-workspace:not(.as-heading, .as-note, .as-list, .as-folder, .as-decision)::before {
+.is-workspace:not(.as-heading, .as-note, .as-list, .as-folder, .as-decision, .as-example)::before {
   content: "";
 }
 .s-board-node__copy {
@@ -174,11 +190,13 @@ const symbols: Record<string, IconName> = {
   font: 510 var(--s-text-xs)/1.4 var(--s-font-mono);
   color: var(--accent);
 }
-.s-board-node strong {
+.s-board-node:not(.is-workspace) strong {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.s-board-node strong {
   overflow-wrap: anywhere;
   font: 615 var(--s-board-title, var(--s-text-xl))/1.24 var(--s-font-read);
   letter-spacing: -0.03em;
@@ -270,12 +288,11 @@ const symbols: Record<string, IconName> = {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.s-board-node.is-selected,
-.s-board-node:hover {
+.s-board-node:not(.is-workspace):is(.is-selected, :hover) {
   outline: 2px solid var(--s-copper);
   outline-offset: 3px;
 }
-.s-board-node:focus-visible {
+.s-board-node:not(.is-workspace):focus-visible {
   outline: 3px solid var(--s-stone);
   outline-offset: 6px;
 }
@@ -284,7 +301,8 @@ const symbols: Record<string, IconName> = {
   --s-board-title: 24px;
   flex-direction: column;
   gap: 7px;
-  padding: 0 10px;
+  height: auto;
+  padding: 12px 16px;
   border-radius: 16px;
 }
 .is-workspace::before {
@@ -309,10 +327,13 @@ const symbols: Record<string, IconName> = {
   font: 445 16px/1.32 var(--s-font-read);
   letter-spacing: -0.01em;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .s-board-node__symbol {
+  flex: none;
   display: grid;
   place-items: center;
   color: var(--accent);
@@ -326,9 +347,13 @@ const symbols: Record<string, IconName> = {
   font: 560 12px/1.4 var(--s-font-mono);
   letter-spacing: 0.024em;
   max-width: 100%;
-  max-height: 2.8em;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+.s-board-node__caption span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .s-board-node__caption {
   text-transform: uppercase;
@@ -356,15 +381,11 @@ const symbols: Record<string, IconName> = {
   font-weight: 640;
   line-height: 1.25;
   letter-spacing: -0.036em;
-  -webkit-line-clamp: 1;
 }
 @media (width <= 44rem) {
   .as-heading {
     width: min(100%, 100vw);
     --s-board-title: 28px;
-  }
-  .as-heading strong {
-    -webkit-line-clamp: 2;
   }
 }
 .as-note {
@@ -376,18 +397,23 @@ const symbols: Record<string, IconName> = {
   line-height: 1.35;
   letter-spacing: -0.026em;
 }
-.as-note .s-board-node__sub {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
 .as-goal,
 .as-outcome,
 .as-repair,
 .as-parallel {
   border-radius: var(--s-radius-pill);
+  padding: 10px 24px;
+  --preview-inset: 8px;
+}
+.is-expanded:is(.as-goal, .as-outcome, .as-repair, .as-parallel) {
+  padding-bottom: 16px;
+  --preview-inset: 26px;
+}
+:is(.as-goal, .as-outcome, .as-repair, .as-parallel) .s-board-node__sub {
+  margin-inline: var(--preview-inset);
+}
+.as-parallel .s-board-node__caption {
+  max-width: calc(100% - 48px);
 }
 .as-goal {
   --paper: var(--s-selected);
@@ -413,7 +439,7 @@ const symbols: Record<string, IconName> = {
   --accent: var(--s-blue);
 }
 .as-folder {
-  padding-top: 10px;
+  padding-top: 22px;
 }
 .s-board-node__face {
   position: absolute;
@@ -459,16 +485,19 @@ const symbols: Record<string, IconName> = {
   --s-board-title: 22px;
 }
 .as-list {
-  padding-bottom: 6px;
+  padding-bottom: 30px;
 }
 .as-review,
 .as-assessment {
   --accent: var(--s-leaf);
 }
+.as-decision .s-board-node__sub {
+  margin-inline: 6px;
+}
 .as-decision {
   --paper: var(--s-selected);
   --rule: var(--s-stone);
-  padding-inline: 18px;
+  padding-inline: 11.5%;
 }
 .as-repair {
   --accent: var(--s-oxide);
@@ -493,10 +522,9 @@ const symbols: Record<string, IconName> = {
   gap: 9px;
   border-radius: 6px;
 }
-.as-example::before {
-  box-shadow: none;
-  border: none;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 25px), calc(100% - 25px) 100%, 0 100%);
+.as-example .s-board-node__face {
+  stroke: none;
+  filter: none;
 }
 .as-example::after {
   content: "";
@@ -513,17 +541,60 @@ const symbols: Record<string, IconName> = {
   font-weight: 560;
   line-height: 1.3;
   letter-spacing: -0.023em;
-  -webkit-line-clamp: 3;
 }
 .s-board-node__action {
   font-weight: 510;
   letter-spacing: normal;
 }
-.is-workspace:hover:not(.is-selected) {
-  outline-color: var(--s-stone);
+/* Keep the title intact. For long copy, give it the second preview line
+   and let the measured silhouette grow if the text still needs more room. */
+.is-workspace.is-long:not(.as-heading) {
+  --s-board-title: 20px;
+  gap: 5px;
+}
+.is-workspace.is-dense:not(.as-heading) {
+  --s-board-title: 17px;
+  gap: 3px;
+}
+.is-workspace.is-dense:not(.as-heading, .as-folder, .as-example) {
+  padding-top: 9px;
+}
+.as-heading.is-dense {
+  --s-board-title: 24px;
+}
+.is-dense:not(.as-heading) strong {
+  line-height: 1.15;
+}
+.is-dense .s-board-node__sub {
+  -webkit-line-clamp: 1;
+}
+.is-long .s-board-node__copy {
+  gap: 5px;
+}
+
+/* Highlight the existing paper edge, including the cut and curved faces. */
+.is-workspace:hover {
+  --highlight: var(--s-stone);
+  --weight: 2px;
 }
 .is-workspace.is-selected {
-  outline: 2.5px solid var(--s-copper);
-  outline-offset: 5px;
+  --highlight: var(--s-copper);
+  --weight: 3px;
+}
+.is-workspace:focus-visible {
+  --highlight: var(--s-stone);
+  --weight: 4px;
+  outline: none;
+}
+.is-workspace:is(:hover, .is-selected, :focus-visible)::before {
+  border: var(--weight) solid var(--highlight);
+}
+.is-workspace:is(:hover, .is-selected, :focus-visible) .s-board-node__face {
+  stroke: var(--highlight);
+  stroke-width: var(--weight);
+}
+.is-workspace:is(.as-heading, .as-note):is(:hover, .is-selected, :focus-visible) {
+  outline: var(--weight) solid var(--highlight);
+  outline-offset: 3px;
 }
 </style>

@@ -42,8 +42,13 @@ const store = shallowRef<VueFlowStore>();
 const shapes = computed(() =>
   props.workspace ? boardShapes(props.nodes, props.edges) : undefined,
 );
+// Vue Flow measures the wrapped height in world units. Use the same box for
+// routes and framing, with the reserved footprint until the first measurement.
 function sizeOf(id: string) {
-  return shapes.value?.get(id) ?? boardFootprint;
+  const shape = shapes.value?.get(id);
+  if (!shape) return boardFootprint;
+  const measured = store.value?.findNode("item-" + id)?.dimensions;
+  return { width: shape.width, height: measured?.height || shape.height };
 }
 const nodes = computed(() =>
   props.nodes.map((item) => ({
@@ -56,7 +61,10 @@ const nodes = computed(() =>
       position: { x: item.position.x, y: item.position.y },
       content: displayContent(item.content),
     },
-    style: { width: sizeOf(item.id).width + "px", height: sizeOf(item.id).height + "px" },
+    style: {
+      width: (shapes.value?.get(item.id) ?? boardFootprint).width + "px",
+      height: props.workspace ? "auto" : boardFootprint.height + "px",
+    },
   })),
 );
 const edges = computed(() =>
@@ -84,11 +92,7 @@ const positions = computed(
     new Map(
       store.value?.nodes.value.map((n) => {
         const id = n.data.id as string;
-        const shape = shapes.value?.get(id);
-        const box = shape && {
-          width: shape.width,
-          height: shape.height,
-        };
+        const box = props.workspace ? sizeOf(id) : undefined;
         return [id, { x: n.position.x, y: n.position.y, ...box }] as const;
       }),
     ),
@@ -215,30 +219,17 @@ watch(
     const room = flow.dimensions.value;
     const narrow = room.width <= 784;
     const topInset = narrow ? 114 : 90;
-    const availableWidth = room.width - request.right - (narrow ? 32 : 64);
+    const availableWidth = room.width - request.left - request.right - 32;
     const availableHeight = room.height - topInset - request.bottom;
-    const zoom = Math.max(0.15, Math.min(1.24, availableWidth / width, availableHeight / height));
-    // Keep context on the Board side of an outer target. This avoids a
-    // large empty band when the first or last row is in focus.
-    const spare = Math.max(0, availableHeight - height * zoom);
-    const above = (top - Math.min(...props.nodes.map((item) => item.position.y))) * zoom;
-    const below =
-      (Math.max(...props.nodes.map((item) => item.position.y + sizeOf(item.id).height)) -
-        top -
-        height) *
-      zoom;
-    const offset = Math.max(
-      spare * 0.25,
-      Math.min(
-        spare * 0.75,
-        spare / 2 + Math.max(0, spare / 2 - below) - Math.max(0, spare / 2 - above),
-      ),
-    );
+    // Use the room left by the actual explanation. Keep nearby links in
+    // view even when a large screen could zoom much further into one card.
+    const limit = Math.min(1.7, Math.max(1.24, availableWidth / 320));
+    const zoom = Math.max(0.15, Math.min(limit, availableWidth / width, availableHeight / height));
     setCamera(
       flow,
       {
-        x: (room.width - request.right) / 2 - (left + width / 2) * zoom,
-        y: topInset + offset - top * zoom,
+        x: (room.width + request.left - request.right) / 2 - (left + width / 2) * zoom,
+        y: topInset + availableHeight / 2 - (top + height / 2) * zoom,
         zoom,
       },
       motion,
