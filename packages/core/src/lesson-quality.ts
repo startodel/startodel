@@ -1,10 +1,12 @@
 import { codeModeIssue, hasPrediction } from "./code-mode.ts";
 import type { Token } from "markdown-it";
 import { NODE_RUNTIME, PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
-import { exampleParser, newTeachingTerms } from "./quiz-terms.ts";
+import { guidedPoolRun, poolInstructions } from "./guided-pool-run.ts";
+import { applyLessonTranslation } from "./translation.ts";
+import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
-import type { TrackCheckIssue } from "./track-check.ts";
+import type { TrackCheckIssue, TrackCheckLesson } from "./track-check.ts";
 
 const markdown = lessonMarkdownParser();
 
@@ -141,88 +143,6 @@ function plainExample(block: Record<string, unknown>) {
   );
 }
 
-// Conservative evidence of competing libuv jobs. Count only direct named
-// imports called at startup, including a switchable job in a top-level if.
-// Calls inside callbacks could be sequential. This does not verify a run.
-const poolJobs = new Map([
-  ["readFile", { module: "node:fs", minArgs: 2 }],
-  ["pbkdf2", { module: "node:crypto", minArgs: 6 }],
-  ["scrypt", { module: "node:crypto", minArgs: 4 }],
-]);
-
-function competingPoolJobs(code: string, language: unknown) {
-  const tree = exampleParser(language)?.parse(code);
-  if (!tree) return false;
-  const text = (node: { from: number; to: number }) => code.slice(node.from, node.to);
-  const imports = new Map<string, number>();
-  for (const declaration of tree.topNode.getChildren("ImportDeclaration")) {
-    const source = declaration.getChild("String");
-    const group = declaration.getChild("ImportGroup");
-    if (!group || !source) continue;
-    for (const name of group.getChildren("VariableDefinition")) {
-      if (name.prevSibling?.name === "as") continue;
-      const job = poolJobs.get(text(name));
-      if (job && job.module === text(source).slice(1, -1)) imports.set(text(name), job.minArgs);
-    }
-  }
-  let valid = true;
-  let direct = false;
-  let jobs = 0;
-  tree.iterate({
-    enter({ node }) {
-      if (node.type.isError) valid = false;
-      if (node.name !== "CallExpression" || node.parent?.name !== "ExpressionStatement") return;
-      const name = node.firstChild;
-      const minArgs = name?.name === "VariableName" && imports.get(text(name));
-      const args = node.getChild("ArgList");
-      if (!minArgs || !args) return;
-      const trailingComma = args.lastChild?.prevSibling?.name === ",";
-      if (args.getChildren(",").length + Number(!trailingComma) < minArgs) return;
-      const owner = node.parent.parent;
-      const guard = owner?.name === "Block" ? owner.parent : owner;
-      if (owner?.name === "Script") direct = true;
-      else if (guard?.name !== "IfStatement" || guard.parent?.name !== "Script") return;
-      jobs++;
-    },
-  });
-  return valid && direct && jobs > 1;
-}
-
-function guidedPoolRun(block: Record<string, unknown>, next?: Record<string, unknown>) {
-  const { entry, files } = block;
-  if (
-    block.runnable !== false ||
-    !Array.isArray(files) ||
-    typeof entry !== "string" ||
-    !/^(?!-)[\w./-]+\.m?[jt]s$/.test(entry) ||
-    next?.type !== "callout" ||
-    typeof next.markdown !== "string"
-  )
-    return false;
-  const code = files.find((file) => file?.path === entry)?.code;
-  if (typeof code !== "string") return false;
-  // RunRequest has no startup environment. Look for visible prose naming
-  // the setting and an exact single-command fence for this group's entry.
-  const tokens = markdown.parse(next.markdown, {});
-  return (
-    tokens.some(
-      (t) =>
-        t.type === "inline" &&
-        t.children?.some(
-          (part) => part.type === "code_inline" && part.content === "UV_THREADPOOL_SIZE",
-        ) &&
-        /\p{L}/u.test(proseText(t.children)),
-    ) &&
-    tokens.some(
-      (t) =>
-        t.type === "fence" &&
-        /^(?:sh|bash|shell)$/.test(t.info.trim()) &&
-        t.content.trim() === `UV_THREADPOOL_SIZE=1 node ${entry}`,
-    ) &&
-    competingPoolJobs(code, block.language)
-  );
-}
-
 function proseText(parts: Token[], includeInline?: RegExp) {
   return parts
     .map((t) => {
@@ -263,7 +183,10 @@ function teachingText(block: Record<string, unknown> | undefined) {
   return { path, paragraphs };
 }
 
-type BlockWarning = Pick<TrackCheckIssue, "code" | "blockId" | "patchPath" | "message"> & {
+type BlockWarning = Pick<
+  TrackCheckIssue,
+  "code" | "blockId" | "patchPath" | "message" | "language"
+> & {
   blockIndex: number;
 };
 
@@ -273,6 +196,7 @@ export function lessonTeachingIssues(
   taught: Set<string>,
   byBlock: Set<string>[],
   declarations: ReadonlySet<string>,
+  translations: TrackCheckLesson["translations"],
 ) {
   const issues: BlockWarning[] = [];
   const hasRunnableCode = blocks.some((b) => b?.type === "code" && b.runnable === true);
@@ -285,7 +209,28 @@ export function lessonTeachingIssues(
       blockIndex: index,
     };
     const runtime = block.type === "code" && plainExample(block);
-    if (runtime && !(runtime === NODE_RUNTIME.id && guidedPoolRun(block, blocks[index + 1])))
+    const local = runtime === NODE_RUNTIME.id && guidedPoolRun(block, blocks[index + 1]);
+    if (local && translations?.length) {
+      for (const { language, blocks: overlay } of translations) {
+        // Use the reader's fallback for absent or invalid translated text.
+        const [shown] = applyLessonTranslation([local.callout], overlay);
+        if (
+          shown?.type !== "callout" ||
+          shown.markdown === local.callout.markdown ||
+          poolInstructions(shown.markdown, local.entry, local.flag)
+        )
+          continue;
+        issues.push({
+          code: "guided_local_setup_mismatch",
+          blockId: shown.id,
+          blockIndex: index + 1,
+          language,
+          patchPath: "markdown",
+          message: `Restore the single-worker launch command for ${local.entry} and the false to true change for ${local.flag} in the ${language} Callout.`,
+        });
+      }
+    }
+    if (runtime && !local)
       issues.push({
         code: "code_not_runnable_when_runtime_available",
         ...location,

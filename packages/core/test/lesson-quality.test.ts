@@ -6,6 +6,7 @@ import {
   lessonEffort,
   lessonWordCount,
   projectReviewLesson,
+  translationReport,
   validateLessonTranslation,
   type TrackCheckLesson,
 } from "@startodel/core";
@@ -629,22 +630,28 @@ const group = (code: string) => ({
 });
 const launch = "UV_THREADPOOL_SIZE=1 node jobs.mjs";
 const explain = "Set `UV_THREADPOOL_SIZE` before startup so the two jobs share one worker.";
-const setup = (command = launch, why = explain) => ({
+const contrast = "In `const busy = false;`, change `false` to `true` and repeat.";
+const setup = (command = launch, why = explain, change = contrast) => ({
   type: "callout",
   id: "setup",
   variant: "tip",
-  markdown: why + "\n\n~~~sh\n" + command + "\n~~~",
+  markdown: why + "\n\n~~~sh\n" + command + "\n~~~\n\n" + change,
 });
 const runHints = (blocks: unknown[]) =>
   report(lesson(blocks)).issues.filter(
     (i) => i.code === "code_not_runnable_when_runtime_available",
   );
 
+const translatedSetup = (command = launch) =>
+  setup(
+    command,
+    "Задай `UV_THREADPOOL_SIZE` до запуска, чтобы обе задачи делили один поток.",
+    "Замени `false` на `true` в строке `const busy = false;` и повтори опыт.",
+  );
+
 test("a guided one-worker comparison stays read-only with the same setup in translation", () => {
   const original = LessonBlocks.parse([group(work), setup()]);
-  const translated = validateLessonTranslation(original, [
-    setup(launch, "Задай `UV_THREADPOOL_SIZE` до запуска, чтобы обе задачи делили один поток."),
-  ]);
+  const translated = validateLessonTranslation(original, [translatedSetup()]);
   expect(runHints(original)).toEqual([]);
   expect(runHints(applyLessonTranslation(original, translated, true))).toEqual([]);
   const { reading } = projectReviewLesson(
@@ -665,6 +672,109 @@ test("a guided one-worker comparison stays read-only with the same setup in tran
   expect(reading.blocks[0]!.fields).not.toHaveProperty("mode");
   expect(reading.blocks[1]!.fields.markdown).toContain("Задай UV_THREADPOOL_SIZE");
   expect(reading.blocks[1]!.fields.markdown).toContain(launch);
+});
+
+test.each([
+  [
+    "synchronised reads",
+    `import { readFile } from "node:fs";
+let done;
+const completed = new Promise(resolve => { done = resolve; });
+readFile("input.txt", () => done());
+await completed;
+readFile("input.txt", console.log);`,
+  ],
+  [
+    "literal callbacks",
+    `import { readFile } from "node:fs";
+readFile("input.txt", "utf8");
+readFile("input.txt", "utf8");`,
+  ],
+  ["await after guard", work.replace("}\nreadFile", "}\nawait completed;\nreadFile")],
+  ["exit in setup", work.replace("const busy", "const stopped = process.exit(0);\nconst busy")],
+  ["abrupt exit", work.replace("}\nreadFile", "}\nprocess.exit(0);\nreadFile")],
+  ["early throw", work.replace("}\nreadFile", "}\nthrow Error();\nreadFile")],
+  ["constant guard", work.replace("if (busy)", "if (false)")],
+  ["other guard", work.replace("if (busy)", "if (other)")],
+  ["unused switch", work.replace("if (busy) {", "").replace("}\nreadFile", "readFile")],
+  ["wrong order", work.replace(/(if \(busy\) [^}]+})(\nreadFile.*)/, "$2\n$1")],
+  ["literal callback in pair", work.replace('"utf8", console.log', '"utf8"')],
+  ["missing crypto callback", work.replace('"sha256", console.log', '"sha256",')],
+  ["extra crypto argument", work.replace('"sha256"', '"sha256", 1')],
+  ["nonfunction crypto callback", work.replace('"sha256", console.log', '"sha256", false')],
+  ["type-only module", work.replace("import {", "import type {")],
+  ["type-only specifier", work.replace("{ readFile }", "{ type readFile }")],
+  ["alias", work.replace("{ pbkdf2 }", "{ other as /* alias */ pbkdf2 }")],
+])("keeps Run advice for %s", (label, code) => {
+  const example = group(code);
+  if (label.startsWith("type-only")) {
+    example.language = "mts";
+    example.entry = "jobs.mts";
+    example.files[1]!.path = example.entry;
+  }
+  expect(runHints([example, setup(launch.replace("jobs.mjs", example.entry))])).toHaveLength(1);
+});
+
+test("the comparison needs a matching false to true edit", () => {
+  for (const change of ["", contrast.replace("busy", "slow"), contrast.replace("true", "false")])
+    expect(runHints([group(work), setup(launch, explain, change)])).toHaveLength(1);
+});
+
+test.each([
+  ["correct", launch, true, false],
+  ["different command", "node jobs.mjs", true, true],
+  ["missing command", "", true, true],
+  ["hidden language", "node jobs.mjs", false, false],
+  ["original fallback", null, true, false],
+] as const)("checks the visible Callout in the Track (%s)", (_label, command, visible, warns) => {
+  const blocks = LessonBlocks.parse([group(work), setup()]);
+  const overlay = {
+    language: "ru",
+    sourceRevision: 1,
+    title: "Задачи",
+    blocks: validateLessonTranslation(blocks, command === null ? [] : [translatedSetup(command)]),
+  };
+  const sample = {
+    id: "jobs",
+    topicId: "t",
+    position: 0,
+    title: "Jobs",
+    language: "en",
+    revision: 1,
+    terms: [],
+    blocks,
+    translations: [overlay],
+  };
+  const translated = { language: "ru", sourceRevision: 1, title: "Очередь", summary: null };
+  const subject = {
+    id: "t",
+    topicId: "t",
+    slug: "queue",
+    language: "en",
+    revision: 1,
+    translations: [translated],
+    lessons: [sample],
+  };
+  const languages = { primaryLanguage: "en", availableLanguages: ["en", "ru"], revision: 1 };
+  const translations = [{ ...translated, description: visible ? "Один поток" : null }];
+  const coverage = translationReport({
+    ...languages,
+    topics: [subject],
+    trackTranslations: translations,
+  });
+  expect(coverage.visibleLanguages.includes("ru")).toBe(visible);
+  const { reading } = projectReviewLesson(sample, visible ? "ru" : "en", overlay);
+  expect(reading.blocks[1]!.fields.markdown!.includes(launch)).toBe(!warns);
+  const { issues } = checkTrack({
+    topics: ["queue"],
+    edges: [],
+    topicsContent: [subject],
+    translations: { ...languages, translations, report: coverage },
+  });
+  expect(issues.filter((i) => i.code === "guided_local_setup_mismatch")).toMatchObject(
+    warns ? [{ language: "ru", blockId: "setup", severity: "warning", patchPath: "markdown" }] : [],
+  );
+  expect(issues.some((i) => i.code === "code_not_runnable_when_runtime_available")).toBe(false);
 });
 
 test("a setup command cannot excuse unrelated, sequential or undocumented code", () => {

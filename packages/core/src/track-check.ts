@@ -120,6 +120,7 @@ export type TrackCheckIssueCode =
   | "expected_output_nonzero_exit"
   | "code_retold_in_following_theory"
   | "code_not_runnable_when_runtime_available"
+  | "guided_local_setup_mismatch"
   | "run_instruction_in_prose"
   | "prediction_in_prose"
   | "predict_output_without_prediction"
@@ -286,6 +287,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "expected_output_nonzero_exit",
   "code_retold_in_following_theory",
   "code_not_runnable_when_runtime_available",
+  "guided_local_setup_mismatch",
   "run_instruction_in_prose",
   "prediction_in_prose",
   "predict_output_without_prediction",
@@ -1711,6 +1713,11 @@ function contentIssues(
         teachingWords,
         vocabulary.byBlock,
         declarations,
+        lesson.translations?.filter(
+          ({ language }) =>
+            language !== lesson.language &&
+            input.translations?.report?.visibleLanguages.includes(language),
+        ),
       );
       for (const issue of teaching)
         issues.push(
