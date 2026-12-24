@@ -4,6 +4,7 @@ import type {
   BoardDocument,
   BoardSnapshot,
   BoardBatch,
+  BoardAgentBatch,
   BoardInverse,
   AuditRubric,
   LessonRubric,
@@ -1606,6 +1607,7 @@ export const boards = pgTable(
     requestId: uuid("request_id").notNull(),
     name: varchar("name", { length: 100 }).notNull(),
     creationName: varchar("creation_name", { length: 100 }),
+    creationAgent: text("creation_agent"),
     editRevisions: jsonb("edit_revisions").$type<Record<string, number>>().notNull().default({}),
     focusRevision: integer("focus_revision").notNull().default(0),
     nameRevision: integer("name_revision").notNull().default(0),
@@ -1630,11 +1632,15 @@ export const boardChanges = pgTable(
     revision: integer("revision").notNull(),
     requestId: uuid("request_id").notNull(),
     baseRevision: integer("base_revision").notNull(),
-    actor: text("actor").$type<"session">(),
+    actor: text("actor").$type<"session" | "mcp">(),
+    agent: jsonb("agent").$type<{
+      binding: string;
+      positions: { id: string; x: number; y: number }[];
+    }>(),
     inverse: jsonb("inverse").$type<BoardInverse>(),
     editInverse: jsonb("edit_inverse").$type<BoardInverse>(),
     undoOf: integer("undo_of"),
-    ops: jsonb("ops").$type<BoardBatch["ops"]>().notNull(),
+    ops: jsonb("ops").$type<BoardBatch["ops"] | BoardAgentBatch["ops"]>().notNull(),
     createdAt: time("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -1650,7 +1656,11 @@ export const boardChanges = pgTable(
       name: "board_changes_undo_target",
     }),
     check("board_changes_undo_order", sql`${t.undoOf} between 1 and ${t.baseRevision}`),
-    check("board_changes_actor", sql`${t.actor} = 'session'`),
+    check("board_changes_actor", sql`${t.actor} in ('session', 'mcp')`),
+    check(
+      "board_changes_agent",
+      sql`(${t.actor} is not distinct from 'mcp') = (${t.agent} is not null) and (${t.agent} is null or (num_nonnulls(${t.inverse}, ${t.editInverse}) = 1 and ${t.undoOf} is null))`,
+    ),
     check(
       "board_changes_edit_inverse",
       sql`${t.editInverse} is null or (${t.inverse} is null and octet_length(${t.editInverse}::text) <= 163840)`,

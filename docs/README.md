@@ -83,3 +83,4 @@
 - [ADR 0074. Replay a declared experiment in an editable Code Block](adr/0074-lesson-experiment-replay.md)
 - [ADR 0075. Withdraw an isolation claim without changing the observation](adr/0075-probe-isolation-retractions.md)
 - [ADR 0076. Edit individual Board elements](adr/0076-board-element-edits.md)
+- [ADR 0077. Use the existing learner Connection for private Boards](adr/0077-board-learning-tools.md)

@@ -78,6 +78,66 @@ const name = text(100);
 const rename = z.strictObject({ op: z.literal("renameBoard"), name });
 const undo = z.strictObject({ op: z.literal("undo"), targetRevision: stamp });
 export const BoardCreate = z.strictObject({ name, requestId });
+// Session and MCP use the same patches, step ordering and explicit removals.
+const sharedGraphOps = [
+  z.strictObject({ op: z.literal("addFocusStep"), ...step, index: index.optional() }),
+  z
+    .strictObject({
+      op: z.literal("editNode"),
+      id: key,
+      content: patch.optional(),
+      kind: node.kind.optional(),
+    })
+    .refine((a) => !!(a.content || a.kind)),
+  z
+    .strictObject({
+      op: z.literal("editEdge"),
+      id: key,
+      content: patch.optional(),
+      kind: edge.kind.optional(),
+      from: key.optional(),
+      to: key.optional(),
+    })
+    .refine((a) => !!(a.content || a.kind || a.from || a.to)),
+  z
+    .strictObject({
+      op: z.literal("editFocusStep"),
+      id: key,
+      label: step.label.optional(),
+      targetId: key.optional(),
+      index: index.optional(),
+    })
+    .refine((a) => !!(a.label || a.targetId) || a.index !== undefined),
+  z.strictObject({ op: z.literal("removeNode"), id: key }),
+  z.strictObject({ op: z.literal("removeEdge"), id: key }),
+  z.strictObject({ op: z.literal("removeFocusStep"), id: key }),
+] as const;
+
+// Only the Session can supply coordinates or private presenter notes.
+const agentContent = content.omit({ presenterNote: true });
+export const BoardAgentBatch = z
+  .strictObject({
+    requestId,
+    baseRevision: revision,
+    ops: z
+      .array(
+        z.discriminatedUnion("op", [
+          z.strictObject({
+            op: z.literal("addNode"),
+            ...node,
+            content: agentContent,
+            near: key.optional(),
+          }),
+          z.strictObject({ op: z.literal("addEdge"), ...edge, content: agentContent }),
+          ...sharedGraphOps,
+        ]),
+      )
+      .min(1)
+      .max(32),
+  })
+  .refine((batch) => new TextEncoder().encode(JSON.stringify(batch)).length <= 64 * 1024);
+export type BoardAgentBatch = z.infer<typeof BoardAgentBatch>;
+
 export const BoardGraphBatch = z.strictObject({
   requestId,
   baseRevision: revision,
@@ -87,37 +147,7 @@ export const BoardGraphBatch = z.strictObject({
         z.strictObject({ op: z.literal("addNode"), ...node, ...point }),
         z.strictObject({ op: z.literal("addEdge"), ...edge }),
         z.strictObject({ op: z.literal("moveNode"), id: key, ...point }),
-        z.strictObject({ op: z.literal("addFocusStep"), ...step, index: index.optional() }),
-        z
-          .strictObject({
-            op: z.literal("editNode"),
-            id: key,
-            content: patch.optional(),
-            kind: node.kind.optional(),
-          })
-          .refine((a) => !!(a.content || a.kind)),
-        z
-          .strictObject({
-            op: z.literal("editEdge"),
-            id: key,
-            content: patch.optional(),
-            kind: edge.kind.optional(),
-            from: key.optional(),
-            to: key.optional(),
-          })
-          .refine((a) => !!(a.content || a.kind || a.from || a.to)),
-        z
-          .strictObject({
-            op: z.literal("editFocusStep"),
-            id: key,
-            label: step.label.optional(),
-            targetId: key.optional(),
-            index: index.optional(),
-          })
-          .refine((a) => !!(a.label || a.targetId) || a.index !== undefined),
-        z.strictObject({ op: z.literal("removeNode"), id: key }),
-        z.strictObject({ op: z.literal("removeEdge"), id: key }),
-        z.strictObject({ op: z.literal("removeFocusStep"), id: key }),
+        ...sharedGraphOps,
       ]),
     )
     .min(1)
@@ -165,7 +195,7 @@ export type BoardChangeSummary = { revision: number } & (
   | { kind: "undo"; actor: "session"; targetRevision: number }
   | {
       kind: "graph";
-      actor: "session";
+      actor: "session" | "mcp";
       nodes: number;
       edges: number;
       steps: number;

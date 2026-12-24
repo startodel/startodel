@@ -154,6 +154,7 @@ export function oauthHttpTests(
       expect(consent).toContain(en.oauth.wantsAccess.replace("{name}", client.client_name!));
       expect(consent).toContain(en.oauth.declared.replace("{name}", client.client_name!));
       expect(consent).toContain("chatgpt.com");
+      expect(consent).toContain(en.oauth.canDo);
       const decide = (choice: string, id: string, session: string, origin = publicOrigin) =>
         post("/oauth/decision", { [choice]: id }, { cookie: session, origin });
       expect((await decide("allow", request, a)).status).toBe(403);
@@ -242,6 +243,61 @@ export function oauthHttpTests(
         grant_type: "refresh_token",
         refresh_token: first.refresh_token!,
       };
+      // The existing learner Connection alone can create a Board or use a Session-created one.
+      const boardTool = async (access: string, name: string, args: object) =>
+        (await (await rpc("tools/call", { name, arguments: args }, headers(access))).json()).result
+          .structuredContent;
+      const creation = { title: "Private", requestId: crypto.randomUUID() };
+      const created = await boardTool(first.access_token, "create_board", creation);
+      const { boardId } = created;
+      expect(created).toEqual({
+        boardId: expect.any(String),
+        title: "Private",
+        revision: 0,
+        url: publicOrigin + "/boards/" + boardId,
+      });
+      const manual = await owner.boards.create({
+        name: "Existing",
+        requestId: crypto.randomUUID(),
+      });
+      expect(
+        await boardTool(first.access_token, "get_board", { boardId: manual.id }),
+      ).toMatchObject({ boardId: manual.id, revision: 0 });
+      const foreign = await (
+        await get("/api/boards", {
+          method: "POST",
+          headers: { cookie: a, origin: publicOrigin, "content-type": "application/json" },
+          body: JSON.stringify({ name: "Other", requestId: crypto.randomUUID() }),
+        })
+      ).json();
+      expect(foreign.id).toEqual(expect.any(String));
+      expect(await boardTool(first.access_token, "get_board", { boardId: foreign.id })).toEqual({
+        error: "Not found",
+      });
+      const append = {
+        requestId: crypto.randomUUID(),
+        baseRevision: 0,
+        ops: [
+          {
+            op: "addNode",
+            id: "one",
+            kind: "step",
+            content: { label: "One", explanation: "Start", evidence: { kind: "editorial" } },
+          },
+        ],
+      };
+      expect(
+        await boardTool(first.access_token, "apply_board_ops", { boardId: foreign.id, ...append }),
+      ).toEqual({ error: "Not found" });
+      expect(
+        await boardTool(first.access_token, "apply_board_ops", { boardId: manual.id, ...append }),
+      ).toMatchObject({ revision: 1, replayed: false });
+      expect(
+        await boardTool(first.access_token, "apply_board_ops", { boardId, ...append }),
+      ).toMatchObject({
+        revision: 1,
+        replayed: false,
+      });
       const rotated = await tokens(refresh);
       await restart();
       expect((await call(first.access_token)).status).toBe(200);
@@ -249,6 +305,17 @@ export function oauthHttpTests(
       expect(retried.refresh_token).not.toBe(rotated.refresh_token);
       const final = await tokens({ ...refresh, refresh_token: retried.refresh_token! });
       expect((await call(final.access_token)).status).toBe(200);
+      expect(await boardTool(final.access_token, "create_board", creation)).toEqual(created);
+      expect(await boardTool(final.access_token, "get_board", { boardId })).toMatchObject({
+        boardId,
+        revision: 1,
+      });
+      expect(
+        await boardTool(final.access_token, "apply_board_ops", { boardId, ...append }),
+      ).toMatchObject({
+        revision: 1,
+        replayed: true,
+      });
       const connections = await (await get("/api/connections", { headers: { cookie: b } })).json();
       const grant = connections.find((c: { name: string }) => c.name === "ChatGPT");
       expect(grant).toMatchObject({
@@ -272,6 +339,14 @@ export function oauthHttpTests(
       expect((await disconnect(a)).status).toBe(404);
       expect((await disconnect(b)).status).toBe(204);
       expect((await call(first.access_token)).status).toBe(401);
+      for (const [name, args] of [
+        ["create_board", creation],
+        ["get_board", { boardId }],
+        ["apply_board_ops", { boardId, ...append }],
+      ] as const)
+        expect(
+          (await rpc("tools/call", { name, arguments: args }, headers(final.access_token))).status,
+        ).toBe(401);
       expect((await post("/oauth/token", refresh)).status).toBe(400);
 
       const another = await start(a);

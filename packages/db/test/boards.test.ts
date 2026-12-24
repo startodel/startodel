@@ -115,6 +115,65 @@ describe.skipIf(!url)("private Board storage", () => {
     }
   });
 
+  test("Board Tools recheck the Owner and active credential on every read, creation and replay", async () => {
+    const { id } = await boards.create({ name: "Access", requestId: randomUUID() });
+    const tokens = forUser(db, owner).mcpTokens;
+    const token = await tokens.create("Desktop");
+    const sibling = await tokens.create("Desktop");
+    const foreign = await forUser(db, visitor).mcpTokens.create("Desktop");
+    const credential = { kind: "token" as const, id: token.id };
+    const agent = boards.forCredential(credential);
+    const second = boards.forCredential({ ...credential, id: sibling.id });
+    const wrong = boards.forCredential({ ...credential, id: foreign.id });
+    const creation = { name: "First", requestId: randomUUID() };
+    expect(await wrong.create(creation)).toBeUndefined();
+    expect(await wrong.read(id)).toBeUndefined();
+    const [created, replay] = await Promise.all([agent.create(creation), agent.create(creation)]);
+    expect(created).toMatchObject({ name: "First", revision: 0 });
+    expect(replay).toEqual(created);
+    await boards.apply(created!.id, batch(0, { op: "renameBoard", name: "Later" }), "session");
+    expect(await agent.create(creation)).toEqual(created);
+    await expect(boards.create(creation)).rejects.toThrow("REQUEST_REUSED");
+    await expect(second.create(creation)).rejects.toThrow("REQUEST_REUSED");
+    const input = batch(
+      0,
+      { op: "addNode", id: "plan", kind: "step", content },
+      { op: "addNode", id: "check", kind: "step", content, near: "plan" },
+    );
+    expect(await wrong.apply(id, input)).toBeUndefined();
+    expect(await Promise.all([agent.apply(id, input), agent.apply(id, input)])).toEqual(
+      expect.arrayContaining([
+        { revision: 1, replayed: false },
+        { revision: 1, replayed: true },
+      ]),
+    );
+    const { rows } = await db.$client.query(
+      "select ops,agent,actor from board_changes where user_id=$1 and board_id=$2",
+      [owner, id],
+    );
+    expect(rows).toMatchObject([
+      {
+        actor: "mcp",
+        ops: input.ops,
+        agent: {
+          positions: [
+            { id: "plan", x: 0, y: 0 },
+            { id: "check", x: 328, y: 0 },
+          ],
+        },
+      },
+    ]);
+    expect(JSON.stringify(rows)).not.toContain(token.id);
+    await expect(second.apply(id, input)).rejects.toThrow("REQUEST_REUSED");
+    await boards.apply(id, batch(1, { op: "undo", targetRevision: 1 }), "session");
+    expect(await agent.apply(id, input)).toEqual({ revision: 1, replayed: true });
+    await tokens.revoke(token.id);
+    expect(await agent.create(creation)).toBeUndefined();
+    expect(await agent.read(id)).toBeUndefined();
+    expect(await agent.apply(id, input)).toBeUndefined();
+    expect((await second.read(id))?.document.nodes).toEqual([]);
+  });
+
   test("creation and change receipts are scoped to the Owner and Board", async () => {
     const input = { requestId: randomUUID(), name: "Plan" };
     const [first, retry] = await Promise.all([boards.create(input), boards.create(input)]);
@@ -300,6 +359,100 @@ describe.skipIf(!url)("private Board storage", () => {
   const create = () => boards.create({ name: "Plan", requestId: randomUUID() });
   const apply = (id: string, base: number, ...ops: unknown[]) =>
     boards.apply(id, batch(base, ...ops), "session");
+
+  test("MCP edits share the Session clocks and keep private cues through mixed undo", async () => {
+    const { id } = await create();
+    const token = await forUser(db, owner).mcpTokens.create("Editor");
+    const credential = { kind: "token" as const, id: token.id };
+    const agent = boards.forCredential(credential);
+    const hidden = {
+      ...content,
+      presenterNote: "private speaker cue",
+      evidence: {
+        kind: "observation",
+        source: { kind: "web", url: "https://example.org/secret-reference", date: "2026-07-14" },
+      },
+    };
+    await apply(
+      id,
+      0,
+      { ...add("a"), content: hidden },
+      { ...add("b"), content: hidden },
+      { ...edge, content: hidden },
+      step("show", "link"),
+    );
+    await apply(id, 1, drag("a", 600));
+    const patch = { op: "editNode", id: "a", content: { label: "Check prerequisites" } };
+    const remove = { op: "removeNode", id: "b" };
+    await expect(agent.apply(id, batch(1, { ...remove, id: "a" }))).rejects.toMatchObject({
+      code: "STALE",
+      field: "a.position",
+    });
+    await expect(agent.apply(id, batch(1, patch, remove))).rejects.toMatchObject({
+      code: "DEPENDENT",
+      field: "link",
+    });
+    const before = await boards.read(id);
+    expect(before?.revision).toBe(2);
+    expect(before?.document.nodes[0]?.content).toEqual(hidden);
+    const request = batch(
+      1,
+      patch,
+      { op: "addNode", id: "c", kind: "step", content },
+      {
+        op: "editEdge",
+        id: "link",
+        to: "c",
+        kind: "repair",
+        content: { explanation: "Recheck prerequisites" },
+      },
+      remove,
+    );
+    expect(await agent.apply(id, request)).toEqual({ revision: 3, replayed: false });
+    const draft = (await boards.read(id))!;
+    expect(draft.document.nodes[0]).toMatchObject({
+      content: { ...hidden, ...patch.content },
+      position: { x: 600, manual: true },
+    });
+    expect(draft.document.nodes[1]).toMatchObject({ id: "c", position: { x: 928, y: 70 } });
+    expect(draft.document.edges[0]).toMatchObject({
+      id: "link",
+      to: "c",
+      kind: "repair",
+      content: { ...hidden, explanation: "Recheck prerequisites" },
+    });
+    expect(draft.document.focusSteps).toEqual(before!.document.focusSteps);
+    const history = await boards.history(id);
+    expect(history?.items[0]).toMatchObject({
+      actor: "mcp",
+      kind: "graph",
+      nodes: 1,
+      edits: 2,
+      removals: 1,
+      status: "available",
+    });
+    expect(JSON.stringify([history, await agent.read(id)])).not.toMatch(
+      /speaker cue|secret-reference|presenterNote|editInverse/,
+    );
+    await expect(apply(id, 2, patch)).rejects.toMatchObject({ code: "STALE", field: "a.content" });
+    await expect(agent.apply(id, batch(2, patch))).rejects.toThrow("STALE");
+    await expect(
+      agent.apply(id, batch(3, { op: "addNode", id: "b", kind: "step", content })),
+    ).rejects.toThrow("DUPLICATE_ID");
+    await apply(id, 2, drag("a", 720));
+    expect(await agent.apply(id, request)).toEqual({ revision: 3, replayed: true });
+    await forUser(db, owner).mcpTokens.revoke(token.id);
+    expect(await agent.apply(id, request)).toBeUndefined();
+    await apply(id, 4, undo(3));
+    const restored = (await boards.read(id))!;
+    expect(restored.document.nodes).toMatchObject([
+      { id: "a", content: hidden, position: { x: 720, manual: true } },
+      { id: "b", content: hidden, created: 5 },
+    ]);
+    expect(restored.document.edges).toEqual(before!.document.edges);
+    await expect(apply(id, 4, drag("b", 9))).rejects.toThrow("STALE");
+    await expect(apply(id, 5, add("c"))).rejects.toThrow("DUPLICATE_ID");
+  });
 
   test("selective undo preserves unrelated work and permanently reserves all removed IDs on this Board", async () => {
     const { id } = await create();

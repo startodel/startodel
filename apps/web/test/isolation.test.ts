@@ -6,6 +6,7 @@ import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { trackResetHttpTests } from "./track-reset-http";
+import { checkBoardMcp } from "./board-mcp";
 import { checkBoardSync } from "./board-sync";
 import { boardHttpTests } from "./boards-http";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
@@ -121,6 +122,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(setCookies(callback).get("nuxt-auth-session")).toContain("HttpOnly");
     return session;
   }
+
+  test.runIf(!!chromePath())(
+    "a private MCP Board branch survives a lost receipt and selective undo on two Nitro processes",
+    async () => checkBoardMcp(await signIn("board-owner"), sessionSecret),
+    45000,
+  );
 
   test.runIf(!!chromePath())(
     "a live Board keeps the newest geometry across two Nitro processes",
@@ -1158,10 +1165,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(tools.map(({ name }) => name).sort()).toEqual([
         "add_edges",
         "add_grill_questions",
+        "apply_board_ops",
         "assess_exercise_attempt",
         "attach_topics_to_track",
         "cancel_track_verification",
         "check_track",
+        "create_board",
         "create_lesson",
         "create_track",
         "create_track_exercise",
@@ -1174,6 +1183,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "edit_lesson_blocks",
         "finish_audit_run",
         "finish_grill",
+        "get_board",
         "get_grill",
         "get_grill_candidates",
         "get_guide",

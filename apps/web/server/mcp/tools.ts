@@ -38,6 +38,7 @@ import {
   type ToolCatalog,
   type UserData,
 } from "./register";
+import { registerBoardTools } from "./boards";
 import { registerCatalog } from "./catalog";
 import { registerPlatformTools, type PlatformStats } from "./platform";
 import { registerProbeValidity } from "./probe-validity";
@@ -317,6 +318,7 @@ export function createToolServer(
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },
   );
+  registerBoardTools(register, data, origin);
   if (platform) registerPlatformTools(register, platform);
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);
