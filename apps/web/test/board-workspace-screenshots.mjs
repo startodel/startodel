@@ -1760,8 +1760,9 @@ export async function checkBoardWorkspace({
     requestId: randomUUID(),
     baseRevision: 0,
     ops: [
+      // Centre the wider two-line preview between its neighbours.
       ...cards.map((n) =>
-        n.id === "checks" ? { ...n, content: content(n.content.label, prose) } : n,
+        n.id === "checks" ? card(n.id, n.kind, 249, 534, n.content.label, prose) : n,
       ),
       ...links,
       { op: "addFocusStep", id: "audit", targetId: "checks", label: "Какие проверки нужны?" },
@@ -1803,6 +1804,9 @@ export async function checkBoardWorkspace({
       await frame.locator("h1 button:focus").waitFor();
       await button(ru.board.fit).click();
       await settled();
+      const checks = await scene.locator('.s-board-node[title="Проверки"]').boundingBox();
+      const rubric = await scene.locator('.s-board-node[title="Оценка уроков"]').boundingBox();
+      assert(checks.x + checks.width < rubric.x);
       await screen("long-" + version);
       const spot = await emptySpot(page, Math.round(height * 0.55));
       const box = await goal.boundingBox();
