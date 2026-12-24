@@ -741,9 +741,10 @@ export function boardHttpTests(
       expect(result.status).toBe(200);
       return (await result.json()).versionId as string;
     };
+    const installer = node("installer", 0);
     await post(
       path + "/changes",
-      batch(0, [node("installer", 0), node("terminal", 330), edge("installer", "terminal")]),
+      batch(0, [installer, node("terminal", 330), edge("installer", "terminal")]),
     );
     const v1 = await publish();
     const { id: trackId, slug } = await call("create_track", {
@@ -843,9 +844,24 @@ export function boardHttpTests(
     const sessionLesson = async () => (await get("/api/lessons/" + id, learner.cookie)).json();
     const { readAt } = await sessionLesson();
     expect(readAt).toBeTruthy();
-    await post(path + "/changes", batch(1, [{ op: "renameBoard", name: "Node setup v2" }]));
+    const change = async (base: number, op: object) =>
+      (await post(path + "/changes", batch(base, [op]))).json();
+    expect(await change(1, { op: "renameBoard", name: "Node setup v2" })).toEqual({ revision: 2 });
+    const edit = { op: "editNode", id: "installer", content: { label: "New installer" } };
+    expect(await change(2, edit)).toEqual({ revision: 3 });
     const v2 = await publish();
     expect(v2).not.toBe(v1);
+    // Undo changes the private draft. Each published version and the Lesson pin stay independent.
+    expect(await change(3, { op: "undo", targetRevision: 3 })).toEqual({ revision: 4 });
+    const restored = await (await get(path, cookie)).json();
+    expect(restored.document.nodes[0].content).toEqual(installer.content);
+    const published = async (version: string) =>
+      (await (await get("/api/public/boards/" + version)).json()).nodes[0].content;
+    expect(await published(v1)).toEqual({ label: "installer", explanation: "Explain installer" });
+    expect(await published(v2)).toEqual({
+      label: "New installer",
+      explanation: "Explain installer",
+    });
     expect((await (await get(api)).json()).blocks).toEqual([action, board]);
     expect((await sessionLesson()).lesson.blocks).toEqual([action, board]);
     expect((await (await get("/api/public/boards/" + v1)).json()).name).toBe("Node setup v1");
