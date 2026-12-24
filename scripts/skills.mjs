@@ -15,6 +15,7 @@ const workflows = {
   "startodel-grill": ["grill-session"],
   "startodel-content-audit": ["content-audit"],
   "startodel-review-loop": ["review-loop"],
+  "startodel-explain-on-board": ["boards"],
 };
 
 async function renderSkills(source) {

@@ -17,6 +17,7 @@ const workflows = {
   "startodel-grill": ["Continue a GrillSession"],
   "startodel-content-audit": ["Run a Content Audit"],
   "startodel-review-loop": ["Review due Topics"],
+  "startodel-explain-on-board": ["Create or edit a private Board"],
 };
 const temporary: string[] = [];
 async function outputDirectory() {
