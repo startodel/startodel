@@ -1,11 +1,11 @@
-import type { boardScene } from "../ui-types/board-workspace";
+import type { BoardScene } from "../ui-types/board-workspace";
 
 // Only the newest head matters. A reconnect can skip any number of missed hints.
 export function useBoardSync(
   path: `/api/boards/${string}`,
   revision: () => number | undefined,
   busy: () => boolean,
-  accept: (snapshot: Parameters<typeof boardScene>[0]) => void,
+  accept: (snapshot: BoardScene) => void,
 ) {
   const visible = ref(false);
   function pause() {
@@ -73,7 +73,7 @@ export function useBoardSync(
           return;
         reading = true;
         try {
-          const next = await read(15000, (signal) => $fetch(path, { signal, retry: 0 }));
+          const next = await read(15000, (signal) => $fetch(`${path}/scene`, { signal, retry: 0 }));
           readDelay = 1000;
           // A local save can finish while this GET is in flight.
           if (!signal.aborted && !busy() && next.revision > (revision() ?? -1)) accept(next);

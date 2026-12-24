@@ -4,11 +4,12 @@ import type { BoardScene, BoardDetails } from "../../ui-types/board-workspace";
 const props = defineProps<{
   scene: BoardScene;
   step?: BoardScene["steps"][number];
+  allowNote?: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
   item: BoardScene["nodes"][number] | BoardScene["edges"][number];
 }>();
-defineEmits<{ follow: [id: string]; close: []; retry: [] }>();
+defineEmits<{ follow: [id: string]; close: []; note: [] }>();
 const { t } = useI18n();
 const edge = computed(() => ("from" in props.item ? props.item : undefined));
 const label = (id: string) => props.scene.nodes.find((n) => n.id === id)?.content.label;
@@ -37,18 +38,6 @@ const copy = computed(() => {
   const lines = props.item.content.explanation.split(/\r?\n/);
   return { lead: lines[0], body: lines.slice(1).join("\n") };
 });
-const source = computed(() => {
-  const evidence = props.details?.evidence;
-  return evidence && evidence.kind !== "editorial" ? evidence.source : undefined;
-});
-const citation = computed(() => {
-  const ref = source.value;
-  if (!ref) return;
-  return ref.kind === "git"
-    ? ref.path.split("/").at(-1) + " · " + ref.line + " · " + ref.commit.slice(0, 7)
-    : new URL(ref.url).hostname + " · " + ref.date;
-});
-const showNote = ref(false);
 </script>
 <template>
   <div class="s-inspector" :class="{ 'is-step': step }">
@@ -71,33 +60,6 @@ const showNote = ref(false);
     <p class="s-inspector__lead">{{ copy.lead }}</p>
     <p v-if="copy.body" class="s-inspector__body">{{ copy.body }}</p>
     <template v-if="!step">
-      <details v-if="source" class="s-inspector__source">
-        <summary><UiIcon name="link" :size="15" /> {{ citation }}</summary>
-        <p>
-          {{
-            details?.evidence.kind === "instruction"
-              ? $t("boardScene.instruction")
-              : $t("boardScene.observation")
-          }}
-        </p>
-        <template v-if="source.kind === 'git'">
-          <code>{{ source.repository }}</code>
-          <code>{{ source.path }}:{{ source.line }}</code>
-          <code>{{ source.commit }}</code>
-        </template>
-        <template v-else>
-          <code>{{ source.url }}</code>
-          <p v-if="source.locator">{{ source.locator }}</p>
-        </template>
-      </details>
-      <UiButton
-        v-if="detailsFailed"
-        size="sm"
-        variant="ghost"
-        icon="info"
-        @click="$emit('retry')"
-        >{{ $t("common.retry") }}</UiButton
-      >
       <div v-if="edge" class="s-inspector__links">
         <button
           v-for="id in [edge.from, edge.to]"
@@ -128,16 +90,25 @@ const showNote = ref(false);
           </button>
         </div>
       </details>
-      <template v-if="details?.presenterNote">
+      <template v-if="allowNote">
+        <UiButton
+          v-if="detailsFailed"
+          size="sm"
+          variant="ghost"
+          icon="info"
+          @click="$emit('note')"
+          >{{ $t("common.retry") }}</UiButton
+        >
         <button
+          v-else
           type="button"
           class="s-inspector__note"
-          :aria-expanded="showNote"
-          @click="showNote = !showNote"
+          :aria-expanded="!!details"
+          @click="$emit('note')"
         >
           <UiIcon name="lock" :size="15" />{{ $t("boards.privateNote") }}
         </button>
-        <p v-if="showNote" class="s-inspector__body">{{ details.presenterNote }}</p>
+        <p v-if="details" class="s-inspector__body">{{ details.presenterNote }}</p>
       </template>
     </template>
   </div>
@@ -211,31 +182,6 @@ const showNote = ref(false);
 .s-inspector__subtitle {
   color: var(--s-muted);
   margin-top: var(--s-2);
-}
-.s-inspector__source {
-  border-top: 1px solid var(--s-line);
-  padding-top: var(--s-2);
-  margin-top: var(--s-3);
-  color: var(--s-stone);
-}
-.s-inspector__source summary {
-  color: var(--s-stone);
-}
-.s-inspector__source .s-icon {
-  vertical-align: middle;
-  margin-right: 4px;
-}
-.s-inspector__source code {
-  display: inline-block;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-width: 100%;
-  padding: 3px 6px;
-  margin: 2px 3px 2px 0;
-  font: 480 12px/1.6 var(--s-font-mono);
-  color: var(--s-code-function);
-  background: var(--s-code-bg);
-  border-radius: 6px;
 }
 .s-inspector__note {
   display: flex;

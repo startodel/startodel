@@ -252,15 +252,6 @@ function overview() {
   view.value.focus = undefined;
   view.value.selected = undefined;
 }
-// Fetch only for a deliberate inspection. Step navigation never opens
-// private notes or fetches source metadata.
-watch(
-  [manual, selected],
-  ([open]) => {
-    if (props.user && open && !props.details && !locked.value) emit("inspect");
-  },
-  { flush: "post" },
-);
 const confirming = ref(false);
 const confirmation = useTemplateRef("confirmation");
 watch(
@@ -465,7 +456,6 @@ async function toggleFull() {
   }
 }
 onMounted(() => {
-  if (props.user && manual.value) emit("inspect");
   supported.value = !!document.fullscreenEnabled;
   syncFull();
   document.addEventListener("fullscreenchange", syncFull);
@@ -818,9 +808,10 @@ onBeforeUnmount(() => {
             :scene="scene"
             :item="selected"
             :step="currentStep"
+            :allow-note="!!user && !view.focus && !!selected.hasNote"
             :details="details"
             :details-failed="detailsFailed"
-            @retry="$emit('inspect')"
+            @note="$emit('inspect')"
             @follow="select"
             @close="overview"
           />

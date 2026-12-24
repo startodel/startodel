@@ -59,7 +59,7 @@ export type BoardDraft =
   | BoardElementDraft
   | { kind: "rename"; name: string }
   | { kind: "note"; label: string; explanation: string };
-export type BoardDetails = BoardDocument["nodes"][number]["content"];
+export type BoardDetails = { presenterNote: string };
 export type BoardStatus =
   | "saved"
   | "saving"
@@ -70,7 +70,8 @@ export type BoardStatus =
   | "rejected"
   | "undoBlocked";
 
-// Only this projection enters the Nuxt payload. Owner citations and notes stay out of the scene.
+// Used by the Session scene endpoint for both SSR and browser refreshes.
+// Only the presence of a private note is needed to offer the Owner its disclosure.
 export function boardScene({
   id,
   name,
@@ -92,6 +93,7 @@ export function boardScene({
       position: { x, y },
       ...(size && { size: { width: size.width, height: size.height } }),
       content: displayContent(content),
+      ...(content.presenterNote && { hasNote: true }),
     })),
     edges: document.edges.map(({ id, kind, from, to, content }) => ({
       id,
@@ -99,6 +101,7 @@ export function boardScene({
       from,
       to,
       content: displayContent(content),
+      ...(content.presenterNote && { hasNote: true }),
     })),
     steps: document.focusSteps.map(({ id, label, targetId }) => ({ id, label, targetId })),
   };

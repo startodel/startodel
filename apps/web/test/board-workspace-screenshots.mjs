@@ -272,7 +272,9 @@ export async function checkBoardWorkspace({
   page.on("request", (req) => {
     if (req.url() === changes) posted.push(req.postDataJSON());
   });
-  await page.route(api + "/" + id, (route) => route.abort("connectionreset"), { times: 1 });
+  await page.route(api + "/" + id + "/scene", (route) => route.abort("connectionreset"), {
+    times: 1,
+  });
   await button(en.boards.resubmit).click();
   await page.getByText(en.boards.refresh).waitFor();
   await button(en.common.retry).click();
@@ -303,6 +305,8 @@ export async function checkBoardWorkspace({
     path: "packages/skills/skills/startodel-build-track/SKILL.md",
     line: 23,
   };
+  const hidden =
+    /SKILL\.md|4b6cf64|startodel\/startodel|example\.org|source-canary|Private note canary/;
   const content = (label, explanation, kind = "editorial") => ({
     label,
     explanation,
@@ -631,7 +635,7 @@ export async function checkBoardWorkspace({
         .then((parts) => parts.join("\n")),
       item.content.explanation,
     );
-    assert.doesNotMatch(await detail.innerText(), /source-canary|Private note canary/);
+    assert.doesNotMatch(await detail.innerHTML(), hidden);
     await settled();
     assert(
       await detail.evaluate((el) => {
@@ -732,20 +736,16 @@ export async function checkBoardWorkspace({
         const manual = frame.locator(".s-work__detail.is-manual");
         const initial = await settled();
         await scene.locator(".as-folder").click();
-        await manual.locator(".s-inspector__source").waitFor();
+        await manual.locator(".s-inspector__note").waitFor();
         await settled();
         assert.equal(await manual.locator("h2").innerText(), "Источники");
         assert.equal(await scene.locator(".s-board-edge.is-active").count(), 3);
         assert.match(await manual.innerText(), /На чём основано объяснение/);
         assert.match(await manual.innerText(), /До составления плана/);
-        assert.match(await manual.innerText(), /SKILL.md · 23 · 4b6cf64/);
-        assert.doesNotMatch(await manual.innerText(), /Private note canary|source-canary/);
+        assert.doesNotMatch(await manual.innerHTML(), hidden);
         const box = await scene.locator(".as-folder").boundingBox();
         assert(box.x + box.width <= (await manual.boundingBox()).x);
         await screen("clicked-card-" + version);
-        await manual.locator(".s-inspector__source summary").press("Enter");
-        await manual.getByText(guide.commit, { exact: true }).waitFor();
-        await manual.locator(".s-inspector__source summary").press("Enter");
         await manual.getByText(/Связи на доске/).press("Enter");
         await manual
           .locator(".s-inspector__links button")
@@ -981,7 +981,8 @@ export async function checkBoardWorkspace({
     async function inspectSource() {
       await activate(source);
       await manual.getByRole("heading", { name: "Источники" }).waitFor();
-      await manual.locator(".s-inspector__source").waitFor();
+      assert.doesNotMatch(await manual.innerHTML(), hidden);
+      assert.equal(await manual.locator(".s-inspector__note").count(), 0);
       await viewport();
       const box = await source.boundingBox();
       const panel = await manual.boundingBox();
@@ -1135,7 +1136,7 @@ export async function checkBoardWorkspace({
     async function checkInspector(focused) {
       await panel.getByRole("heading", { name: "Как снять кастрюлю?" }).waitFor();
       assert.equal(await panel.evaluate((el) => el.classList.contains("is-step")), focused);
-      if (!focused) await panel.locator(".s-inspector__source").waitFor();
+      assert.doesNotMatch(await panel.innerHTML(), hidden);
       await wait();
       const stats = await panel.evaluate((el) => {
         const box = el.getBoundingClientRect();
@@ -1197,10 +1198,6 @@ export async function checkBoardWorkspace({
     await activate(action(ru.board.zoomOut));
     assert.notEqual(await wait(), zoom);
     await checkInspector(false);
-    const source = panel.locator(".s-inspector__source summary");
-    if (touch) await source.tap();
-    else await source.press("Enter");
-    await panel.getByText(guide.commit, { exact: true }).waitFor();
     const connections = panel.locator("summary").filter({ hasText: ru.boards.connections });
     if (touch) await connections.tap();
     else await connections.press("Enter");
