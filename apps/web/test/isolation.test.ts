@@ -130,6 +130,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
 
   test.runIf(!!chromePath())(
+    "a new Board card clears MCP additions during typing and between measurement and commit",
+    async () => checkBoardMcp(await signIn("board-mcp-peer"), sessionSecret, "placement"),
+    45000,
+  );
+
+  test.runIf(!!chromePath())(
     "a live Board keeps the newest geometry across two Nitro processes",
     async () => checkBoardSync(await signIn("board-owner"), sessionSecret),
     45000,
