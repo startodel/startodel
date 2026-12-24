@@ -177,7 +177,7 @@ test("legacy Quiz prompt fences are checked without counting surrounding prose",
 
 function lessonCountMessage(slug: string, count: number) {
   const noun = count === 1 ? "Lesson" : "Lessons";
-  return `Topic ${slug} has ${count} ${noun}. The recommended range is 2–6.`;
+  return `Topic ${slug} has ${count} ${noun}. The planning range is 2–6.`;
 }
 
 const referenceBlocks = [
@@ -345,7 +345,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     ]);
     const blocked = trackPublishBlockedMessage(result.issues);
     expect(blocked).not.toContain("event-loop");
-    expect(blocked).not.toContain("recommended range");
+    expect(blocked).not.toContain("planning range");
   }
   const ready = [...referenceBlocks, theory(), quiz([question(0), question(1)])];
   const empty = checkTrack({

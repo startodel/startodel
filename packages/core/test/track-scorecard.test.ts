@@ -295,12 +295,6 @@ const cases: [string, string, (f: Input) => void][] = [
       hideQueueInExercises(f);
     },
   ],
-  [
-    "pedagogy",
-    "study band upper limit",
-    (f) =>
-      blocks(f, [...lesson(f).blocks, { ...prose, id: "long", markdown: "word ".repeat(2200) }]),
-  ],
   ...(["blocks", "exercises", "subjects"] as const).map(
     (group): [string, string, (f: Input) => void] => [
       "audits",
@@ -414,7 +408,7 @@ test("warning counters contribute to their own dimension as well as the static r
       { ...warning, code: "code_without_trace" },
     );
   expect(byDim(f, "quizzes")).toMatchObject({ score: 95, metrics: { quizWarnings: 4 } });
-  expect(byDim(f, "pedagogy")).toMatchObject({ score: 93, metrics: { pedagogyWarnings: 4 } });
+  expect(byDim(f, "pedagogy")).toMatchObject({ score: 90, metrics: { pedagogyWarnings: 4 } });
   expect(byDim(f, "structure").score).toBe(100 - 8 * R.warningPenalty);
 });
 test("empty denominators are null and are omitted, not zero or perfect individual metrics", () => {
@@ -719,6 +713,73 @@ test.each([
     ]);
   },
 );
+
+test("size is observable, not a repair or a reason to downgrade the same teaching", () => {
+  function checked(long: boolean) {
+    const f = fixture();
+    const t = f.topics[0]!;
+    const sql = (i: number) => ({
+      id: "query-" + i,
+      type: "code" as const,
+      language: "sql",
+      code: "select 1;\n".repeat(long ? 175 : 1),
+    });
+    const trace = "The first arrival leaves first. ";
+    const b = [
+      { ...prose, markdown: trace.repeat(long ? 550 : 1) },
+      ...Array.from({ length: long ? 4 : 1 }, (_, i) => sql(i)),
+      ...Array.from({ length: long ? 8 : 1 }, (_, i) => ({
+        ...prose,
+        id: "detail-" + i,
+        markdown: "Trace the queue.",
+      })),
+      { type: "link" as const, id: "reference", title: "Queue", url: "https://example.org" },
+      quiz(),
+    ];
+    blocks(f, b);
+    f.report = checkTrack({
+      topics: ["queue"],
+      edges: [],
+      track: { slug: "queue", audience: "Beginners", sources: { docs: ["https://example.org"] } },
+      topicsContent: [
+        {
+          slug: "queue",
+          topicId: t.id,
+          objectives: ["Trace", "Identify", "Apply"],
+          lessons: [{ ...lesson(f), title: "Queue" }],
+        },
+      ],
+    });
+    return f;
+  }
+  const short = checked(false);
+  const long = checked(true);
+  expect(short.report.issues.map((i) => i.code)).toEqual(["topic_lesson_count"]);
+  expect(long.report.issues.map((i) => i.code).sort()).toEqual([
+    "lesson_code_too_long",
+    "lesson_text_too_long",
+    "lesson_too_many_blocks",
+    "lesson_too_many_code_blocks",
+    "topic_lesson_count",
+  ]);
+  const shortScore = scoreTrack(short);
+  const longScore = scoreTrack(long);
+  expect(byDim(short, "pedagogy").metrics.lessonsWithinTimeLimitPct).toBe(100);
+  expect(byDim(long, "pedagogy").metrics.lessonsWithinTimeLimitPct).toBe(0);
+  expect(byDim(long, "structure").metrics).toMatchObject({ warnings: 5, sizeAdvisories: 5 });
+  expect(longScore.dimensions.map((d) => d.score)).toEqual(
+    shortScore.dimensions.map((d) => d.score),
+  );
+  for (const result of [shortScore, longScore]) {
+    expect(result).toMatchObject({ overallScore: 100, tier: "flagship", nextActions: [] });
+  }
+  long.report.issues.push(warning);
+  expect(scoreTrack(long)).toMatchObject({
+    tier: "invite_ready",
+    nextActions: [{ code: warning.code }],
+  });
+  expect(byDim(long, "structure").score).toBeLessThan(100);
+});
 
 test("a short Theory Lesson needs no padding or separate Track Exercise", () => {
   const f = fixture();

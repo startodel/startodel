@@ -10209,7 +10209,7 @@ export function learningMcpTests(
       expect(blocked.error).toContain("fewer than 2 options");
       expect(blocked.error).toContain("duplicate options");
       expect(blocked.error).not.toContain("very short");
-      expect(blocked.error).not.toContain("recommended range");
+      expect(blocked.error).not.toContain("planning range");
       expect(blocked.error).not.toContain("topic_lesson_count");
       expect(await call("get_track", { id: track.id })).toMatchObject({ visibility: "private" });
 
@@ -12345,6 +12345,9 @@ export function learningMcpTests(
     test("create_lesson and update_lesson warn when a Lesson exceeds the recommended size", async () => {
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "pace", title: "Pace" }] });
+      const track = await call("create_track", { title: "Pace" });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["pace"] });
+      const score = () => call("get_track_scorecard", { trackId: track.id });
       const bulky = Array.from({ length: MAX_LESSON_BLOCKS + 1 }, (_, index) => ({
         type: "theory",
         id: "b" + index,
@@ -12364,12 +12367,24 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id: created.id })).blocks).toHaveLength(
         MAX_LESSON_BLOCKS + 1,
       );
+      const compact = await score();
       const verbose = [
-        { type: "theory", id: "long", markdown: "y".repeat(MAX_LESSON_TEXT_LENGTH + 1) },
+        { type: "theory", id: "long", markdown: "The next arrival waits. ".repeat(600) },
       ];
       expect((await call("update_lesson", { id: created.id, blocks: verbose })).warnings).toEqual([
-        expect.stringContaining(`${MAX_LESSON_TEXT_LENGTH + 1} characters`),
+        expect.stringContaining(`${verbose[0]!.markdown.length} characters`),
       ]);
+      const extended = await score();
+      expect(extended.overallScore).toBe(compact.overallScore);
+      expect(extended.tier).toBe(compact.tier);
+      const measured = extended.dimensions.find((d: { key: string }) => d.key === "pedagogy");
+      expect(measured.metrics.lessonsWithinTimeLimitPct).toBe(0);
+      expect(extended.nextActions).not.toContainEqual(
+        expect.objectContaining({ code: "lesson_text_too_long" }),
+      );
+      expect((await call("check_track", { trackId: track.id })).issues).toContainEqual(
+        expect.objectContaining({ code: "lesson_text_too_long", lessonId: created.id }),
+      );
       const codes = Array.from({ length: MAX_LESSON_CODE_BLOCKS + 1 }, (_, index) => ({
         type: "code",
         id: "c" + index,
