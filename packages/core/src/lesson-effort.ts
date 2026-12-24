@@ -41,6 +41,7 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
       case "video":
         count(block.note);
         break;
+      case "board":
       case "diagram":
         count(block.caption);
         break;

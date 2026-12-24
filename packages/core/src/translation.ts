@@ -346,6 +346,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   code: ["language", "code", "entry", "runnable", "runtime", "mode"],
   comparison: ["labels", "language"],
   diagram: [],
+  board: ["versionId"],
   callout: ["variant"],
   link: ["url"],
   video: ["url"],
@@ -357,6 +358,7 @@ const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   code: ["title", "prediction", "explanation", "notes", "files"],
   comparison: ["title", "beforeTitle", "afterTitle", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
+  board: ["title", "caption"],
   callout: ["title", "markdown"],
   link: ["title", "note"],
   video: ["title", "note"],
@@ -768,12 +770,15 @@ function applyBlockTranslation(
           ? { after: translated.after }
           : {}),
       };
+    case "board":
     case "diagram":
       return {
         ...original,
         ...(translated.title !== undefined ? { title: translated.title } : {}),
         ...(translated.caption !== undefined ? { caption: translated.caption } : {}),
-        ...(translated.source !== undefined ? { source: translated.source } : {}),
+        ...(original.type === "diagram" && translated.source !== undefined
+          ? { source: translated.source }
+          : {}),
       };
     case "callout":
       return {

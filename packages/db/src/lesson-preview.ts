@@ -1,3 +1,4 @@
+import { availableBoardVersions } from "./board-publications.ts";
 import {
   checkLessonPreview,
   translationReport,
@@ -49,6 +50,7 @@ export async function loadLessonPreview(tx: Transaction, userId: string, id: str
       and (n.topic_id<>${topic.id} or (l.position,l.id)<(${lesson.position},${lesson.id}))
     order by n.track_id`);
 
+  const available = await availableBoardVersions(tx, lesson.blocks);
   // Parse Markdown and code only after releasing the Lesson lock.
   return () =>
     Array.from(
@@ -75,6 +77,7 @@ export async function loadLessonPreview(tx: Transaction, userId: string, id: str
           proposed,
           earlier,
           translations,
+          available,
         );
         return { trackId, issues };
       },

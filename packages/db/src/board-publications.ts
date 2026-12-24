@@ -1,9 +1,12 @@
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
   BoardConflict,
   BoardDocument,
   BoardPublish,
   BoardRevoke,
+  BoardSnapshot,
+  BoardVersionId,
+  type LessonBlocks,
   boardSnapshot,
   canonicalHash,
   LEGAL_TERMS_VERSION,
@@ -12,6 +15,50 @@ import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { boardPublications as versions, boards, users } from "./schema.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
+
+// All public reads and Lesson checks fail closed on unsupported or unexpected fields.
+// Limit each result set since every snapshot can contain a whole Board.
+export async function* publishedVersions(db: Connection, ids: string[], lock = false) {
+  for (let i = 0; i < ids.length; i += 32) {
+    const query = db
+      .select({ versionId: versions.versionId, snapshot: versions.snapshot })
+      .from(versions)
+      .where(and(inArray(versions.versionId, ids.slice(i, i + 32)), isNull(versions.revokedAt)));
+    const rows = await (lock ? query.for("share") : query);
+    for (const { versionId, snapshot } of rows) {
+      const parsed = BoardSnapshot.safeParse(snapshot);
+      if (parsed.success) yield { versionId, snapshot: parsed.data };
+    }
+  }
+}
+
+export async function availableBoardVersions(db: Connection, blocks: LessonBlocks, lock = false) {
+  const ids = new Set<string>();
+  for (const block of blocks)
+    if (block?.type === "board" && BoardVersionId.safeParse(block.versionId).success)
+      ids.add(block.versionId);
+  const available = new Set<string>();
+  for await (const { versionId } of publishedVersions(db, [...ids], lock)) available.add(versionId);
+  return available;
+}
+
+// A Lesson Owner can forward any public link. A shared lock keeps newly chosen
+// versions available through commit. Revocation must not prevent unrelated edits.
+export async function validateBoardPins(
+  tx: Transaction,
+  blocks: LessonBlocks,
+  before: LessonBlocks = [],
+) {
+  const prior = new Map(
+    before.flatMap((b) => (b.type === "board" ? [[b.id, b.versionId] as const] : [])),
+  );
+  const added = blocks.filter((b) => b.type === "board" && b.versionId !== prior.get(b.id));
+  if (!added.length) return;
+  const available = await availableBoardVersions(tx, added, true);
+  for (const b of added)
+    if (b.type === "board" && !available.has(b.versionId))
+      throw new RangeError(`Block ${b.id} needs an available published Board versionId.`);
+}
 
 export function publicationsForOwner(db: Connection, userId: string) {
   const owned = (id: string) => and(eq(versions.userId, userId), eq(versions.boardId, id));

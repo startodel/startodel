@@ -26,7 +26,7 @@ A review digest covers the Board ID, revision, exact projection, current terms v
 
 ### Reference and read contract
 
-Pin the exact random UUIDv4 `versionId` in a future Lesson. Resolve it through `publicReader(db).boardVersion(versionId)` at read time. A missing, revoked or unsupported version is unavailable. Never substitute another version or fetch the draft. The snapshot's `v: 1` identifies the wire schema only. Lesson integration is separate.
+Pin the exact random UUIDv4 `versionId` in a Board Block. Resolve it through `publicReader(db).boardVersion(versionId)` at read time. A missing, revoked or unsupported version is unavailable. Never substitute another version or fetch the draft. The snapshot's `v: 1` identifies the wire schema only.
 
 `GET /api/public/boards/:versionId` returns the strict snapshot only. The reader at `/b/:versionId` or `/ru/b/:versionId` uses that same projection for every viewer. It opens no Board stream. Keep page, locale redirects, API and missing results private to the browser with `private, no-store`. Suppress referrers, indexing, sitemap entries and page-visit collection. Recheck access on return to a tab or a restored history entry.
 
@@ -35,3 +35,11 @@ Pin the exact random UUIDv4 `versionId` in a future Lesson. Resolve it through `
 Apply additive migration 0066 before enabling the routes. It creates an empty table with cascading composite ownership and a trigger allowing only one revocation. No existing draft is published. Older application instances do not serve these links. Keep the table and trigger on rollback to preserve receipts and revocations. Each issue stores one bounded snapshot until Board or Owner deletion.
 
 Revocation closes subsequent reads. It cannot retract text already delivered, an open page that has not revalidated, or someone else's copy. A link can be forwarded. Operators should keep full version URLs out of proxy logs.
+
+## Lesson Blocks
+
+A Lesson Owner may forward any active public version link, including a link from another Owner. This gives no access to the private Board. Adding or changing a pin validates the UUIDv4 and the strict public snapshot under a shared lock in the Lesson transaction, including dry runs. Store only the stable Block ID, type, version ID, title and caption. Keep identity independent of the Board lifecycle so revocation or deletion cannot remove a Lesson Block or disturb progress. Unrelated Lesson edits remain possible.
+
+The title and caption are Lesson text. Translations preserve the original pin. Changing it changes the Block Hash and Lesson revision. A stale Translation still follows the original pin. The cold reading includes only the inline title and caption. Check the linked resource separately. An unavailable pin produces a normal structural warning in `check_track` and the scorecard. No Board is required for readiness.
+
+Both Lesson readers resolve nearby previews separately through the no-store public API, after the usual Lesson access checks. A Lesson carrying an unlisted pin uses `private, no-store` even for signed-out readers. Keep the snapshot out of Lesson HTML. The small map shows geometry only. Opening it takes the reader to the localized read-only version in a new tab so the Lesson stays in place. A return to the Lesson rechecks the link. If the version is gone the caption remains with an unavailable notice. Supply any required next action in the Lesson.

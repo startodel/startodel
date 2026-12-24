@@ -120,6 +120,7 @@ const families = {
     "code",
     "comparison",
     "diagram",
+    "board",
     "callout",
     "link",
     "video",

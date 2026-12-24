@@ -229,6 +229,8 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         labels: block.labels,
         explanation: block.explanation,
       };
+    case "board":
+      return { type, id, title: block.title, caption: block.caption, versionId: block.versionId };
     case "diagram":
       return { type, id, title: block.title, caption: block.caption, source: block.source };
     case "link":
@@ -286,6 +288,8 @@ function overlayPublicBlock(
           ? { after: translated.after }
           : {}),
       };
+    case "board":
+      return translated.caption == null ? titled : { ...titled, caption: translated.caption };
     case "diagram":
       return {
         ...titled,

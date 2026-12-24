@@ -889,7 +889,15 @@
     "quiz": "Quiz",
     "exercise": "Exercise",
     "comparison": "Comparison",
+    "board": "Board",
     "diagram": "Diagram"
+  },
+  "lessonBoard": {
+    "openTitle": "Open board “{title}” in a new tab",
+    "open": "Open board",
+    "unavailable": "This version of the board is no longer available.",
+    "loading": "Loading the board preview",
+    "failed": "Couldn’t load the board preview."
   },
   "lessonDiff": {
     "text": "Text {number}",

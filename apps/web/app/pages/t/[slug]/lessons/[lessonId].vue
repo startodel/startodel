@@ -25,6 +25,9 @@ if (!lesson)
     message: t("common.error"),
   });
 
+// A public Lesson can carry an unlisted version ID. Recheck access on each request.
+if (import.meta.server && lesson.blocks.some((block) => block.type === "board"))
+  useResponseHeader("cache-control").value = "private, no-store";
 if (lesson.visibility === "invite") useSeoMeta({ robots: "noindex" });
 const lessonPath = path + "/lessons/" + encodeURIComponent(lesson.id);
 const seo = trackPublicSeo(
@@ -107,6 +110,7 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
     :crumbs="crumbs"
     :public-url="publicUrl"
     :runner="runner"
+    :load-board="loadLessonBoard"
     :blocks="data.blocks"
     :terms="data.terms"
     :languages="seo.languages"

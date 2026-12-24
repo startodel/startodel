@@ -11,6 +11,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
 const props = defineProps<{
   lessonId: string;
   runner?: LessonRunner;
+  loadBoard?: typeof loadLessonBoard;
   study?: StudyOutline;
   mastery?: number;
   feedback?: LessonFeedback;
@@ -232,6 +233,20 @@ useStudyOutline(() => props.study);
             <UiProse :markdown="b.explanation" :term-prose="termProse(b.id)" size="sm" />
           </template>
         </UiLessonComparison>
+        <UiLessonBoard
+          v-else-if="b.type === 'board' && loadBoard"
+          :version-id="b.versionId"
+          :title="b.title"
+          :load="loadBoard"
+        >
+          <UiProse
+            v-if="occurrences.has(b.id)"
+            :markdown="b.caption"
+            :term-prose="termProse(b.id)"
+            size="sm"
+          />
+          <p v-else>{{ b.caption }}</p>
+        </UiLessonBoard>
         <UiMermaidDiagram
           v-else-if="b.type === 'diagram'"
           :source="b.source"

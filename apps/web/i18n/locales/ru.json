@@ -889,7 +889,15 @@
     "quiz": "Тест",
     "exercise": "Задача",
     "comparison": "Сравнение",
+    "board": "Доска",
     "diagram": "Схема"
+  },
+  "lessonBoard": {
+    "openTitle": "Открыть доску «{title}» в новой вкладке",
+    "open": "Открыть доску",
+    "unavailable": "Эта версия доски больше недоступна.",
+    "loading": "Загружаем доску",
+    "failed": "Не удалось загрузить доску."
   },
   "lessonDiff": {
     "text": "Текст {number}",

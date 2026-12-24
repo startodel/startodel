@@ -113,7 +113,7 @@ Every Lesson Block sits on `raised` with a `line` hairline. Colour only the icon
 | Block                     | Label and icon |
 | ------------------------- | -------------- |
 | Theory and Link           | `leaf`         |
-| Diagram and Code          | `stone`        |
+| Diagram, Board and Code   | `stone`        |
 | Quiz                      | `gold`         |
 | Track Exercise Statement  | `rose`         |
 | Callout, including Nuance | `amber`        |

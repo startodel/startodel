@@ -1,3 +1,4 @@
+import { availableBoardVersions } from "./board-publications.ts";
 import { externalPrerequisites } from "./external-prerequisites.ts";
 import { exerciseTranslationStatus } from "./exercise-translation.ts";
 import { catalogForUser } from "./catalog.ts";
@@ -186,6 +187,10 @@ export async function loadTrackCheckSnapshot(db: Connection, userId: string, ref
     const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
     const external = await externalPrerequisites(db, userId, loaded.graph.track.id);
     const report = checkTrack({
+      availableBoardVersions: await availableBoardVersions(
+        db,
+        loaded.topics.flatMap((topic) => topic.lessons.flatMap((lesson) => lesson.blocks)),
+      ),
       external,
       topics: loaded.graph.topics.map((topic) => topic.slug),
       edges: loaded.graph.edges.flatMap((edge) => {

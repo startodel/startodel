@@ -233,6 +233,12 @@ function visibleFields(block: Block, presentation: Presentation) {
         fields.host = parseHttpUrl(block.url)!.hostname.replace(/^www\./, "");
       if (block.note) prose("note", block.note);
       break;
+    case "board":
+      // Only authored text is visible in the feed. Keep the link out of learner citations.
+      fields.title = block.title;
+      fields.caption = block.caption;
+      presentation.structure.push(block.versionId);
+      break;
     case "quiz": {
       const first = block.questions[0]!;
       fields["questions[0].prompt"] = first.prompt;

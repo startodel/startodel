@@ -509,3 +509,37 @@ test("Track Audience and Topic Objectives validate single lines and preserve aut
   for (const bad of [[""], [" "], ["a".repeat(161)], ["x\r"], ["\ny"], Array(9).fill("x")])
     expect(TopicObjectives.safeParse(bad).success).toBe(false);
 });
+
+test("a Board Block takes just the public version ID and inline teaching text", () => {
+  const block = {
+    type: "board" as const,
+    id: "setup",
+    versionId: "77feb3a7-bc76-458a-91f7-f2d77f562676",
+    title: "Check the runtime",
+    caption: "Compare the selected runtime with the terminal output.",
+  };
+  expect(Block.parse({ ...block, versionId: block.versionId.toUpperCase() })).toEqual(block);
+  for (const patch of [
+    { versionId: undefined },
+    { versionId: "/b/" + block.versionId },
+    { versionId: "77feb3a7-bc76-758a-91f7-f2d77f562676" },
+    { title: " " },
+    { caption: " " },
+    { caption: "x".repeat(1001) },
+    { boardId: block.versionId },
+    { revision: 1 },
+    { url: "https://example.com" },
+    { snapshot: {} },
+  ]) {
+    expect(BlockInput.safeParse({ ...block, ...patch }).success).toBe(false);
+    expect(BlockUpdatePayload.safeParse({ ...block, ...patch }).success).toBe(false);
+  }
+  expect(lessonSizeMetrics([block])).toMatchObject({
+    blocks: 1,
+    codeBlocks: 0,
+    textChars: block.title.length + block.caption.length,
+    codeChars: 0,
+  });
+  const untrusted = { ...block, presenterNote: "private", evidence: { source: "hidden" } };
+  expect(publicLessonBlock(untrusted)).toEqual(block);
+});
