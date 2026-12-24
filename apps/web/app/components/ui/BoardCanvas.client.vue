@@ -186,7 +186,7 @@ function endResize(result?: BoardResize) {
   preview.value = undefined;
   emit("resize", result);
 }
-watch([() => props.selected, () => props.readonly], cancelResize);
+watch([() => props.selected, () => props.readonly, () => props.stepping], cancelResize);
 onBeforeUnmount(cancelResize);
 function release({ node }: NodeDragEvent) {
   if (props.readonly) return;
@@ -195,7 +195,7 @@ function release({ node }: NodeDragEvent) {
   emit("move", node.data.id, { x: Math.round(node.position.x), y: Math.round(node.position.y) });
 }
 function nudge(event: KeyboardEvent, item: BoardItem) {
-  if (props.readonly || !event.shiftKey) return;
+  if (props.readonly || !event.shiftKey || event.altKey) return;
   const step: Record<string, number[]> = {
     ArrowUp: [0, -8],
     ArrowDown: [0, 8],
@@ -376,7 +376,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
       />
       <Handle type="source" :position="Position.Right" />
       <div
-        v-if="workspace && !readonly && selected === data.id"
+        v-if="workspace && !readonly && !stepping && selected === data.id"
         class="s-board-resize nodrag nopan nowheel"
         :style="{ '--grip-scale': 100 / zoom }"
         aria-hidden="true"

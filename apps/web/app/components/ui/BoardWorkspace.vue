@@ -398,7 +398,7 @@ function resizeKey(event: KeyboardEvent) {
   if (
     !props.user ||
     locked.value ||
-    draft.value ||
+    !manual.value ||
     !event.altKey ||
     !event.shiftKey ||
     event.ctrlKey ||
@@ -810,7 +810,9 @@ onBeforeUnmount(() => {
           }"
           aria-live="polite"
           :aria-label="selected.content.label"
-          :aria-description="user && 'position' in selected ? $t('boards.resizeHint') : undefined"
+          :aria-description="
+            user && manual && 'position' in selected ? $t('boards.resizeHint') : undefined
+          "
         >
           <UiBoardInspector
             :scene="scene"
