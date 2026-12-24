@@ -122,6 +122,12 @@ You can then start the application with `RUN_MIGRATIONS=false`. This flag skips 
 
 For [Board undo](adr/0072-selective-board-undo.md), apply both 0064 and 0065 before serving the new image. Keep both migrations when rolling back to the preceding Board revision events image. During overlap or rollback, PostgreSQL rejects attempts by that image to reuse a retired ID or append a focus step from a stale base. The previous image reports HTTP 500 for these conflicts and the transaction rolls back. Reload the Board and submit the edit against the current revision with fresh IDs. The new image reports HTTP 409. Edits committed by the previous image remain in history without an undo action.
 
+### Rolling out Board card sizes
+
+[Card resizing](adr/0079-board-card-size.md) needs no SQL migration. Earlier images strictly validate the v1 JSON and cannot read resized documents or versions. Before switching, block Session POSTs to `/api/boards/<uuid>/changes` at every ingress and drain in-flight writes. Replace all replicas, including those handling MCP, publication and Lessons, before restoring that route. Use maintenance mode if a client can bypass the block.
+
+Once a resize has committed, **keep a resize-aware image on every replica**, including during rollback. Undo leaves a size revision and immutable receipts. Old writers also cannot check the size revision before deleting a card. Roll forward with a compatible fix or revert only the UI while retaining the document, receipt and snapshot support. Never strip dimensions or rewrite an issued version.
+
 ### Rolling back Board Tools
 
 Apply migration 0069 before starting the [Board Tools](adr/0077-board-learning-tools.md) image. It extends creation and graph receipts. Existing MCP Tokens and Connections acquire these Tools as soon as they reach a new replica. Block `/mcp` and drain requests throughout the switch until all replicas support actor-aware replay.

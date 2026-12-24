@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { sampleUser, screenPath } from "../sample";
 import type { BoardScene, BoardView, BoardDraft } from "../../../ui-types/board-workspace";
+import type { BoardResize } from "../../../ui-types/board-resize";
 import type { BoardPoint } from "../../../ui-types/board-scene";
 const scene = ref<BoardScene>({
   id: "example",
@@ -87,6 +88,12 @@ function save(position?: BoardPoint) {
     });
   draft.value = undefined;
 }
+function resize(result?: BoardResize) {
+  if (!result) return;
+  const node = scene.value.nodes.find((n) => n.id === result.id)!;
+  node.position = result.position;
+  node.size = result.size;
+}
 function move(id: string, position: BoardPoint) {
   scene.value.nodes.find((n) => n.id === id)!.position = position;
 }
@@ -131,6 +138,7 @@ const { push } = useToast();
         : undefined
     "
     @move="move"
+    @resize="resize"
     @edit="edit"
     @cancel="draft = undefined"
     @save="save"

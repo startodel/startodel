@@ -1,19 +1,40 @@
-import { BoardConflict, type BoardAgentBatch, type BoardDocument } from "./board.ts";
+import {
+  boardCoordinateLimit,
+  boardSizeLimits,
+  BoardConflict,
+  type BoardAgentBatch,
+  type BoardDocument,
+  type BoardSize,
+} from "./board.ts";
 
 // Reserve the widest workspace silhouette of each class, including the heading
 // that an unconnected question becomes. A later branch may change a card's shape.
-type Box = { x: number; y: number; width: number };
+type Box = { x: number; y: number; width: number; span: number };
 const gap = 64;
 const column = 264 + gap;
 const row = 156 + gap;
 
-function place(boxes: Map<string, Box>, width: number, anchor: Box | undefined, head: number) {
+// Vertical pitch includes the clearance to the next card. A wrapped title can
+// exceed the nominal 156px face (e.g. 26 wide Cyrillic letters reach 227px).
+// Unmeasured cards reserve room for those lines without changing their style.
+export const boardShortTitle = 16;
+export function boardRowSpan(label: string, size?: BoardSize) {
+  if (size) return size.height + gap;
+  return label.length > boardShortTitle ? 256 + gap : row;
+}
+
+function place(
+  boxes: Map<string, Box>,
+  { width, span }: Pick<Box, "width" | "span">,
+  anchor: Box | undefined,
+  head: number,
+) {
   const x = anchor?.x ?? 0;
   const y = anchor?.y ?? 0;
   function free(left: number, top: number) {
-    if (Math.abs(left) > 50_000 || Math.abs(top) > 50_000) return false;
+    if (Math.abs(left) > boardCoordinateLimit || Math.abs(top) > boardCoordinateLimit) return false;
     for (const box of boxes.values()) {
-      if (Math.abs(box.y - top) >= row) continue;
+      if (box.y >= top + span || top >= box.y + box.span) continue;
       if (left < box.x + box.width + gap && box.x < left + width + gap) return false;
     }
     return true;
@@ -23,11 +44,13 @@ function place(boxes: Map<string, Box>, width: number, anchor: Box | undefined, 
   const leftmost = Math.min(...Array.from(boxes.values(), (box) => box.x));
   if (anchor && x - leftmost >= 3 * column) {
     if (free(x - column, y)) return { x: x - column, y };
-    if (free(x, y + row)) return { x, y: y + row };
+    if (free(x, y + anchor.span)) return { x, y: y + anchor.span };
   }
   // Search successive diamonds, preferring a continuation, then a branch.
-  // Keep the search finite even for an invalid batch at the document limit.
-  for (let distance = 1; distance <= boxes.size + 1; distance++) {
+  // At a world corner we may need to pass a whole stack of enlarged cards
+  // before the first free row. A card can block several grid rows.
+  const rowsPerCard = Math.ceil((boardSizeLimits.maxHeight + gap + span) / row);
+  for (let distance = 1; distance <= boxes.size * rowsPerCard + 1; distance++) {
     for (let dy = 0; dy <= distance; dy++) {
       const dx = (distance - dy) * column;
       for (const top of [y + dy * row, y - dy * row]) {
@@ -50,6 +73,7 @@ export function resolveBoardPlacement(
     current.edges.map(({ id, from, to }) => [id, { from, to }]),
   );
   const kinds = new Map<string, string>();
+  const labels = new Map<string, string>();
   for (const op of ops) {
     if (op.op === "addEdge") links.set(op.id, op);
     if (op.op === "removeEdge") links.delete(op.id);
@@ -57,7 +81,10 @@ export function resolveBoardPlacement(
       const edge = links.get(op.id);
       if (edge) links.set(op.id, { from: op.from ?? edge.from, to: op.to ?? edge.to });
     }
-    if (op.op === "editNode" && op.kind) kinds.set(op.id, op.kind);
+    if (op.op === "editNode") {
+      if (op.kind) kinds.set(op.id, op.kind);
+      if (op.content?.label) labels.set(op.id, op.content.label);
+    }
   }
   const edges = [...links.values()];
   const connected = new Set<string>();
@@ -68,7 +95,14 @@ export function resolveBoardPlacement(
   const width = (node: { kind: string; id: string }) =>
     (kinds.get(node.id) ?? node.kind) === "question" && !connected.has(node.id) ? 815 : 264;
   const boxes = new Map<string, Box>(
-    current.nodes.map((node) => [node.id, { ...node.position, width: width(node) }]),
+    current.nodes.map((node) => [
+      node.id,
+      {
+        ...node.position,
+        width: node.size?.width ?? width(node),
+        span: boardRowSpan(labels.get(node.id) ?? node.content.label, node.size),
+      },
+    ]),
   );
   return ops.map((op) => {
     if (op.op === "removeNode") boxes.delete(op.id);
@@ -86,8 +120,9 @@ export function resolveBoardPlacement(
     if (target && !anchor) throw new BoardConflict("MISSING_TARGET", head, target);
     if (target && (current.nodes.find((item) => item.id === target)?.created ?? 0) > baseRevision)
       throw new BoardConflict("STALE", head, target);
-    const position = place(boxes, width(node), anchor, head);
-    boxes.set(node.id, { ...position, width: width(node) });
+    const footprint = { width: width(node), span: boardRowSpan(node.content.label) };
+    const position = place(boxes, footprint, anchor, head);
+    boxes.set(node.id, { ...position, ...footprint });
     return { ...node, ...position };
   });
 }

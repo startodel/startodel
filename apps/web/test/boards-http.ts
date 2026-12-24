@@ -1240,17 +1240,19 @@ export function boardHttpTests(
     const sessionLesson = async () => (await get("/api/lessons/" + id, learner.cookie)).json();
     const { readAt } = await sessionLesson();
     expect(readAt).toBeTruthy();
-    const change = async (base: number, op: object) =>
-      (await post(path + "/changes", batch(base, [op]))).json();
+    const change = async (base: number, ...ops: object[]) =>
+      (await post(path + "/changes", batch(base, ops))).json();
     expect(await change(1, { op: "renameBoard", name: "Node setup v2" })).toEqual({ revision: 2 });
     const edit = { op: "editNode", id: "installer", content: { label: "New installer" } };
-    expect(await change(2, edit)).toEqual({ revision: 3 });
+    const resize = { op: "resizeNode", id: "installer", width: 310, height: 224 };
+    expect(await change(2, edit, resize)).toEqual({ revision: 3 });
     const v2 = await publish();
     expect(v2).not.toBe(v1);
     // Undo changes the private draft. Each published version and the Lesson pin stay independent.
     expect(await change(3, { op: "undo", targetRevision: 3 })).toEqual({ revision: 4 });
     const restored = await (await get(path, cookie)).json();
     expect(restored.document.nodes[0].content).toEqual(installer.content);
+    expect(restored.document.nodes[0]).not.toHaveProperty("size");
     const boardAgent = await mcp(owner);
     const correction = batch(4, [{ ...edit, content: { label: "Private installer correction" } }]);
     for (const boardId of [v1, v2])
@@ -1294,6 +1296,12 @@ export function boardHttpTests(
       const link = block.getByRole("link");
       if (versionId) {
         expect(await link.getAttribute("href")).toBe("/b/" + versionId);
+        expect(await block.locator(".s-board-resize").count()).toBe(0);
+        if (versionId === v2) {
+          const first = link.locator("svg rect").first();
+          expect(await first.getAttribute("width")).toBe(String(resize.width));
+          expect(await first.getAttribute("height")).toBe(String(resize.height));
+        }
       } else {
         await block.getByText(en.lessonBoard.unavailable).waitFor();
         expect(await link.count()).toBe(0);

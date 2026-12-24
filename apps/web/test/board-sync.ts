@@ -132,6 +132,7 @@ export async function checkBoardSync(cookie: string, secret: string) {
     expect(await camera()).toBe(firstView);
     expect(await card.getAttribute("aria-pressed")).toBe("true");
     expect(await cards.count()).toBe(3);
+    expect(await page.locator(".s-board-resize").count()).toBe(1);
 
     await button(en.boards.nextStep).click();
     await page
@@ -140,6 +141,7 @@ export async function checkBoardSync(cookie: string, secret: string) {
       .waitFor();
     await frame();
     const stepView = await camera();
+    expect(await page.locator(".s-board-resize").count()).toBe(0);
     await write(3, [node("source", 1200)]);
     await cards.nth(3).waitFor();
     await frame();

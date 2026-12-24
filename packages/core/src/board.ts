@@ -10,7 +10,20 @@ const text = (max: number) =>
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/);
 const revision = z.int().min(0).max(2_147_483_647);
 const requestId = z.uuid().toLowerCase();
-const coordinate = z.int().min(-50_000).max(50_000);
+export const boardCoordinateLimit = 50_000;
+const coordinate = z.int().min(-boardCoordinateLimit).max(boardCoordinateLimit);
+// In Board coordinates. Every original silhouette, including a heading, fits these bounds.
+export const boardSizeLimits = {
+  minWidth: 192,
+  maxWidth: 1024,
+  minHeight: 96,
+  maxHeight: 768,
+} as const;
+const dimensions = z.strictObject({
+  width: z.int().min(boardSizeLimits.minWidth).max(boardSizeLimits.maxWidth),
+  height: z.int().min(boardSizeLimits.minHeight).max(boardSizeLimits.maxHeight),
+});
+export type BoardSize = z.infer<typeof dimensions>;
 const point = { x: coordinate, y: coordinate };
 const gitSource = z.strictObject({
   kind: z.literal("git"),
@@ -113,7 +126,7 @@ const sharedGraphOps = [
   z.strictObject({ op: z.literal("removeFocusStep"), id: key }),
 ] as const;
 
-// Only the Session can supply coordinates or private presenter notes.
+// Only the Session can supply geometry or private presenter notes.
 const agentContent = content.omit({ presenterNote: true });
 export const BoardAgentBatch = z
   .strictObject({
@@ -147,6 +160,7 @@ export const BoardGraphBatch = z.strictObject({
         z.strictObject({ op: z.literal("addNode"), ...node, ...point }),
         z.strictObject({ op: z.literal("addEdge"), ...edge }),
         z.strictObject({ op: z.literal("moveNode"), id: key, ...point }),
+        z.strictObject({ op: z.literal("resizeNode"), id: key, ...dimensions.shape }),
         ...sharedGraphOps,
       ]),
     )
@@ -176,7 +190,8 @@ type Previous =
   | { op: "removeNode"; item: Node; index: number }
   | { op: "removeEdge"; item: Edge; index: number }
   | { op: "removeFocusStep" | "editFocusStep"; item: Step; index: number }
-  | { op: "editNode"; item: Omit<Node, "position"> }
+  | { op: "resizeNode"; item: Pick<Node, "id" | "size"> }
+  | { op: "editNode"; item: Omit<Node, "position" | "size" | "sizeChanged"> }
   | { op: "editEdge"; item: Edge };
 
 export type BoardStamps = { editRevisions: Record<string, number>; focusRevision: number };
@@ -200,6 +215,7 @@ export type BoardChangeSummary = { revision: number } & (
       edges: number;
       steps: number;
       moves: number;
+      resizes?: number;
       edits?: number;
       removals?: number;
       firstId: string;
@@ -212,11 +228,16 @@ export const BoardDocument = z
     v: z.literal(1),
     nodes: z
       .array(
-        z.strictObject({
-          ...node,
-          created: stamp,
-          position: z.strictObject({ ...point, manual: z.boolean(), changed: stamp }),
-        }),
+        z
+          .strictObject({
+            ...node,
+            created: stamp,
+            position: z.strictObject({ ...point, manual: z.boolean(), changed: stamp }),
+            size: dimensions.optional(),
+            // Keep the clock even when undo restores automatic sizing.
+            sizeChanged: stamp.optional(),
+          })
+          .refine((item) => !item.size || !!item.sizeChanged),
       )
       .max(80),
     edges: z.array(z.strictObject({ ...edge, created: stamp })).max(160),
@@ -246,6 +267,7 @@ export const BoardSnapshot = z.strictObject({
         id: publicNode,
         kind: node.kind,
         position: z.strictObject(point),
+        size: dimensions.optional(),
         content: publicContent,
       }),
     )
@@ -283,10 +305,11 @@ export function boardSnapshot(name: string, document: BoardDocument): BoardSnaps
   return BoardSnapshot.parse({
     v: 1,
     name,
-    nodes: document.nodes.map(({ id, kind, position: { x, y }, content }) => ({
+    nodes: document.nodes.map(({ id, kind, position: { x, y }, size, content }) => ({
       id: ids.get(id),
       kind,
       position: { x, y },
+      ...(size && { size: { width: size.width, height: size.height } }),
       content: copy(content),
     })),
     edges: document.edges.map(({ id, kind, from, to, content }) => ({
@@ -358,6 +381,7 @@ export function removedIds(inverse: BoardInverse) {
 export function nextEditRevisions(stamps: BoardStamps, revision: number, inverse: BoardInverse) {
   const result = { ...stamps.editRevisions };
   for (const { op, item } of inverse.before ?? []) {
+    if (op === "resizeNode") continue;
     if (op.startsWith("remove")) delete result[item.id];
     else result[item.id] = revision;
   }
@@ -368,8 +392,8 @@ function editableContent({ label, explanation, evidence }: Node["content"]) {
   return { label, explanation, evidence };
 }
 
-// The caller holds the Board lock. Content and position have independent clocks.
-// Each may be changed once per item. A removal consumes both.
+// The caller holds the Board lock. Content, position and size have independent clocks.
+// Each may be changed once per item. A removal consumes all three.
 export function applyBoardBatch(
   current: BoardDocument,
   head: number,
@@ -393,7 +417,7 @@ export function applyBoardBatch(
     if (
       target.created === created ||
       edited(stamps, id) > baseRevision ||
-      inverse.before?.some((p) => p.item.id === id)
+      inverse.before?.some((p) => p.op !== "resizeNode" && p.item.id === id)
     )
       throw new BoardConflict("STALE", head, id + ".content");
     return target;
@@ -452,6 +476,15 @@ export function applyBoardBatch(
         n.position = { x: action.x, y: action.y, manual: true, changed: created };
         break;
       }
+      case "resizeNode": {
+        const n = requireTarget(nodes, id);
+        if ((n.sizeChanged ?? n.created) > baseRevision)
+          throw new BoardConflict("STALE", head, id + ".size");
+        (inverse.before ??= []).push({ op, item: { id, size: n.size } });
+        n.size = { width: action.width, height: action.height };
+        n.sizeChanged = created;
+        break;
+      }
       case "editNode": {
         const n = change(nodes, id);
         (inverse.before ??= []).push({
@@ -475,6 +508,8 @@ export function applyBoardBatch(
         const n = change(nodes, id);
         if (n.position.changed > baseRevision)
           throw new BoardConflict("STALE", head, id + ".position");
+        if ((n.sizeChanged ?? n.created) > baseRevision)
+          throw new BoardConflict("STALE", head, id + ".size");
         (inverse.before ??= []).push({
           op,
           item: n,
@@ -565,6 +600,8 @@ export function undoBoardChange(
       const item = items.find((n) => n.id === id);
       if (!item || item.created !== target || edited(stamps, id) > target) stale(id);
       if ("position" in item && item.position.changed !== target) stale(id + ".position");
+      if ("sizeChanged" in item && item.sizeChanged && item.sizeChanged > target)
+        stale(id + ".size");
     }
     return items.filter((n) => !added.includes(n.id));
   }
@@ -592,6 +629,13 @@ export function undoBoardChange(
   const slots = before.filter((p) => "index" in p).sort((a, b) => a.index - b.index);
   for (const p of before) {
     const id = p.item.id;
+    if (p.op === "resizeNode") {
+      const i = nodes.findIndex((n) => n.id === id);
+      const n = nodes[i];
+      if (!n || n.sizeChanged !== target) stale(id + ".size");
+      nodes[i] = { ...n, size: p.item.size, sizeChanged: revision };
+      continue;
+    }
     if (restoring.has(id)) {
       if (live.has(id)) stale(id);
     } else if (edited(stamps, id) !== target) stale(id + ".content");
@@ -619,6 +663,7 @@ export function undoBoardChange(
         ...p.item,
         created: revision,
         position: { ...p.item.position, changed: revision },
+        ...(p.item.sizeChanged && { sizeChanged: revision }),
       });
     } else if (p.op === "removeEdge") {
       checkReference(p.item.from);

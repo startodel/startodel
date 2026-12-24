@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { BoardChangeSummary } from "@startodel/core";
+import type { BoardChangeSummary, BoardSize } from "@startodel/core";
 import type { NavUser } from "../../ui-types/nav";
+import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
 import {
   notePosition,
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   logout: [];
   inspect: [];
   dragStart: [];
+  resize: [result?: BoardResize];
   move: [id: string, position: BoardPoint];
   edit: [kind: BoardDraft["kind"], id?: string];
   remove: [];
@@ -48,6 +50,7 @@ const draft = defineModel<BoardDraft>("draft");
 const view = defineModel<BoardView>("view", { required: true });
 const workspace = useTemplateRef("workspace");
 const stage = useTemplateRef("stage");
+const canvas = useTemplateRef<{ sizeOf(id: string): BoardSize }>("canvas");
 const title = useTemplateRef("title");
 const label = useTemplateRef("label");
 const rename = useTemplateRef("rename");
@@ -79,6 +82,7 @@ function describeChange(item: Extract<BoardChangeSummary, { kind: "graph" }>) {
   if (item.nodes) parts.push(t("boards.addedCards", { count: item.nodes }));
   if (item.edges) parts.push(t("boards.addedEdges", { count: item.edges }));
   if (item.steps) parts.push(t("boards.addedSteps", { count: item.steps }));
+  if (item.resizes) parts.push(t("boards.resizes", { count: item.resizes }));
   if (item.moves) parts.push(t("boards.moves", { count: item.moves }));
   if (item.edits) parts.push(t("boards.edits", { count: item.edits }));
   if (item.removals) parts.push(t("boards.removals", { count: item.removals }));
@@ -345,6 +349,7 @@ function save() {
     },
     props.scene.edges,
     draft.value,
+    canvas.value?.sizeOf,
   );
   noRoom.value = !position;
   if (position) emit("save", position);
@@ -389,6 +394,35 @@ watch(
 watch(switching, (open) => {
   if (open && !props.list?.items.length) emit("load");
 });
+function resizeKey(event: KeyboardEvent) {
+  if (
+    !props.user ||
+    locked.value ||
+    !manual.value ||
+    !event.altKey ||
+    !event.shiftKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.isComposing ||
+    event.defaultPrevented ||
+    !(event.target instanceof Element) ||
+    !event.target.matches(".s-board-node.is-selected, .s-work__detail")
+  )
+    return;
+  const item = selected.value;
+  if (!item || !("position" in item)) return;
+  const x = event.key === "ArrowRight" ? 8 : event.key === "ArrowLeft" ? -8 : 0;
+  const y = event.key === "ArrowDown" ? 8 : event.key === "ArrowUp" ? -8 : 0;
+  if (!x && !y) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const { id, position } = item;
+  const size = canvas.value?.sizeOf(id);
+  if (!size) return;
+  const result = resizeCard({ id, position, size }, "se", { x, y });
+  if (result.size.width !== size.width || result.size.height !== size.height)
+    emit("resize", result);
+}
 function navigateSteps(event: KeyboardEvent) {
   if (
     event.defaultPrevented ||
@@ -444,7 +478,12 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main ref="workspace" class="s-work" :class="{ 's-work--reader': !user }">
+  <main
+    ref="workspace"
+    @keydown.capture="resizeKey"
+    class="s-work"
+    :class="{ 's-work--reader': !user }"
+  >
     <div class="s-work__bar">
       <NuxtLinkLocale
         class="s-work__brand"
@@ -591,17 +630,22 @@ onBeforeUnmount(() => {
       </UiNotice>
       <UiNotice
         v-else-if="
-          (status === 'conflict' && !conflict) || status === 'rejected' || status === 'undoBlocked'
+          (status === 'conflict' && !conflict) ||
+          status === 'resizeConflict' ||
+          status === 'rejected' ||
+          status === 'undoBlocked'
         "
         tone="warning"
         :title="
           status === 'undoBlocked'
             ? $t('boards.undoBlocked')
-            : status === 'rejected'
-              ? $t('boards.rejected')
-              : draft?.kind === 'rename'
-                ? $t('boards.conflict', { name: scene.name })
-                : $t('boards.moved')
+            : status === 'resizeConflict'
+              ? $t('boards.resizeConflict')
+              : status === 'rejected'
+                ? $t('boards.rejected')
+                : draft?.kind === 'rename'
+                  ? $t('boards.conflict', { name: scene.name })
+                  : $t('boards.moved')
         "
       >
         <template #actions>
@@ -628,6 +672,7 @@ onBeforeUnmount(() => {
     </div>
     <section ref="stage" class="s-work__stage">
       <UiBoardCanvas
+        ref="canvas"
         workspace
         :label="scene.name"
         :nodes="scene.nodes"
@@ -641,6 +686,7 @@ onBeforeUnmount(() => {
         @viewport="view.viewport = $event"
         @select="select"
         @drag-start="$emit('dragStart')"
+        @resize="$emit('resize', $event)"
         @move="(id, p) => $emit('move', id, p)"
       />
       <div
@@ -764,6 +810,9 @@ onBeforeUnmount(() => {
           }"
           aria-live="polite"
           :aria-label="selected.content.label"
+          :aria-description="
+            user && manual && 'position' in selected ? $t('boards.resizeHint') : undefined
+          "
         >
           <UiBoardInspector
             :scene="scene"

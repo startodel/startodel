@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { isUuid, type BoardBatch, type BoardChangeSummary } from "@startodel/core";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
+import type { BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
   boardScene,
@@ -299,6 +300,23 @@ function save(position?: BoardPoint) {
     );
   }
 }
+function resize(result?: BoardResize) {
+  const base = dragging.value;
+  dragging.value = undefined;
+  if (!result || !scene.value || pending || draft.value) return;
+  const { id, size, position } = result;
+  const node = scene.value.nodes.find((n) => n.id === id);
+  if (!node) return;
+  const ops: BoardBatch["ops"] = [{ op: "resizeNode", id, ...size }];
+  // North and west change the origin. Commit both fields as one undoable gesture.
+  if (node.position.x !== position.x || node.position.y !== position.y)
+    ops.push({ op: "moveNode", id, ...position });
+  scene.value = {
+    ...scene.value,
+    nodes: scene.value.nodes.map((n) => (n.id === id ? { ...n, size, position } : n)),
+  };
+  submit(ops, base ?? scene.value.revision);
+}
 function move(target: string, position: BoardPoint) {
   const base = dragging.value;
   dragging.value = undefined;
@@ -318,7 +336,7 @@ function submit(ops: BoardBatch["ops"], base: number) {
 }
 
 // A lost POST reply must replay the original intent. A known receipt only needs another GET.
-let outcome: "saved" | "conflict" | "rejected" | "undoBlocked" | undefined;
+let outcome: "saved" | "conflict" | "resizeConflict" | "rejected" | "undoBlocked" | undefined;
 function retry() {
   if (!pending || saving) return;
   const batch = pending;
@@ -348,13 +366,15 @@ async function commit(batch: BoardBatch): Promise<boolean> {
       outcome =
         batch.ops[0]?.op === "undo" && response.status === 409
           ? "undoBlocked"
-          : response._data?.code === "STALE" ||
-              (response.status === 409 &&
-                draft.value &&
-                draft.value.kind !== "note" &&
-                draft.value.kind !== "rename")
-            ? "conflict"
-            : "rejected";
+          : batch.ops[0]?.op === "resizeNode" && response.status === 409
+            ? "resizeConflict"
+            : response._data?.code === "STALE" ||
+                (response.status === 409 &&
+                  draft.value &&
+                  draft.value.kind !== "note" &&
+                  draft.value.kind !== "rename")
+              ? "conflict"
+              : "rejected";
     }
   }
   try {
@@ -411,6 +431,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     @stay="decide(false)"
     @drag-start="dragging = scene.revision"
     @move="move"
+    @resize="resize"
     @load="load"
     @logout="signOut"
   />

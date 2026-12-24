@@ -38,6 +38,104 @@ describe.skipIf(!url)("private Board storage", () => {
     }
   });
 
+  test("size, movement and Agent content have separate clocks, receipts and inverses", async () => {
+    const { id } = await boards.create({ requestId: randomUUID(), name: "Dimensions" });
+    const token = await forUser(db, owner).mcpTokens.create("Editor");
+    const agent = boards.forCredential({ kind: "token", id: token.id });
+    const write = (request: unknown) => boards.apply(id, request, "session");
+    const undo = (base: number, targetRevision: number) =>
+      write(batch(base, { op: "undo", targetRevision }));
+    const current = async () => (await boards.read(id))!.document.nodes[0]!;
+    const size = { width: 422, height: 242 };
+    const resize = { op: "resizeNode", id: "plan", ...size };
+    const move = { op: "moveNode", id: "plan", x: 80, y: 50 };
+    const edit = { op: "editNode", id: "plan", kind: "source", content: { label: "Revised" } };
+    const remove = { op: "removeNode", id: "plan" };
+    await write(batch(0, add("plan")));
+    const original = await current();
+    const proposal = (await boards.publications(id))!.preview!;
+    const publish = (review: string) =>
+      boards.publish(id, { review, confirm: true, acceptTerms: true });
+    const first = await publish(proposal.review);
+    const intent = batch(1, resize);
+    expect(await forUser(db, visitor).boards.apply(id, intent, "session")).toBeUndefined();
+    await expect(agent.apply(id, intent)).rejects.toThrow();
+    expect(await write(intent)).toEqual({ revision: 2 });
+    await expect(undo(2, 1)).rejects.toMatchObject({ code: "STALE", field: "plan.size" });
+    await expect(agent.apply(id, { ...intent, ops: [edit] })).rejects.toThrow("REQUEST_REUSED");
+    await expect(agent.apply(id, batch(1, remove))).rejects.toMatchObject({
+      code: "STALE",
+      field: "plan.size",
+    });
+    await Promise.all([agent.apply(id, batch(1, edit)), write(batch(1, move))]);
+    expect(await write(intent)).toEqual({ revision: 2 });
+    await expect(write({ ...intent, ops: [{ ...resize, height: 250 }] })).rejects.toThrow(
+      "REQUEST_REUSED",
+    );
+    const resized = await current();
+    expect(resized).toMatchObject({
+      size,
+      sizeChanged: 2,
+      position: { x: 80, y: 50 },
+      kind: "source",
+      content: { label: "Revised" },
+    });
+    const visible = (await agent.read(id))!.document.nodes[0]!;
+    expect(visible.size).toEqual(size);
+    expect(visible).not.toHaveProperty("sizeChanged");
+    const history = (await boards.history(id))!.items;
+    expect(history[2]).toMatchObject({
+      revision: 2,
+      actor: "session",
+      status: "available",
+      resizes: 1,
+      edits: 0,
+      moves: 0,
+      firstId: "plan",
+    });
+    const second = await publish((await boards.publications(id))!.preview!.review);
+    await undo(4, 2);
+    expect(await current()).toEqual({ ...resized, size: undefined, sizeChanged: 5 });
+    await expect(write(batch(4, resize))).rejects.toMatchObject({
+      code: "STALE",
+      field: "plan.size",
+    });
+    await expect(undo(5, 2)).rejects.toThrow("ALREADY_UNDONE");
+    expect(await publicReader(db).boardVersion(first!.versionId)).toEqual(proposal.snapshot);
+    const frozen = (await publicReader(db).boardVersion(second!.versionId))!.nodes[0]!;
+    expect(frozen.size).toEqual(size);
+    expect(frozen).not.toHaveProperty("sizeChanged");
+    await write(batch(5, resize));
+    await undo(6, history.find((r) => r.actor === "mcp")!.revision);
+    expect(await current()).toMatchObject({
+      size,
+      sizeChanged: 6,
+      content: original.content,
+      kind: original.kind,
+    });
+    await write(batch(7, remove));
+    await undo(8, 8);
+    expect(await current()).toMatchObject({ size, sizeChanged: 9, created: 9 });
+    await expect(undo(9, 6)).rejects.toThrow("STALE");
+    await write(batch(9, { ...resize, height: 300 }, move, edit));
+    await undo(10, 10);
+    expect(await current()).toMatchObject({
+      size,
+      sizeChanged: 11,
+      content: original.content,
+      position: { changed: 11 },
+    });
+    const race = await Promise.allSettled([
+      write(batch(11, resize)),
+      write(batch(11, { ...resize, width: 275 })),
+    ]);
+    expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(race.find((r) => r.status === "rejected")!.reason).toMatchObject({
+      code: "STALE",
+      field: "plan.size",
+    });
+  });
+
   test("a reviewed version survives draft changes but never revocation or Owner deletion", async () => {
     const { id } = await boards.create({ requestId: randomUUID(), name: "My graph" });
     const read = (version: string) => publicReader(db).boardVersion(version);

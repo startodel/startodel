@@ -1,3 +1,4 @@
+import { checkBoardResize } from "./board-resize";
 import { randomUUID } from "node:crypto";
 import { expect } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
@@ -99,7 +100,7 @@ export async function checkBoardMcp(cookie: string, secret: string) {
     const opened = peer.waitForResponse(b.origin + "/api" + route + "/events");
     await peer.goto(b.origin + route);
     expect((await opened).status()).toBe(200);
-    const request = (origin: string, args: object) =>
+    const request = (origin: string, args: object, name = "apply_board_ops") =>
       fetch(origin + "/mcp", {
         method: "POST",
         headers: {
@@ -111,7 +112,7 @@ export async function checkBoardMcp(cookie: string, secret: string) {
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: "apply_board_ops", arguments: args },
+          params: { name, arguments: args },
         }),
       });
     const input = (baseRevision: number, ops: unknown[]) => ({
@@ -267,6 +268,7 @@ export async function checkBoardMcp(cookie: string, secret: string) {
     );
     expect(await camera()).toBe(view);
     expect(await card.boundingBox()).toEqual(pinned);
+    await checkBoardResize(page, peer, request);
     expect((await context.request.delete(a.origin + "/api/mcp-tokens/" + token.id)).status()).toBe(
       204,
     );

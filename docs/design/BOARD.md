@@ -17,7 +17,7 @@ Apply `move(id, position)` to local state on pointer release or Shift plus an ar
 
 The initial view fits once, with a readable lower zoom bound. The fit control explicitly requests an overview. Use Tab, Enter and Space to inspect elements. The focus ring is stone and route emphasis also changes line weight. Initial placement and fit are immediate. Step transitions and line weight changes respect reduced motion.
 
-`readonly` suppresses movement. Keep private information outside the canvas.
+`readonly` suppresses movement and resizing. Keep private information outside the canvas.
 
 ## Checks
 
@@ -28,6 +28,8 @@ Run `pnpm exec vp test run apps/web/test/board-scene.test.ts`. With the [browser
 Open **My boards** in the cabinet. A new Board starts empty. Add a note with a label and an explanation, then drag it or focus it and press Shift with an arrow key. The pencil beside the title opens inline editing. Enter saves and Escape cancels. The outline lists focus steps, cards and their outgoing connections. Press the left or right arrow on the canvas or use the previous and next buttons. Each step frames a saved card or both ends of a connection and shows the authored text immediately. Track the step ID separately from the graph selection. Consecutive steps may refer to the same target without moving the camera. Opening a card in the overview leaves the step sequence inactive. During a step, opening another object or following a connection keeps the step number. The arrows continue from that step. **Overview**, Escape and the close button return to the pan and zoom from before the first step. The controls remain available throughout.
 
 The `workspace` option uses the same canvas, edges and nodes with footprints from `boardShapes`. A standalone question is a movable heading. Connected questions, sources, plans and findings use distinctive silhouettes. Branch notes show the text of the incoming connection. Connections meet the silhouette at the centre of each side. A repair loop prefers ports clear of the main sequence. A short first line of a multi-line explanation serves as the caption. The inspector always shows the complete explanation, including the first line, regardless of canvas zoom. On a phone it scrolls above the zoom and step controls. Use the line legend to highlight a saved relationship type. Press the same key again to clear the filter. Selecting a card highlights the connections entering and leaving it. No graph or narrative is generated for an empty Board.
+
+Select a card and drag any edge or corner to [resize it](../adr/0079-board-card-size.md). Escape cancels the gesture. A focus step keeps the handles hidden until the Owner selects the card for inspection. With the selected card or its inspector focused, press Alt + Shift and an arrow key to change its width or height by eight Board units. The new box stays in place during Agent edits. Undo the resize in **Recent changes** to recover the previous size. The first resize of a card can be undone to return to its natural size. Public versions and Lesson previews show the saved size without handles.
 
 The Owner can send a workspace link to an [already connected Agent](../adr/0077-board-learning-tools.md) or ask it to create a Board and open the returned link. Use the ordinary workspace for both paths. Recent changes identifies Agent edits. The Owner can undo a safe batch there even after disconnecting the Agent.
 
