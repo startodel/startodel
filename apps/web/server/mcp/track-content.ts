@@ -1,5 +1,6 @@
 import {
   BlockId,
+  ProbeProposal,
   LessonTerm,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -38,6 +39,10 @@ const blockType = z.enum([
   "video",
   "quiz",
 ]);
+const reviewCursor = z.strictObject({
+  offset: z.int().positive(),
+  binding: z.string().regex(/^[0-9a-f]{64}$/),
+});
 export const reviewLearner = z.strictObject({
   audience: z.string().nullable(),
   lessons: z.array(
@@ -155,19 +160,21 @@ export function registerTrackContent(register: Register, data: UserData) {
   }
   register(
     "get_lesson_review_view",
-    "Read a cold first-reading packet for a Lesson on a Track you own. Pass trackId, lessonId, blockId and side (before excludes the Block, after includes it). Language defaults to the Primary Language. Give only learner to the reviewer. It includes the Track Audience, up to six earlier required Lessons and the prefix, with closed dialogs, no runs, first Quiz prompts and no choices. Check admin.partial, issues and language before use. Keep admin.snapshot and cite ref plus field and UTF-16 offsets. See content-audit for limits. Read-only.",
+    "Read an owned Lesson before or after a stable Block, in the requested or Primary Language. Give only learner to the reviewer. Includes all example tabs, pre-Run explanations and first Quiz prompts without choices. Check admin.partial, issues and language. Follow admin.nextCursor as cursor for older prerequisite pages only. Restart after changes. To bind specific earlier instruction instead, supply up to six earlierLessonIds in reading order without cursor. Use only a boundary page for probes. Keep its selector and admin.snapshot. Cite ref, field and UTF-16 offsets. See content-audit.",
     z.strictObject({
       trackId: id,
       lessonId: id,
       blockId: BlockId,
       side: z.enum(["before", "after"]),
       language: TrackLanguage.optional(),
+      earlierLessonIds: ProbeProposal.shape.earlierLessonIds,
+      cursor: reviewCursor.optional(),
     }),
     (args) => data.getLessonReviewView(args),
     { readOnlyHint: true },
     z.strictObject({
       admin: z.strictObject({
-        version: z.literal(1),
+        version: z.literal(2),
         profile: z.literal("cold-narrow"),
         trackId: id,
         lessonId: id,
@@ -179,7 +186,13 @@ export function registerTrackContent(register: Register, data: UserData) {
         trackTranslation: TranslationStatus,
         trackTranslationSourceRevision: z.int().optional(),
         dependencies: z.string(),
-        omittedEarlierLessons: z.int(),
+        earlierLessonIds: ProbeProposal.shape.earlierLessonIds,
+        earlierLessonCount: z.int().nonnegative(),
+        omittedEarlierLessons: z.int().nonnegative(),
+        oversizedLessonIds: z.array(id),
+        historyOnly: z.boolean(),
+        scan: z.string().optional(),
+        nextCursor: reviewCursor.optional(),
         snapshot: z.string(),
         partial: z.boolean(),
         issues: z.array(z.string()),

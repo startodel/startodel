@@ -17,7 +17,7 @@ function review(...blocks: unknown[]) {
   );
 }
 
-test("closed previews resolve legacy modes and distinguish code from paired passages", () => {
+test("Code Block dialogs resolve legacy modes and distinguish code from paired passages", () => {
   const program = {
     type: "code",
     language: "js",
@@ -35,8 +35,8 @@ test("closed previews resolve legacy modes and distinguish code from paired pass
     { ...pair, id: "code", language: "js", after: "b\n" },
   );
   expect(reading.blocks.map((b) => b.fields)).toEqual([
-    { language: "js", code: "run()", explanation: "Normal lead" },
-    { language: "js", code: "run()", explanation: "Normal lead" },
+    { language: "js", mode: "edit-code", code: "run()", explanation: "Normal lead" },
+    { language: "js", mode: "edit-code", code: "run()", explanation: "Normal lead" },
     { title: "Plain", language: "js", code: "read()" },
     { labels: "paired", before: "a", after: "b" },
     { labels: "before-after", language: "js", before: "a", after: "b" },
@@ -66,9 +66,11 @@ test("supports simple labeled edges, refuses other Mermaid instead of exposing s
   const diagram = { type: "diagram", id: "chart", title: "Flow", caption: "A visible description" };
   const graph = review({
     ...diagram,
-    source: 'graph TD\nHidden -->|causes| B[Finish]\nStart --> Hidden["Middle"]',
+    source: 'graph TD\nHidden -->|leads   to| B[The  finish]\nStart --> Hidden["Middle"]',
   });
-  expect(graph.reading.blocks[0]!.fields.source).toBe("Middle → causes → Finish\nStart → Middle");
+  expect(graph.reading.blocks[0]!.fields.source).toBe(
+    "Middle → leads to → The finish\nStart → Middle",
+  );
   for (const line of [
     'click B "https://example.com/Hidden"',
     "style B fill:Hidden",
@@ -136,7 +138,11 @@ test("accepts only the reader's supported flowchart syntax and edge budget", () 
   expect(draw('A[Начало] --> B["queue.pop()"]').reading.blocks[0]!.fields.source).toBe(
     "Начало → queue.pop()",
   );
+  expect(draw('A[Input] --> B("-2")').reading.blocks[0]!.fields.source).toBe("Input → ⟮-2⟯");
   for (const body of [
+    "A[Input] --> B(-2)",
+    "A[Input] --> B(-pending)",
+    "A[Input] --> B( -2)",
     "A[Начало] --> B[queue.pop()]",
     "A[/slash] --> B",
     "A[/slash/] --> B",
@@ -168,8 +174,7 @@ test("preserves diagram structure for freshness independently of hidden node nam
   const loop = graph("LR\nA[Start] --> A");
   expect(graph("LR\n%% Hidden\nOther[Start] --> Other")).toEqual(loop);
   for (const changed of [graph("LR\nA[Start] --> B[Start]"), graph("TD\nA[Start] --> A")]) {
-    expect(changed.reading).toEqual(loop.reading);
-    expect(changed.structure).not.toBe(loop.structure);
+    expect(changed.reading).not.toEqual(loop.reading);
   }
 });
 
@@ -193,4 +198,73 @@ test("image spans retain the reader's label text and their own boundaries", () =
   );
   expect(nested.reading.blocks[0]!.fields.markdown).toContain("Image: A B & C");
   expect(JSON.stringify(nested)).not.toContain("Hidden");
+});
+
+test("projects sequence aliases and rejects partial, ambiguous or hidden diagram syntax", () => {
+  const draw = (body: string) =>
+    review({
+      type: "diagram",
+      id: "diagram",
+      title: "Work",
+      caption: "Send then receive.",
+      source: "sequenceDiagram\n" + body,
+    });
+  const sequence = draw(
+    "participant Hidden as Worker\n%% Secret\nParent->>Hidden: Start\nHidden-->>Parent: Done",
+  );
+  expect(sequence.reading.blocks[0]!.fields).toMatchObject({
+    participants: "Worker\nParent",
+    source: "Parent → Worker: Start\nWorker ⇢ Parent: Done",
+  });
+  expect(JSON.stringify(sequence)).not.toMatch(/Hidden|Secret/);
+  for (const body of [
+    "A->>B: Start\nNote over B: Secret",
+    "A->>B: Start\nB-->>A: wrap:Secret",
+    "A->>B: Start\nB-->>A: Done #Secret",
+    "participant A as B\nA->>B: Secret",
+    "A->>B: Secret\nparticipant B as Worker",
+    "Note->>B: Secret",
+    "A->>B: Secret\n".repeat(101),
+  ]) {
+    const result = draw(body);
+    expect(result.source.unsupportedDiagrams).toEqual([result.reading.blocks[0]!.ref]);
+    expect(JSON.stringify(result)).not.toContain("Secret");
+  }
+});
+
+test("prediction hides leads and every trace without hiding authored source", () => {
+  const file = {
+    code: "run()\r\n",
+    notes: [{ line: 1, text: "Visible **note** [label](https://example.org/Hidden)" }],
+  };
+  const program = { type: "code", language: "js", runtime: "node-26", runnable: true };
+  const group = {
+    ...program,
+    entry: "start.js",
+    files: [
+      { ...file, path: "other.js" },
+      { path: "start.js", code: "begin()" },
+    ],
+  };
+  const result = review(
+    { ...program, ...file, id: "single" },
+    { ...group, id: "predict", prediction: "What happens?", explanation: "Hidden" },
+  );
+  const [single, predict] = result.reading.blocks;
+  expect(single!.fields["notes[0].text"]).toBe("Visible note label");
+  expect(predict!.fields).toMatchObject({
+    mode: "predict-output",
+    prediction: "What happens?",
+    "files[0].code": "run()",
+    "files[1].code": "begin()",
+  });
+  expect(JSON.stringify(predict)).not.toMatch(/notes|Visible/);
+  expect(JSON.stringify(result)).not.toContain("Hidden");
+  expect(() =>
+    review({
+      ...group,
+      id: "bad",
+      files: [{ ...group.files[0], role: "solution" }, group.files[1]],
+    }),
+  ).toThrow("Unsupported Lesson Block");
 });

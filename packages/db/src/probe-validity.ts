@@ -152,7 +152,10 @@ export async function current(read: Reader, row: Version) {
   try {
     const reading = await read(row.proposal);
     if (!reading) return { stale: "source_unavailable" } as const;
-    if (reading.view.admin.snapshot !== row.proposal.snapshot)
+    if (
+      reading.view.admin.snapshot !== row.proposal.snapshot ||
+      reading.view.admin.version !== row.exposure.reviewVersion
+    )
       return { stale: "snapshot_changed" } as const;
     if (reading.translations !== row.exposure.translations)
       return { stale: "translation_changed" } as const;
@@ -190,6 +193,7 @@ export async function propose(
       predecessorId: proposal.predecessorId ?? null,
       exposure: {
         protocol,
+        reviewVersion: admin.version,
         audience: learner.audience,
         partial: admin.partial,
         issues: admin.issues,

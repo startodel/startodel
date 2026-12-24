@@ -1,5 +1,6 @@
 import {
   canonicalHash,
+  REVIEW_EARLIER_LIMIT as earlierLimit,
   projectReviewLesson,
   studyOrder,
   translationStatus,
@@ -32,9 +33,11 @@ export interface LessonReviewRequest {
   blockId: string;
   side: "before" | "after";
   language?: string;
+  cursor?: { offset: number; binding: string };
+  earlierLessonIds?: string[];
 }
 
-const earlierLimit = 6;
+const reviewVersion = 2;
 const byteLimit = 96 * 1024;
 
 // Membership and the stable boundary must both match. Only after resolving
@@ -101,7 +104,6 @@ export type ReviewContent = {
     Parameters<typeof projectReviewLesson>[0] & {
       translations: (NonNullable<Parameters<typeof projectReviewLesson>[2]> & {
         overlayVersion: string;
-        updated: string;
       })[];
     }
   >;
@@ -213,14 +215,16 @@ export async function reviewBatch(
       .orderBy(l.lessonId, l.language)
       .for("share");
   }
-  const route = { track, external, internal, versions };
+  // Also part of the list_track_probes continuation identity.
+  const route = { track, external, internal, versions, reviewVersion };
   const languages = new Map<string, Awaited<ReturnType<typeof reviewLanguage>>>();
   const views = new Map<string, Awaited<ReturnType<typeof review>>>();
   const read = async (input: Omit<LessonReviewRequest, "trackId">) => {
-    const { lessonId, blockId, side, language } = input;
+    const { lessonId, blockId, side, language, cursor, earlierLessonIds } = input;
+    const selector = { trackId, lessonId, blockId, side, cursor, earlierLessonIds };
     const requestedLanguage = language ?? track.language;
     if (content && !track.availableLanguages.includes(requestedLanguage)) return;
-    const key = canonicalHash({ lessonId, blockId, side, requestedLanguage });
+    const key = canonicalHash({ ...selector, requestedLanguage });
     if (!views.has(key)) {
       let context = languages.get(requestedLanguage);
       if (!context) {
@@ -228,10 +232,7 @@ export async function reviewBatch(
         languages.set(requestedLanguage, context);
       }
       if (views.size >= 32) views.clear();
-      views.set(
-        key,
-        await review(db, owner, { trackId, lessonId, blockId, side }, route, context, content),
-      );
+      views.set(key, await review(db, owner, selector, route, context, content));
     }
     return views.get(key);
   };
@@ -381,7 +382,96 @@ async function review(
         a.id.localeCompare(b.id),
     );
   const required = sequence.slice(0, sequence.indexOf(target) + 1);
-  const window = required.slice(-earlierLimit - 1);
+  const { cursor, earlierLessonIds } = input;
+  const end = required.length - (cursor?.offset ?? 0);
+  // A probe may include a particular earlier explanation. Never let a list of
+  // IDs extend the prerequisite closure, change its order or include the target.
+  const windowSize = cursor ? earlierLimit : earlierLimit + 1;
+  let window = required.slice(Math.max(0, end - windowSize), end);
+  if (earlierLessonIds) {
+    const chosen = required.slice(0, -1).filter((row) => earlierLessonIds.includes(row.id));
+    if (
+      cursor ||
+      !chosen.length ||
+      chosen.length > earlierLimit ||
+      chosen.length !== earlierLessonIds.length ||
+      chosen.some((row, i) => row.id !== earlierLessonIds[i])
+    )
+      throw new RangeError(
+        "Choose distinct earlier required Lessons in reading order, without cursor.",
+      );
+    window = [...chosen, target];
+  }
+  const dependencies = canonicalHash({
+    route,
+    links,
+    required,
+    external: {
+      topics: external.topics.filter((row) => all.has(row.id)),
+      links: external.edges.filter((e) => all.has(e.toTopicId)),
+      versions: external.versions.filter((row) => all.has(row.topicId)),
+      returning: versions.filter((row) => all.has(row.topicId) && !needed.has(row.topicId)),
+      incoming: internal
+        .filter((e) => all.has(e.toTopicId) && !needed.has(e.toTopicId))
+        .map((e) => [e.fromTopicId, e.toTopicId]),
+    },
+  });
+  const scope = {
+    version: reviewVersion,
+    profile: "cold-narrow",
+    trackId,
+    lessonId,
+    blockId,
+    side,
+    requestedLanguage,
+    readingLanguage,
+    available,
+    visible,
+    primaryLanguage: track.language,
+    trackRevision: track.revision,
+    trackTranslation,
+    trackTranslationSourceRevision: overlay?.sourceRevision,
+    audienceLanguage: overlay?.audience ? readingLanguage : track.language,
+    dependencies,
+  };
+  // Each page gets a separate transaction. Bind every page to the same
+  // versions, including an edit and undo in a Translation on another page.
+  const scanIdentity = async () => {
+    const overlays = content
+      ? required
+          .flatMap(({ id }) => {
+            const translation = content.lessons
+              .get(id)!
+              .translations.find((t) => t.language === readingLanguage);
+            return translation ? [{ id, version: translation.overlayVersion }] : [];
+          })
+          .sort((a, b) => a.id.localeCompare(b.id))
+      : await db
+          .select({
+            id: lessonTranslations.lessonId,
+            version: sql<string>`${lessonTranslations}.xmin::text`,
+          })
+          .from(lessonTranslations)
+          .where(
+            and(
+              eq(lessonTranslations.userId, owner),
+              sql`${lessonTranslations.language} = ${readingLanguage}`,
+              inArray(
+                lessonTranslations.lessonId,
+                required.map((row) => row.id),
+              ),
+            ),
+          )
+          .orderBy(lessonTranslations.lessonId);
+    return canonicalHash({ owner, scope, audience, track: overlay?.overlayVersion, overlays });
+  };
+  let scan = cursor ? await scanIdentity() : undefined;
+  const bind = (offset: number) => canonicalHash({ scan, offset, owner });
+  if (cursor && (end < 1 || end >= required.length || cursor.binding !== bind(cursor.offset)))
+    throw new RangeError(
+      "Reading changed or invalid cursor. Restart get_lesson_review_view without cursor.",
+    );
+
   const ids = window.map((row) => row.id);
   const rows = content
     ? savedWindow(content, ids, readingLanguage, input)
@@ -396,6 +486,7 @@ async function review(
   if (route.some((t) => !populated.has(t.id))) issues.add("empty_prerequisite");
 
   const pages: ReturnType<typeof projectReviewLesson>[] = [];
+  const oversizedLessonIds: string[] = [];
   let bytes = 0;
   for (const { id } of window.toReversed()) {
     const row = rows.find((row) => row.id === id)!;
@@ -412,12 +503,20 @@ async function review(
             terms: row.translatedTerms ?? {},
           },
     );
-    bytes += Buffer.byteLength(JSON.stringify({ reading: page.reading, source: page.source }));
-    if (bytes > byteLimit) {
-      if (!pages.length)
+    const size = Buffer.byteLength(JSON.stringify({ reading: page.reading, source: page.source }));
+    if (bytes + size > byteLimit) {
+      if (id === lessonId)
         throw new RangeError("Lesson prefix exceeds 96 KiB. Choose an earlier boundary.");
-      break;
+      if (earlierLessonIds)
+        throw new RangeError("Selected reading exceeds 96 KiB. Choose fewer earlier Lessons.");
+      if (pages.length) break;
+      // Even an otherwise empty page cannot fit this Lesson. Name the
+      // omission and advance so older instruction remains reachable.
+      oversizedLessonIds.unshift(id);
+      issues.add("oversized_lesson");
+      continue;
     }
+    bytes += size;
     const { source } = page;
     if (id !== lessonId && !page.reading.blocks.length) issues.add("empty_lesson");
     if (source.translation === "stale") issues.add("stale_translation");
@@ -428,72 +527,24 @@ async function review(
     pages.unshift(page);
   }
 
-  const omitted = required.slice(0, required.length - pages.length);
-  if (omitted.length) issues.add("history_limit");
-  // Omitted bodies stay out of memory. Their versions still invalidate the
-  // partial snapshot. A Translation does not increment the original revision.
-  const omittedTranslations = content
-    ? omitted
-        .flatMap(({ id }) => {
-          const overlay = content.lessons
-            .get(id)!
-            .translations.find((t) => t.language === readingLanguage);
-          return overlay ? [{ id, updated: overlay.updated }] : [];
-        })
-        .sort((a, b) => a.id.localeCompare(b.id))
-    : omitted.length
-      ? await db
-          .select({
-            id: lessonTranslations.lessonId,
-            updated: sql<string>`extract(epoch from ${lessonTranslations.updatedAt})::text`,
-          })
-          .from(lessonTranslations)
-          .where(
-            and(
-              eq(lessonTranslations.userId, owner),
-              sql`${lessonTranslations.language} = ${readingLanguage}`,
-              inArray(
-                lessonTranslations.lessonId,
-                omitted.map((row) => row.id),
-              ),
-            ),
-          )
-          .orderBy(lessonTranslations.lessonId)
-      : [];
-  const dependencies = canonicalHash({
-    route,
-    links,
-    required,
-    omittedTranslations,
-    external: {
-      topics: external.topics.filter((row) => all.has(row.id)),
-      links: external.edges.filter((e) => all.has(e.toTopicId)),
-      versions: external.versions.filter((row) => all.has(row.topicId)),
-      returning: versions.filter((row) => all.has(row.topicId) && !needed.has(row.topicId)),
-      incoming: internal
-        .filter((e) => all.has(e.toTopicId) && !needed.has(e.toTopicId))
-        .map((e) => [e.fromTopicId, e.toTopicId]),
-    },
-  });
+  const earlierLessonCount = required.length - 1;
+  const omittedEarlierLessons = earlierLessonCount - (cursor ? pages.length : pages.length - 1);
+  if (cursor) issues.add("history_page");
+  if (omittedEarlierLessons) issues.add(earlierLessonIds ? "history_selection" : "history_limit");
+  if (cursor || omittedEarlierLessons) scan ??= await scanIdentity();
+  const offset = (cursor?.offset ?? 0) + pages.length + oversizedLessonIds.length;
+  const nextCursor =
+    !earlierLessonIds && offset < required.length ? { offset, binding: bind(offset) } : undefined;
   const learner = { audience, lessons: pages.map((page) => page.reading) };
   const admin = {
-    version: 1,
-    profile: "cold-narrow",
-    trackId,
-    lessonId,
-    blockId,
-    side,
-    requestedLanguage,
-    readingLanguage,
-    available,
-    visible,
-    primaryLanguage: track.language,
-    trackRevision: track.revision,
-    trackTranslation,
-    trackTranslationSourceRevision: overlay?.sourceRevision,
-    audienceLanguage: overlay?.audience ? readingLanguage : track.language,
-    dependencies,
-    omittedEarlierLessons: omitted.length,
+    ...scope,
+    earlierLessonIds,
+    earlierLessonCount,
+    omittedEarlierLessons,
+    oversizedLessonIds,
+    historyOnly: !!cursor,
+    scan,
+    nextCursor,
     partial: issues.size > 0,
     issues: [...issues],
     lessons: pages.map((page) => page.source),
@@ -510,6 +561,8 @@ async function review(
   });
   return {
     view: { admin: { ...admin, snapshot: canonicalHash({ admin, learner, structure }) }, learner },
+    // Private comparison data, never part of the learner or admin packet.
+    legacyFlowcharts: new Map(pages.flatMap((page) => Object.entries(page.legacyFlowcharts))),
     objectives: members.find((m) => m.id === targetTopic)!.objectives,
     translations,
   };

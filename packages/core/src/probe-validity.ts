@@ -24,12 +24,14 @@ const target = z.discriminatedUnion("kind", [
   ProbeClaim,
 ]);
 
+export const REVIEW_EARLIER_LIMIT = 6;
 export const ProbeProposal = z.strictObject({
   predecessorId: z.guid().optional(),
   lessonId: z.guid(),
   blockId: BlockId,
   side: z.enum(["before", "after"]),
   language: TrackLanguage.optional(),
+  earlierLessonIds: z.array(z.guid()).min(1).max(REVIEW_EARLIER_LIMIT).optional(),
   snapshot: digest,
   allowedPriors: z.array(text(300)).max(12),
   parts: z
@@ -155,7 +157,13 @@ export const TrackProbePage = z.strictObject({
   rows: z
     .array(
       z.strictObject({
-        ...ProbeProposal.pick({ lessonId: true, blockId: true, side: true, language: true }).shape,
+        ...ProbeProposal.pick({
+          lessonId: true,
+          blockId: true,
+          side: true,
+          language: true,
+          earlierLessonIds: true,
+        }).shape,
         versionId: z.guid(),
         ordinal: probeCursor.shape.ordinal,
         challengeId: z.guid().optional(),
