@@ -18,38 +18,25 @@ The local dependency check ran on those five projections without grading. These 
 | Would seeing `ready` exclude a blocked main thread?    | `same_prediction`                   | Locate a callback during measured work.                                                      |
 | Does the effect of a transfer list precede the send?   | `use_before_teaching` at `send`     | Decide whether discovery is attainable with the other new concepts in play.                  |
 
-### 1 · Does the program call the function now? (r23)
+### 1 · Can the status handler start while a file is outstanding? (r23)
 
-`essence` assumes passing a function as an argument and uses `map` to introduce `readFile`. The next explanation does distinguish returning from completion. But knowing how to define a function leaves open whether the reader can tell `status` from `status()`. The main example combines two file reads before switching to a timer. The plan flagged a missing `function-as-value` premise when that move was declared explicitly.
+**Comparison design.** Use the same basic JavaScript priors and the same decision in both readings. Can a proposed status-handler start fit the surrounding JavaScript work while a file is still being read? Preserve the complete Russian `cold-narrow` v1 reading through `setup` inclusive. The private original contains all eleven projected Blocks in order, including the diagram, both programs, their explanations, the Quiz prompt, the recap and the closing question. The alternative changes only the text of `essence`. The title, opening problem, times, evidence and every other projected field stay fixed. Preserve the closed-dialog limits of this profile in both.
 
-**Alternative A**, technically accurate but compressed, starts at the same program and asks for the same change.
+**Current teaching.** The opening asks about a status request at 8 ms. In `essence` the author assumes the reader can pass a function, compares `map` with `readFile` and explains the later callback. In `main-rule` the initiating call and download handler have both returned by 1 ms. In the contrasting case a calculation continues until 30 ms. The text explicitly explains the stack and why another ordinary callback on that thread cannot interrupt. The diagram distinguishes a ready result from a callback that can start. The second file read and the timer both illustrate that distinction. The recap moves the request to 35 ms, when a quick reply no longer distinguishes the cases.
 
-> Колбэк таймера выполняется после освобождения стека. Синхронный вызов не уступает управление циклу событий. Теперь замени только строку с таймером на `status()`. Какая строка появится первой и почему?
+**Complete replacement for `essence`.** Keep the download in view and work through a function call instead of starting from a familiar array method.
 
-The reader needs to unpack stack, callback and dispatch to relate this to the line after the timer. **Alternative B** starts with a function they can already call.
-
-> Нужно сложить суммы двух заказов, 3 и 5 рублей. Пока мы считаем, покупатель хочет узнать, готов ли его заказ. Для начала заменим ответ покупателю одной строкой в журнале. Её печатает функция `status`.
+> Когда первый клиент просит отчёт, Node вызывает нашу функцию `download`. Такие функции, которые отвечают на запросы, называют обработчиками. У нас уже есть путь к файлу. В программе он хранится в переменной `path`. А самих данных пока нет.
 >
-> Если написать `status()`, JavaScript зайдёт в функцию прямо здесь. Напишем пока только имя, `status`. Так мы можем передать саму функцию другому коду. Скобок после её имени нет, поэтому мы её ещё не вызвали.
+> Ответ клиенту отправит другая наша функция, `sendReport`. Если написать `sendReport()`, мы вызовем её прямо сейчас. Но что ей отправлять, пока мы даже не начали читать файл?
 >
-> Посмотри, кому мы её передаём. Node — это программа, которая выполняет наш JavaScript. У неё есть `setTimeout`. Мы просим Node вызвать нашу функцию позже. Ноль означает, что мы хотим ждать как можно меньше. Это не команда прервать подсчёт.
-
-```js
-function status() {
-  console.log("status");
-}
-setTimeout(status, 0);
-const total = 3 + 5;
-console.log(total);
-```
-
-> После просьбы поставить таймер JavaScript переходит к сложению. Затем `console.log` печатает 8. А если время ожидания уже истекло, пока мы складывали числа? Даже тогда Node не вызовет `status` между сложением и печатью. Сначала закончится текущая работа. Потом в журнале появится `status`. Функцию, которую мы передаём другому коду для вызова, называют колбэком.
+> Посмотри, как поступает `download`. В строке `readFile(path, sendReport)` мы вызываем `readFile`. Ей мы передаём путь и саму функцию `sendReport`. После имени `sendReport` скобок нет. Мы оставляем Node функцию, которую он сможет вызвать позже. Такую функцию называют колбэком.
 >
-> Теперь замени только строку с таймером на `status()`. Какая строка появится первой и почему?
->
-> Теперь сначала появится `status`. Мы сами вызвали функцию ещё до сложения. Если ты ожидал сначала 8, проверь, осталась ли в программе просьба отложить вызов.
+> `readFile` начинает чтение и возвращает управление в `download`. Если там есть следующая строка, JavaScript перейдёт к ней. А когда станет известно, чем закончилось чтение, Node сможет вызвать `sendReport` и передать ей данные или ошибку.
 
-Keep B. Both versions can yield the right prediction by remembering that a timer comes last. For near transfer leave the timer and insert a second direct call immediately after it. The two identical labels straddle 8. One call is ours, one is Node's. Next distinguish handing a function to `readFile` from waiting synchronously for its result. A timer alone cannot demonstrate file I/O or measure response time.
+**Private handoff.** Each sealed file contains the same Audience, one complete reading, identical instructions and the same new transfer question. The question moves a calculation between two points in the handling of a file request and asks what an observed start rules out. Neither reading works through that case. Keep the exact stem, acceptance criteria, mapping and file digests in the author's private record. Give a fresh reviewer only one file after an independent challenge. Never include this report. An offline packet is separate from a live probe. Follow [teaching review](agent-guide/references/teaching-review.md#test-the-vulnerable-inference) before any live dispatch.
+
+**Author analysis.** Both readings support the intended inference. Both distinguish the return of `readFile`, the end of the surrounding work and readiness of the file, and both explain why the current JavaScript must finish. The alternative demonstrates how passing a function differs from calling it and identifies where execution resumes. That may help a reader unfamiliar with function arguments. This decision alone does not distinguish the two explanations. No preference follows, and no independent response has been collected.
 
 ### 2 · What is waiting for a place? (r24)
 
@@ -127,17 +114,52 @@ console.log(first[0]);
 
 Then reuse that observation with a real message. Separately teach that transferring the original detaches it. The local view example cannot establish message or transfer behavior. See [transferable objects in Node](https://nodejs.org/api/worker_threads.html#portpostmessagevalue-transferlist).
 
+## Synthetic controls for the diagnostics
+
+These timer passages are constructed controls. Neither represents the current Lesson. They exercise the checker's response to premises the author explicitly names. Keep the whole worked passage including the answer. A clean location report can coexist with a fully answered question.
+
+### Compressed timer control
+
+> Колбэк таймера выполняется после освобождения стека. Синхронный вызов не уступает управление циклу событий. Теперь замени только строку с таймером на `status()`. Какая строка появится первой и почему?
+
+### Worked timer control
+
+> Нужно сложить суммы двух заказов, 3 и 5 рублей. Пока мы считаем, покупатель хочет узнать, готов ли его заказ. Для начала заменим ответ покупателю одной строкой в журнале. Её печатает функция `status`.
+>
+> Если написать `status()`, JavaScript зайдёт в функцию прямо здесь. Напишем пока только имя, `status`. Так мы можем передать саму функцию другому коду. Скобок после её имени нет, поэтому мы её ещё не вызвали.
+>
+> Посмотри, кому мы её передаём. Node — это программа, которая выполняет наш JavaScript. У неё есть `setTimeout`. Мы просим Node вызвать нашу функцию позже. Ноль означает, что мы хотим ждать как можно меньше. Это не команда прервать подсчёт.
+
+```js
+function status() {
+  console.log("status");
+}
+setTimeout(status, 0);
+const total = 3 + 5;
+console.log(total);
+```
+
+> После просьбы поставить таймер JavaScript переходит к сложению. Затем `console.log` печатает 8. А если время ожидания уже истекло, пока мы складывали числа? Даже тогда Node не вызовет `status` между сложением и печатью. Сначала закончится текущая работа. Потом в журнале появится `status`. Функцию, которую мы передаём другому коду для вызова, называют колбэком.
+>
+> Теперь замени только строку с таймером на `status()`. Какая строка появится первой и почему?
+>
+> Теперь сначала появится `status`. Мы сами вызвали функцию ещё до сложения. Если ты ожидал сначала 8, проверь, осталась ли в программе просьба отложить вызов.
+
+### Check the boundary
+
+The direct-call question is answered immediately in the same Block. The citation view includes that answer. Reject a cold check of this question. A `before` boundary would also remove the teaching in that Block. For a different decision, keep the timer and add a second direct call immediately after it. Ask which call printed each identical label and why. The author run produced `status`, `8`, `status`. These timer observations cannot demonstrate file I/O or measure response time.
+
 ## Matched controls and scope
 
 | Challenge            | Weak case                                                                                                         | Matched change and diagnostic                                                                                                                |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hidden prerequisite  | The explanation is in a Code Note or after the question.                                                          | Move the same sentence before use. Verify its quote and order against the saved reading.                                                     |
 | Irrelevant change    | A receiver writes to common memory or a copy. Both lengths still print 1.                                         | Read the original value after the write. The two outcomes are 9 and 8.                                                                       |
-| Compressed reasoning | A declares a stack without teaching why a later function cannot interrupt.                                        | B accounts for the next statement and separates passing from calling. A keyword match alone would miss this.                                 |
+| Compressed reasoning | The synthetic passage names a stack without teaching why a later function cannot interrupt.                       | The worked control accounts for the next statement and separates passing from calling. A keyword match alone would miss this.                |
 | Rote Quiz success    | Name a callback after being given that label. Both the label copier and an informed reader can select “callback”. | Ask which of two identical status lines comes from a direct call, with the timer still present. Repeating the word gives no order or reason. |
 | Fresh domain         | Rounding up assumes a procedure beyond grouping parcels. Adding one sheet also works at seventeen.                | The worked `teaching-plan` entry crosses off labels. At sixteen the rules disagree. Check this exact example through author MCP.             |
 
-Run `pnpm exec vp test run scripts/teaching-plan.test.ts` for local program contrasts and declared dependencies. With a dedicated `DATABASE_URL_TEST`, run `pnpm exec vp test run apps/web/test/isolation.test.ts -t "teaching plan follows"` for the installed guide example, saved citations, freshness and isolation. The tests exercise scripted controls. They cannot discover every omitted dependency, determine the meaning of explanations or predict which approach a learner will prefer.
+Run `pnpm exec vp test run scripts/teaching-plan.test.ts` for local program contrasts and declared dependencies. With a dedicated `DATABASE_URL_TEST`, run `pnpm exec vp test run apps/web/test/isolation.test.ts -t "teaching plan follows|Lesson review language follows"` for the installed guide example, saved citations, same-Block answer exposure, Audience translations, freshness and isolation. The tests exercise scripted controls. They cannot discover every omitted dependency, determine the meaning of explanations or predict which approach a learner will prefer.
 
 ## Local timing trial
 

@@ -6,7 +6,10 @@ import { LessonBlocks, projectReviewLesson } from "../packages/core/src/index";
 import { teachingPlan, tracePlan } from "../apps/web/server/mcp/teaching-plan";
 
 const pilot = await readFile("docs/teaching-plan-pilot.md", "utf8");
-const programs = [...pilot.matchAll(/^```js\n([\s\S]*?)\n```$/gm)].map(([, s]) => s!);
+function programWith(fragment: string) {
+  const programs = [...pilot.matchAll(/^```js\n([\s\S]*?)\n```$/gm)].map(([, s]) => s!);
+  return programs.find((code) => code.includes(fragment))!;
+}
 const trackId = "11111111-1111-4111-8111-111111111111";
 const audience = "Basic JavaScript functions and arrays. New to Node.";
 const base = { trackId, priors: [{ key: "call", audienceQuote: "functions" }] };
@@ -28,7 +31,7 @@ function contrast(expected: string, shortcut: string) {
 }
 
 test("a successful change in code can still leave the observed values identical", () => {
-  const example = programs[2]!;
+  const example = programWith("new Uint8Array");
   const lengths = example.replace(
     "console.log(first[0])",
     "console.log(first.length, second.length)",
@@ -49,7 +52,7 @@ test("the password contrast reads the same file in both runs without a timing th
   const cwd = await mkdtemp(join(process.cwd(), ".plan-test-"));
   try {
     await writeFile(join(cwd, "report.txt"), "8");
-    const program = programs[1]!;
+    const program = programWith("pbkdf2");
     expect(program).toContain('readFile("report.txt"');
     expect(program).toContain("if (busy)");
     const idle = program.replace("busy = true", "busy = false");
@@ -79,41 +82,54 @@ function project(blocks: unknown[], position = 0) {
 }
 const prose = (markdown: string) => ({ id: "explain", type: "theory", markdown });
 
-test("only the worked draft locates passing, calling and non-interruption before the change", () => {
-  const quotes = [...pilot.matchAll(/^> (.+)$/gm)].map(([, s]) => s!);
-  const compressed = quotes[0]!;
-  const worked = quotes.slice(1, 6).join("\n\n");
-  function inspect(markdown: string, compressedAccount: boolean) {
+test("synthetic controls can locate prerequisites even when the same Block gives the answer", () => {
+  function inspect(heading: string) {
+    const section = pilot.split("### " + heading + " timer control\n")[1]!.split(/^##+ /m)[0]!;
+    const markdown = section.replace(/^> ?/gm, "").trim();
     const lesson = project([prose(markdown)]);
     const { ref, fields } = lesson.blocks[0]!;
     function cite(text: string) {
       const start = fields.markdown!.indexOf(text);
       return start < 0 ? undefined : { ref, field: "markdown", start, text };
     }
-    // Both accounts state an order. The first uses two more premises to explain it.
-    const steps = compressedAccount
-      ? [{ key: "finish", needs: ["stack", "dispatch"], at: cite("после освобождения стека") }]
-      : [
-          { key: "pass", needs: ["call"], at: cite("передать саму функцию другому коду") },
-          { key: "schedule", needs: ["pass"], at: cite("просим Node вызвать нашу функцию позже") },
-          { key: "finish", needs: ["schedule"], at: cite("Сначала закончится текущая работа") },
-        ];
+    // Apply the same declared dependencies to both accounts. A quote cannot establish meaning.
+    const steps = [
+      { key: "pass", needs: ["call"], at: cite("передать саму функцию другому коду") },
+      { key: "schedule", needs: ["pass"], at: cite("просим Node вызвать нашу функцию позже") },
+      {
+        key: "finish",
+        needs: ["schedule"],
+        at: cite("Сначала закончится текущая работа") ?? cite("после освобождения стека"),
+      },
+    ];
     const question = {
       key: "change",
       needs: ["pass", "finish", "call"],
       at: cite("Какая строка появится первой"),
     };
     const plan = teachingPlan.parse({ ...base, steps: [...steps, question] });
-    expect(plan.steps.every((step) => step.at)).toBe(true);
-    return tracePlan(plan, { audience, lessons: [lesson] }).findings;
+    expect(question.at).toBeDefined();
+    const { findings } = tracePlan(plan, { audience, lessons: [lesson] });
+    return { findings, reading: fields.markdown! };
   }
-  expect(inspect(compressed, true)).toEqual([
-    { code: "missing_premise", key: "finish", needs: "stack" },
-    { code: "missing_premise", key: "finish", needs: "dispatch" },
+  expect(inspect("Compressed").findings).toEqual([
+    { code: "unlocated", key: "pass" },
+    { code: "unlocated", key: "schedule" },
+    { code: "missing_premise", key: "schedule", needs: "pass" },
+    { code: "missing_premise", key: "finish", needs: "schedule" },
     { code: "missing_premise", key: "change", needs: "pass" },
   ]);
-  expect(inspect(worked, false)).toEqual([]);
-  const timer = programs[0]!;
+  const worked = inspect("Worked");
+  expect(worked.findings).toEqual([]);
+  expect(worked.reading).toContain("setTimeout(status, 0)");
+  expect(worked.reading).toMatch(
+    /Какая строка появится первой[\s\S]*Теперь сначала появится status/,
+  );
+  expect(worked.reading).toContain("осталась ли в программе просьба отложить вызов");
+});
+
+test("the timer and the added direct call can print identical labels on opposite sides of 8", () => {
+  const timer = programWith("setTimeout(status, 0)");
   expect(run(timer)).toBe("8\nstatus\n");
   expect(run(timer.replace("setTimeout(status, 0);", "status();"))).toBe("status\n8\n");
   const both = run(timer.replace("setTimeout(status, 0);", "$&\nstatus();"));

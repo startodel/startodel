@@ -258,6 +258,17 @@ export function lessonReviewHttpTests(
     expect(
       (await call(tool, inspect(current, cite(first + " " + ask), first.length + 1))).findings,
     ).toEqual([{ code: "order_unclear", key: "load", needs: "left" }]);
+
+    // A clean citation report still exposes the worked answer in this very Block.
+    const answer = "Load two sheets. No parcel is left.";
+    const worked = [first, ask, answer].join(" ");
+    const snapshot = await revise(worked);
+    const cited = inspect(snapshot, cite(reason, 3), first.length + 1);
+    expect((await call(tool, cited)).findings).toEqual([]);
+    expect((await read()).learner.lessons[0].blocks[0].fields.markdown).toBe(worked);
+    const prior = await call(name, { trackId, ...selector, side: "before" });
+    expect(prior.learner.lessons[0].blocks).toEqual([]);
+    expect(prior.admin.snapshot).not.toBe(snapshot);
   });
 
   test("probe validity through author MCP keeps a matched Quiz boundary blind and suspends old packets", async () => {
@@ -1543,6 +1554,33 @@ export function lessonReviewHttpTests(
     const fresh = await read();
     expect(fresh.admin.partial).toBe(false);
     expect(fresh.learner.audience).toBe("Основы языка");
+    expect(fresh.admin.audienceLanguage).toBe("ru");
+    const check = (audienceQuote: string, saved = false) => {
+      const at = {
+        ref: fresh.learner.lessons[1].blocks[0].ref,
+        field: "markdown",
+        start: 0,
+        text: "Цель",
+      };
+      return call("check_teaching_plan", {
+        trackId: track.id,
+        priors: [{ key: "basics", audienceQuote }],
+        steps: [{ key: "goal", needs: ["basics"], ...(saved && { at }) }],
+        ...(saved && {
+          reading: {
+            lessonId: last.id,
+            blockId: "same",
+            side: "after",
+            language: "ru",
+            snapshot: fresh.admin.snapshot,
+          },
+        }),
+      });
+    };
+    expect((await check("Basic JavaScript")).findings).toEqual([]);
+    expect((await check("Основы языка")).findings[0].code).toBe("prior_not_quoted");
+    expect((await check("Basic JavaScript", true)).findings[0].code).toBe("prior_not_quoted");
+    expect((await check("Основы языка", true)).findings).toEqual([]);
     const en = await call(name, args);
     await translate(first.id, "Новое начало");
     const revised = await read();

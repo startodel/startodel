@@ -18,6 +18,10 @@ Expose a read-only Owner Tool, `check_teaching_plan`. Before writing, check decl
 
 The same process works before the first Lesson exists and after an edit, with no draft writes or second evidence store. The host must preserve the plan for resumption or reconstruct it. A quotation can be irrelevant, a prior can appear under a negation, and a missing premise can escape detection if the author never names it. A limited reading can omit valid teaching. Equal strings can expose a weak contrast. Different strings cannot establish a meaningful difference. The Tool cannot establish mastery, reviewer independence or human learning.
 
+The citation boundary can contain an answer. Only the existing teaching review protocol can support an independent check. The plan uses the original Audience before drafting and the projected Audience for each saved reading.
+
+When integrating [the expanded Lesson projection](https://github.com/startodel/startodel/pull/675), explicitly pick `earlierLessonIds: true` from `ProbeProposal` in the Tool's `reading` schema. Preserve the same ordered `reading.earlierLessonIds` on replay and test a selected distant Lesson against its own snapshot. The current contract has no such selector. Never substitute the default window or concatenate pages for a probe.
+
 ## Design sources and limits
 
 These are independently written procedures. No third-party skill text, prompts, examples or software were imported.

@@ -22,7 +22,7 @@ Imagine a Track for people who can “count groups of eight”. The school offic
 
 **Build the entry from that difference.** Start with moving parcels into groups (`groups`). Cross off a parcel each time a place is used (`left`). The question “Is anyone still waiting?” links unused places to a decision (`load`). The first new skill is accounting for what is left. Dividing and rounding would introduce another decision. Defer that method. If the reader can group parcels but loses track of who is left, show the partially filled sheet and walk through the last parcel. Give that explanation room. If the reader already accounts for leftovers, let them supply the decision and check it.
 
-**Try competing explanations offline.** At the hardest early handoff compare the current wording, a worked draft and a materially different approach before applying a change across Lessons. Hold the audience, objective, evidence and changed question constant. Here is a compact alternative.
+**Try competing explanations offline.** Before a bulk edit, keep the complete current reading at a difficult handoff and make a separate copy with the proposed teaching change. Hold the audience, permitted priors, objective, evidence, unseen question and private acceptance criteria constant. Preserve the surrounding teaching and feedback. If both readings support the same inference, record the tie. A deliberately weak example can test a diagnostic but cannot stand in for the actual Lesson. Here is a compact example.
 
 > Divide the number of parcels by eight and round up. Seventeen parcels take three sheets. How many for sixteen?
 
@@ -40,7 +40,7 @@ Choose the second for this audience. It explains the decision at sixteen with th
 
 ## Check the proposed order
 
-After saving the roadmap, send the dependency part of the entry to `check_teaching_plan` with the owned Track UUID. This example includes the weak diagnostic deliberately.
+After saving the roadmap, send the dependency part of the entry to `check_teaching_plan` with the owned Track UUID. Before drafting, quote `audienceQuote` exactly from the original Track Audience returned by `get_track` without a language override. This example includes the weak diagnostic deliberately.
 
 ```json
 {
@@ -67,12 +67,21 @@ Use one representative problem. Narrate how a person notices the clue, chooses, 
 
 For a program, trace the same object from input to observation. Before running it, write down the baseline, the one change to make, the prediction and what the output cannot establish. Execute both exact versions in an appropriate safe environment. Compare actual output with the claim and inspect the implementation. A passing run of a substitute operation says nothing about an omitted file read. Keep timings illustrative unless measured, report uncertainty and narrow claims that the experiment cannot distinguish. Check saved sources with `get_lesson` and follow the normal verification workflow. Report any unverified edit separately.
 
-Preview the selected draft within the agreed scope. After saving, call `get_lesson_review_view` at the first deciding use, including that Block with `side` set to `after`. Send the same plan to `check_teaching_plan` with these additions.
+Preview the selected draft within the agreed scope. After saving, locate the first deciding use with `get_lesson_review_view`. Use `side: "after"` **for citation only**. It includes the entire Block, even text after the quoted span. Send the plan to `check_teaching_plan` with these changes.
 
 - Add `reading` with `lessonId`, `blockId`, `side`, optional `language` and `snapshot` copied from `admin.snapshot`. Reopen the view on a stale snapshot.
+- Quote each prior again from `learner.audience` in `admin.audienceLanguage`. Check it against the original meaning. The Audience can fall back to another language even when the Lesson is translated. Keep both sources in the private entry and investigate any change in the assumed knowledge.
 - For each step add `at` with the Block `ref` from `learner.lessons`, its `field`, zero-based UTF-16 `start` and exact `text` from that field. For example, a `markdown` field beginning “Eight parcels” gives `start` 0 for “Eight”. Cite first instruction and first use separately, even in one paragraph. Earlier required Lessons can supply premises.
 - Read `basis`, `exposureIssues` and all `findings`. Missing history, projection limits or a language fallback limit the conclusion. Reopen the earlier sources and check the join manually. An absent quote in a partial reading cannot establish a defect. Recheck the next use in its own window.
 
-Now set the plan aside. Derive the changed answer from the reading alone, naming the exact words behind each move. Try to answer by copying a label, following a cue in the question or using outside knowledge. Remove any such help and see what is left. Look for an earlier unmarked use, jargon standing in for a reason, or a switch of example. Even perfect citations can leave these gaps. Preserve the observed failure, the earliest affected passage, the repair and a fresh case. Change approach if the same gap recurs. Continue with `teaching-review` for the full route and independent checks. Self-review remains diagnostic. No findings list certifies a Lesson or measures learning.
+## Keep the transfer question unseen
+
+A question and its worked answer can share the same Block. For example, the sixteen-parcel passage asks about the third sheet and then accounts for every parcel. Clean citations still allow copying that answer. For a cold check, inspect the whole permitted reading. Reject the cold claim if it contains the answer or a revealing hint. Never trim the passage at the question or split natural prose to make it pass.
+
+Choose a new transfer question and commit its criteria privately before exposing any answer. Reopen the view at a separate boundary with `side: "before"` on the first Block that would give it away. This excludes the whole Block. If that also removes necessary teaching, retain the complete worked example and change the question to a decision the reading has never resolved. Check for leaks again.
+
+Follow [teaching-review](teaching-review.md#test-the-vulnerable-inference) for the independent challenge, dispatch and freeze. Send only the eligible `get_probe_packet` result to a fresh context per case. Keep the other reading, plan, answers and criteria out. Freeze the first response before showing an answer or judging. Offline comparisons and self-review remain diagnostic.
+
+Trace each move back to the exact words that support it. Look for copying, outside knowledge, an earlier unmarked use, jargon standing in for a reason or a switch of example. Preserve the observed failure, earliest affected passage, repair and fresh case. Change approach if the same gap recurs. No findings list certifies a Lesson or measures learning.
 
 Save the private entry with the existing checkpoint in the author's durable workspace or private handoff. Keep the objective, keys, reasons, solved cases, discarded alternative and why, reading selectors and citations, run evidence, open questions and next action together. The Tool stores nothing. On resume reopen changed sources, compare the Audience and route, renew stale readings and revisit dependent decisions. Reconstruct missing entries from the saved reading and history. Never use a grade to fill them in.

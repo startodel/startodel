@@ -42,6 +42,14 @@ test("committed MCP resources match the guide source", async () => {
   await checkGuide("docs/agent-guide", "apps/web/server/mcp/guide.generated.json");
 });
 
+test("the teaching plan distinguishes citation from an unexposed transfer question", () => {
+  const plan = guide.find(({ id }) => id === "references/teaching-plan")!.body;
+  expect(plan).toContain('side: "before"');
+  expect(plan).toMatch(/same Block[\s\S]*new transfer question/);
+  expect(plan).toMatch(/teaching-review[\s\S]*get_probe_packet/);
+  expect(plan).toMatch(/get_track[\s\S]*learner\.audience[\s\S]*admin\.audienceLanguage/);
+});
+
 test("the guide or Tool description documents every current check_track issue code", () => {
   const docs = guide.map(({ body }) => body);
   registerCatalog(
