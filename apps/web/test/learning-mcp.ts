@@ -1,3 +1,4 @@
+import { experimentControls, experimentGuards, experimentServer } from "./experiment-http";
 import { flagshipEvidence } from "./flagship-evidence-http";
 import { runTeachingReview } from "./teaching-review-http";
 import { exerciseAuditHasher } from "../../../packages/db/src/track-exercise-audits.ts";
@@ -718,7 +719,11 @@ export function learningMcpTests(
     }
 
     async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
-      const { fake, app, appSecret, author, call } = await runnerClient(perMinute, authorPerMinute);
+      const client = await runnerClient(perMinute, authorPerMinute);
+      return { ...client, ...(await outputLesson(client.call)) };
+    }
+
+    async function outputLesson(call: Awaited<ReturnType<typeof connect>>["call"]) {
       const track = await call("create_track", {
         title: "Output",
         slug: fixtureIdentity("output"),
@@ -733,8 +738,30 @@ export function learningMcpTests(
         title: "Observe",
         blocks: [example],
       });
-      return { fake, app, appSecret, author, call, ref, id, topicId: output };
+      return { ref, id, topicId: output };
     }
+
+    test.runIf(process.env.RUNNER_TEST_ENGINE)(
+      "check_track runs experiment controls in the sandbox",
+      async () => {
+        const origin = await experimentServer(process.env.RUNNER_TEST_ENGINE!);
+        const { call } = await connect(undefined, origin);
+        const { ref, id } = await outputLesson(call);
+        await experimentControls(call, ref.trackId, id);
+      },
+      300000,
+    );
+
+    test("check_track replays the declared experiment through the learner's editor", async () => {
+      const { call, ref, id, fake } = await runnerFixture();
+      await experimentControls(call, ref.trackId, id, fake);
+    }, 45000);
+
+    test("check_track binds the experiment to the Owner, program and visible instructions", async () => {
+      const { call, ref, id, fake, app } = await runnerFixture();
+      const other = await connect(undefined, app.origin);
+      await experimentGuards(call, other.call, ref.trackId, id, fake);
+    }, 45000);
 
     test("Expected Output dry runs check each edited program after rollback, never writes or moves", async () => {
       const { fake, call, id } = await runnerFixture();

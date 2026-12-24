@@ -113,6 +113,7 @@ export type TrackCheckIssueCode =
   | "block_too_many_new_terms"
   | "teaching_forward_reference"
   | "code_without_trace"
+  | "experiment_not_verified"
   | "expected_output_mismatch"
   | "expected_output_not_verified"
   | "expected_output_nonzero_exit"
@@ -277,6 +278,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "block_too_many_new_terms",
   "teaching_forward_reference",
   "code_without_trace",
+  "experiment_not_verified",
   "expected_output_mismatch",
   "expected_output_not_verified",
   "expected_output_nonzero_exit",
