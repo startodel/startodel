@@ -21,12 +21,14 @@ function comparisonSwitch(code: string, language: unknown) {
   }
   const cursor = tree.cursor();
   do {
-    // Keep process control (including exit and in-script environment
-    // changes) and suspension outside this small supported shape.
+    // Keep process control, suspension and shadowed built-ins outside
+    // the comparison. We only recognise the original timer and clock.
     if (
       cursor.type.isError ||
       cursor.name === "AwaitExpression" ||
-      (cursor.name === "VariableName" && text(cursor) === "process")
+      (cursor.name === "VariableDefinition" &&
+        /^(?:setTimeout|performance|Math|console)$/.test(text(cursor))) ||
+      (["VariableName", "PropertyName"].includes(cursor.name) && text(cursor) === "process")
     )
       return;
   } while (cursor.next());
@@ -36,9 +38,11 @@ function comparisonSwitch(code: string, language: unknown) {
     const source = declaration.getChild("String");
     const group = declaration.getChild("ImportGroup");
     if (!group || !source || declaration.getChild("type")) return;
+    const module = text(source).slice(1, -1);
+    if (module !== "node:fs" && module !== "node:crypto") return;
     for (const name of children(group)) {
       if (name.name !== "VariableDefinition") return;
-      imports.set(text(name), text(source).slice(1, -1));
+      imports.set(text(name), module);
     }
   }
 
@@ -56,8 +60,22 @@ function comparisonSwitch(code: string, language: unknown) {
     if (!name || !body) continue;
     callbacks.add(text(name));
     const lines = children(body);
-    const callee = lines.length === 1 && call(lines[0]!)?.firstChild;
-    if (callee && text(callee) === "console.log") loggers.add(text(name));
+    const output = lines.length === 1 ? call(lines[0]!) : undefined;
+    const params = fn.getChild("ParamList");
+    if (!output?.firstChild || text(output.firstChild) !== "console.log" || !params) continue;
+    // Allow a simple label and the elapsed-time stamp used in the trace.
+    const args = output.getChild("ArgList");
+    if (
+      args &&
+      children(params).every((p) => p.name === "VariableDefinition") &&
+      children(args).every(
+        (a) =>
+          a.name === "VariableName" ||
+          a.name === "String" ||
+          /^Math\.round\(performance\.now\(\) - [\w$]+\)$/.test(text(a)),
+      )
+    )
+      loggers.add(text(name));
   }
 
   function job(statement: Node, module: string) {
@@ -114,16 +132,42 @@ function comparisonSwitch(code: string, language: unknown) {
   const jobs = children(body).filter((s) => !logging(s));
   if (jobs.length !== 1 || !job(jobs[0]!, "node:crypto")) return;
 
+  // A const can run arbitrary code. Accept only a single data binding or
+  // the zero-argument clock read, without trying to evaluate initializers.
+  const literal = (node: Node) =>
+    ["String", "Number", "BooleanLiteral", "null"].includes(node.name);
+  function supportedInitializer(node: Node) {
+    if (literal(node) || text(node) === "performance.now()") return true;
+    return (
+      node.name === "ObjectExpression" &&
+      children(node).every((property) => {
+        const [key, colon, value, extra] = children(property);
+        if (key?.name !== "PropertyDefinition" || colon?.name !== ":") return false;
+        return value && literal(value) && !extra;
+      })
+    );
+  }
   let initial = false;
   for (const line of statements) {
     if (line.name === "ImportDeclaration" || line.name === "FunctionDeclaration") continue;
     if (line.name === "VariableDeclaration" && line.firstChild?.name === "const") {
-      const declaration = /^const\s+([\w$]+)\s*=\s*false\s*;?$/.exec(text(line));
-      if (declaration?.[1] === text(flag)) initial = true;
+      const [, name, equals, value, extra] = children(line).filter((n) => n.name !== ";");
+      if (
+        name?.name !== "VariableDefinition" ||
+        equals?.name !== "Equals" ||
+        !value ||
+        extra ||
+        !supportedInitializer(value)
+      )
+        return;
+      if (text(name) === text(flag) && text(value) === "false") initial = true;
       continue;
     }
-    const callee = call(line)?.firstChild;
-    if (!callee || text(callee) !== "setTimeout") return;
+    const timer = call(line);
+    const args = timer?.getChild("ArgList");
+    if (!timer?.firstChild || text(timer.firstChild) !== "setTimeout" || !args) return;
+    const [handler, delay, extra] = children(args);
+    if (!handler || !callbacks.has(text(handler)) || delay?.name !== "Number" || extra) return;
   }
   if (initial) return text(flag);
 }

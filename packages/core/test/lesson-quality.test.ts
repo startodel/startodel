@@ -720,6 +720,39 @@ test("the comparison needs a matching false to true edit", () => {
     expect(runHints([group(work), setup(launch, explain, change)])).toHaveLength(1);
 });
 
+test("literal data, a timestamp and a named timer preserve the one-worker comparison", () => {
+  const observed = work.replace(
+    "const busy",
+    `const item = { name: "ready", count: 1 };
+const start = performance.now();
+function log(value) {
+  console.log(Math.round(performance.now() - start), value);
+}
+function status() { log(item.name); }
+setTimeout(status, 10);
+log("starting");
+const busy`,
+  );
+  expect(runHints([group(observed), setup()])).toEqual([]);
+});
+
+test.each([
+  "const stop = globalThis.process.exit(0);",
+  "const pre = (() => { throw new Error('early'); })();",
+  "const item = { name: stop() };",
+  "const item = { [stop()]: true };",
+  "const item = { ...stop() };",
+  "const item = false, pre = stop();",
+  "const start = performance.now(stop());",
+  "setTimeout(stop(), 10);",
+  "function setTimeout() { throw Error('early'); } function show() {} setTimeout(show, 10);",
+  "function log() { console.log(stop()); } log('starting');",
+  "import { pre } from './startup.mjs';",
+])("keeps the warning for unsupported setup %s", (line) => {
+  const code = work.replace("const busy", line + "\nconst busy");
+  expect(runHints([group(code), setup()])).toHaveLength(1);
+});
+
 test.each([
   ["correct", launch, true, false],
   ["different command", "node jobs.mjs", true, true],
