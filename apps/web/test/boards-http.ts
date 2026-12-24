@@ -99,6 +99,7 @@ export function boardHttpTests(
         "rename_board",
         "get_board_review",
         "record_board_review",
+        "compact_board",
       ]),
     );
     expect((await fetch(origin + root, { headers: { authorization } })).status).toBe(401);
@@ -150,6 +151,7 @@ export function boardHttpTests(
             "rename_board",
             "get_board_review",
             "record_board_review",
+            "compact_board",
           ]),
         );
         const guide = await client.callTool({ name: "get_guide", arguments: {} });
@@ -541,6 +543,7 @@ export function boardHttpTests(
         "rename_board",
         "get_board_review",
         "record_board_review",
+        "compact_board",
       ]);
     expect(
       (await call(first.token, "get_board", { boardId: second })).structuredContent.boardId,
@@ -563,6 +566,31 @@ export function boardHttpTests(
       },
     };
     const change = { ...batch(1, [action]), boardId };
+    const layout = { boardId, requestId: randomUUID(), baseRevision: 0, targetAspect: "16:9" };
+    for (const extra of [
+      { userId: randomUUID() },
+      { ownerId: randomUUID() },
+      { ops: [] },
+      { x: 0 },
+      { targetAspect: "21:9" },
+      { camera: {} },
+      { force: true },
+      { baseRevision: -1 },
+    ])
+      expect((await call(first.token, "compact_board", { ...layout, ...extra })).isError).toBe(
+        true,
+      );
+    const empty = (await call(first.token, "compact_board", layout)).structuredContent;
+    expect(empty).toMatchObject({
+      boardId,
+      revision: 0,
+      status: "unchanged",
+      moved: 0,
+      replayed: false,
+    });
+    expect((await call(sibling.token, "compact_board", layout)).structuredContent.error).toBe(
+      "REQUEST_REUSED",
+    );
     const source = {
       kind: "web",
       url: "https://example.org/private-canary",
@@ -612,6 +640,7 @@ export function boardHttpTests(
         ["apply_board_ops", { ...change, boardId: denied }],
         ["get_board_review", { boardId: denied }],
         ["record_board_review", { ...report, boardId: denied }],
+        ["compact_board", { ...layout, boardId: denied }],
       ] as const)
         expect(await call(token, name, args)).toMatchObject({
           isError: true,
@@ -661,6 +690,10 @@ export function boardHttpTests(
       revision: 1,
       replayed: true,
     });
+    expect((await call(first.token, "compact_board", layout)).structuredContent).toEqual({
+      ...empty,
+      replayed: true,
+    });
     expect((await call(first.token, "apply_board_ops", change)).structuredContent).toEqual({
       boardId,
       revision: 2,
@@ -707,6 +740,7 @@ export function boardHttpTests(
       ["get_board", { boardId }],
       ["get_board_review", { boardId }],
       ["record_board_review", report],
+      ["compact_board", layout],
     ] as const)
       expect((await rpc("tools/call", { name, arguments: args }, bearer(first.token))).status).toBe(
         401,
@@ -1664,6 +1698,20 @@ export function boardHttpTests(
       ...installer.content,
       label: "Private installer correction",
     });
+    const layout = { baseRevision: 5, requestId: randomUUID(), targetAspect: "16:9" };
+    for (const boardId of [v1, v2])
+      expect(await boardAgent("compact_board", { boardId, ...layout }, true)).toEqual({
+        error: "Not found",
+      });
+    const snapshot = async (version: string) => (await get("/api/public/boards/" + version)).json();
+    const before = await Promise.all([snapshot(v1), snapshot(v2)]);
+    expect(await boardAgent("compact_board", { boardId: draft, ...layout })).toMatchObject({
+      boardId: draft,
+      revision: 6,
+      status: "compacted",
+      moved: 2,
+    });
+    expect(await Promise.all([snapshot(v1), snapshot(v2)])).toEqual(before);
     const published = async (version: string) =>
       (await (await get("/api/public/boards/" + version)).json()).nodes[0].content;
     expect(await published(v1)).toEqual({ label: "installer", explanation: "Explain installer" });

@@ -7,6 +7,8 @@ import type {
   BoardSnapshot,
   BoardBatch,
   BoardAgentBatch,
+  BoardCompact,
+  BoardCompactResult,
   BoardInverse,
   AuditRubric,
   LessonRubric,
@@ -1639,11 +1641,14 @@ export const boardChanges = pgTable(
     agent: jsonb("agent").$type<{
       binding: string;
       positions: { id: string; x: number; y: number }[];
+      compact?: BoardCompactResult;
     }>(),
     inverse: jsonb("inverse").$type<BoardInverse>(),
     editInverse: jsonb("edit_inverse").$type<BoardInverse>(),
     undoOf: integer("undo_of"),
-    ops: jsonb("ops").$type<BoardBatch["ops"] | BoardAgentBatch["ops"]>().notNull(),
+    ops: jsonb("ops")
+      .$type<BoardBatch["ops"] | BoardAgentBatch["ops"] | Pick<BoardCompact, "targetAspect">>()
+      .notNull(),
     createdAt: time("created_at").defaultNow().notNull(),
   },
   (t) => [
@@ -1679,6 +1684,29 @@ export const boardChanges = pgTable(
     ),
     check("board_changes_inverse", sql`octet_length(${t.inverse}::text) <= 4096`),
     check("board_changes_base", sql`${t.baseRevision} >= 0 and ${t.baseRevision} < ${t.revision}`),
+  ],
+);
+
+// A compact request can finish without producing a revision. Keep its
+// receipt outside the ordered change log, including on an empty Board.
+export const boardCompactNoops = pgTable(
+  "board_compact_noops",
+  {
+    userId: owner(),
+    boardId: uuid("board_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    binding: text("binding").notNull(),
+    baseRevision: integer("base_revision").notNull(),
+    targetAspect: text("target_aspect").$type<BoardCompact["targetAspect"]>().notNull(),
+    result: jsonb("result").$type<BoardCompactResult>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.boardId, t.requestId] }),
+    parentKey(t.userId, t.boardId, boards),
+    check(
+      "board_compact_noops_result",
+      sql`${t.baseRevision} >= 0 and ${t.targetAspect} in ('16:9','4:3','9:16') and ${t.result} @> '{"moved":0}'::jsonb and octet_length(${t.result}::text) <= 1024`,
+    ),
   ],
 );
 

@@ -251,6 +251,35 @@ function routePoints(
       }
     }
   }
+  if (score >= 1_000_000) {
+    // Inside a dense grid neither endpoint may have a clear run to the
+    // perimeter. Join two local gutters, or pass a slightly taller pin.
+    for (const y of [
+      a.y - 2 * gutter,
+      b.y - 2 * gutter,
+      bottom(a) + 2 * gutter,
+      bottom(b) + 2 * gutter,
+    ])
+      vertical(y);
+    for (const x of [a.x - gutter, right(a) + gutter])
+      for (const y of [b.y - gutter, bottom(b) + gutter])
+        consider([
+          { x: sideA(x), y: ay },
+          { x, y: ay },
+          { x, y },
+          { x: bx, y },
+          { x: bx, y: y < by ? b.y : bottom(b) },
+        ]);
+    for (const y of [a.y - gutter, bottom(a) + gutter])
+      for (const x of [b.x - gutter, right(b) + gutter])
+        consider([
+          { x: ax, y: y < ay ? a.y : bottom(a) },
+          { x: ax, y },
+          { x, y },
+          { x, y: by },
+          { x: sideB(x), y: by },
+        ]);
+  }
   return best.length
     ? best
     : [

@@ -12,7 +12,7 @@ For a CLI or automation, create a personal MCP Token under **Advanced** at `/set
 
 Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
 
-Use the existing Connection or MCP Token to [create or edit a private Board](13-boards.md). Call `create_board` only on request. For a title, use `list_boards` and clarify ambiguous matches. Use `get_board`, `apply_board_ops` and, when requested, `rename_board` with the same confirmed Board ID. Call `read_guide` with `name: "boards"` for a connected explanation, a worked example, placement, evidence and retries. The same workflow is installed as `startodel-explain-on-board`.
+Use the existing Connection or MCP Token to [create or edit a private Board](13-boards.md). Call `create_board` only on request. For a title, use `list_boards` and clarify ambiguous matches. Use `get_board`, `apply_board_ops` and, when requested, `rename_board` with the same confirmed Board ID. Use `compact_board` only on an explicit request to rearrange that Board. Call `read_guide` with `name: "boards"` for a connected explanation, a worked example, placement, evidence and retries. The same workflow is installed as `startodel-explain-on-board`.
 
 Before writing or repairing a Lesson, [design the reasoning](references/teaching-plan.md). Use the read-only `check_teaching_plan` first on proposed dependencies and then on citations from `get_lesson_review_view`. Keep the worked cases, rationale and unresolved assumptions in the private checkpoint.
 

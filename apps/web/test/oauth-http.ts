@@ -350,6 +350,22 @@ export function oauthHttpTests(
         revision: 1,
         replayed: false,
       });
+      const compact = {
+        boardId: manual.id,
+        baseRevision: 2,
+        targetAspect: "4:3",
+        requestId: crypto.randomUUID(),
+      };
+      expect(
+        await boardTool(first.access_token, "compact_board", { ...compact, boardId: foreign.id }),
+      ).toEqual({ error: "Not found" });
+      const unchanged = await boardTool(first.access_token, "compact_board", compact);
+      expect(unchanged).toMatchObject({
+        status: "unchanged",
+        revision: 2,
+        moved: 0,
+        replayed: false,
+      });
       const rotated = await tokens(refresh);
       await restart();
       expect((await call(first.access_token)).status).toBe(200);
@@ -370,6 +386,10 @@ export function oauthHttpTests(
         name: rename.title,
         revision: 2,
         document: { nodes: [{ id: "one" }] },
+      });
+      expect(await boardTool(final.access_token, "compact_board", compact)).toEqual({
+        ...unchanged,
+        replayed: true,
       });
       expect(await boardTool(final.access_token, "get_board", { boardId })).toMatchObject({
         boardId,
@@ -416,6 +436,7 @@ export function oauthHttpTests(
         ["create_board", creation],
         ["list_boards", { query: "C++" }],
         ["rename_board", rename],
+        ["compact_board", compact],
         ["get_board", { boardId }],
         ["apply_board_ops", { boardId, ...append }],
         ["get_board_review", { boardId }],

@@ -119,3 +119,28 @@ test("flow data carries the explanation without presenter notes or source metada
     evidence: { kind: "instruction" },
   });
 });
+
+test("two interior cards can connect through perpendicular gutters in a dense grid", () => {
+  const grid = Array.from({ length: 25 }, (_, i) => ({
+    x: (i % 5) * 296,
+    y: Math.floor(i / 5) * 304,
+    width: 256,
+    height: 130,
+  }));
+  const start = grid[6]!,
+    end = grid[18]!;
+  const route = boardRoute(start, end, grid);
+  expect(route.start.x).toBe(start.x + start.width);
+  expect(route.end.y).toBe(end.y);
+  // The straight portions between the bends stay outside both rows and columns.
+  const turns = Array.from(route.path.matchAll(/Q([\d.]+) ([\d.]+)/g), (m) => ({
+    x: Number(m[1]),
+    y: Number(m[2]),
+  }));
+  expect(turns).toHaveLength(3);
+  const middle = turns[1]!;
+  expect(middle.x).toBeGreaterThan(start.x + start.width);
+  expect(middle.x).toBeLessThan(grid[7]!.x);
+  expect(middle.y).toBeGreaterThan(grid[13]!.y + grid[13]!.height);
+  expect(middle.y).toBeLessThan(end.y);
+});
