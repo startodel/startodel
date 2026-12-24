@@ -140,7 +140,12 @@ export async function checkBoardPublication({
       const card = tab.locator(".s-board-node.as-folder");
       await card.waitFor();
       assert(await tab.locator(".s-work__title h1").evaluate((el) => el.clientWidth > 100));
-      assert.equal(await tab.locator(".s-work__rename,.s-work__add,.s-account").count(), 0);
+      assert.equal(
+        await tab
+          .locator(".s-work__title button,.s-work__palette,.s-account,.s-work__links")
+          .count(),
+        0,
+      );
       assert.equal(
         await tab
           .locator(".s-work__bar .s-lang__trigger")
@@ -157,8 +162,11 @@ export async function checkBoardPublication({
       await panel.waitFor();
       assert((await panel.innerText()).includes(await target.getAttribute("title")));
       await button(tab, copy.boards.close).click();
+      await card.press("F2");
+      assert.equal(await tab.locator(".s-card-editor").count(), 0);
       await card.press("Enter");
       await panel.waitFor();
+      assert.equal(await panel.locator(".s-inspector__edit").count(), 0);
       assert.doesNotMatch(await panel.innerText(), /source-canary|Private note canary|SKILL.md/);
       assert.equal(await button(tab, copy.boards.privateNote).count(), 0);
       await capture(tab, "public-card-" + width + "-" + theme);

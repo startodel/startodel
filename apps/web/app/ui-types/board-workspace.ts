@@ -6,8 +6,7 @@ import {
   type BoardSize,
 } from "@startodel/core";
 import {
-  boardCardSize,
-  boardFootprint,
+  boardExpandedFootprint,
   boardShapes,
   displayContent,
   type BoardPoint,
@@ -36,14 +35,16 @@ export type BoardView = {
   viewport?: BoardPoint & { zoom: number };
   focus?: { stepId: string; inspecting?: boolean; overview?: BoardPoint & { zoom: number } };
 };
+export type BoardCardDraft = {
+  kind: "node";
+  id?: string;
+  position: BoardPoint;
+  label: string;
+  explanation: string;
+  role: BoardScene["nodes"][number]["kind"];
+};
 export type BoardElementDraft =
-  | {
-      kind: "node";
-      id: string;
-      label: string;
-      explanation: string;
-      role: BoardScene["nodes"][number]["kind"];
-    }
+  | BoardCardDraft
   | {
       kind: "edge";
       id?: string;
@@ -55,10 +56,7 @@ export type BoardElementDraft =
     }
   | { kind: "step"; id?: string; label: string; targetId: string; order: string };
 
-export type BoardDraft =
-  | BoardElementDraft
-  | { kind: "rename"; name: string }
-  | { kind: "note"; label: string; explanation: string };
+export type BoardDraft = BoardElementDraft | { kind: "rename"; name: string };
 export type BoardDetails = { presenterNote: string };
 export type BoardStatus =
   | "saved"
@@ -137,17 +135,32 @@ export function reconcileBoardView(view: BoardView, scene: BoardScene) {
   }
 }
 
+// Only the canvas sees this transient node. Its ID is outside the document ID grammar.
+// Pin the editor while a live revision moves or removes its target.
+export function draftNode(draft: BoardCardDraft): BoardScene["nodes"][number] {
+  return {
+    id: draft.id ?? "_draft",
+    kind: draft.role,
+    position: draft.position,
+    content: { label: "", explanation: "", evidence: { kind: "editorial" } },
+  };
+}
+
 // Look for a free footprint around the centre of the current view without moving existing cards.
-export function notePosition(
+export function cardPosition(
   nodes: BoardScene["nodes"],
   centre: BoardPoint,
   edges: BoardScene["edges"] = [],
-  draft?: { label: string; explanation: string },
+  role: BoardCardDraft["role"] = "note",
   measure?: (id: string) => BoardSize,
 ) {
-  const { width, height } = (draft && boardCardSize(draft)) ?? boardFootprint;
+  const preview = draftNode({ kind: "node", role, label: "", explanation: "", position: centre });
+  // Reserve room for wrapped copy before the first keystroke. A standalone
+  // question becomes a wider heading when committed.
+  const { width, height } =
+    role === "question" ? boardShapes([preview], []).get(preview.id)! : boardExpandedFootprint;
   const shapes = boardShapes(nodes, edges);
-  const span = boardRowSpan(draft?.label ?? "");
+  const span = boardRowSpan("");
   // Read the current world boxes once, outside the placement search. The
   // draft has no DOM yet, so reserve the same row as Agent placement.
   const occupied = nodes.map(({ id, position, size, content }) => {
@@ -158,12 +171,21 @@ export function notePosition(
       span: box ? box.height + 16 : boardRowSpan(content.label),
     };
   });
+  // Try the closest available spots first, favouring the reading direction over diagonals.
   for (let ring = 0; ring <= 10; ring++) {
-    for (let i = -ring; i <= ring; i++)
-      for (let j = -ring; j <= ring; j++) {
-        if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
-        const x = Math.round(centre.x - width / 2) + i * (width + 64);
-        const y = Math.round(centre.y - height / 2) + j * span;
+    for (let i = 0; i <= ring; i++)
+      for (const [dx, dy] of [
+        [ring, i],
+        [i, ring],
+        [-ring, i],
+        [i, -ring],
+        [ring, -i],
+        [-i, ring],
+        [-ring, -i],
+        [-i, -ring],
+      ] as const) {
+        const x = Math.round(centre.x - width / 2) + dx * (width + 64);
+        const y = Math.round(centre.y - height / 2) + dy * span;
         if (Math.abs(x) > 50000 || Math.abs(y) > 50000) continue;
         if (
           occupied.every(
@@ -192,6 +214,7 @@ export function elementDraft(
     return {
       kind,
       id: node.id,
+      position: { ...node.position },
       label: node.content.label,
       explanation: node.content.explanation,
       role: node.kind,
@@ -232,7 +255,17 @@ export function elementOperation(d: BoardElementDraft): BoardOperation {
       : { op: "addFocusStep", id: "s" + crypto.randomUUID(), ...fields };
   }
   const content = { label, explanation: d.explanation.trim() };
-  if (d.kind === "node") return { op: "editNode", id: d.id, kind: d.role, content };
+  if (d.kind === "node")
+    return id
+      ? { op: "editNode", id, kind: d.role, content }
+      : {
+          op: "addNode",
+          id: "n" + crypto.randomUUID(),
+          kind: d.role,
+          x: d.position.x,
+          y: d.position.y,
+          content: { ...content, evidence: { kind: "editorial" } },
+        };
   const fields = { kind: d.relation, from: d.from, to: d.to };
   return id
     ? { op: "editEdge", id, ...fields, content }

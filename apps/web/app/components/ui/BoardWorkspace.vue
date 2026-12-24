@@ -4,11 +4,13 @@ import type { NavUser } from "../../ui-types/nav";
 import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint, BoardCameraRequest } from "../../ui-types/board-scene";
 import {
-  notePosition,
+  cardPosition,
+  draftNode,
+  elementDraft,
+  type BoardCardDraft,
   type BoardDetails,
   type BoardDraft,
   type BoardElementDraft,
-  type BoardListing,
   type BoardScene,
   type BoardShareAction,
   type BoardSharing,
@@ -19,7 +21,6 @@ import {
 const props = defineProps<{
   scene: BoardScene;
   user?: NavUser;
-  list?: BoardListing;
   status: BoardStatus;
   sharing?: BoardSharing;
   history?: BoardChangeSummary[] | "failed";
@@ -30,7 +31,6 @@ const props = defineProps<{
   samplePath?: string;
 }>();
 const emit = defineEmits<{
-  load: [];
   share: [action?: BoardShareAction];
   history: [];
   undo: [revision: number];
@@ -39,10 +39,10 @@ const emit = defineEmits<{
   dragStart: [];
   resize: [result?: BoardResize];
   move: [id: string, position: BoardPoint];
-  edit: [kind: BoardDraft["kind"], id?: string];
+  edit: [draft: BoardDraft];
   remove: [];
   cancel: [leave?: boolean];
-  save: [position?: BoardPoint];
+  save: [];
   retry: [];
   stay: [];
 }>();
@@ -55,7 +55,6 @@ const title = useTemplateRef("title");
 const label = useTemplateRef("label");
 const rename = useTemplateRef("rename");
 const cameraRequest = shallowRef<BoardCameraRequest>();
-const switching = ref(false);
 const outline = ref(false);
 const recent = ref(false);
 const sharingOpen = ref(false);
@@ -77,6 +76,18 @@ watch([showingHistory, () => props.scene.revision], ([open]) => {
   if (open) emit("history");
 });
 const { t } = useI18n();
+const tools = computed(
+  () =>
+    [
+      { value: "note", icon: "file", label: t("boards.note") },
+      { value: "question", icon: "help", label: t("boards.question") },
+      { value: "step", icon: "list", label: t("boards.step") },
+      { value: "decision", icon: "track", label: t("boards.decision") },
+      { value: "source", icon: "search", label: t("boards.source") },
+      { value: "finding", icon: "lesson", label: t("boards.finding") },
+      { value: "outcome", icon: "goal", label: t("boards.outcome") },
+    ] as const,
+);
 function describeChange(item: Extract<BoardChangeSummary, { kind: "graph" }>) {
   const parts = [];
   if (item.nodes) parts.push(t("boards.addedCards", { count: item.nodes }));
@@ -262,11 +273,27 @@ watch(
   },
   { flush: "post" },
 );
-const editing = computed(() =>
-  draft.value && draft.value.kind !== "rename" && draft.value.kind !== "note"
-    ? draft.value
-    : undefined,
-);
+const editing = computed(() => (draft.value?.kind !== "rename" ? draft.value : undefined));
+const card = computed(() => (editing.value?.kind === "node" ? editing.value : undefined));
+// Revealing a draft is temporary. On completion a newly added card gets its own
+// inspection, while cancelling or editing in a step returns to the previous view.
+let beforeCard: Pick<BoardView, "selected" | "viewport">;
+watch(card, (current, previous) => {
+  if (current) {
+    const { selected, viewport } = view.value;
+    beforeCard = { selected, viewport: viewport && { ...viewport } };
+  } else if (previous) {
+    if (!previous.id && view.value.selected && view.value.selected !== beforeCard.selected)
+      void nextTick(placeInspector);
+    else if (beforeCard.viewport) cameraRequest.value = { restore: beforeCard.viewport };
+  }
+});
+const editor = computed(() => card.value && draftNode(card.value));
+const canvasNodes = computed(() => {
+  const item = editor.value;
+  if (!item) return props.scene.nodes;
+  return [...props.scene.nodes.filter((n) => n.id !== item.id), item];
+});
 const conflict = computed(() => editing.value && props.status === "conflict");
 const compose = useTemplateRef("compose");
 watch(
@@ -301,8 +328,11 @@ const dependency = computed(() => {
   );
 });
 function editElement(kind: BoardElementDraft["kind"], id?: string) {
+  if (!props.user || locked.value || draft.value) return;
+  const next = elementDraft(props.scene, kind, id);
+  if (!next) return;
   outline.value = false;
-  emit("edit", kind, id);
+  emit("edit", next);
 }
 const rows = computed(() =>
   props.scene.nodes.flatMap((n) => [
@@ -328,22 +358,23 @@ const valid = computed(() => {
   return !!d.explanation.trim();
 });
 const noRoom = ref(false);
-function save() {
-  if (!valid.value || locked.value) return;
-  if (draft.value?.kind !== "note") return emit("save");
+function createCard(role: BoardCardDraft["role"]) {
+  const room = stage.value;
+  if (!room || !props.user || locked.value || draft.value) return;
   const { x, y, zoom } = view.value.viewport ?? { x: 0, y: 0, zoom: 1 };
-  const position = notePosition(
+  const centre = { x: (room.clientWidth / 2 - x) / zoom, y: (room.clientHeight / 2 - y) / zoom };
+  const position = cardPosition(
     props.scene.nodes,
-    {
-      x: (stage.value!.clientWidth / 2 - x) / zoom,
-      y: (stage.value!.clientHeight / 2 - y) / zoom,
-    },
+    centre,
     props.scene.edges,
-    draft.value,
+    role,
     canvas.value?.sizeOf,
   );
   noRoom.value = !position;
-  if (position) emit("save", position);
+  if (position) emit("edit", { kind: "node", role, label: "", explanation: "", position });
+}
+function save() {
+  if (valid.value && !locked.value) emit("save");
 }
 function key(event: KeyboardEvent) {
   if (event.isComposing || locked.value) return;
@@ -372,19 +403,16 @@ watch(
   (kind, old) => {
     noRoom.value = false;
     confirming.value = false;
-    if (kind === "rename") title.value?.focus();
-    else if (kind) label.value?.focus();
+    if (kind) label.value?.focus();
     else if (old === "rename") rename.value?.focus();
-    else if (old && old !== "note")
+    else if (old && old !== "node")
       workspace.value
         ?.querySelector<HTMLButtonElement>(".s-work__outline")
         ?.focus({ preventScroll: true });
   },
   { flush: "post" },
 );
-watch(switching, (open) => {
-  if (open && !props.list?.items.length) emit("load");
-});
+watch(title, (input) => input?.focus(), { flush: "post" });
 function resizeKey(event: KeyboardEvent) {
   if (
     !props.user ||
@@ -426,7 +454,6 @@ function navigateSteps(event: KeyboardEvent) {
     props.waiting ||
     locked.value ||
     sharingOpen.value ||
-    switching.value ||
     outline.value
   )
     return;
@@ -484,99 +511,51 @@ onBeforeUnmount(() => {
         <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
         <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />
       </NuxtLinkLocale>
-      <div v-if="user" class="s-work__links">
-        <UiButton
-          :to="samplePath ?? '/boards'"
-          icon="chevron-left"
-          variant="ghost"
-          size="sm"
-          :label="$t('boards.mine')"
-          >{{ $t("boards.mine") }}</UiButton
-        >
-      </div>
-      <div v-if="draft?.kind === 'rename'" class="s-work__title" @keydown.stop="key">
-        <UiInput
-          ref="title"
-          v-model="draft.name"
-          :aria-label="$t('boards.name')"
-          maxlength="100"
-          :disabled="locked"
-        />
-        <UiButton
-          variant="primary"
-          icon="check"
-          :disabled="locked || !valid"
-          :label="$t('common.save')"
-          :title="$t('common.save')"
-          @click="save"
-        />
-        <UiButton
-          variant="ghost"
-          icon="x"
-          :disabled="locked"
-          :label="$t('common.cancel')"
-          :title="$t('common.cancel')"
-          @click="$emit('cancel')"
-        />
-      </div>
-      <div v-else class="s-work__title">
-        <h1 :title="scene.name">{{ scene.name }}</h1>
-        <button
-          type="button"
-          v-if="user"
-          ref="rename"
-          class="s-work__rename"
-          :aria-label="$t('boards.rename')"
-          :title="$t('boards.rename')"
-          :disabled="locked || !!draft"
-          @click="$emit('edit', 'rename')"
-        >
-          <UiIcon name="exercise" />
-        </button>
-      </div>
-      <UiPopover
-        v-if="user && list"
-        v-model:open="switching"
-        :title="$t('boards.switch')"
-        align="start"
+      <NuxtLinkLocale
+        v-if="user"
+        class="s-work__links"
+        :to="samplePath ?? '/boards'"
+        :title="$t('boards.mine')"
+        >{{ $t("boards.section") }}</NuxtLinkLocale
       >
-        <template #trigger
-          ><UiButton
-            variant="ghost"
-            size="sm"
-            icon="chevron-down"
-            :label="$t('boards.switch')"
-            :title="$t('boards.switch')"
-        /></template>
-        <div class="s-work__picker">
-          <NuxtLinkLocale
-            v-for="item in list.items"
-            :key="item.id"
-            :to="samplePath ?? '/boards/' + item.id"
-            :aria-current="item.id === scene.id ? 'page' : undefined"
-            @click="switching = false"
+      <div class="s-work__title">
+        <h1>
+          <button
+            v-if="user"
+            type="button"
+            ref="rename"
+            :disabled="locked || !!draft"
+            aria-haspopup="dialog"
+            :title="scene.name"
+            :aria-label="$t('boards.editItem', { label: scene.name })"
+            @click="$emit('edit', { kind: 'rename', name: scene.name })"
           >
-            <span>{{ item.name }}</span><small class="s-label">#{{ item.id.slice(-6) }}</small>
-          </NuxtLinkLocale>
-          <UiSkeletonList v-if="list.loading" />
-          <UiButton v-else-if="list.more" block @click="$emit('load')">{{
-            list.failed ? $t("common.retry") : $t("boards.more")
-          }}</UiButton>
-        </div>
-      </UiPopover>
+            {{ scene.name }}
+          </button>
+          <span v-else :title="scene.name">{{ scene.name }}</span>
+        </h1>
+      </div>
       <div class="s-work__tools">
-        <UiButton
-          v-if="user && scene.nodes.length"
-          size="sm"
-          icon="plus"
-          class="s-work__add"
-          :label="$t('boards.note')"
-          :disabled="locked || !!draft"
-          @click="$emit('edit', 'note')"
-          >{{ $t("boards.note") }}</UiButton
+        <div
+          v-if="user"
+          class="s-work__palette s-work__pill"
+          role="group"
+          :aria-label="$t('boards.addCard')"
         >
-        <div class="s-work__pill">
+          <UiTooltip v-for="tool in tools" :key="tool.value" :text="tool.label" side="bottom">
+            <UiButton
+              size="sm"
+              variant="ghost"
+              :icon="tool.icon"
+              :label="tool.label"
+              :disabled="locked || !!draft"
+              @click="createCard(tool.value)"
+            />
+          </UiTooltip>
+        </div>
+        <div v-if="!user || supported" class="s-work__pill">
           <UiButton
+            v-if="!user"
             size="sm"
             variant="ghost"
             :label="$t('nav.theme')"
@@ -586,7 +565,7 @@ onBeforeUnmount(() => {
             <UiIcon class="s-work__light" name="moon" :size="18" />
             <UiIcon class="s-work__dark" name="sun" :size="18" />
           </UiButton>
-          <UiLanguageSwitcher :before-switch="beforeSwitch" />
+          <UiLanguageSwitcher v-if="!user" />
           <UiButton
             v-if="supported"
             size="sm"
@@ -598,13 +577,84 @@ onBeforeUnmount(() => {
             @click="toggleFull"
           />
         </div>
-        <UiNavAccount v-if="user" top-bar floating :user="user" @logout="$emit('logout')" />
+        <UiNavAccount
+          v-if="user"
+          top-bar
+          floating
+          :user="user"
+          :before-switch="beforeSwitch"
+          @logout="$emit('logout')"
+        />
       </div>
     </div>
+    <UiModal
+      v-if="user && draft?.kind === 'rename'"
+      open
+      size="sm"
+      :title="$t('boards.rename')"
+      @update:open="!$event && !locked && $emit('cancel')"
+    >
+      <UiField :label="$t('boards.name')">
+        <UiInput
+          ref="title"
+          v-model="draft.name"
+          maxlength="100"
+          :disabled="locked"
+          @keydown.stop="key"
+        />
+      </UiField>
+      <UiNotice
+        v-if="status === 'conflict'"
+        tone="warning"
+        :title="$t('boards.conflict', { name: scene.name })"
+      />
+      <UiNotice v-else-if="status === 'rejected'" tone="warning" :title="$t('boards.rejected')" />
+      <UiNotice
+        v-else-if="status === 'uncertain' || status === 'refresh'"
+        tone="danger"
+        :title="status === 'refresh' ? $t('boards.refresh') : $t('boards.uncertain')"
+      />
+      <UiNotice v-else-if="waiting" tone="warning" :title="$t('boards.leave')" />
+      <template #footer>
+        <UiButton v-if="waiting" variant="ghost" @click="$emit('stay')">{{
+          $t("boards.stay")
+        }}</UiButton>
+        <UiButton variant="ghost" :disabled="locked" @click="$emit('cancel', waiting)">{{
+          waiting ? $t("boards.discard") : $t("common.cancel")
+        }}</UiButton>
+        <UiButton v-if="status === 'uncertain' || status === 'refresh'" @click="$emit('retry')">{{
+          $t("common.retry")
+        }}</UiButton>
+        <UiButton v-else variant="primary" :disabled="locked || !valid" @click="save">{{
+          status === "conflict"
+            ? $t("boards.resubmit")
+            : status === "saving"
+              ? $t("boards.saving")
+              : $t("common.save")
+        }}</UiButton>
+      </template>
+    </UiModal>
     <div
-      v-if="waiting || (status !== 'saved' && status !== 'saving' && !conflict) || fullError"
+      v-else-if="
+        noRoom ||
+        waiting ||
+        (status !== 'saved' && status !== 'saving' && (!conflict || card)) ||
+        fullError
+      "
       class="s-work__feedback"
     >
+      <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')">
+        <template #actions
+          ><UiButton @click="noRoom = false">{{ $t("boards.dismiss") }}</UiButton></template
+        >
+      </UiNotice>
+      <UiNotice
+        v-if="card && conflict"
+        role="alert"
+        tone="warning"
+        :title="$t('boards.editConflict')"
+      />
+
       <UiNotice v-if="fullError" tone="warning" :title="$t('boards.noFull')"
         ><template #actions
           ><UiButton icon="x" :label="$t('common.cancel')" @click="fullError = false" /></template
@@ -633,18 +683,10 @@ onBeforeUnmount(() => {
               ? $t('boards.resizeConflict')
               : status === 'rejected'
                 ? $t('boards.rejected')
-                : draft?.kind === 'rename'
-                  ? $t('boards.conflict', { name: scene.name })
-                  : $t('boards.moved')
+                : $t('boards.moved')
         "
       >
         <template #actions>
-          <UiButton
-            v-if="draft?.kind === 'rename' && status === 'conflict'"
-            :disabled="!valid"
-            @click="save"
-            >{{ $t("boards.resubmit") }}</UiButton
-          >
           <UiButton @click="$emit('cancel')">{{
             draft ? $t("boards.discard") : $t("boards.dismiss")
           }}</UiButton>
@@ -665,12 +707,14 @@ onBeforeUnmount(() => {
         ref="canvas"
         workspace
         :label="scene.name"
-        :nodes="scene.nodes"
+        :nodes="canvasNodes"
+        :editing="editor?.id"
+        @edit="editElement('node', $event)"
         :edges="scene.edges"
         :selected="view.selected"
         :active-path="activePath"
         :camera-request="cameraRequest"
-        :stepping="!!currentStep"
+        :stepping="!!currentStep && !card"
         :readonly="!user || locked || !!draft"
         :initial-viewport="view.viewport"
         @viewport="view.viewport = $event"
@@ -678,9 +722,26 @@ onBeforeUnmount(() => {
         @drag-start="$emit('dragStart')"
         @resize="$emit('resize', $event)"
         @move="(id, p) => $emit('move', id, p)"
-      />
+      >
+        <template #editor>
+          <UiBoardCardEditor
+            v-if="card"
+            :card="card"
+            :tools="tools"
+            :locked="locked"
+            :valid="valid"
+            :conflict="!!conflict"
+            :dependency="dependency"
+            :removable="!!card.id && !samplePath"
+            :auto-save="!waiting && status === 'saved'"
+            @save="save"
+            @cancel="$emit('cancel')"
+            @remove="$emit('remove')"
+          />
+        </template>
+      </UiBoardCanvas>
       <div
-        v-if="draft && draft.kind !== 'rename'"
+        v-if="draft && (draft.kind === 'edge' || draft.kind === 'step')"
         ref="compose"
         class="s-work__paper s-work__compose"
         @keydown.stop="key"
@@ -701,7 +762,7 @@ onBeforeUnmount(() => {
           }}</UiButton>
         </template>
         <template v-else>
-          <UiField :label="draft.kind === 'note' ? $t('boards.note') : $t('boards.label')"
+          <UiField :label="$t('boards.label')"
             ><UiInput ref="label" v-model="draft.label" :disabled="locked" maxlength="64" required
           /></UiField>
           <UiField v-if="draft.kind !== 'step'" :label="$t('boards.explanation')"
@@ -712,21 +773,6 @@ onBeforeUnmount(() => {
               :rows="3"
               required
           /></UiField>
-          <UiField v-if="draft.kind === 'node'" :label="$t('boards.cardKind')">
-            <UiSelect
-              v-model="draft.role"
-              :disabled="locked"
-              :options="[
-                { value: 'question', label: $t('boards.question') },
-                { value: 'step', label: $t('boards.step') },
-                { value: 'decision', label: $t('boards.decision') },
-                { value: 'source', label: $t('boards.source') },
-                { value: 'finding', label: $t('boards.finding') },
-                { value: 'outcome', label: $t('boards.outcome') },
-                { value: 'note', label: $t('boards.note') },
-              ]"
-            />
-          </UiField>
           <template v-if="draft.kind === 'edge'">
             <UiField :label="$t('boards.from')"
               ><UiSelect v-model="draft.from" :disabled="locked" :options="cards"
@@ -758,7 +804,6 @@ onBeforeUnmount(() => {
               ><UiSelect v-model="draft.order" :disabled="locked" :options="orders"
             /></UiField>
           </template>
-          <UiNotice v-if="noRoom" tone="warning" :title="$t('boards.noRoom')" />
           <div class="s-work__actions">
             <UiButton variant="primary" :disabled="locked || !valid" @click="save">{{
               $t("common.save")
@@ -782,11 +827,6 @@ onBeforeUnmount(() => {
           {{ $t("boards.beforeRemoval", { label: dependency }) }}
         </p>
       </div>
-      <div v-else-if="user && !scene.nodes.length" class="s-work__start">
-        <UiButton icon="plus" :disabled="locked" @click="$emit('edit', 'note')">{{
-          $t("boards.first")
-        }}</UiButton>
-      </div>
       <div v-else-if="selected && !draft" ref="sheet" class="s-work__sheet">
         <section
           :key="currentStep ? 'step:' + currentStep.id : selected.id"
@@ -807,6 +847,8 @@ onBeforeUnmount(() => {
           <UiBoardInspector
             :scene="scene"
             :item="selected"
+            :editable="!!user && !locked && !('from' in selected)"
+            @edit="editElement('node', selected.id)"
             :step="currentStep"
             :allow-note="!!user && !view.focus && !!selected.hasNote"
             :details="details"
@@ -818,7 +860,7 @@ onBeforeUnmount(() => {
         </section>
       </div>
       <div
-        v-if="!selected && routes.length > 1"
+        v-if="!selected && !card && routes.length > 1"
         class="s-work__routes"
         role="group"
         :aria-label="$t('boards.all')"
@@ -879,7 +921,11 @@ onBeforeUnmount(() => {
       </div>
       <div class="s-work__foot">
         <span
-          v-if="user && (status === 'saving' || (status === 'saved' && !draft))"
+          v-if="
+            user &&
+            draft?.kind !== 'rename' &&
+            (status === 'saving' || (status === 'saved' && !draft))
+          "
           class="s-label"
           :class="{ 's-sr': status === 'saved' && !justSaved }"
           role="status"
@@ -1088,8 +1134,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   min-height: 44px;
-  width: 135px;
-  margin-right: var(--s-4);
+  width: 116px;
+  margin-right: var(--s-3);
 }
 .s-work__brand img {
   width: 100%;
@@ -1113,60 +1159,49 @@ onBeforeUnmount(() => {
   }
 }
 .s-work__links {
-  position: relative;
-  margin-right: var(--s-2);
-}
-.s-work__links::before {
-  content: "";
-  position: absolute;
-  height: 18px;
-  top: 50%;
-  translate: 0 -50%;
-  border-left: 1px solid var(--s-divider);
-}
-.s-work__links :deep(.s-button) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--s-muted);
+  font: 520 13px/1.4 var(--s-font-mono);
+  text-decoration: none;
+  padding-right: var(--s-3);
 }
 .s-work__title {
-  min-width: 0;
   flex: 0 1 auto;
-  max-width: clamp(124px, 100vw - 856px, 375px);
-}
-.s-work__title:has(.s-input) {
-  flex: 1;
-  max-width: 28rem;
+  min-width: 0;
+  padding-inline: var(--s-3);
+  border-left: 1px solid var(--s-divider);
 }
 .s-work__title h1 {
-  font: 490 12px/1.55 var(--s-font-mono);
+  font: 490 13px/1.45 var(--s-font-mono);
+  overflow-wrap: anywhere;
+}
+.s-work__title h1 :is(button, span) {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  text-align: left;
+  font: inherit;
+  color: inherit;
 }
-.s-work__title .s-input {
-  flex: 1;
-  min-width: 0;
+.s-work__title button {
+  min-height: 44px;
 }
-.s-work__rename {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--s-control-sm);
-  height: var(--s-control-sm);
-  color: var(--s-muted);
-  border-radius: var(--s-radius-pill);
-}
-.s-work__rename:hover {
-  background: var(--s-hover);
+.s-work__links:hover,
+.s-work__title button:hover {
   color: var(--s-copper);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .s-work__tools {
   margin-left: auto;
-  gap: 14px;
+  gap: var(--s-2);
 }
 .s-work__pill,
 .s-work__stage :deep(.s-zoom-controls),
-.s-work__outline,
-.s-work__tools .s-work__add {
+.s-work__outline {
   padding: 4px;
   border: 1px solid var(--s-line);
   box-shadow: var(--s-shadow-lift);
@@ -1174,15 +1209,17 @@ onBeforeUnmount(() => {
   background: var(--s-raised);
   gap: 1px;
 }
-.s-work__tools .s-work__add {
-  min-height: 44px;
-  gap: var(--s-2);
-  padding: 0 17px;
-  color: var(--s-copper);
-  font-weight: 590;
+.s-work__palette {
+  margin-right: var(--s-2);
 }
-.s-work__tools .s-work__add:hover {
-  background: var(--s-hover);
+.s-work__palette :deep(.s-button:disabled) {
+  --_bg: transparent;
+  --_line: transparent;
+  opacity: 0.55;
+}
+.s-work__palette :deep(.s-icon) {
+  width: 18px;
+  height: 18px;
 }
 .s-work__stage :deep(.vue-flow__panel.bottom.left) {
   margin: 0;
@@ -1264,8 +1301,7 @@ onBeforeUnmount(() => {
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.s-work__paper,
-.s-work__start {
+.s-work__paper {
   position: absolute;
   display: grid;
   gap: var(--s-3);
@@ -1275,22 +1311,12 @@ onBeforeUnmount(() => {
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-}
-.s-work__paper {
   padding: var(--s-5);
   background: var(--s-raised);
   border-radius: var(--s-radius-md);
   border: 1px solid var(--s-line);
   box-shadow: var(--s-shadow-lift);
   overflow-wrap: anywhere;
-}
-.s-work__start {
-  justify-items: center;
-  gap: var(--s-5);
-  text-align: center;
-}
-.s-work__start h2 {
-  font: 520 var(--s-text-2xl)/1.3 var(--s-font-read);
 }
 .s-work__compose {
   z-index: 2;
@@ -1396,26 +1422,13 @@ onBeforeUnmount(() => {
   padding: var(--s-2);
 }
 @media (width <= 70rem) {
-  .s-work__tools {
-    gap: var(--s-2);
-  }
   .s-work__brand {
+    width: 100px;
     margin-right: var(--s-2);
   }
-  .s-work__title {
-    max-width: calc(100vw - 645px);
-  }
-  .s-work__links :deep(.s-button__text),
-  .s-work__tools :deep(.s-work__add .s-button__text) {
-    display: none;
-  }
-  .s-work__tools .s-work__add {
-    width: 44px;
-    padding: 0;
-  }
-  .s-work__links :deep(.s-button) {
-    padding: 0;
-    width: 44px;
+  .s-work__title h1,
+  .s-work__links {
+    font-size: 12px;
   }
   .s-work__routes {
     scale: 0.72;
@@ -1427,42 +1440,29 @@ onBeforeUnmount(() => {
   .s-work {
     --pad: 10px;
   }
-  .s-work__bar {
+  .s-work--reader .s-work__bar {
     flex-wrap: wrap;
-  }
-  .s-work__brand {
-    width: 104px;
-  }
-  .s-work__tools {
-    order: 1;
-  }
-  .s-work__links,
-  .s-work__title,
-  .s-work__bar > :deep(.s-button) {
-    order: 2;
-  }
-  .s-work__title {
-    flex: 1;
-    max-width: none;
   }
   .s-work--reader .s-work__title {
     flex-basis: 100%;
     padding: var(--s-2);
+    border: 0;
+    order: 2;
   }
-  .s-work__title:has(.s-input) {
-    max-width: none;
+  .s-work__tools .s-work__palette {
+    position: absolute;
+    top: 50px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 2px;
+    gap: 0;
+    margin: 0;
   }
   .s-work__links {
-    margin-left: 0;
-    margin-right: 0;
+    padding-right: var(--s-2);
   }
-  .s-work__links::before {
-    display: none;
-  }
-  .s-work__bar::after {
-    content: "";
-    order: 1;
-    flex-basis: 100%;
+  .s-work__title {
+    padding-inline: var(--s-2);
   }
   .s-work__feedback {
     top: calc(var(--pad) + 105px + env(safe-area-inset-top));
@@ -1532,15 +1532,15 @@ onBeforeUnmount(() => {
   .s-work__tools {
     gap: 2px;
   }
-  .s-work__tools .s-work__add {
-    position: absolute;
-    right: 0;
-    top: 54px;
-    width: 40px;
-    min-height: 40px;
+  .s-work:not(.s-work--reader) .s-work__brand {
+    width: 24px;
+    overflow: hidden;
+    margin-right: var(--s-2);
   }
-  .s-work__bar:has(.s-work__add) > :deep(.s-button) {
-    margin-right: 44px;
+  .s-work:not(.s-work--reader) .s-work__brand img {
+    width: 130px;
+    max-width: none;
+    flex: none;
   }
   .s-work__tools .s-work__pill {
     padding: 2px;
@@ -1549,10 +1549,6 @@ onBeforeUnmount(() => {
   .s-work__tools :deep(.s-button) {
     padding: 0;
     width: var(--s-control-sm);
-  }
-
-  .s-work__bar:has(.s-work__add) .s-work__title {
-    max-width: calc(100% - 136px);
   }
 }
 </style>

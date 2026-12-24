@@ -5,7 +5,6 @@ import type { BoardResize } from "../../ui-types/board-resize";
 import type { BoardPoint } from "../../ui-types/board-scene";
 import {
   type BoardScene,
-  elementDraft,
   elementOperation,
   reconcileBoardView,
   type BoardDraft,
@@ -36,7 +35,6 @@ const {
 // error renderer replaces the private no-store header on an unhandled 404.
 const missing = computed(() => !isUuid(id) || error.value?.statusCode === 404);
 if (import.meta.server && missing.value) setResponseStatus(useRequestEvent()!, 404);
-const { list, load } = useBoardList();
 const draft = ref<BoardDraft>();
 const status = ref<BoardStatus>("saved");
 const waiting = ref(false);
@@ -176,8 +174,6 @@ const dragging = ref<number>();
 function install(current: BoardScene) {
   if (scene.value && current.revision < scene.value.revision) return scene.value;
   scene.value = current;
-  const summary = list.items.find((item) => item.id === id);
-  if (summary) summary.name = current.name;
   return current;
 }
 useBoardSync(
@@ -238,17 +234,12 @@ onBeforeRouteUpdate(canLeave);
 async function signOut() {
   if (await canLeave()) await logout();
 }
-function edit(kind: BoardDraft["kind"], target?: string) {
+function edit(next: BoardDraft) {
   if (!scene.value || pending || draft.value || dragging.value !== undefined) return;
   status.value = "saved";
   baseRevision = scene.value.revision;
-  draft.value =
-    kind === "rename"
-      ? { kind, name: scene.value.name }
-      : kind === "note"
-        ? { kind, label: "", explanation: "" }
-        : elementDraft(scene.value, kind, target);
-  original = kind === "rename" ? scene.value.name : JSON.stringify(draft.value);
+  draft.value = next;
+  original = next.kind === "rename" ? next.name : JSON.stringify(next);
 }
 function cancel(leave = false) {
   if (pending) return;
@@ -269,34 +260,17 @@ function remove() {
     baseRevision,
   );
 }
-function save(position?: BoardPoint) {
+function save() {
   const d = draft.value;
   if (!d || pending) return;
   if (d.kind === "rename") {
     if (!d.name.trim()) return;
     if (d.name.trim() === original) return cancel(true);
     submit([{ op: "renameBoard", name: d.name.trim() }], baseRevision);
-  } else if (d.kind !== "note") {
+  } else {
     if (status.value === "conflict") return;
     if (!dirty()) return cancel(true);
     submit([elementOperation(d)], baseRevision);
-  } else if (position && d.label.trim() && d.explanation.trim()) {
-    submit(
-      [
-        {
-          op: "addNode",
-          id: "n" + crypto.randomUUID(),
-          kind: "note",
-          ...position,
-          content: {
-            label: d.label.trim(),
-            explanation: d.explanation.trim(),
-            evidence: { kind: "editorial" },
-          },
-        },
-      ],
-      baseRevision,
-    );
   }
 }
 function resize(result?: BoardResize) {
@@ -370,7 +344,7 @@ async function commit(batch: BoardBatch): Promise<boolean> {
             : response._data?.code === "STALE" ||
                 (response.status === 409 &&
                   draft.value &&
-                  draft.value.kind !== "note" &&
+                  !(draft.value.kind === "node" && !draft.value.id) &&
                   draft.value.kind !== "rename")
               ? "conflict"
               : "rejected";
@@ -410,7 +384,6 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     v-model:view="view"
     :scene="scene"
     :user="user"
-    :list="list"
     :status="status"
     :history="history"
     @history="loadHistory"
@@ -431,7 +404,6 @@ async function commit(batch: BoardBatch): Promise<boolean> {
     @drag-start="dragging = scene.revision"
     @move="move"
     @resize="resize"
-    @load="load"
     @logout="signOut"
   />
   <UiNotice v-else-if="error" tone="danger" :title="$t('boards.load')">

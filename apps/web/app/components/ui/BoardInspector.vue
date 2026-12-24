@@ -3,13 +3,14 @@ import type { BoardScene, BoardDetails } from "../../ui-types/board-workspace";
 
 const props = defineProps<{
   scene: BoardScene;
+  editable?: boolean;
   step?: BoardScene["steps"][number];
   allowNote?: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
   item: BoardScene["nodes"][number] | BoardScene["edges"][number];
 }>();
-defineEmits<{ follow: [id: string]; close: []; note: [] }>();
+defineEmits<{ follow: [id: string]; close: []; note: []; edit: [] }>();
 const { t } = useI18n();
 const edge = computed(() => ("from" in props.item ? props.item : undefined));
 const label = (id: string) => props.scene.nodes.find((n) => n.id === id)?.content.label;
@@ -44,6 +45,16 @@ const copy = computed(() => {
     <div class="s-inspector__kind">
       {{ step && step.label !== item.content.label ? step.label : type }}
     </div>
+    <UiButton
+      v-if="editable"
+      class="s-inspector__edit"
+      variant="ghost"
+      size="sm"
+      icon="exercise"
+      :label="$t('boards.editItem', { label: item.content.label })"
+      :title="$t('boards.editItem', { label: item.content.label })"
+      @click="$emit('edit')"
+    />
     <UiButton
       class="s-inspector__close"
       variant="ghost"
@@ -126,6 +137,15 @@ const copy = computed(() => {
   letter-spacing: 0.024em;
   margin: 0 var(--s-6) 10px 0;
   color: var(--s-copper);
+}
+.s-inspector__kind:has(+ .s-inspector__edit) {
+  margin-right: calc(2 * var(--s-control-sm));
+}
+.s-inspector__edit {
+  position: absolute;
+  top: 10px;
+  right: calc(10px + var(--s-control-sm));
+  color: var(--s-muted);
 }
 .s-inspector__close {
   position: absolute;

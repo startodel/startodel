@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import { resizeCard, resizeHandles } from "../app/ui-types/board-resize";
 import { boardShapes, boardRoute } from "../app/ui-types/board-scene";
-import { notePosition, publishedScene } from "../app/ui-types/board-workspace";
+import { cardPosition, publishedScene } from "../app/ui-types/board-workspace";
 
 const start = { id: "n0", position: { x: 10, y: 30 }, size: { width: 312, height: 222 } };
 
@@ -43,22 +43,20 @@ test("a Lesson version uses the saved box and ports even when its native role ch
   });
 });
 
-test("notes clear a measured tall card, a manual box and an unmeasured draft", () => {
+test("notes clear a measured tall card, a manual box and an unmeasured tall title", () => {
   const content = {
     label: "Short",
     explanation: "Simple",
     evidence: { kind: "editorial" as const },
   };
   const node = { id: "a", kind: "step" as const, position: { x: 0, y: 0 }, content };
-  const below = { x: 114, y: 274 };
+  const below = { x: 132, y: 298 };
   const occupied = { width: 264, height: 252 };
-  expect(notePosition([node], below, [], content, () => occupied)).not.toEqual({ x: 0, y: 220 });
-  expect(notePosition([{ ...node, size: occupied }], below, [], content)).not.toEqual({
+  expect(cardPosition([node], below, [], "note", () => occupied)).not.toEqual({ x: 0, y: 220 });
+  expect(cardPosition([{ ...node, size: occupied }], below)).not.toEqual({
     x: 0,
     y: 220,
   });
-  const next = { ...node, position: { x: 0, y: 220 } };
-  expect(
-    notePosition([next], { x: 132, y: 78 }, [], { ...content, label: "Ж".repeat(26) }),
-  ).not.toEqual({ x: 0, y: 0 });
+  const next = { ...node, content: { ...content, label: "Ж".repeat(26) } };
+  expect(cardPosition([next], below)).not.toEqual({ x: 0, y: 220 });
 });

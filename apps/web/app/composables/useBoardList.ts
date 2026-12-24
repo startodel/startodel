@@ -1,7 +1,6 @@
 import { isUuid } from "@startodel/core";
 import type { BoardListing } from "../ui-types/board-workspace";
 
-// The list and the workspace picker each own their cursor. Closing a page drops its results.
 export function useBoardList() {
   const list = reactive<BoardListing>({ items: [], more: true, loading: false, failed: false });
   let before: string | null = null;

@@ -72,21 +72,23 @@ const details = ref(false);
 watch([() => view.value.selected, () => view.value.focus?.stepId], () => {
   details.value = false;
 });
-function edit(kind: BoardDraft["kind"]) {
-  if (kind !== "rename" && kind !== "note") return;
-  draft.value =
-    kind === "rename" ? { kind, name: scene.value.name } : { kind, label: "", explanation: "" };
-}
-function save(position?: BoardPoint) {
+function save() {
   const d = draft.value;
   if (d?.kind === "rename") scene.value.name = d.name;
-  if (d?.kind === "note" && position)
-    scene.value.nodes.push({
-      id: crypto.randomUUID(),
-      position,
-      kind: "note",
-      content: { label: d.label, explanation: d.explanation, evidence: { kind: "editorial" } },
-    });
+  if (d?.kind === "node") {
+    const node = scene.value.nodes.find((n) => n.id === d.id);
+    const content = { label: d.label, explanation: d.explanation };
+    if (node) {
+      node.kind = d.role;
+      Object.assign(node.content, content);
+    } else
+      scene.value.nodes.push({
+        id: crypto.randomUUID(),
+        position: d.position,
+        kind: d.role,
+        content: { ...content, evidence: { kind: "editorial" } },
+      });
+  }
   draft.value = undefined;
 }
 function resize(result?: BoardResize) {
@@ -126,12 +128,12 @@ const { push } = useToast();
       },
     }"
     @share="(action) => action && push({ title: $t('boards.links'), text: $t('showcase.mock') })"
-    :list="{ items: [{ ...scene, updatedAt: '' }], more: false, failed: false, loading: false }"
+    :before-switch="async () => true"
     status="saved"
     :details="details ? { presenterNote: 'Try another Owner.' } : undefined"
     @move="move"
     @resize="resize"
-    @edit="edit"
+    @edit="draft = $event"
     @cancel="draft = undefined"
     @save="save"
     @inspect="details = !details"

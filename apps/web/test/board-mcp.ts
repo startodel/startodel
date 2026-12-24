@@ -94,7 +94,7 @@ export async function checkBoardMcp(cookie: string, secret: string) {
       .getByRole("textbox", { name: en.boards.name })
       .fill("How does an agent build a Track?");
     await button(en.boards.create).click();
-    await button(en.boards.first).waitFor();
+    await button(en.boards.note).waitFor();
     const route = new URL(page.url()).pathname;
     const boardId = route.split("/").at(-1)!;
     const opened = peer.waitForResponse(b.origin + "/api" + route + "/events");
@@ -268,12 +268,28 @@ export async function checkBoardMcp(cookie: string, secret: string) {
     );
     expect(await camera()).toBe(view);
     expect(await card.boundingBox()).toEqual(pinned);
+    // A real MCP edit must not replace the live human draft or become its new base.
+    await page.locator('.s-board-node[title="Track plan"]').press("F2");
+    const title = page.getByRole("textbox", { name: en.boards.label, exact: true });
+    await title.fill("Local working text");
+    const edit = input(6, [{ op: "editNode", id: "plan", content: { label: "Agent revision" } }]);
+    expect((await (await request(b.origin, edit)).json()).result.structuredContent.revision).toBe(
+      7,
+    );
+    await peer.locator('.s-board-node[title="Agent revision"]').waitFor();
+    expect(await title.inputValue()).toBe("Local working text");
+    await title.press("Control+Enter");
+    await page.getByText(en.boards.editConflict).waitFor();
+    expect(await title.inputValue()).toBe("Local working text");
+    expect(await button(en.common.save).isDisabled()).toBe(true);
+    await button(en.boards.discard).click();
+    await page.locator('.s-board-node[title="Agent revision"]').waitFor();
     await checkBoardResize(page, peer, request);
     expect((await context.request.delete(a.origin + "/api/mcp-tokens/" + token.id)).status()).toBe(
       204,
     );
     expect((await request(b.origin, correction)).status).toBe(401);
-    expect((await read()).revision).toBe(6);
+    expect((await read()).revision).toBe(7);
   } finally {
     await Promise.all([browser.close(), secondBrowser.close()]);
     await Promise.all([a.close(), b.close()]);
