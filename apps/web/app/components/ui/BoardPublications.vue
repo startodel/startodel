@@ -64,19 +64,22 @@ watch(() => props.sharing.busy, reset);
             @select="selected = $event"
           />
         </div>
-        <p v-if="item" aria-live="polite">
-          <strong>{{ item.content.label }}</strong> · {{ item.content.explanation }}
-        </p>
+        <div v-if="item" aria-live="polite">
+          <p><strong>{{ item.content.label }}</strong> · {{ item.content.explanation }}</p>
+          <UiBoardDetails v-if="item.content.details" :blocks="item.content.details" />
+        </div>
         <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
         <template v-for="node in scene.nodes" :key="node.id">
           <div>
             <strong>{{ node.content.label }}</strong>
             <p>{{ node.content.explanation }}</p>
+            <UiBoardDetails v-if="node.content.details" :blocks="node.content.details" />
           </div>
           <div v-for="edge in scene.edges.filter((e) => e.from === node.id)" :key="edge.id">
             <UiIcon name="arrow-right" /> <strong>{{ edge.content.label }}</strong> ·
             {{ scene.nodes.find((n) => n.id === edge.to)?.content.label }}
             <p>{{ edge.content.explanation }}</p>
+            <UiBoardDetails v-if="edge.content.details" :blocks="edge.content.details" />
           </div>
         </template>
         <p v-if="scene.steps.length" class="s-eyebrow">{{ $t("boards.steps") }}</p>

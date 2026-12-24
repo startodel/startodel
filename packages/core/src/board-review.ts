@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { BoardCreate, BoardDocument } from "./board.ts";
+import { BoardCreate, BoardDocument, boardVisibleContent } from "./board.ts";
 import { canonicalHash } from "./content-audit.ts";
 
 // Bump when either the reviewer instructions or the meaning of a subject changes.
-export const BOARD_REVIEW_POLICY = "board-claims/v1";
+export const BOARD_REVIEW_POLICY = "board-claims/v2";
 
 const finding = z.strictObject({
   id: BoardDocument.shape.nodes.element.shape.id,
@@ -29,8 +29,8 @@ export type BoardReviewBatch = z.infer<typeof BoardReviewBatch>;
 type Node = BoardDocument["nodes"][number];
 type Edge = BoardDocument["edges"][number];
 
-function claim({ id, kind, content: { label, explanation, evidence } }: Node | Edge) {
-  return { id, kind, label, explanation, evidence };
+function claim({ id, kind, content }: Node | Edge) {
+  return { id, kind, ...boardVisibleContent(content), evidence: content.evidence };
 }
 
 // Private storage projection. Never spread a draft element or its content here.

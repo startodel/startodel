@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 import { expect, test } from "vite-plus/test";
 import {
   applyBoardBatch,
+  BoardAgentBatch,
   BoardBatch,
   BoardCreate,
   BoardDocument,
   BoardGraphBatch,
   boardSnapshot,
   BoardSnapshot,
+  canonicalHash,
+  undoBoardChange,
 } from "@startodel/core";
 
 const empty = BoardDocument.parse({ v: 1, nodes: [], edges: [], focusSteps: [] });
@@ -21,6 +24,129 @@ const edge = { op: "addEdge", id: "ab", from: "a", to: "b", kind: "parallel", co
 const step = { op: "addFocusStep", id: "step", targetId: "ab", label: "Check the link" };
 const batch = (baseRevision: number, ...ops: unknown[]) =>
   BoardGraphBatch.parse({ requestId: randomUUID(), baseRevision, ops });
+
+test("v1 Boards without details retain the original document and public snapshot hashes", () => {
+  const { document } = applyBoardBatch(empty, 0, batch(0, node("a")));
+  const snapshot = boardSnapshot("Legacy", document);
+  expect(canonicalHash(document)).toBe(
+    "be7ccf789136427f20f1cd7df28c918f7e82f23596286133018ec3fd3e32721d",
+  );
+  expect(canonicalHash(snapshot)).toBe(
+    "7f30db3424b2ea5cfd74cc5d3111afcbbeb1132ef6fb21a03668a753ea4165fb",
+  );
+  expect(snapshot.nodes[0]!.content).not.toHaveProperty("details");
+});
+
+test("details are strict, bounded literal blocks with stable code whitespace", () => {
+  const paragraph = { type: "paragraph", text: "  <strong>text</strong>  " };
+  const list = { type: "list", ordered: false, items: ["  one", "two "] };
+  const code = { type: "code", language: " c++ ", text: "  return 1;\r\n\t\r" };
+  const add = (details: unknown) => ({ ...node("a"), content: { ...content, details } });
+  const read = (details: unknown) =>
+    applyBoardBatch(empty, 0, batch(0, add(details))).document.nodes[0]!.content.details;
+  expect(read([paragraph, list, code])).toEqual([
+    { type: "paragraph", text: "<strong>text</strong>" },
+    { type: "list", ordered: false, items: ["one", "two"] },
+    { type: "code", language: "c++", text: "  return 1;\n\t\n" },
+  ]);
+  expect(read(Array(8).fill(paragraph))).toHaveLength(8);
+  expect(
+    read([
+      { ...paragraph, text: "a".repeat(1000) },
+      { ...list, items: Array(8).fill("a".repeat(200)) },
+      { type: "code", text: "a".repeat(1577) + "\n".repeat(23) },
+    ]),
+  ).toHaveLength(3);
+  for (const bad of [
+    [],
+    Array(9).fill(paragraph),
+    [{ type: "html", text: "x" }],
+    [{ ...paragraph, source: {} }],
+    ...[" ", "x\0", "\ud800", "x".repeat(1001)].map((text) => [{ ...paragraph, text }]),
+    ...[[], [" "], ["a".repeat(201)], Array(9).fill("x")].map((items) => [{ ...list, items }]),
+    [{ ...list, ordered: "true" }],
+    [{ ...code, language: "<script>" }],
+    [{ ...code, run: true }],
+    ...[
+      "\t",
+      "x\0",
+      "\udfff",
+      "x".repeat(1601),
+      ...["\n", "\r", "\u2028", "\u2029"].map((newline) => "x" + newline.repeat(24)),
+    ].map((text) => [{ ...code, text }]),
+  ]) {
+    expect(() => batch(0, add(bad))).toThrow();
+    expect(() => batch(1, { op: "editEdge", id: "ab", content: { details: bad } })).toThrow();
+  }
+  expect(() => batch(0, add(null))).toThrow();
+  expect(() => batch(0, { ...step, details: [paragraph] })).toThrow();
+});
+
+test("the normalized UTF-8 limit includes JSON overhead and cannot bypass batch or Board caps", () => {
+  const blocks = Array.from({ length: 3 }, () => ({ type: "paragraph", text: "字".repeat(666) }));
+  const last = blocks[2]!;
+  last.text += "x".repeat(6144 - Buffer.byteLength(JSON.stringify(blocks)));
+  const additions = Array.from({ length: 22 }, (_, i) => ({
+    op: "addNode",
+    id: "node" + i,
+    kind: "step",
+    content: { ...content, details: blocks },
+  }));
+  const agent = (count: number) =>
+    BoardAgentBatch.safeParse({
+      requestId: randomUUID(),
+      baseRevision: 0,
+      ops: additions.slice(0, count),
+    });
+  expect(agent(10).success).toBe(true);
+  expect(agent(11).success).toBe(false);
+  const ops = additions.map((item) => ({ ...item, x: 0, y: 0 }));
+  const first = applyBoardBatch(empty, 0, batch(0, ...ops.slice(0, 10))).document;
+  const second = applyBoardBatch(first, 1, batch(1, ...ops.slice(10, 20))).document;
+  expect(() => applyBoardBatch(second, 2, batch(2, ...ops.slice(20)))).toThrow(
+    "INVALID_GRAPH_OR_LIMIT",
+  );
+  expect(second.nodes).toHaveLength(20);
+  last.text += "x";
+  expect(agent(1).success).toBe(false);
+  expect(() => batch(0, ops[0])).toThrow();
+});
+
+test("an edit inverse without details restores absence across a later move and resize", () => {
+  const saved = { ...content, presenterNote: "private" };
+  const { document } = applyBoardBatch(
+    empty,
+    0,
+    batch(0, { ...node("a"), content: saved }, node("b"), { ...edge, content: saved }, step),
+  );
+  const change = (details: unknown) => [
+    { op: "editNode", id: "a", content: { details } },
+    { op: "editEdge", id: "ab", content: { details } },
+  ];
+  const details = [{ type: "code", text: "  literal" }];
+  const rich = applyBoardBatch(document, 1, batch(1, ...change(details)));
+  const prior = JSON.parse(JSON.stringify(rich.inverse));
+  expect(JSON.stringify(prior)).not.toMatch(/details|private/);
+  const stamps = { editRevisions: { a: 2, ab: 2 }, focusRevision: 1 };
+  const size = { width: 380, height: 200 };
+  const moved = applyBoardBatch(
+    rich.document,
+    2,
+    batch(1, { op: "moveNode", id: "a", x: 80, y: 0 }, { op: "resizeNode", id: "a", ...size }),
+    stamps,
+  ).document;
+  expect(() => applyBoardBatch(moved, 3, batch(1, ...change(null)), stamps)).toThrow("STALE");
+  const restored = undoBoardChange(moved, 3, 2, prior, stamps);
+  expect(restored.nodes[0]).toMatchObject({ size, position: { x: 80 } });
+  expect(restored.nodes[0]!.content).toStrictEqual(saved);
+  expect(restored.edges[0]!.content).toStrictEqual(saved);
+  const cleared = applyBoardBatch(moved, 3, batch(2, ...change(null)), stamps);
+  expect(cleared.document.nodes[0]!.content).toStrictEqual(saved);
+  expect(cleared.document.edges[0]!.content).toStrictEqual(saved);
+  const latest = { ...stamps, editRevisions: { a: 4, ab: 4 } };
+  expect(() => undoBoardChange(cleared.document, 4, 2, prior, latest)).toThrow("STALE");
+  expect(undoBoardChange(cleared.document, 4, 4, cleared.inverse, latest)).toEqual(moved);
+});
 
 test("Board evidence distinguishes sourced claims from editorial notes on both nodes and edges", () => {
   const source = {

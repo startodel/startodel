@@ -1186,8 +1186,72 @@ export function boardHttpTests(
       await page.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
       await panel.getByText(link.content.explanation).waitFor();
       expect(await panel.innerHTML()).not.toMatch(privateData);
+      // Change only visible details through MCP while the step is open. The
+      // revision stream refreshes the selected edge without changing focus.
+      const literal = '<img src="https://literal.invalid" onerror="alert(1)">';
+      const code = "  </code></pre><script>alert(1)</script>\n" + "x".repeat(900);
+      const details = [
+        { type: "paragraph", text: literal },
+        { type: "paragraph", text: "Compare https://example.org with **this**." },
+        { type: "list", ordered: true, items: ["One", "Two"] },
+        { type: "list", ordered: false, items: ["Another"] },
+        { type: "code", language: "html", text: code },
+      ];
+      const edit = { op: "editEdge", id: link.id, content: { details } };
+      const revise = (blocks: unknown[]) => ({
+        boardId: id,
+        ...batch(1, [edit, { op: "editNode", id: "start", content: { details: blocks } }]),
+      });
+      for (const invalid of [
+        [],
+        [{ ...details[0], presenterNote: "private" }],
+        Array(9).fill(details[0]),
+      ]) {
+        await agent("apply_board_ops", revise(invalid), true);
+        expect(await (await get("/scene")).json()).toEqual(before);
+      }
+      const update = revise(details);
+      expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2 });
+      expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2, replayed: true });
+      const checkDetails = async (target: typeof panel) => {
+        const body = target.locator(".s-board-details");
+        await body.locator("pre code").waitFor();
+        expect(await body.locator("pre code").textContent()).toBe(code);
+        expect(await body.locator("p").allTextContents()).toEqual([literal, details[1]!.text]);
+        expect(await body.locator("ol li").allTextContents()).toEqual(["One", "Two"]);
+        expect(await body.locator("ul li").allTextContents()).toEqual(["Another"]);
+        expect(await body.locator("a,img,script,strong").count()).toBe(0);
+        expect(
+          await target.evaluate(
+            (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
+          ),
+        ).toBe(true);
+      };
+      await checkDetails(page.locator(".s-work__detail.is-step"));
+      expect(await page.locator(".s-board-scene .s-board-details").count()).toBe(0);
+      const current = (await (await get("/publications")).json()).preview;
+      const { versionId } = await (
+        await post(path + "/publish", { review: current.review, confirm: true, acceptTerms: true })
+      ).json();
+      const snapshot = await (await fetch(origin + "/api/public/boards/" + versionId)).json();
+      expect(snapshot).toEqual(current.snapshot);
+      expect(JSON.stringify(snapshot)).not.toMatch(privateData);
+      expect(JSON.stringify(await agent("get_board", { boardId: id }))).not.toMatch(privateData);
+      expect(JSON.stringify(await (await get("/scene")).json())).not.toMatch(privateData);
+      expect(snapshot.nodes[0].content.details).toEqual(details);
+      expect(snapshot.edges[0].content.details).toEqual(details);
+      const reader = await browser.newPage({
+        reducedMotion: "reduce",
+        viewport: { width: 390, height: 844 },
+      });
+      await reader.goto(origin + "/b/" + versionId);
+      await reader.locator(".s-board-scene").waitFor();
+      await reader.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+      await checkDetails(reader.locator(".s-work__detail.is-step"));
+      await reader.close();
       await start.press("Enter");
       await panel.getByRole("heading", { name: "Start" }).waitFor();
+      await checkDetails(panel);
       expect(await page.locator(".s-work__steps").innerText()).toMatch(/1 \/ 1/);
       expect(await toggle.count()).toBe(0);
       expect(await panel.innerHTML()).not.toMatch(privateData);

@@ -882,7 +882,7 @@ onBeforeUnmount(() => {
         <section
           :key="currentStep ? 'step:' + currentStep.id : selected.id"
           ref="explanation"
-          tabindex="-1"
+          :tabindex="selected.content.details ? 0 : -1"
           class="s-work__paper s-work__detail"
           :class="{
             'is-step': currentStep,

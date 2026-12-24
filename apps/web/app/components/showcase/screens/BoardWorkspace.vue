@@ -49,6 +49,15 @@ const scene = ref<BoardScene>({
       content: {
         label: "Authenticate",
         explanation: "Find the signed-in User.",
+        details: [
+          { type: "paragraph", text: "The Session identifies the Owner of a private Lesson." },
+          {
+            type: "list",
+            ordered: true,
+            items: ["Read the Session.", "Scope the query to its Owner."],
+          },
+          { type: "code", language: "ts", text: "const data = userData(event)" },
+        ],
         evidence: { kind: "editorial" },
       },
     },

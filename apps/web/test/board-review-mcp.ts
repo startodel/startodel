@@ -31,6 +31,7 @@ export async function checkBoardReview(
     content: { label: id, explanation, evidence: { kind: "editorial" } },
   });
   const claim = "All geometry requires fractions.";
+  const details = [{ type: "paragraph", text: "Compare a triangle with a circle." }];
   const source = { kind: "web", url: "https://invented.invalid", date: "2099-01-01" };
   const added = await apply(
     0,
@@ -45,6 +46,7 @@ export async function checkBoardReview(
       content: {
         label: "Prerequisite",
         explanation: claim,
+        details,
         evidence: { kind: "instruction", source },
       },
     },
@@ -56,12 +58,12 @@ export async function checkBoardReview(
     boardId,
     revision: 1,
     document: {
-      edges: [{ from: "fractions", to: "geometry", content: { explanation: claim } }],
+      edges: [{ from: "fractions", to: "geometry", content: { explanation: claim, details } }],
       focusSteps: [{ id: "show", targetId: "scale" }],
     },
   });
   const read = () => call("get_board_review");
-  const policy = "board-claims/v1";
+  const policy = "board-claims/v2";
   const item = (id: string, type: string) => ({
     id,
     type,
@@ -118,7 +120,7 @@ export async function checkBoardReview(
   await apply(2, {
     op: "editNode",
     id: "geometry",
-    content: { explanation: "Compare similar triangles." },
+    content: { details: [{ type: "list", ordered: true, items: ["Compare similar triangles."] }] },
   });
   const edited = await read();
   for (const entry of edited.items.slice(1)) expect(entry.latest.stale).toBe(true);
@@ -140,7 +142,12 @@ export async function checkBoardReview(
   await apply(3, {
     op: "editEdge",
     id: "scale",
-    content: { label: "Useful for scale", explanation, evidence: { kind: "editorial" } },
+    content: {
+      label: "Useful for scale",
+      explanation,
+      details: null,
+      evidence: { kind: "editorial" },
+    },
   });
   const corrected = await call("get_board");
   expect(corrected.document.edges[0].content).toEqual({

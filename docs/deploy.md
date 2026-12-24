@@ -122,6 +122,14 @@ You can then start the application with `RUN_MIGRATIONS=false`. This flag skips 
 
 For [Board undo](adr/0072-selective-board-undo.md), apply both 0064 and 0065 before serving the new image. Keep both migrations when rolling back to the preceding Board revision events image. During overlap or rollback, PostgreSQL rejects attempts by that image to reuse a retired ID or append a focus step from a stale base. The previous image reports HTTP 500 for these conflicts and the transaction rolls back. Reload the Board and submit the edit against the current revision with fresh IDs. The new image reports HTTP 409. Edits committed by the previous image remain in history without an undo action.
 
+### Rolling out Board details
+
+[Structured Board content](adr/0082-board-details.md) extends strict v1 JSON without a SQL migration. Older replicas can reject a draft, fail to resolve a Lesson pin or lose content on undo. Apply this procedure in addition to the earlier Board restrictions below.
+
+1. Before the first rich write, return 503 for `/mcp` and all writes under `/api/boards` at every ingress, including internal callers. Check unauthenticated POSTs to `/mcp`, `/api/boards/<uuid>/changes` and `/api/boards/<uuid>/publish` return 503 before authentication. Drain in-flight requests. Use maintenance mode if any caller can bypass the block.
+2. Upgrade **all** readers and writers, including Session scenes, history and undo, MCP and reviews, publication previews, public viewers, Lesson pin validation and background jobs. Refresh open Board tabs before reviewing public content. On an isolated upgraded database verify a plain published version, add details through MCP, inspect the preview, publish and pin it, then edit and undo the draft. Check both versions are unchanged and private data is absent. Restore traffic only after all replicas are compatible.
+3. After any rich write, or if uncertain, roll forward or roll back only to a compatible image. Keep the document, inverse, receipt, review and snapshot support even if disabling new writes. Never strip details, rewrite published versions or repoint Lesson pins. A cleared draft can still have rich history and issued versions.
+
 ### Rolling out Board card sizes
 
 [Card resizing](adr/0079-board-card-size.md) needs no SQL migration. Earlier images strictly validate the v1 JSON and cannot read resized documents or versions. Before switching, block Session POSTs to `/api/boards/<uuid>/changes` at every ingress and drain in-flight writes. Replace all replicas, including those handling MCP, publication and Lessons, before restoring that route. Use maintenance mode if a client can bypass the block.

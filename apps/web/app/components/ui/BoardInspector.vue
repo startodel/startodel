@@ -70,6 +70,7 @@ const copy = computed(() => {
     </p>
     <p class="s-inspector__lead">{{ copy.lead }}</p>
     <p v-if="copy.body" class="s-inspector__body">{{ copy.body }}</p>
+    <UiBoardDetails v-if="item.content.details" :blocks="item.content.details" :focused="!!step" />
     <template v-if="!step">
       <div v-if="edge" class="s-inspector__links">
         <button
