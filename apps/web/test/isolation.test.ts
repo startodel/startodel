@@ -136,6 +136,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
 
   test.runIf(!!chromePath())(
+    "a live compact layout keeps both cameras and the Owner's draft on the existing Board",
+    async () => checkBoardMcp(await signIn("board-owner"), sessionSecret, "compact"),
+    45000,
+  );
+
+  test.runIf(!!chromePath())(
     "a live Board keeps the newest geometry across two Nitro processes",
     async () => checkBoardSync(await signIn("board-owner"), sessionSecret),
     45000,
@@ -1177,6 +1183,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "cancel_track_verification",
         "check_teaching_plan",
         "check_track",
+        "compact_board",
         "create_board",
         "create_lesson",
         "create_track",

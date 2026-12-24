@@ -8,6 +8,7 @@ import {
   type NodeDragEvent,
 } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
+import { boardFitScale, boardWorkspacePadding } from "@startodel/core";
 import {
   resizeCard,
   resizeHandles,
@@ -271,12 +272,14 @@ function fit(initial = false) {
   const h = Math.max(...items.map((n) => n.position.y + sizeOf(n.id).height)) - top;
   const room = flow.dimensions.value;
   const small = room.width < 700;
-  const pad = props.workspace ? (small ? 16 : 54) : 24;
-  const clear = props.fitOverview ? 64 : props.workspace ? (small ? 110 : 92) : 24;
+  const { pad, clear: inset } = props.workspace
+    ? boardWorkspacePadding(room.width)
+    : { pad: 24, clear: 24 };
+  const clear = props.fitOverview ? 64 : inset;
   const usable = room.height - (props.workspace ? 0 : 56);
   const zoom = Math.max(
-    initial ? (props.workspace ? (small ? 0.8 : 0.6) : 0.85) : 0.15,
-    Math.min(1, (room.width - 2 * pad) / w, (usable - 2 * clear) / h),
+    initial ? (props.workspace ? (small ? 0.8 : 0.6) : 0.85) : 0,
+    boardFitScale({ width: room.width, height: usable }, { width: w, height: h }, { pad, clear }),
   );
   const start = items[0]!.position;
   // Leave the outside turn and the offsets of stacked pages inside the view.

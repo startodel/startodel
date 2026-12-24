@@ -169,6 +169,21 @@ describe.skipIf(!url)("private Board review receipts", () => {
       )
     ).rows;
 
+  test("reflow keeps review identities current through selective undo", async () => {
+    await reviews.record(id, await scale());
+    const before = await state();
+    const receipt = await boards.forCredential(credential).compact(id, {
+      baseRevision: 3,
+      requestId: randomUUID(),
+      targetAspect: "16:9",
+    });
+    expect(receipt).toMatchObject({ status: "compacted", revision: 4 });
+    expect(await state()).toEqual(before);
+    expect((await state()).scale!.latest).toMatchObject({ revision: 3, stale: false });
+    await apply(4, { op: "undo", targetRevision: 4 });
+    expect(await state()).toEqual(before);
+  });
+
   test("the reviewer supplies the judgments, including uncertainty, without any source attestation", async () => {
     const before = await boards.read(id);
     const history = await boards.history(id);

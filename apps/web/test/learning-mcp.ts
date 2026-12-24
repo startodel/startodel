@@ -14,6 +14,7 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
+  type BoardCompactResult,
   ExerciseAssessmentMethod,
   EvidenceEntry,
   EvidenceJudgment,
@@ -7588,6 +7589,7 @@ export function learningMcpTests(
         "runner_rate_limited",
         "runner_busy",
         "runner_unavailable",
+        "obstacle_limited" satisfies BoardCompactResult["status"],
         ...ExerciseAssessmentMethod.options,
         ...ProbeChallenge.shape.isolation.options,
         ...EvidenceEntry.options.map(({ shape }) => shape.operation.value),

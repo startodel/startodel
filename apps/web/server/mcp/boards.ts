@@ -1,5 +1,6 @@
 import {
   BoardAgentBatch,
+  BoardCompact,
   BoardCreate,
   BoardList,
   BoardRename,
@@ -69,6 +70,16 @@ export function registerBoardTools(register: Register, data: UserData, origin: s
     "Append private Agent assessments for 1–32 distinct items using tokens from get_board_review. Give short reasons within 32 KiB total. No source attestation or graph change. Use a fresh requestId UUID. Retry a lost receipt unchanged with the same credential. On STALE reread and reassess the batch.",
     BoardReviewBatch.safeExtend({ boardId }),
     ({ boardId, ...batch }) => data.boardReviews.record(boardId, batch),
+    { readOnlyHint: false, destructiveHint: false },
+  );
+  register(
+    "compact_board",
+    "Rearrange automatic cards on this same private Board only when its Owner explicitly asks for a more compact layout. Read get_board first and pass its revision as baseRevision. Choose the requested targetAspect and a fresh requestId UUID. Pinned or resized cards stay put. Reports estimated bounds, never a browser fit or camera change. Retry lost replies unchanged. On conflict reread and reconsider.",
+    BoardCompact.extend({ boardId }),
+    async ({ boardId, ...input }) => {
+      const receipt = await data.boards.compact(boardId, input);
+      if (receipt) return { boardId, ...receipt };
+    },
     { readOnlyHint: false, destructiveHint: false },
   );
 }

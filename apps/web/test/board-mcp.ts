@@ -1,3 +1,4 @@
+import { checkBoardCompact } from "./board-compact";
 import { checkBoardResize } from "./board-resize";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright";
@@ -68,7 +69,7 @@ const extension = [
 export async function checkBoardMcp(
   cookie: string,
   secret: string,
-  scenario: "branch" | "placement" = "branch",
+  scenario: "branch" | "placement" | "compact" = "branch",
 ) {
   const env = { DATABASE_URL: process.env.DATABASE_URL_TEST, NUXT_APP_SECRET: secret };
   const a = await startBuiltServer(env);
@@ -113,8 +114,9 @@ export async function checkBoardMcp(
         (await context.request.delete(a.origin + "/api/mcp-tokens/" + token.id)).status(),
       ).toBe(204);
     }
-    if (scenario === "placement") {
-      await checkBoardPlacement(page, peer, a.origin, b.origin, request);
+    if (scenario !== "branch") {
+      if (scenario === "compact") await checkBoardCompact(page, peer, a.origin, b.origin, request);
+      else await checkBoardPlacement(page, peer, a.origin, b.origin, request);
       await revoke();
       return;
     }

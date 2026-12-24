@@ -38,6 +38,151 @@ describe.skipIf(!url)("private Board storage", () => {
     }
   });
 
+  test("a layout requires the exact locked head and a live credential even for no-op retries", async () => {
+    const { id } = await boards.create({ name: "Layout", requestId: randomUUID() });
+    const tokens = forUser(db, owner).mcpTokens;
+    const token = await tokens.create("Desktop");
+    const agent = boards.forCredential({ kind: "token", id: token.id });
+    const sibling = boards.forCredential({ kind: "token", id: (await tokens.create("Other")).id });
+    const wrong = boards.forCredential({
+      kind: "token",
+      id: (await forUser(db, visitor).mcpTokens.create("Foreign")).id,
+    });
+    const input = (baseRevision: number) => ({
+      requestId: randomUUID(),
+      baseRevision,
+      targetAspect: "16:9",
+    });
+    const write = (request: unknown) => boards.apply(id, request, "session");
+    const empty = input(0);
+    expect(await wrong.compact(id, empty)).toBeUndefined();
+    const noop = await agent.compact(id, empty);
+    expect(noop).toMatchObject({ revision: 0, status: "unchanged", moved: 0, replayed: false });
+    expect(await boards.history(id)).toEqual({ revision: 0, items: [] });
+    // The trigger also catches a previous writer that cannot see no-op receipts.
+    await expect(
+      db.$client.query(insert, [owner, id, empty.requestId, "[]"]),
+    ).rejects.toMatchObject({ code: "23505" });
+    await expect(
+      agent.rename(id, { requestId: empty.requestId, baseRevision: 0, title: "Taken" }),
+    ).rejects.toThrow("REQUEST_REUSED");
+    const seed = batch(0, add("start"), { ...add("end"), x: 8000 }, { ...add("side"), x: 17000 });
+    await expect(write({ ...seed, requestId: empty.requestId })).rejects.toThrow("REQUEST_REUSED");
+    await write(seed);
+    await expect(agent.compact(id, { ...empty, requestId: seed.requestId })).rejects.toThrow(
+      "REQUEST_REUSED",
+    );
+    let revision = 1;
+    for (const op of [
+      { op: "moveNode", id: "start", x: 50, y: 50 },
+      { op: "resizeNode", id: "end", width: 340, height: 201 },
+      { op: "editNode", id: "side", content: { label: "Now" } },
+      { op: "addEdge", id: "link", kind: "sequence", from: "start", to: "side", content },
+    ]) {
+      const stale = input(revision);
+      await write(batch(revision++, op));
+      await expect(agent.compact(id, stale)).rejects.toMatchObject({
+        code: "STALE",
+        currentRevision: revision,
+      });
+    }
+    const before = (await boards.read(id))!;
+    const clocks = async () =>
+      (
+        await db.$client.query(
+          "select name_revision,focus_revision,edit_revisions from boards where user_id=$1 and id=$2",
+          [owner, id],
+        )
+      ).rows[0];
+    const stamps = await clocks();
+    const layout = input(revision);
+    const both = await Promise.all([agent.compact(id, layout), agent.compact(id, layout)]);
+    expect(both.filter((r) => r!.replayed)).toHaveLength(1);
+    const receipt = both.find((r) => !r!.replayed)!;
+    expect(await clocks()).toEqual(stamps);
+    expect(receipt).toMatchObject({ revision: 6, status: "compacted", pinned: 2, moved: 1 });
+    expect((await boards.read(id))!.document.nodes.slice(0, 2)).toEqual(
+      before.document.nodes.slice(0, 2),
+    );
+    const drag = batch(6, { op: "moveNode", id: "side", x: 210, y: -260 });
+    await expect(write({ ...drag, requestId: layout.requestId })).rejects.toThrow("REQUEST_REUSED");
+    await write(drag);
+    await expect(write(batch(7, { op: "undo", targetRevision: 6 }))).rejects.toThrow("STALE");
+    const blocked = input(7);
+    expect(await agent.compact(id, blocked)).toMatchObject({
+      revision: 7,
+      status: "obstacle_limited",
+      pinned: 3,
+      moved: 0,
+    });
+    expect((await boards.history(id))!.items).toHaveLength(7);
+    for (const [request, original] of [
+      [layout, receipt],
+      [empty, noop],
+    ] as const) {
+      expect(await agent.compact(id, request)).toEqual({ ...original, replayed: true });
+      await expect(sibling.compact(id, request)).rejects.toThrow("REQUEST_REUSED");
+      for (const extra of [{ targetAspect: "9:16" }, { baseRevision: 7 }])
+        await expect(agent.compact(id, { ...request, ...extra })).rejects.toThrow("REQUEST_REUSED");
+      await expect(
+        agent.apply(id, {
+          ...batch(7, { op: "removeEdge", id: "link" }),
+          requestId: request.requestId,
+        }),
+      ).rejects.toThrow("REQUEST_REUSED");
+    }
+    await tokens.revoke(token.id);
+    for (const request of [layout, empty, blocked, input(7)])
+      expect(await agent.compact(id, request)).toBeUndefined();
+    expect((await boards.read(id))!.revision).toBe(7);
+  });
+
+  test("all 80 automatic positions use one complete extended inverse and undo keeps later edits", async () => {
+    const { id } = await boards.create({ name: "Many", requestId: randomUUID() });
+    const token = await forUser(db, owner).mcpTokens.create("Desktop");
+    const agent = boards.forCredential({ kind: "token", id: token.id });
+    const cards = Array.from({ length: 80 }, (_, i) => ({
+      ...add(("n" + i).padEnd(40, "x")),
+      x: -47000 + i * 1100,
+      y: i % 2 ? 10000 : -10000,
+    }));
+    const write = (revision: number, ...ops: unknown[]) =>
+      boards.apply(id, batch(revision, ...ops), "session");
+    for (let i = 0; i < 80; i += 32) await write(i / 32, ...cards.slice(i, i + 32));
+    const before = (await boards.read(id))!.document;
+    const request = { requestId: randomUUID(), baseRevision: 3, targetAspect: "16:9" };
+    const changed = await agent.compact(id, request);
+    expect(changed).toMatchObject({ revision: 4, moved: 80, pinned: 0 });
+    expect((await boards.history(id))!.items[0]).toMatchObject({
+      actor: "mcp",
+      moves: 80,
+      status: "available",
+    });
+    const { rows } = await db.$client.query(
+      "select inverse,edit_inverse,octet_length(edit_inverse::text) as bytes,agent from board_changes where user_id=$1 and board_id=$2 and revision=4",
+      [owner, id],
+    );
+    expect(rows[0].inverse).toBeNull();
+    expect(rows[0].bytes).toBeGreaterThan(4096);
+    expect(rows[0].edit_inverse.moves).toHaveLength(80);
+    expect(rows[0].agent.positions).toHaveLength(80);
+    const first = cards[0]!.id;
+    const size = { width: 414, height: 240 };
+    await write(
+      4,
+      { op: "resizeNode", id: first, ...size },
+      { op: "editNode", id: first, content: { label: "Keep this" } },
+    );
+    await write(5, { op: "undo", targetRevision: 4 });
+    const after = (await boards.read(id))!.document;
+    expect(after.nodes[0]).toMatchObject({ size, sizeChanged: 5, content: { label: "Keep this" } });
+    expect(after.nodes.map((n) => n.position)).toEqual(
+      before.nodes.map((n) => ({ ...n.position, changed: 6 })),
+    );
+    expect(await agent.compact(id, request)).toEqual({ ...changed, replayed: true });
+    expect((await boards.read(id))!.revision).toBe(6);
+  });
+
   test("size, movement and Agent content have separate clocks, receipts and inverses", async () => {
     const { id } = await boards.create({ requestId: randomUUID(), name: "Dimensions" });
     const token = await forUser(db, owner).mcpTokens.create("Editor");

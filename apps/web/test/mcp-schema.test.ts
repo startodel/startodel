@@ -310,6 +310,7 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
         "rename_board",
         "get_board_review",
         "record_board_review",
+        "compact_board",
       ]);
       for (const { inputSchema } of tools) {
         expect([
@@ -332,6 +333,16 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
         required: ["boardId", "title", "baseRevision", "requestId"],
         properties: { title: { minLength: 1, maxLength: 100 }, baseRevision: { minimum: 0 } },
       });
+      expect(tools[7]!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+      const compact = tools[7]!.inputSchema;
+      expect(Object.keys(compact.properties!).sort()).toEqual([
+        "baseRevision",
+        "boardId",
+        "requestId",
+        "targetAspect",
+      ]);
+      expect([...compact.required!].sort()).toEqual(Object.keys(compact.properties!).sort());
+      expect(compact.properties!.targetAspect).toMatchObject({ enum: ["16:9", "4:3", "9:16"] });
       const schema = tools[2]!.inputSchema;
       for (const op of [
         "editNode",
@@ -344,7 +355,7 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
         expect(JSON.stringify(schema)).toContain(op);
       expect(schema).toMatchObject({ properties: { ops: { minItems: 1, maxItems: 32 } } });
       expect(JSON.stringify(schema)).not.toMatch(
-        /"(?:presenterNote|moveNode|renameBoard|ownerId|userId|publish|undo)"/,
+        /"(?:presenterNote|moveNode|resizeNode|compactBoard|targetAspect|renameBoard|ownerId|userId|publish|undo)"/,
       );
       expect(tools[5]).toMatchObject({
         annotations: { readOnlyHint: true },
@@ -534,7 +545,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 96, owner: 104 } as const;
+    const expectedCount = { learner: 97, owner: 105 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

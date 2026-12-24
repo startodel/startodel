@@ -505,6 +505,13 @@
       "when": 1798123808508,
       "tag": "0071_board_agent_rename",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798127160049,
+      "tag": "0072_board_compact_noops",
+      "breakpoints": true
     }
   ]
 }

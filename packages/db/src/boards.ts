@@ -4,6 +4,9 @@ import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   applyBoardBatch,
   BoardAgentBatch,
+  BoardCompact,
+  compactBoard,
+  type BoardCompactResult,
   resolveBoardPlacement,
   BoardBatch,
   BoardConflict,
@@ -24,7 +27,7 @@ import {
 } from "@startodel/core";
 import { agentDocument, lockCredential } from "./board-agent.ts";
 import type { Connection, McpCredential } from "./index.ts";
-import { boards, boardChanges, boardRetiredIds } from "./schema.ts";
+import { boards, boardChanges, boardCompactNoops, boardRetiredIds } from "./schema.ts";
 
 export function boardsForOwner(db: Connection, userId: string, appSecret?: string) {
   const own = eq(boards.userId, userId);
@@ -35,7 +38,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
   return {
     ...publicationsForOwner(db, userId),
 
-    // Keep review findings separate from the Board Tools.
+    // Keep review receipts separate from graph and layout changes.
     reviewsForCredential(credential: McpCredential) {
       return reviewsForCredential(db, userId, credential, appSecret);
     },
@@ -86,6 +89,14 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
               revision: head.revision,
               document: agentDocument(BoardDocument.parse(head.document)),
             };
+          });
+        },
+        async compact(id: string, input: unknown) {
+          return commit(id, {
+            actor: "mcp",
+            credential,
+            kind: "compact",
+            batch: BoardCompact.parse(input),
           });
         },
         async apply(id: string, input: unknown) {
@@ -270,6 +281,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
     id: string,
     request:
       | { actor: "session"; batch: BoardBatch; requireCurrentRevision?: boolean }
+      | { actor: "mcp"; credential: McpCredential; kind: "compact"; batch: BoardCompact }
       | { actor: "mcp"; credential: McpCredential; kind: "graph"; batch: BoardAgentBatch }
       | {
           actor: "mcp";
@@ -280,6 +292,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
   ) {
     const { actor, batch } = request;
     const { requestId, baseRevision } = batch;
+    const intent = "ops" in batch ? batch.ops : { targetAspect: batch.targetAspect };
     const binding = actor === "mcp" ? canonicalHash(request.credential) : undefined;
     return db.transaction(async (tx) => {
       const [head] = await tx
@@ -311,10 +324,30 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
         if (
           prior.agent?.binding !== binding ||
           prior.baseRevision !== baseRevision ||
-          canonicalHash(prior.ops) !== canonicalHash(batch.ops)
+          canonicalHash(prior.ops) !== canonicalHash(intent)
         )
           throw new BoardConflict("REQUEST_REUSED", head.revision);
-        return { revision: prior.revision, replayed: true };
+        return { revision: prior.revision, replayed: true, ...prior.agent?.compact };
+      }
+      const [noop] = await tx
+        .select()
+        .from(boardCompactNoops)
+        .where(
+          and(
+            eq(boardCompactNoops.userId, userId),
+            eq(boardCompactNoops.boardId, id),
+            eq(boardCompactNoops.requestId, requestId),
+          ),
+        );
+      if (noop) {
+        if (
+          noop.binding !== binding ||
+          noop.baseRevision !== baseRevision ||
+          !("targetAspect" in batch) ||
+          noop.targetAspect !== batch.targetAspect
+        )
+          throw new BoardConflict("REQUEST_REUSED", head.revision);
+        return { revision: noop.baseRevision, replayed: true, ...noop.result };
       }
 
       if (baseRevision > head.revision) throw new BoardConflict("FUTURE_BASE", head.revision);
@@ -330,10 +363,38 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
       const ops =
         request.actor === "mcp" && request.kind === "graph"
           ? resolveBoardPlacement(head.document, head.revision, request.batch)
-          : request.batch.ops;
+          : "ops" in request.batch
+            ? request.batch.ops
+            : undefined;
+      let compact: BoardCompactResult | undefined;
+      let positions: { id: string; x: number; y: number }[] = [];
       let inverse: BoardInverse | undefined;
       let undoOf: number | undefined;
-      if (isBoardRename(ops)) {
+      if (!ops) {
+        if (!binding || !("targetAspect" in batch)) throw new Error("Missing Board layout request");
+        const layout = compactBoard(head.document, head.revision, batch);
+        compact = layout.result;
+        if (!compact.moved) {
+          await tx.insert(boardCompactNoops).values({
+            userId,
+            boardId: id,
+            requestId,
+            binding,
+            baseRevision,
+            targetAspect: batch.targetAspect,
+            result: compact,
+          });
+          return { revision: head.revision, replayed: false, ...compact };
+        }
+        inverse = layout.inverse;
+        positions = layout.document.nodes.flatMap(({ id, position: { x, y, changed } }) =>
+          changed === revision ? [{ id, x, y }] : [],
+        );
+        await tx
+          .update(boards)
+          .set({ document: layout.document, revision, updatedAt: new Date() })
+          .where(byId(id));
+      } else if (isBoardRename(ops)) {
         if (head.nameRevision > baseRevision)
           throw new BoardConflict("STALE", head.revision, "name");
         await tx
@@ -386,6 +447,9 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
               throw new BoardConflict("UNDO_UNAVAILABLE", head.revision);
           }
         } else {
+          positions = ops.flatMap((op) =>
+            op.op === "addNode" ? [{ id: op.id, x: op.x, y: op.y }] : [],
+          );
           const result = applyBoardBatch(
             head.document,
             head.revision,
@@ -426,26 +490,20 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
         revision,
         requestId,
         baseRevision,
-        ops: batch.ops,
+        ops: intent,
         actor,
-        agent: binding
-          ? {
-              binding,
-              positions: ops.flatMap((op) =>
-                op.op === "addNode" ? [{ id: op.id, x: op.x, y: op.y }] : [],
-              ),
-            }
-          : undefined,
-        // Older writers must never see a partial inverse they could execute.
-        inverse: inverse?.before ? undefined : inverse,
-        editInverse: inverse?.before ? inverse : undefined,
+        agent: binding ? { binding, positions, compact } : undefined,
+        // A reflow can move all 80 cards. Never truncate an inverse or
+        // expose a partial one to writers with the original 4 KiB limit.
+        inverse: compact || inverse?.before ? undefined : inverse,
+        editInverse: compact || inverse?.before ? inverse : undefined,
         undoOf,
       });
       // PostgreSQL delivers the wake-up only after this transaction commits.
       await tx.execute(
         sql`select pg_notify('board_revision', ${id.toLowerCase()} || ':' || ${revision}::text)`,
       );
-      return { revision, replayed: false };
+      return { revision, replayed: false, ...compact };
     });
   }
 }
