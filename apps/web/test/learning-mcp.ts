@@ -7671,6 +7671,7 @@ export function learningMcpTests(
         ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
         ["rebuild-track", "rebuild-track", "chapter"],
         ["boards", "boards", "chapter"],
+        ["board-operations", "references/board-operations", "reference"],
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
         ["lesson-design", "references/lesson-design", "reference"],
@@ -8061,6 +8062,7 @@ export function learningMcpTests(
         "content-audit",
         "rebuild-track",
         "boards",
+        "references/board-operations",
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",
@@ -8091,8 +8093,12 @@ export function learningMcpTests(
       for (const name of toolNames) expect(documents.join("\n")).toContain("`" + name + "`");
       const lessonGuide =
         documents[resources.findIndex((r) => r.uri === "startodel://guide/lessons-and-blocks")];
+      const boardGuide =
+        documents[resources.findIndex((r) => r.uri === "startodel://guide/boards")];
       for (const id of guideIds.filter((id) => id.startsWith("references/"))) {
-        expect(lessonGuide).toContain(`](startodel://guide/${id})`);
+        expect(id === "references/board-operations" ? boardGuide : lessonGuide).toContain(
+          `](startodel://guide/${id})`,
+        );
       }
       const python =
         documents[resources.findIndex((r) => r.uri === "startodel://guide/references/python")];

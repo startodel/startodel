@@ -1,4 +1,10 @@
-import { SCORECARD_TOOLS } from "@startodel/core";
+import {
+  applyBoardBatch,
+  BoardAgentBatch,
+  resolveBoardPlacement,
+  SCORECARD_TOOLS,
+  type BoardDocument,
+} from "@startodel/core";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { expect, test } from "vite-plus/test";
@@ -150,8 +156,8 @@ const data = new Proxy({} as UserData, {
   },
 });
 
-async function connect(platform?: PlatformStats) {
-  const server = createToolServer(data, "https://startodel.example", platform);
+async function connect(platform?: PlatformStats, user = data) {
+  const server = createToolServer(user, "https://startodel.example", platform);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: "schema", version: "1" });
@@ -332,6 +338,76 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
     } finally {
       await close();
     }
+  }
+});
+
+test("a client can discover and execute the Board reference without repository access", async () => {
+  let document: BoardDocument = { v: 1, nodes: [], edges: [], focusSteps: [] };
+  let revision = 0;
+  const calls = new Set<string>();
+  const user = {
+    boards: {
+      apply: async (_id, raw) => {
+        const batch = BoardAgentBatch.parse(raw);
+        expect(batch.baseRevision).toBe(revision);
+        for (const op of batch.ops) calls.add(op.op);
+        const ops = resolveBoardPlacement(document, revision, batch);
+        document = applyBoardBatch(document, revision, { ...batch, ops }).document;
+        return { revision: ++revision, replayed: false };
+      },
+    },
+  } satisfies { boards: Pick<UserData["boards"], "apply"> };
+  const { client, close } = await connect(undefined, user as UserData);
+  try {
+    const guide = async (name: string) => {
+      const result = await client.callTool({ name: "read_guide", arguments: { name } });
+      expect(result.isError).not.toBe(true);
+      return isRecord(result.structuredContent) ? result.structuredContent.body : undefined;
+    };
+    expect(await guide("boards")).toContain("startodel://guide/references/board-operations");
+    const ref = await guide("board-operations");
+    if (typeof ref !== "string") throw new Error("Missing Board operation reference");
+    const tool = (await client.listTools()).tools.find(
+      (entry) => entry.name === "apply_board_ops",
+    )!;
+    expect(tool.description).toContain("board-operations");
+    const items = (
+      tool.inputSchema.properties!.ops as {
+        items: {
+          oneOf: {
+            properties: { op: { const: string } };
+            required: string[];
+            additionalProperties: boolean;
+          }[];
+        };
+      }
+    ).items;
+    for (const variant of items.oneOf) {
+      expect(variant.additionalProperties).toBe(false);
+      expect(variant.required).toContain("op");
+      const signature = ref
+        .split("\n")
+        .find((line) => line.startsWith(variant.properties.op.const + " {"));
+      for (const name of Object.keys(variant.properties).filter((key) => key !== "op")) {
+        expect(signature).toContain(name + (variant.required.includes(name) ? ":" : "?:"));
+      }
+    }
+    const ids = new Set<string>();
+    for (const [, json] of ref.matchAll(/```json\n([\s\S]*?)\n```/g)) {
+      const args = JSON.parse(json!);
+      expect(ids.has(args.requestId)).toBe(false);
+      ids.add(args.requestId);
+      const result = await client.callTool({ name: "apply_board_ops", arguments: args });
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toMatchObject({ revision });
+    }
+    expect(revision).toBe(3);
+    expect([...calls].sort()).toEqual(items.oneOf.map((item) => item.properties.op.const).sort());
+    expect(document.nodes.map(({ id }) => id)).toEqual(["whole"]);
+    expect(document.edges).toHaveLength(0);
+    expect(document.focusSteps).toHaveLength(0);
+  } finally {
+    await close();
   }
 });
 

@@ -1,0 +1,110 @@
+# Board operation reference
+
+Use this reference if your client shows `ops` as `unknown[]` or hides its nested fields. Every operation is an object with an `op` string. The generated signatures below show the remaining fields; `?` means optional. For an edit, supply at least one change. Omitted fields keep their saved values.
+
+<!-- Generated Board signatures -->
+
+```text
+Source = { kind: "git", repository: string, commit: string, path: string, line: integer } | { kind: "web", url: string, date: string, locator?: string }
+Evidence = { kind: "observation" | "instruction", source: Source } | { kind: "editorial" }
+Content = { label: string, explanation: string, evidence: Evidence }
+ContentPatch = { label?: string, explanation?: string, evidence?: Evidence }
+
+addNode { id: string, kind: "question" | "step" | "decision" | "source" | "finding" | "outcome" | "note", content: Content, near?: string }
+addEdge { id: string, content: Content, from: string, to: string, kind: "sequence" | "conditional" | "parallel" | "repair" }
+addFocusStep { id: string, label: string, targetId: string, index?: integer }
+editNode { id: string, content?: ContentPatch, kind?: "question" | "step" | "decision" | "source" | "finding" | "outcome" | "note" }
+editEdge { id: string, content?: ContentPatch, kind?: "sequence" | "conditional" | "parallel" | "repair", from?: string, to?: string }
+editFocusStep { id: string, label?: string, targetId?: string, index?: integer }
+removeNode { id: string }
+removeEdge { id: string }
+removeFocusStep { id: string }
+```
+
+<!-- End Board signatures -->
+
+## Worked calls
+
+These three requests are examples on a disposable private Board. Use the actual Board ID and current revision and generate a fresh request ID for each new request; never replay these example IDs on someone's Board. Reuse an ID only to retry the identical request after a lost response. The example uses editorial choices for one way to explain fractions. Do not copy this classification onto facts that need evidence.
+
+1. Give the viewer two connected cards and a spoken handoff. The focus step points to the connection, not its destination.
+
+```json
+{
+  "boardId": "11111111-1111-4111-8111-111111111111",
+  "baseRevision": 0,
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "ops": [
+    {
+      "op": "addNode",
+      "id": "whole",
+      "kind": "question",
+      "content": {
+        "label": "What counts as one whole?",
+        "explanation": "Choose one strip of paper as the whole.",
+        "evidence": { "kind": "editorial" }
+      }
+    },
+    {
+      "op": "addNode",
+      "id": "halves",
+      "near": "whole",
+      "kind": "step",
+      "content": {
+        "label": "Fold it in half",
+        "explanation": "Compare the two pieces. Do their edges line up?",
+        "evidence": { "kind": "editorial" }
+      }
+    },
+    {
+      "op": "addEdge",
+      "id": "fold",
+      "from": "whole",
+      "to": "halves",
+      "kind": "sequence",
+      "content": {
+        "label": "Keep the whole fixed",
+        "explanation": "Use the same strip before and after the fold.",
+        "evidence": { "kind": "editorial" }
+      }
+    },
+    { "op": "addFocusStep", "id": "compare", "label": "Show the fold", "targetId": "fold" }
+  ]
+}
+```
+
+2. If the presenter requests a card-level explanation instead, edit the existing elements. Their IDs and positions stay put; a content patch need not re-send evidence.
+
+```json
+{
+  "boardId": "11111111-1111-4111-8111-111111111111",
+  "baseRevision": 1,
+  "requestId": "33333333-3333-4333-8333-333333333333",
+  "ops": [
+    {
+      "op": "editNode",
+      "id": "halves",
+      "content": {
+        "explanation": "Fold until the ends meet. Open the strip and compare the two parts."
+      }
+    },
+    { "op": "editEdge", "id": "fold", "content": { "label": "Compare before and after" } },
+    { "op": "editFocusStep", "id": "compare", "targetId": "halves", "label": "Compare the parts" }
+  ]
+}
+```
+
+3. Only if the Owner asks to remove this branch, remove its step and connection with it. The original question remains.
+
+```json
+{
+  "boardId": "11111111-1111-4111-8111-111111111111",
+  "baseRevision": 2,
+  "requestId": "44444444-4444-4444-8444-444444444444",
+  "ops": [
+    { "op": "removeFocusStep", "id": "compare" },
+    { "op": "removeEdge", "id": "fold" },
+    { "op": "removeNode", "id": "halves" }
+  ]
+}
+```

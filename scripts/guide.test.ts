@@ -3,6 +3,7 @@ import {
   ProbeWrite,
   LessonRubricEntry,
   BlockInput,
+  BoardAgentBatch,
   LessonBlockInputs,
   LessonTermInputs,
   NonemptyText,
@@ -83,11 +84,14 @@ test("the guide and the Track report do not send authors to retired Lesson APIs"
   expect(workflow("lessons-and-blocks")).toContain("create_track_exercise");
 });
 
-test("the Lesson workflow links to every worked reference as an MCP resource", () => {
+test("each worked reference is linked from the relevant Lesson or Board workflow", () => {
   const lesson = guide.find((section) => section.id === "lessons-and-blocks")!;
   const references = guide.filter((document) => document.id.startsWith("references/"));
   expect(references.map((document) => document.id)).toContain("references/stream-roles-beginner");
-  for (const reference of references) expect(lesson.body).toContain(`](${reference.uri})`);
+  for (const reference of references)
+    expect(
+      reference.id === "references/board-operations" ? workflow("boards") : lesson.body,
+    ).toContain(`](${reference.uri})`);
   expect(lesson.body).toContain("resources/read");
   for (const field of [
     "markdown",
@@ -224,6 +228,12 @@ test("every worked reference payload passes its content write schema", () => {
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
     for (const [, , json] of fences) {
       const payload = JSON.parse(json);
+      if (id === "references/board-operations") {
+        const { boardId, ...batch } = payload;
+        expect(boardId).toBeTypeOf("string");
+        BoardAgentBatch.parse(batch);
+        continue;
+      }
       if (id === "references/teaching-plan") {
         teachingPlan.parse(payload);
         continue;
