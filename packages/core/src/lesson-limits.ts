@@ -1,6 +1,6 @@
 import { isCodeLanguage } from "./code-language.ts";
 
-/** One Lesson teaches one concept and takes about this long to study. */
+/** Historical comparison band for estimated study time; not a teaching target. */
 export const LESSON_TARGET_MINUTES = { min: 5, max: 10 } as const;
 
 /** Maximum distinctive new spellings introduced in a single teaching Block. */
@@ -215,22 +215,22 @@ export function lessonSizeWarnings(blocks: unknown, before?: LessonSizeMetrics):
   const warnings: string[] = [];
   if (exceeds("blocks", MAX_LESSON_BLOCKS)) {
     warnings.push(
-      `This Lesson has ${metrics.blocks} Blocks. The recommended maximum is ${MAX_LESSON_BLOCKS}. Teach one concept in about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes and split the rest into more Lessons.`,
+      `This Lesson has ${metrics.blocks} Blocks. The size advisory threshold is ${MAX_LESSON_BLOCKS}.`,
     );
   }
   if (exceeds("textChars", MAX_LESSON_TEXT_LENGTH)) {
     warnings.push(
-      `This Lesson has ${metrics.textChars} characters of text. The recommended maximum is ${MAX_LESSON_TEXT_LENGTH}.`,
+      `This Lesson has ${metrics.textChars} characters of text. The size advisory threshold is ${MAX_LESSON_TEXT_LENGTH}.`,
     );
   }
   if (exceeds("codeChars", MAX_LESSON_CODE_LENGTH)) {
     warnings.push(
-      `This Lesson has ${metrics.codeChars} characters of code. The recommended maximum is ${MAX_LESSON_CODE_LENGTH}.`,
+      `This Lesson has ${metrics.codeChars} characters of code. The size advisory threshold is ${MAX_LESSON_CODE_LENGTH}.`,
     );
   }
   if (exceeds("codeBlocks", MAX_LESSON_CODE_BLOCKS)) {
     warnings.push(
-      `This Lesson has ${metrics.codeBlocks} Code Blocks. The recommended maximum is ${MAX_LESSON_CODE_BLOCKS}.`,
+      `This Lesson has ${metrics.codeBlocks} Code Blocks. The size advisory threshold is ${MAX_LESSON_CODE_BLOCKS}.`,
     );
   }
   return warnings;

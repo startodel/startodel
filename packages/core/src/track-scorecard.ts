@@ -36,7 +36,7 @@ export {
  * entry difficulty are descriptive. Execution, audits and rubrics retain their own gates.
  * Quizzes and pedagogy average applicable checks and a warning score
  * (100 minus penalty * count, floor zero). Lesson Quiz, Diagram, reading band and Prediction
- * rates describe format. Only excess time and mode conflicts count against pedagogy alongside
+ * rates and study time describe format. Only mode conflicts count against pedagogy alongside
  * its warnings. Audits average the three current-green rates. Multilingual uses one
  * entity/language rate; original texts count as current and incomplete Translations
  * as missing. Only non-original target languages enter that rate.
@@ -97,11 +97,12 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     "questionsWithVariantPct",
     "glossaryTermsTestedPct",
   );
-  const pedagogy = rates("lessonsWithinTimeLimitPct", "runnableBlocksWithMatchingModePct");
+  const pedagogy = rates("runnableBlocksWithMatchingModePct");
   const audited = rates("blocksGreenPct", "exercisesGreenPct", "subjectsGreenPct");
   const failed = n("codeOutputsFailed") + n("exercisesFailed");
   const errors = n("errors"),
     warnings = n("warnings"),
+    gradedWarnings = warnings - n("sizeAdvisories"),
     easy = pct("easyEntry");
   const warnPart = (metrics: Record<string, number | null>, count: number, k: number) =>
     Object.values(metrics).some((v) => v !== null) || count ? penalty(count, k) : null;
@@ -111,11 +112,12 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
       {
         errors,
         warnings,
+        sizeAdvisories: n("sizeAdvisories"),
         descriptionPresent: n("descriptionPresent"),
         audiencePresent: n("audiencePresent"),
         topicsWithObjectivesPct: pct("topicsWithObjectivesPct"),
       },
-      [Math.max(0, 100 - rules.errorPenalty * errors - rules.warningPenalty * warnings)],
+      [Math.max(0, 100 - rules.errorPenalty * errors - rules.warningPenalty * gradedWarnings)],
     ),
     dimension(
       "execution",
@@ -150,6 +152,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
       {
         ...rates(
           "lessonsInReadingBandPct",
+          "lessonsWithinTimeLimitPct",
           "topicsWithDiagramPct",
           "runnableBlocksWithPredictionPct",
         ),
@@ -207,7 +210,7 @@ function evaluate(s: Facts, delta: Repair = {}, unpublishedLanguages: readonly s
     !!n("hasLessons") &&
     overallScore >= rules.flagship &&
     parts.every((d) => !d.applicable || d.passed) &&
-    !warnings &&
+    !gradedWarnings &&
     !n("unproven") &&
     !n("red") &&
     !n("yellow") &&

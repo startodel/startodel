@@ -617,22 +617,18 @@ test("the guide separates the flagship rubric gate, action preview and verificat
   }
 });
 
-test("a Lesson teaches one concept inside the recommended size", () => {
+test("guidance sizes Lessons by understanding, not the historical format thresholds", () => {
   for (const id of ["lessons-and-blocks", "rules"]) {
     const body = workflow(id);
     expect(body).toMatch(/one concept per Lesson/i);
-    expect(body).toMatch(/5–10 minutes/);
     expect(body).toMatch(/2–6 Lessons/);
-    expect(body).toMatch(
-      /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,
-    );
+    expect(body).toMatch(/causal step|why each new step follows/i);
+    expect(body).toMatch(/do not cut or pad|do not pad or compress/i);
     expect(body).toMatch(/one-line stubs/i);
   }
   expect(workflow("lessons-and-blocks")).toMatch(/schema still accepts up to 200 Blocks/i);
   expect(workflow("lessons-and-blocks")).toMatch(/size warning does not block the save/i);
-  expect(workflow("build-track-technology")).toMatch(
-    /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code, or 3 Code Blocks/,
-  );
+  expect(workflow("build-track-technology")).toMatch(/advisories are reported, not scored/i);
 });
 
 function exampleOutput(source: string) {

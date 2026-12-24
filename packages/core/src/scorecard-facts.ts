@@ -22,6 +22,11 @@ const teachingWarnings = new Set([
   "code_retold_in_following_theory",
   "code_without_trace",
   "prediction_in_prose",
+]);
+// These measurements remain visible in check_track, including for Translations.
+// They say nothing about whether the learner can follow the explanation.
+const sizeAdvisories = new Set<TrackCheckIssue["code"]>([
+  "topic_lesson_count",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -201,18 +206,6 @@ function collectContent(
       const inBand = minutes >= LESSON_TARGET_MINUTES.min && minutes <= LESSON_TARGET_MINUTES.max;
       s.ratio("lessonsInReadingBandPct", inBand);
       s.ratio("lessonsWithinTimeLimitPct", minutes <= LESSON_TARGET_MINUTES.max);
-      if (minutes > LESSON_TARGET_MINUTES.max)
-        s.gap(
-          {
-            dimension: "pedagogy",
-            targetKind: "lesson",
-            targetId: id,
-            code: "lesson_above_reading_band",
-            message: `Estimated study time is ${minutes} min. Check where to split the Lesson at a change of idea.`,
-            suggestedTool: T.edit,
-          },
-          { lessonsWithinTimeLimitPct: 1 },
-        );
       s.ratio(
         "lessonsWithQuizPct",
         blocks.some((b) => b.type === "quiz" && b.questions.length > 0),
@@ -523,8 +516,12 @@ function collectIssues(
     const targetId = id ?? track.id;
     const err = issue.severity === "error";
     const key = err ? "errors" : "warnings";
-    const delta: Repair = { [key]: -1 };
     s.add(key);
+    if (!err && sizeAdvisories.has(issue.code)) {
+      s.add("sizeAdvisories");
+      continue;
+    }
+    const delta: Repair = { [key]: -1 };
     const caps: Cap[] = err ? ["check_errors", "not_invite_ready"] : [];
     if (err) {
       s.add("inviteGaps");
