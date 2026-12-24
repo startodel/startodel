@@ -69,6 +69,9 @@ test("agent batches reject private fields, position changes and oversized edits"
     { op: "editFocusStep", id: "show", index: 32 },
     { op: "removeNode", id: "a", cascade: true },
     { op: "moveNode", id: "a", x: 0, y: 0 },
+    { op: "resizeNode", id: "a", width: 300, height: 200 },
+    { op: "editNode", id: "a", content, size: { width: 300, height: 200 } },
+    { ...node("a"), size: { width: 300, height: 200 } },
     { op: "renameBoard", name: "Other" },
     { op: "undo", targetRevision: 1 },
   ])
@@ -82,4 +85,25 @@ test("agent batches reject private fields, position changes and oversized edits"
   expect(() =>
     batch(...Array(32).fill({ ...node("a"), content: { ...content, evidence } })),
   ).toThrow();
+});
+
+test("new Agent cards clear both dimensions of an enlarged card", () => {
+  const current = structuredClone(board);
+  current.nodes = [
+    {
+      ...board.nodes[0]!,
+      position: { x: 0, y: 0, changed: 1, manual: false },
+      size: { width: 960, height: 550 },
+      sizeChanged: 2,
+    },
+  ];
+  const placed = resolveBoardPlacement(
+    current,
+    2,
+    batch(...Array.from({ length: 10 }, (_, i) => node("n" + i, "human"))),
+  );
+  for (const op of placed) {
+    if (op.op !== "addNode") throw new Error("Missing placement");
+    expect(op.x + 264 + 64 <= 0 || op.y + 156 + 64 <= 0 || op.x >= 1024 || op.y >= 614).toBe(true);
+  }
 });

@@ -1,8 +1,13 @@
-import { BoardConflict, type BoardAgentBatch, type BoardDocument } from "./board.ts";
+import {
+  boardCoordinateLimit,
+  BoardConflict,
+  type BoardAgentBatch,
+  type BoardDocument,
+} from "./board.ts";
 
 // Reserve the widest workspace silhouette of each class, including the heading
 // that an unconnected question becomes. A later branch may change a card's shape.
-type Box = { x: number; y: number; width: number };
+type Box = { x: number; y: number; width: number; height: number };
 const gap = 64;
 const column = 264 + gap;
 const row = 156 + gap;
@@ -11,9 +16,9 @@ function place(boxes: Map<string, Box>, width: number, anchor: Box | undefined, 
   const x = anchor?.x ?? 0;
   const y = anchor?.y ?? 0;
   function free(left: number, top: number) {
-    if (Math.abs(left) > 50_000 || Math.abs(top) > 50_000) return false;
+    if (Math.abs(left) > boardCoordinateLimit || Math.abs(top) > boardCoordinateLimit) return false;
     for (const box of boxes.values()) {
-      if (Math.abs(box.y - top) >= row) continue;
+      if (box.y >= top + row || top >= box.y + box.height + gap) continue;
       if (left < box.x + box.width + gap && box.x < left + width + gap) return false;
     }
     return true;
@@ -68,7 +73,10 @@ export function resolveBoardPlacement(
   const width = (node: { kind: string; id: string }) =>
     (kinds.get(node.id) ?? node.kind) === "question" && !connected.has(node.id) ? 815 : 264;
   const boxes = new Map<string, Box>(
-    current.nodes.map((node) => [node.id, { ...node.position, width: width(node) }]),
+    current.nodes.map((node) => [
+      node.id,
+      { ...node.position, width: width(node), height: row - gap, ...node.size },
+    ]),
   );
   return ops.map((op) => {
     if (op.op === "removeNode") boxes.delete(op.id);
@@ -87,7 +95,7 @@ export function resolveBoardPlacement(
     if (target && (current.nodes.find((item) => item.id === target)?.created ?? 0) > baseRevision)
       throw new BoardConflict("STALE", head, target);
     const position = place(boxes, width(node), anchor, head);
-    boxes.set(node.id, { ...position, width: width(node) });
+    boxes.set(node.id, { ...position, width: width(node), height: row - gap });
     return { ...node, ...position };
   });
 }

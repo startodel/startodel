@@ -25,10 +25,11 @@ function explanation({ label, explanation, evidence }: BoardDocument["nodes"][nu
 export function agentDocument({ v, nodes, edges, focusSteps }: BoardDocument) {
   return {
     v,
-    nodes: nodes.map(({ id, kind, position: { x, y, manual }, content }) => ({
+    nodes: nodes.map(({ id, kind, size, position: { x, y, manual }, content }) => ({
       id,
       kind,
       position: { x, y, manual },
+      ...(size && { size: { width: size.width, height: size.height } }),
       content: explanation(content),
     })),
     edges: edges.map(({ id, kind, from, to, content }) => ({

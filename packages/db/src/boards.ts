@@ -133,6 +133,7 @@ export function boardsForOwner(db: Connection, userId: string) {
               }
               const { nodes, edges, steps, moves } = inverse;
               const removals = removedIds(inverse).length;
+              const resizes = inverse.before?.filter((p) => p.op === "resizeNode").length ?? 0;
               const conflict = boardUndoConflict(
                 head.document,
                 head.revision,
@@ -148,7 +149,11 @@ export function boardsForOwner(db: Connection, userId: string) {
                 edges: edges.length,
                 steps: steps.length,
                 moves: moves.length,
-                ...(inverse.before && { edits: inverse.before.length - removals, removals }),
+                ...(resizes && { resizes }),
+                ...(inverse.before && {
+                  edits: inverse.before.length - removals - resizes,
+                  removals,
+                }),
                 firstId:
                   nodes[0] ?? edges[0] ?? steps[0] ?? moves[0]?.id ?? inverse.before![0]!.item.id,
                 status: undone.has(revision)

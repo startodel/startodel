@@ -262,3 +262,47 @@ test("strict patches guard existing sources, note privacy, endpoints and step or
   ).toThrow("MISSING_TARGET");
   expect(document.nodes[0]?.content.label).toBe(content.label);
 });
+
+test("only bounded whole dimensions are accepted on a Session resize", () => {
+  const size = { width: 400, height: 210 };
+  const op = { op: "resizeNode", id: "a", ...size };
+  for (const change of [
+    { width: 191 },
+    { height: 95 },
+    { width: 1025 },
+    { height: 769 },
+    { width: 200.5 },
+    { height: "210" },
+    { height: undefined },
+    { x: 1 },
+    { sizeChanged: 1 },
+    { content },
+  ])
+    expect(() => batch(1, { ...op, ...change })).toThrow();
+  for (const dims of [
+    { width: 192, height: 96 },
+    { width: 1024, height: 768 },
+  ])
+    expect(() => batch(1, { ...op, ...dims })).not.toThrow();
+  expect(() => batch(1, { ...node("a"), size })).toThrow();
+  expect(() => batch(1, { op: "editNode", id: "a", content, size })).toThrow();
+  const original = applyBoardBatch(empty, 0, batch(0, node("a"))).document;
+  expect(original.nodes[0]).not.toHaveProperty("size");
+  const remove = { op: "removeNode", id: "a" };
+  for (const ops of [
+    [op, op],
+    [op, remove],
+    [remove, op],
+  ])
+    expect(() => applyBoardBatch(original, 1, batch(1, ...ops))).toThrow();
+  expect(() => applyBoardBatch(empty, 0, batch(0, node("a"), op))).toThrow("STALE");
+  const { document, inverse } = applyBoardBatch(original, 1, batch(1, op));
+  expect(document.nodes[0]).toEqual({ ...original.nodes[0], size, sizeChanged: 2 });
+  expect(inverse.before).toEqual([{ op: "resizeNode", item: { id: "a" } }]);
+  expect(boardSnapshot("Board", document).nodes[0]).toEqual({
+    ...boardSnapshot("Board", original).nodes[0],
+    size,
+  });
+  for (const action of [op, remove])
+    expect(() => applyBoardBatch(document, 2, batch(1, action))).toThrow("STALE");
+});
