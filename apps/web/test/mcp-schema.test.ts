@@ -308,6 +308,8 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
         "apply_board_ops",
         "list_boards",
         "rename_board",
+        "get_board_review",
+        "record_board_review",
       ]);
       for (const { inputSchema } of tools) {
         expect([
@@ -344,6 +346,30 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
       expect(JSON.stringify(schema)).not.toMatch(
         /"(?:presenterNote|moveNode|renameBoard|ownerId|userId|publish|undo)"/,
       );
+      expect(tools[5]).toMatchObject({
+        annotations: { readOnlyHint: true },
+        inputSchema: { required: ["boardId"] },
+      });
+      expect(tools[6]).toMatchObject({
+        annotations: { readOnlyHint: false, destructiveHint: false },
+        inputSchema: {
+          required: ["requestId", "findings", "boardId"],
+          properties: {
+            findings: {
+              minItems: 1,
+              maxItems: 32,
+              items: {
+                additionalProperties: false,
+                required: ["id", "token", "assessment", "reason"],
+                properties: {
+                  assessment: { enum: ["acceptable", "revise", "uncertain"] },
+                  reason: { minLength: 1, maxLength: 400 },
+                },
+              },
+            },
+          },
+        },
+      });
     } finally {
       await close();
     }
@@ -420,6 +446,38 @@ test("a client can discover and execute the Board reference without repository a
   }
 });
 
+test("Board review Tools reject supplied authority, attestations and invalid batches before dispatch", async () => {
+  const { client, close } = await connect();
+  try {
+    const boardId = "11111111-1111-4111-8111-111111111111";
+    const finding = {
+      id: "link",
+      token: "a".repeat(64),
+      assessment: "uncertain",
+      reason: "Unclear",
+    };
+    const batch = { boardId, requestId: boardId, findings: [finding] };
+    for (const extra of [{ userId: boardId }, { credential: boardId }, { policy: "other" }]) {
+      await toolText(client, "get_board_review", { boardId, ...extra });
+      await toolText(client, "record_board_review", { ...batch, ...extra });
+    }
+    const many = Array.from({ length: 33 }, (_, i) => ({ ...finding, id: "link" + i }));
+    for (const findings of [
+      [],
+      [finding, finding],
+      many,
+      many.slice(1).map((item) => ({ ...item, reason: "字".repeat(400) })),
+      [{ ...finding, assessment: "verified" }],
+      [{ ...finding, sourceReading: "attested" }],
+      [{ ...finding, reason: " " }],
+      [{ ...finding, token: "short" }],
+    ])
+      await toolText(client, "record_board_review", { ...batch, findings });
+  } finally {
+    await close();
+  }
+});
+
 test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON Schema keywords", async () => {
   const learner = await connect();
   const owner = await connect({} as PlatformStats);
@@ -476,7 +534,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
     expect(blocks).toContain('"set"');
     expect(learnerNames).not.toContain("get_platform_overview");
     expect(ownerNames).toEqual(expect.arrayContaining([...learnerNames, "get_platform_overview"]));
-    const expectedCount = { learner: 94, owner: 102 } as const;
+    const expectedCount = { learner: 96, owner: 104 } as const;
     for (const [label, tools] of [
       ["learner", learnerTools],
       ["owner", ownerTools],

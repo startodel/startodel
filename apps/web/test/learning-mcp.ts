@@ -7729,6 +7729,7 @@ export function learningMcpTests(
         "check_teaching_plan",
         "check_track",
         "get_board",
+        "get_board_review",
         "get_grill",
         "get_grill_candidates",
         "get_guide",

@@ -1,4 +1,10 @@
-import { BoardAgentBatch, BoardCreate, BoardList, BoardRename } from "@startodel/core";
+import {
+  BoardAgentBatch,
+  BoardCreate,
+  BoardList,
+  BoardRename,
+  BoardReviewBatch,
+} from "@startodel/core";
 import { z } from "zod";
 import type { Register, UserData } from "./register";
 
@@ -50,5 +56,19 @@ export function registerBoardTools(register: Register, data: UserData, origin: s
       if (receipt) return { boardId, title: input.title, ...receipt };
     },
     { readOnlyHint: false, destructiveHint: true },
+  );
+  register(
+    "get_board_review",
+    "Read the private review policy, current item tokens and latest Agent assessments for one Board. Match IDs with get_board at the same revision to inspect claims, evidence kinds, endpoints and focus order. Recheck missing or stale findings. Source reading is unattested. See read_guide with name boards.",
+    z.strictObject({ boardId }),
+    ({ boardId }) => data.boardReviews.read(boardId),
+    { readOnlyHint: true },
+  );
+  register(
+    "record_board_review",
+    "Append private Agent assessments for 1–32 distinct items using tokens from get_board_review. Give short reasons within 32 KiB total. No source attestation or graph change. Use a fresh requestId UUID. Retry a lost receipt unchanged with the same credential. On STALE reread and reassess the batch.",
+    BoardReviewBatch.safeExtend({ boardId }),
+    ({ boardId, ...batch }) => data.boardReviews.record(boardId, batch),
+    { readOnlyHint: false, destructiveHint: false },
   );
 }
