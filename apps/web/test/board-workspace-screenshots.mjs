@@ -30,6 +30,15 @@ export async function checkBoardWorkspace({
     await activate(tab.getByRole("button", { name: copy.boards.addCard, exact: true }));
     await activate(menuItem(tab, copy.boards[role]));
   }
+  async function dismissAdd(tab, x, y, touch = false) {
+    // Reka installs its outside listener after the opening pointerdown.
+    // Wait for an actionable item before sending the next real press.
+    await menuItem(tab, ru.boards.note).click({ trial: true });
+    if (touch) await tab.touchscreen.tap(x, y);
+    else await tab.mouse.click(x, y);
+    await tab.getByRole("menu").waitFor({ state: "hidden" });
+    await tab.locator(".s-work__add:focus").waitFor();
+  }
   const api = origin + "/api/boards";
   const post = async (path, data) => {
     const response = await request.post(api + path, { data, headers: { origin: publicOrigin } });
@@ -137,10 +146,7 @@ export async function checkBoardWorkspace({
   await page.keyboard.press("Escape");
   await frame.locator(".s-work__add:focus").waitFor();
   await add.click();
-  await menu.waitFor();
-  await page.mouse.click(100, 200);
-  await menu.waitFor({ state: "hidden" });
-  await frame.locator(".s-work__add:focus").waitFor();
+  await dismissAdd(page, 100, 200);
   const roles = ["note", "question", "step", "decision", "source", "finding", "outcome"];
   for (const role of roles) {
     await openAdd(role);
@@ -1349,10 +1355,7 @@ export async function checkBoardWorkspace({
     await step.waitFor();
     const focused = await viewport();
     await activate(action(ru.boards.addCard));
-    await tab.getByRole("menu").waitFor();
-    if (touch) await tab.touchscreen.tap(20, 230);
-    else await tab.mouse.click(20, 230);
-    await tab.getByRole("menu").waitFor({ state: "hidden" });
+    await dismissAdd(tab, 20, 230, touch);
     assert(await step.isVisible());
     assert.equal(await viewport(), focused);
     if (touch) {
