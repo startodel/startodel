@@ -1,6 +1,6 @@
 # Startodel agent skills
 
-The seven installable skills cover onboarding, building Tracks on any subject, an optional repository workflow, [rebuilding an existing Track](skills/startodel-rebuild-track/SKILL.md), GrillSessions, Reviews and Content Audits. Both Track building skills teach comparison and deep-dive modes, then guide the agent through writing a Lesson. Choose the repository workflow only when the learning goal depends on a specific revision. It adds a trace through source and tests.
+The installable skills cover onboarding, building Tracks on any subject, an optional repository workflow, [rebuilding an existing Track](skills/startodel-rebuild-track/SKILL.md), GrillSessions, Reviews, Content Audits and [explaining a question on a Board](skills/startodel-explain-on-board/SKILL.md). Both Track building skills teach comparison and deep-dive modes, then guide the agent through writing a Lesson. Choose the repository workflow only when the learning goal depends on a specific revision. It adds a trace through source and tests.
 
 Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The two build skills also include worked Lessons at different levels, reference Topics on an Athenian agenda and a Node.js stream and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
 
@@ -10,7 +10,7 @@ The build, rebuild and Content Audit skills include the same [editorial standard
 
 ## Install
 
-1. Connect the client to your installation’s `/mcp` endpoint with Streamable HTTP and a Bearer credential created under **Advanced** at `/settings/connect`. [Connection instructions](../../README.md#connect-your-agent-in-3-steps)
+1. Use the existing learner Connection. If the client is not connected yet, connect it to your installation’s `/mcp` endpoint with OAuth or an MCP Token. [Connection instructions](../../README.md#connect-your-agent-in-3-steps)
 2. From the root of a Startodel checkout, copy the **whole skill folders** to your client’s user or project skills directory. For a client that reads user skills from `~/.agents/skills/`, run the following command.
 
    ```sh
