@@ -353,6 +353,7 @@ test("tools/list schemas for a learner and a Platform Owner avoid rejected JSON 
         "cancel_track_verification",
         "edit_lesson_blocks",
         "get_lesson_review_view",
+        "check_teaching_plan",
         "record_probe_evidence",
         "retract_probe_isolation",
         "record_probe_validity",

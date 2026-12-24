@@ -7674,6 +7674,7 @@ export function learningMcpTests(
         ["editorial-standard", "references/editorial-standard", "reference"],
         ["flagship-standard", "references/flagship-standard", "reference"],
         ["lesson-design", "references/lesson-design", "reference"],
+        ["teaching-plan", "references/teaching-plan", "reference"],
         ["teaching-review", "references/teaching-review", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
@@ -7724,6 +7725,7 @@ export function learningMcpTests(
           .map((tool) => tool.name)
           .sort(),
       ).toEqual([
+        "check_teaching_plan",
         "check_track",
         "get_board",
         "get_grill",
@@ -8070,6 +8072,7 @@ export function learningMcpTests(
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
+        "references/teaching-plan",
         "references/teaching-review",
         "references/worker-threads",
       ];
@@ -8677,7 +8680,7 @@ export function learningMcpTests(
         emptyTopics: 0,
         next: [],
         message:
-          "Every Topic has Lessons. Use get_guide in author mode for this Track. Follow teaching-review across Topics before grading and check_track.",
+          "Every Topic has Lessons. Use get_guide in author mode for this Track. Recheck the saved reading with check_teaching_plan. Follow teaching-review across Topics before grading and check_track.",
       });
     });
 
@@ -8784,7 +8787,10 @@ export function learningMcpTests(
         ],
       });
       await call("attach_topics_to_track", { trackId, slugs: ["scans", "joins"] });
-      const write = { topicId: scans, tools: ["create_lesson"] };
+      const write = {
+        topicId: scans,
+        tools: ["read_guide", "check_teaching_plan", "create_lesson"],
+      };
       expect(await steps()).toMatchObject([write, text, check]);
 
       await call("create_lesson", { topic: "joins", title: "Join order", blocks: [] });

@@ -123,6 +123,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "review-enrolled",
       "board-mcp-peer",
       "board-new-viewer",
+      "plan-owner",
+      "plan-reader",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

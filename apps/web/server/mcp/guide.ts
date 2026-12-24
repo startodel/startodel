@@ -138,8 +138,8 @@ async function authorGuide(
       title: "Write missing Lessons",
       trackId,
       topicId: first.id,
-      why: `${first.slug} has no Lessons. Write for the Track Audience and ask the author if it is unclear.`,
-      tools: ["create_lesson"],
+      why: `${first.slug} has no Lessons. Read teaching-plan via read_guide and check the proposed dependencies before drafting. Write for the Track Audience and ask the author if it is unclear.`,
+      tools: ["read_guide", "check_teaching_plan", "create_lesson"],
     });
   }
   if (flag) {
@@ -159,9 +159,10 @@ async function authorGuide(
       kind: "teaching_review",
       title: "Trace the teaching across Lessons and Topics",
       trackId,
-      why: "Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge before dispatch, freeze before judging and recheck repairs. Host isolation is self-reported. Retract compromised claims and separate unknown findings from independent editorial defects. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately even with a perfect scorecard.",
+      why: "Read teaching-plan via read_guide. Check the saved reading and compare a representative alternative before bulk edits. Before grading, read_guide with name teaching-review. Map every objective to prior knowledge, visible explanations, practice and the next use. Resume all list_track_probes and get_probe_evidence pages. Challenge before dispatch, freeze before judging and recheck repairs. Host isolation is self-reported. Retract compromised claims and separate unknown findings from independent editorial defects. Review Track Exercises separately. Check teaching.core in get_track_scorecard. An unresolved core gap holds flagship even with green audits. Report coverage limits and extensions separately even with a perfect scorecard.",
       tools: [
         "read_guide",
+        "check_teaching_plan",
         "get_track_scorecard",
         "get_track_graph",
         "get_track_content",
@@ -322,8 +323,8 @@ export async function guide(
   const first = authoring?.next[0];
   if (first) {
     const action = russian
-      ? `Напишите уроки для оставшихся тем. Начните с ${first.slug}.`
-      : `Write Lessons for the remaining Topics now. Start with ${first.slug}.`;
+      ? `Прочитайте teaching-plan через read_guide и проверьте план в check_teaching_plan. Напишите уроки для оставшихся тем. Начните с ${first.slug}.`
+      : `Read teaching-plan via read_guide and use check_teaching_plan before drafting. Write Lessons for the remaining Topics. Start with ${first.slug}.`;
     why = "authorTopic" in step && first.slug === step.authorTopic ? action : `${why} ${action}`;
   }
   const {
@@ -361,6 +362,7 @@ export async function guide(
       : [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
   if (blockedOwner && !tools.includes("check_track")) tools.unshift("check_track");
   if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
+  if (first) tools.unshift("read_guide", "check_teaching_plan");
   return {
     contractVersion,
     state,

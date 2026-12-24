@@ -136,6 +136,130 @@ export function lessonReviewHttpTests(
     return { cookie, userId: user.id, track, topic, data, call, client, handle };
   }
 
+  test("teaching plan follows author MCP from proposed steps to current visible citations", async () => {
+    const { call, track, topic, data, handle, client } = await connect("plan-owner");
+    const other = await connect("plan-reader");
+    const tool = "check_teaching_plan";
+    const trackId = track.id;
+    await call("update_track", { id: trackId, audience: "Readers who count groups of eight" });
+    const guide = () => call("get_guide", { mode: "author", track: trackId });
+    expect((await guide()).nextSteps[0].tools).toContain(tool);
+    expect((await client.listTools()).tools.find((t) => t.name === tool)).toMatchObject({
+      annotations: { readOnlyHint: true },
+      inputSchema: { additionalProperties: false },
+      outputSchema: { additionalProperties: false },
+    });
+    const { body } = await call("read_guide", { name: "teaching-plan" });
+    const sample = JSON.parse(/^```json\n([\s\S]*?)\n```$/m.exec(body)![1]!);
+    const plan = { ...sample, trackId };
+    expect(await call(tool, plan)).toMatchObject({
+      basis: "plan",
+      findings: [{ code: "same_prediction", key: "load" }],
+    });
+    const [left, load] = plan.steps;
+    const question = { ...load, contrast: { expected: "2", shortcut: "3" } };
+    const draft = { ...plan, steps: [left, question] };
+    expect((await call(tool, draft)).findings).toEqual([]);
+    expect((await call(tool, { ...draft, steps: [question, left] })).findings).toEqual([
+      { code: "use_before_teaching", key: "load", needs: "left" },
+    ]);
+    expect((await call(tool, { ...draft, steps: [question] })).findings).toEqual([
+      { code: "missing_premise", key: "load", needs: "left" },
+    ]);
+    expect(
+      (
+        await call(tool, {
+          ...plan,
+          priors: [{ key: "groups", audienceQuote: "division" }],
+          steps: [left],
+        })
+      ).findings,
+    ).toEqual([
+      { code: "prior_not_quoted", key: "groups" },
+      { code: "missing_premise", key: "left", needs: "groups" },
+    ]);
+    expect((await call(tool, { ...draft, steps: [left, left] }, true)).error).toContain(
+      "distinct key",
+    );
+    expect(await other.call(tool, draft, true)).toEqual({ error: "Not found" });
+
+    const reason = "Eight labels cover the first eight parcels. Eight more cover the rest.";
+    const ask = "How many sheets for sixteen parcels?";
+    const saved = await call("create_lesson", {
+      topic: topic.id,
+      title: "Packing orders",
+      blocks: [
+        {
+          ...program,
+          id: "demo",
+          code: "console.log(2)",
+          expectedOutput: "2\n",
+          notes: [{ line: 1, text: reason }],
+        },
+        theory(ask),
+        { ...theory(reason), id: "later" },
+      ],
+    });
+    expect((await guide()).nextSteps[0].tools).toContain(tool);
+    const selector = { lessonId: saved.id, blockId: "same", side: "after" };
+    const read = () => call(name, { trackId, ...selector });
+    const before = await read();
+    const [code, prose] = before.learner.lessons[0].blocks;
+    const cite = (text: string, start = 0) => ({ ref: prose.ref, field: "markdown", text, start });
+    const inspect = (snapshot: string, at: object, start = 0) => ({
+      ...plan,
+      reading: { ...selector, snapshot },
+      steps: [
+        { ...left, at },
+        { ...question, at: cite(ask, start) },
+      ],
+    });
+    const hidden = inspect(before.admin.snapshot, {
+      ...cite(reason),
+      ref: code.ref,
+      field: "notes[0].text",
+    });
+    const result = await call(tool, hidden);
+    expect(result).toMatchObject({
+      basis: "reading",
+      exposureIssues: [],
+      findings: [
+        { code: "unlocated", key: "left" },
+        { code: "missing_premise", key: "load", needs: "left" },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain(reason);
+    expect(await read()).toEqual(before);
+    await data.setTrackVisibility(track.id, "public", true);
+    expect(await other.data.enrollTrack(handle, track.slug)).toBeTruthy();
+    for (const args of [draft, hidden, { ...hidden, trackId: other.track.id }])
+      expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+
+    const revise = async (markdown: string) => {
+      await call("update_lesson", { lessonId: saved.id, blocks: [theory(markdown)] });
+      return (await read()).admin.snapshot;
+    };
+    const late = await revise(ask + " " + reason);
+    expect((await call(tool, hidden, true)).error).toContain("Reading changed");
+    expect((await call(tool, inspect(late, cite(reason, ask.length + 1)))).findings).toEqual([
+      { code: "use_before_teaching", key: "load", needs: "left" },
+    ]);
+    const first = "📦 " + reason;
+    const current = await revise(first + " " + ask);
+    const repaired = inspect(current, cite(reason, 3), first.length + 1);
+    expect(await call(tool, repaired)).toMatchObject({
+      basis: "reading",
+      findings: [],
+      exposureIssues: [],
+    });
+    expect(
+      (await call(tool, inspect(current, cite(reason, 2), first.length + 1))).findings[0].code,
+    ).toBe("unlocated");
+    expect(
+      (await call(tool, inspect(current, cite(first + " " + ask), first.length + 1))).findings,
+    ).toEqual([{ code: "order_unclear", key: "load", needs: "left" }]);
+  });
+
   test("probe validity through author MCP keeps a matched Quiz boundary blind and suspends old packets", async () => {
     const { userId, track, topic, data, call, client, handle } = await connect("probe-owner");
     const other = await connect("probe-reader");
