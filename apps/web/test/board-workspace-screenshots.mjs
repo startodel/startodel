@@ -84,6 +84,59 @@ export async function checkBoardWorkspace({
   }
   await localRequests(page);
   const scene = page.locator(".s-board-scene");
+  const checkSymbols = async () => {
+    const broken = await scene.locator(".s-board-node__symbol").evaluateAll((symbols) =>
+      symbols.flatMap((symbol) => {
+        const card = symbol.parentElement;
+        const box = card.getBoundingClientRect();
+        const scale = box.width / card.offsetWidth;
+        const badge = symbol.getBoundingClientRect();
+        const icon = symbol.querySelector("svg").getBoundingClientRect();
+        const face = card.querySelector(
+          ".s-board-node__face :is(rect, path:not(.s-board-node__tab))",
+        );
+        const inside = (x, y) => {
+          if (face) {
+            const p = new DOMPoint(x, y).matrixTransform(face.getScreenCTM().inverse());
+            return face.isPointInFill(p) && !face.isPointInStroke(p);
+          }
+          const radius = Math.min(
+            box.height / 2,
+            box.width / 2,
+            parseFloat(getComputedStyle(card).borderRadius) * scale,
+          );
+          const dx = Math.max(0, box.left + radius - x, x - box.right + radius);
+          const dy = Math.max(0, box.top + radius - y, y - box.bottom + radius);
+          return Math.hypot(dx, dy) <= radius - 4 * scale;
+        };
+        const contained = (rect) =>
+          [rect.left, rect.right].every((x) => [rect.top, rect.bottom].every((y) => inside(x, y)));
+        const clear = [...card.querySelectorAll("strong,.s-board-node__sub")].every(
+          (el) => el.getBoundingClientRect().right < badge.left,
+        );
+        // Measure the actual lines against the curve, including long unbroken labels.
+        if (card.matches(".is-expanded:is(.as-goal,.as-outcome,.as-repair)")) {
+          const text = new Range();
+          text.selectNodeContents(card.querySelector("strong"));
+          if (![...text.getClientRects()].every(contained)) return [card.title];
+        }
+        return clear &&
+          Math.abs(badge.width - badge.height) < 0.1 &&
+          Math.abs(icon.width - icon.height) < 0.1 &&
+          Math.abs(badge.top + badge.bottom - box.top - box.bottom) < 0.1 &&
+          badge.width <= 22 * scale + 0.1 &&
+          icon.width >= 16 * scale - 0.1 &&
+          contained(badge) &&
+          symbol.getAttribute("aria-hidden") === "true" &&
+          getComputedStyle(symbol).pointerEvents === "none" &&
+          symbol.tabIndex < 0 &&
+          !symbol.querySelector("button,a,[tabindex]")
+          ? []
+          : [card.title];
+      }),
+    );
+    assert.deepEqual(broken, []);
+  };
   const frame = page.locator(".s-work");
   const language = page.locator(".s-account__language .s-lang__trigger");
   const account = frame.locator(".s-account .s-avatar");
@@ -1052,6 +1105,7 @@ export async function checkBoardWorkspace({
       assert.equal(await account.innerText(), "МО");
       assert.equal(await account.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
       await screen("editor-" + version);
+      await checkSymbols();
       if (lang === "ru" && width >= 936) {
         const manual = frame.locator(".s-work__detail.is-manual");
         const initial = await settled();
@@ -1705,7 +1759,7 @@ export async function checkBoardWorkspace({
     card("result", "outcome", 656, 220, "Готовый учебный маршрут", prose),
   ];
   const checkCards = async (cards) => {
-    await scene.locator(".as-outcome").waitFor();
+    await scene.locator(".as-outcome").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     await settled();
     const nodes = scene.locator(".s-board-node");
@@ -1720,8 +1774,6 @@ export async function checkBoardWorkspace({
           const title = item.querySelector("strong");
           const label = title.getBoundingClientRect();
           const preview = item.querySelector(".s-board-node__sub").getBoundingClientRect();
-          const symbol = item.querySelector(".s-board-node__symbol").getBoundingClientRect();
-          const icon = item.querySelector(".s-icon").getBoundingClientRect();
           const capsule = item.matches(".as-goal,.as-outcome");
           const radius = capsule ? box.height / 2 : 0;
           // Use the narrowest horizontal chord crossing the preview, not the
@@ -1735,10 +1787,6 @@ export async function checkBoardWorkspace({
           return (
             title.scrollHeight - title.clientHeight > 4 ||
             title.scrollWidth > title.clientWidth + 1 ||
-            Math.abs(symbol.width - symbol.height) > 0.1 ||
-            Math.abs(icon.width - icon.height) > 0.1 ||
-            symbol.top < box.top ||
-            symbol.bottom > label.top ||
             label.bottom > preview.top ||
             preview.height === 0 ||
             preview.bottom > box.bottom ||
@@ -1749,6 +1797,8 @@ export async function checkBoardWorkspace({
         .map((item) => item.title),
     );
     assert.deepEqual(broken, []);
+    assert.equal(await nodes.locator(".s-board-node__symbol").count(), cards.length);
+    await checkSymbols();
   };
   const path = "/" + lesson.id + "/changes";
   await post(path, {
@@ -1956,8 +2006,8 @@ export async function checkBoardWorkspace({
     op: "editNode",
     content: {
       label:
-        i === 2
-          ? "Ш".repeat(64)
+        i === 0 || i === 2 || n.id === "result"
+          ? (n.id === "result" ? "W" : "Ш").repeat(64)
           : "Какие важные предпосылки учитывает автор при составлении уроков?",
       explanation: prose.repeat(4).slice(0, 399) + ".",
     },
@@ -1994,6 +2044,57 @@ export async function checkBoardWorkspace({
 
   await checkSharedRoutes({ page, post, visit, screen });
   await checkBoardCaptions({ page, post, visit, screen });
+
+  // At the minimum size the old badge row hid the entire preview.
+  const results = await post("", { name: "Results", requestId: randomUUID() });
+  const pills = [
+    card("ready", "outcome", 0, 0, "Трек готов", "Только для автора"),
+    card("done", "outcome", 320, 0, "Ready", "For the author"),
+  ];
+  for (const [baseRevision, width, height] of [
+    [0, 214, 116],
+    [1, 192, 96],
+    [2, 264, 156],
+  ]) {
+    await post("/" + results.id + "/changes", {
+      requestId: randomUUID(),
+      baseRevision,
+      ops:
+        baseRevision === 0
+          ? pills
+          : pills.map(({ id }) => ({ op: "resizeNode", id, width, height })),
+    });
+    const saved = await read(results.id);
+    await page.setViewportSize({ width: 720, height: 720 });
+    await visit("/boards/" + results.id);
+    await button(en.board.fit).click();
+    await checkCards(pills);
+    await button(en.board.zoomIn).click();
+    await checkCards(pills);
+    for (const pill of pills) {
+      const node = scene.locator('[data-card-id="' + pill.id + '"]');
+      const size = await node.evaluate((el) => [el.offsetWidth, el.offsetHeight]);
+      assert.deepEqual(size, [width, height]);
+      const preview = node.locator(".s-board-node__sub");
+      assert.equal(await preview.textContent(), pill.content.explanation);
+      assert(await preview.evaluate((el) => el.scrollHeight - el.clientHeight <= 4));
+    }
+    const ready = scene.locator('[data-card-id="ready"]');
+    const icon = await ready.locator(".s-board-node__symbol").boundingBox();
+    await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+    const selected = scene.locator('[data-card-id="ready"].is-selected');
+    await selected.waitFor();
+    await page.keyboard.press("Escape");
+    await selected.waitFor({ state: "hidden" });
+    await ready.press("Enter");
+    await selected.waitFor();
+    await settled();
+    await checkSymbols();
+    await page.keyboard.press("Escape");
+    const current = await read(results.id);
+    assert.equal(current.revision, saved.revision);
+    assert.deepEqual(current.document.nodes, saved.document.nodes);
+  }
 
   // A second locally authenticated profile has a picture. A failed load
   // must expose the same native fallback as an account with no picture.

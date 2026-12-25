@@ -41,12 +41,12 @@ watchPostEffect((cleanup) => {
   if (!props.item.size || !block) return;
   const card = block.parentElement!;
   const title = block.querySelector("strong")!;
-  const badge = card.querySelector<HTMLElement>(".s-board-node__symbol, .s-board-node__caption");
+  const captionRow = card.querySelector<HTMLElement>(".s-board-node__caption");
   const extra = block.querySelector<HTMLElement>(".s-board-node__sub, .s-board-node__action");
   function fit() {
     const css = getComputedStyle(card);
     const padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
-    const top = badge ? badge.offsetHeight + parseFloat(css.rowGap) : 0;
+    const top = captionRow ? captionRow.offsetHeight + parseFloat(css.rowGap) : 0;
     const available = Math.floor(card.clientHeight - padding - top);
     const line = parseFloat(getComputedStyle(title).lineHeight);
     const rows = Math.max(1, Math.floor(available / line));
@@ -64,7 +64,7 @@ watchPostEffect((cleanup) => {
   });
   observer.observe(card);
   observer.observe(title);
-  if (badge) observer.observe(badge);
+  if (captionRow) observer.observe(captionRow);
   fit();
   cleanup(() => {
     observer.disconnect();
@@ -159,11 +159,8 @@ watchPostEffect((cleanup) => {
           <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
           <span>{{ shape.caption ?? caption }}</span>
         </span>
-        <span v-else-if="symbols[shape.role]" class="s-board-node__symbol">
-          <UiIcon
-            :name="symbols[shape.role]!"
-            :size="shape.role === 'repair' ? 22 : shape.role === 'outcome' ? 20 : 26"
-          />
+        <span v-else-if="symbols[shape.role]" class="s-board-node__symbol" aria-hidden="true">
+          <UiIcon :name="symbols[shape.role]!" :size="shape.role === 'outcome' ? 16 : 20" />
         </span>
         <span ref="copy" class="s-board-node__copy">
           <strong>{{ item.content.label }}</strong>
@@ -391,7 +388,11 @@ watchPostEffect((cleanup) => {
   -webkit-box-orient: vertical;
 }
 .s-board-node__symbol {
-  flex: none;
+  position: absolute;
+  inset-inline-end: var(--symbol-inset);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
   display: grid;
   place-items: center;
   color: var(--accent);
@@ -486,8 +487,8 @@ watchPostEffect((cleanup) => {
   border: 2px solid var(--accent);
 }
 .as-outcome .s-board-node__symbol {
-  width: 30px;
-  height: 30px;
+  width: 20px;
+  height: 20px;
   background: var(--accent);
   color: var(--paper);
   border-radius: 50%;
@@ -548,9 +549,6 @@ watchPostEffect((cleanup) => {
 .as-review,
 .as-assessment {
   --accent: var(--s-leaf);
-}
-.as-decision .s-board-node__sub {
-  margin-inline: 6px;
 }
 .as-decision {
   --paper: var(--s-selected);
@@ -664,7 +662,8 @@ watchPostEffect((cleanup) => {
   padding: 8px 14px;
 }
 .is-sized.as-decision {
-  padding-inline: 13%;
+  --shape-inset: 13%;
+  padding-inline: var(--shape-inset);
 }
 .is-sized.as-folder {
   padding-top: calc(0.1 * var(--card-height) + 6px);
@@ -673,11 +672,47 @@ watchPostEffect((cleanup) => {
   padding-bottom: calc(0.14 * var(--card-height));
 }
 .is-sized:is(.as-goal, .as-outcome, .as-parallel, .as-repair) {
-  padding-inline: 14%;
+  --shape-inset: 14%;
+  padding-inline: var(--shape-inset);
   padding-block: min(12%, calc(0.12 * var(--card-height)));
 }
 .is-sized.as-example {
   padding: 12px 20px;
+}
+/* Only a decorative symbol needs a lane. Captions stay in flow. */
+.s-board-node.is-workspace:has(> .s-board-node__symbol) {
+  /* The SVG stroke scales with manual width. The sloping hexagon needs
+     more clearance. Leave 4px between the 20px symbol and the copy. */
+  --symbol-inset: max(10px, 1.5%);
+  --symbol-lane: calc(var(--symbol-inset) + 24px);
+  padding-inline-end: max(var(--symbol-lane), var(--shape-inset, 0px));
+
+  &.as-decision {
+    --symbol-inset: max(10px, 4%);
+  }
+
+  /* The title now reaches the curved shoulders and the folder tab.
+     Keep both ends of the text inside the actual paper outline. */
+  &:is(.as-goal, .as-outcome, .as-repair) {
+    --preview-inset: 0px;
+  }
+  &.is-expanded:is(.as-goal, .as-outcome, .as-repair) {
+    padding-inline-start: var(--symbol-lane);
+    padding-block: 24px 18px;
+    --preview-inset: 16px;
+  }
+  &.is-dense.is-expanded:is(.as-goal, .as-outcome, .as-repair) {
+    padding-block: 40px 20px;
+  }
+  &.is-expanded.as-folder {
+    padding-top: 28px;
+  }
+  &.is-expanded.as-list {
+    padding-bottom: 40px;
+  }
+  &.is-dense.is-expanded.as-decision {
+    padding-top: 14px;
+  }
 }
 .is-sized .s-board-node__copy {
   display: flex;
@@ -707,7 +742,6 @@ watchPostEffect((cleanup) => {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.is-sized .s-board-node__symbol,
 .is-sized .s-board-node__caption > svg {
   flex: none;
 }
