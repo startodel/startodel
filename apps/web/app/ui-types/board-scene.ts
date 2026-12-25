@@ -342,6 +342,7 @@ function lane(points: BoardPoint[], dx: number, dy: number) {
 export function boardRoutes(
   links: readonly (Pick<BoardLink, "id" | "from" | "to"> & Partial<Pick<BoardLink, "kind">>)[],
   positions: ReadonlyMap<string, Box>,
+  previous?: ReadonlyMap<string, BoardRoute>,
 ) {
   const lanes: Lane[] = [];
   const boxes = [...positions.values()];
@@ -416,9 +417,20 @@ export function boardRoutes(
     });
   }
   separateLanes(lanes, boxes);
-  return new Map(
-    lanes.map(({ id, points, hitWidth, levelSpan }) => [id, rounded(points, hitWidth, levelSpan)]),
-  );
+  // Reuse only after rerouting against all current obstacles and reservations.
+  // A live drag then patches the changed SVGs without invalidating every edge.
+  const routes = new Map<string, BoardRoute>();
+  for (const { id, points, hitWidth, levelSpan } of lanes) {
+    const old = previous?.get(id);
+    const same =
+      old &&
+      old.hitWidth === hitWidth &&
+      old.levelSpan === levelSpan &&
+      old.points.length === points.length &&
+      points.every((p, i) => p.x === old.points[i]!.x && p.y === old.points[i]!.y);
+    routes.set(id, same ? old : rounded(points, hitWidth, levelSpan));
+  }
+  return routes;
 }
 
 // Rounded corners never leave the envelope of their orthogonal waypoints.

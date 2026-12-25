@@ -24,6 +24,7 @@ import {
   type BoardItem,
   type BoardCameraRequest,
   type BoardLink,
+  type BoardRoute,
   displayContent,
   type BoardPoint,
 } from "../../ui-types/board-scene";
@@ -162,7 +163,9 @@ const positions = computed(
       }),
     ),
 );
-const routes = computed(() => boardRoutes(props.edges, positions.value));
+const routes = computed<Map<string, BoardRoute>>((previous) =>
+  boardRoutes(props.edges, positions.value, previous),
+);
 
 let gesture:
   | {

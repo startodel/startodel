@@ -189,3 +189,55 @@ test("even a fully obstructed 80-card drag keeps all 160 links finite", () => {
     expect(runs(route).length).toBeGreaterThan(0);
   }
 });
+
+// Four connections from every left-hand card. Unlike a piled drag, this leaves
+// many unobstructed alternatives. Count coordinate reads instead of timing CI.
+test.each([20, 40, 60, 80])(
+  "a drag across a two-column board with %i cards only redraws changed routes",
+  (n) => {
+    let reads = 0;
+    const rows = n / 2;
+    const positions = new Map(
+      Array.from(
+        { length: n },
+        (_, i) =>
+          [
+            "n" + i,
+            {
+              ...box(0, 0),
+              get x() {
+                reads++;
+                return (i % 2) * 560;
+              },
+              get y() {
+                reads++;
+                return Math.floor(i / 2) * 180;
+              },
+            },
+          ] as const,
+      ),
+    );
+    const edges = Array.from({ length: 2 * n }, (_, i) => ({
+      id: "e" + i,
+      kind: "sequence" as const,
+      from: "n" + 2 * (i % rows),
+      to: "n" + (2 * (((i % rows) + Math.floor(i / rows)) % rows) + 1),
+    }));
+    const original = boardRoutes(edges, positions);
+    expect(original.size).toBe(2 * n);
+    expect(
+      new Set([...original.values()].map((r) => r.end.x + "," + r.end.y)).size,
+    ).toBeGreaterThanOrEqual(2 * n - 1);
+    const moved = new Map(positions);
+    moved.set("n4", box(24, 366));
+    reads = 0;
+    const live = boardRoutes(edges, moved, original);
+    // Allow the existing pair planner to scan all cards. Repeating those
+    // scans for every candidate lane would exceed 100 reads per card/link.
+    expect(reads).toBeLessThan(64 * n * edges.length);
+    expect(live.get("e2")).not.toBe(original.get("e2"));
+    expect(live.get("e0")).toBe(original.get("e0"));
+    expect(live).toEqual(boardRoutes(edges, moved));
+    expect(boardRoutes(edges, positions, live)).toEqual(original);
+  },
+);
