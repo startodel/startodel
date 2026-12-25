@@ -94,7 +94,7 @@ Set `expectedOutput` to `"true 6\nfalse 12\n"`. Use `notes` for line-level help.
 
 A visible explanation might read as follows.
 
-> The writer has taken both pieces. The first six bytes are still waiting when the next six arrive. That puts twelve bytes in the queue, past the ten-byte threshold. The writer returns `false` to ask you to pause. Sending the second piece again would duplicate it. This signal is called **backpressure**. If you have more data, wait for `drain` before writing again. Stop waiting if the stream fails or closes early.
+> Suppose a writer asks you to pause when its queue reaches ten bytes. You send six bytes, then six more while the first six are still waiting. The writer accepts both pieces, so the queue now holds twelve bytes. The second call to `write()` returns `false` to ask you to pause. Sending the second piece again would duplicate it. This signal is called **backpressure**. If you have more data, wait for `drain` before writing again. Stop waiting if the stream fails or closes early.
 
 Choose extra support only when it helps this audience.
 
@@ -152,6 +152,6 @@ Keep an optional Track Exercise independent. Give it its own context and one obs
 
 ## Proofread in context
 
-1. Read the Track in teaching order. Can this audience follow each step using what has already been taught? Look for missing transitions, repeated introductions and a change of name for the same object.
+1. Read the Lesson aloud, first skipping optional examples and then including them where they appear. Can the reader follow the argument both ways without scrolling back? Check how each Lesson builds on what the Track has already taught. Look for missing transitions, repeated introductions and a change of name for the same object.
 2. Read the prompt, example, trace, answers and ending side by side. Does the conclusion follow from the evidence? For code, do conditions, outputs and failure cases agree? Check the sources before changing a claim. A prose edit should preserve code, answer keys, test expectations and practice requirements. Report technical corrections separately.
 3. Reread the saved passage with its neighbors. For a Content Audit, identify the exact phrase, the likely misunderstanding and a concrete correction. Use `clarity` for ambiguous wording, `fluff` for empty prose, `gaps` for a missing essential step and `facts` or `code` for errors. Judge each explanation by what the learner can now explain. For example, if a trace skips the meaning of a `false` return from `write()`, ask the author to show which chunk entered the queue. Avoid requests to add words. Report which examples you ran and which you traced. A clean `check_track` result alone cannot establish clarity. Read without the options. “The total printed 8” reports the run. “Add the next price to the total so far” tells the reader how to total another receipt.

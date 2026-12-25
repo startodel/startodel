@@ -39,7 +39,7 @@ The same two lines can answer different questions. Choose the explanation and th
 {
   "type": "theory",
   "title": "Can the reminder interrupt?",
-  "markdown": "The function you pass to `setTimeout` is a **callback**, a function the timer calls later. Even with a delay of zero, the current code finishes first. That’s why `now` appears before `reminder`.\n\nSuppose you add a line that prints `ready` immediately after `now`. Could the reminder come between them? Explain why.\n\nBoth messages belong to the same stretch of code. The timer has to wait for both, so the reminder still comes last."
+  "markdown": "Suppose a program sets a timer with a delay of zero to print `reminder`, then immediately prints `now`. The function that prints `reminder` is a **callback** you pass to `setTimeout`. The timer can call it only after the current code finishes, so `now` comes first.\n\nSuppose the current code also prints `ready` immediately after `now`. Could the reminder come between them? Explain why.\n\nBoth messages belong to the same stretch of code. The timer has to wait for both, so the reminder still comes last."
 }
 ```
 
