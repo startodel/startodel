@@ -71,6 +71,30 @@ test.skipIf(!url)(
         ).rejects.toMatchObject({ code: "23514" });
         await client.query("rollback to savepoint immutable");
       }
+      const scoped = await client.query(
+        "insert into oauth_clients(auth_method,redirect_uris,scope) values ('none',array['https://scoped.test/'],'mcp:author mcp:boards') returning id",
+      );
+      const clientId = scoped.rows[0].id;
+      const reject = async (sql: string) => {
+        await client.query("savepoint denied");
+        await expect(client.query(sql, [clientId])).rejects.toMatchObject({ code: "23514" });
+        await client.query("rollback to savepoint denied");
+      };
+      // Old authorize and approve statements omit scope, defaulting to mcp.
+      await reject(
+        "insert into oauth_requests(hash,client_id,redirect_uri,resource,challenge) values ('old',$1,'redirect','resource','challenge')",
+      );
+      await reject(
+        "insert into oauth_connections(user_id,client_id,redirect_uri,resource,challenge,code_hash) select id,$1,'redirect','resource','challenge','old' from users",
+      );
+      await reject(
+        "insert into oauth_requests(hash,client_id,redirect_uri,resource,challenge,scope) values ('invalid',$1,'redirect','resource','challenge','mcp:learner')",
+      );
+      await reject("update oauth_connections set client_id=$1");
+      await client.query(
+        "insert into oauth_requests(hash,client_id,redirect_uri,resource,challenge,scope) values ('valid',$1,'redirect','resource','challenge','mcp:boards')",
+        [clientId],
+      );
       await expect(
         client.query(
           "insert into oauth_clients(auth_method,redirect_uris,scope) values ('none','{}','mcp mcp:boards')",

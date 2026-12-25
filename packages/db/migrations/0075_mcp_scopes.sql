@@ -24,3 +24,27 @@ FOR EACH ROW EXECUTE FUNCTION guard_oauth_scope();
 --> statement-breakpoint
 CREATE TRIGGER oauth_connections_immutable_scope BEFORE UPDATE OF scope ON oauth_connections
 FOR EACH ROW EXECUTE FUNCTION guard_oauth_scope();
+--> statement-breakpoint
+-- A writer that omits the column may only create children of legacy clients.
+-- The CHECKs above already require distinct canonical tokens on each side.
+CREATE FUNCTION guard_oauth_client_scope() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.client_id IS DISTINCT FROM NEW.client_id THEN
+      RAISE check_violation USING MESSAGE = 'Immutable OAuth client binding';
+    END IF;
+  ELSIF NOT EXISTS (
+    SELECT 1 FROM "public"."oauth_clients" c WHERE c.id = NEW.client_id
+      AND string_to_array(NEW.scope, ' ') <@ string_to_array(c.scope, ' ')
+  ) THEN
+    RAISE check_violation USING MESSAGE = 'OAuth scope outside client registration';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER oauth_requests_client_scope BEFORE INSERT OR UPDATE OF client_id ON oauth_requests
+FOR EACH ROW EXECUTE FUNCTION guard_oauth_client_scope();
+--> statement-breakpoint
+CREATE TRIGGER oauth_connections_client_scope BEFORE INSERT OR UPDATE OF client_id ON oauth_connections
+FOR EACH ROW EXECUTE FUNCTION guard_oauth_client_scope();

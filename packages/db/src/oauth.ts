@@ -32,7 +32,14 @@ function oauthDigest(
     .digest("hex");
 }
 
+// Fail closed even if an incompatible writer previously stored a default
+// 'mcp' request or grant under a scoped client. The client PK bounds the lookup.
+function withinRegistration(row: typeof requests | typeof grants) {
+  return sql`exists (select 1 from ${clients} registered where registered.id = ${row.clientId}
+    and string_to_array(${row.scope}, ' ') <@ string_to_array(registered.scope, ' '))`;
+}
 const active = and(
+  withinRegistration(grants),
   isNull(grants.revokedAt),
   gt(grants.lastUsedAt, sql`now() - interval '90 days'`),
 );
@@ -137,6 +144,7 @@ export async function beginAuthorization(
 
 function pending(appSecret: string, request: string) {
   return and(
+    withinRegistration(requests),
     eq(requests.hash, oauthDigest(appSecret, "request", request)),
     gt(requests.expiresAt, usedNow),
   );
@@ -250,6 +258,7 @@ export function exchangeOAuthCode(
       .from(grants)
       .where(
         and(
+          withinRegistration(grants),
           eq(grants.codeHash, oauthDigest(appSecret, "code", input.code)),
           eq(grants.clientId, input.clientId),
           eq(grants.redirectUri, input.redirectUri),

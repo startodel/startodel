@@ -47,32 +47,40 @@ The universal ChatGPT Connection remains the default. Keep `NUXT_MCP_SCOPED_GRAN
 3. On an isolated deployment with synthetic Users, start with 0074 and exercise a pre-upgrade pending approval, unused code, active refresh family, signed access JWT and personal MCP Token after migration. Check the old image before issuing scoped data. With only enforcing images running, compare the legacy SDK catalogs, resources, instructions and version on 2025-11-25 and 2026-07-28. Check both Learning and Boards, and verify a scoped registration is rejected with issuance off. Test scoped registration and refresh across enforcing replicas in isolation, including one with issuance off. Verify a hidden Tool cannot run and role removal takes effect immediately on each updated replica.
 4. Only after separate operator approval, set `NUXT_MCP_SCOPED_GRANTS=enabled` on the enforcing fleet. Confirm scoped clients can complete consent and exchange. During propagation, requests to a disabled replica can fail closed. Both discovery documents still list only `mcp`. Existing clients need no action.
 
-**Rollback floor.** Once a scoped registration exists, use enforcing images only. To pause new issuance, switch it off everywhere and drain in-flight issuance. Existing scoped access and refresh continue with their exact restrictions. Revoke the Connection to end access.
+**Rollback floor.** Once a scoped registration exists, use enforcing images only. To pause new issuance, switch it off everywhere and drain in-flight issuance. Existing scoped access and refresh continue with their exact restrictions. Revoke the Connection to end access. Migration 0075 rejects old inserts that default a scoped client’s request or Connection to `mcp`. These database checks can cause errors on incompatible writers. They cannot make an old process enforce valid scoped grants. If old tasks served during issuance, treat the overlap as a potential exposure and investigate before reopening traffic.
 
-An exceptional return to pre-enforcement code requires a separately approved outage and irreversible invalidation. Block every ingress to OAuth, consent, MCP and all refresh paths, stop all writers and drain tasks. Disable issuance in all templates. Preserve the audit history and back up the database under the same access restrictions. With traffic stopped, perform these operations in one transaction.
+An exceptional return to pre-enforcement code requires a separately approved outage and irreversible invalidation. Block every ingress to OAuth, consent, MCP and all refresh paths, stop all writers and drain tasks. Disable issuance in all templates. Preserve the audit history and back up the database under the same access restrictions. Identify affected pending requests and Connections by their own scope **or their client's registered scope**. An older writer can omit scope, leaving a default `mcp` child even under a scoped registration. Quarantine alone cannot invalidate such a child's code or refresh family. Include clients already quarantined by a previous attempt. With traffic stopped, perform these operations in one transaction.
 
 ```sql
 BEGIN;
-DELETE FROM oauth_requests WHERE scope <> 'mcp';
+DELETE FROM oauth_requests
+WHERE scope <> 'mcp' OR client_id IN (SELECT id FROM oauth_clients WHERE scope <> 'mcp');
 UPDATE oauth_connections
 SET revoked_at = COALESCE(revoked_at, now()), code_expires_at = LEAST(code_expires_at, now())
-WHERE scope <> 'mcp';
+WHERE scope <> 'mcp' OR client_id IN (SELECT id FROM oauth_clients WHERE scope <> 'mcp');
 DELETE FROM oauth_refresh_tokens t USING oauth_connections c
-WHERE (t.user_id, t.connection_id) = (c.user_id, c.id) AND c.scope <> 'mcp';
+WHERE (t.user_id, t.connection_id) = (c.user_id, c.id)
+  AND (c.scope <> 'mcp' OR c.client_id IN (SELECT id FROM oauth_clients WHERE scope <> 'mcp'));
 UPDATE oauth_clients SET redirect_uris = ARRAY[]::text[] WHERE scope <> 'mcp';
 COMMIT;
 ```
 
-Quarantining the exact redirect allowlist stops old authorization handlers from reusing scoped client IDs. Never relabel any record to `mcp` or remove scope columns. Keep ingress closed until every count below is zero, including on failover copies, and verify rejection of old scoped registration redirects, codes, access and refresh tokens with the target image in isolation. If proof is incomplete, roll forward on enforcing images. Apply the same restrictions to backup restores.
+Quarantining the exact redirect allowlist stops old authorization handlers from reusing scoped client IDs. Never relabel any record to `mcp` or remove scope columns. Keep ingress closed until every count below is zero, including on failover copies, and verify rejection of scoped registration redirects and all affected approvals, codes, access and refresh tokens, including legacy-marked children with the target image in isolation. If proof is incomplete, roll forward on enforcing images. Apply the same restrictions to backup restores.
 
 ```sql
+WITH scoped_clients AS (
+  SELECT id, redirect_uris FROM oauth_clients WHERE scope <> 'mcp'
+), affected AS (
+  SELECT * FROM oauth_connections
+  WHERE scope <> 'mcp' OR client_id IN (SELECT id FROM scoped_clients)
+)
 SELECT
-  (SELECT count(*) FROM oauth_clients WHERE scope <> 'mcp' AND cardinality(redirect_uris) <> 0) AS usable_clients,
-  (SELECT count(*) FROM oauth_requests WHERE scope <> 'mcp') AS pending,
-  (SELECT count(*) FROM oauth_connections WHERE scope <> 'mcp'
-     AND (revoked_at IS NULL OR code_expires_at > now())) AS grants_or_codes,
-  (SELECT count(*) FROM oauth_refresh_tokens t JOIN oauth_connections c
-     ON (t.user_id, t.connection_id) = (c.user_id, c.id) WHERE c.scope <> 'mcp') AS refresh_tokens;
+  (SELECT count(*) FROM scoped_clients WHERE cardinality(redirect_uris) <> 0) AS usable_clients,
+  (SELECT count(*) FROM oauth_requests
+     WHERE scope <> 'mcp' OR client_id IN (SELECT id FROM scoped_clients)) AS pending,
+  (SELECT count(*) FROM affected WHERE revoked_at IS NULL OR code_expires_at > now()) AS grants_or_codes,
+  (SELECT count(*) FROM oauth_refresh_tokens t JOIN affected c
+     ON (t.user_id, t.connection_id) = (c.user_id, c.id)) AS refresh_tokens;
 ```
 
 ### Platform Owner reports
