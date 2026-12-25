@@ -115,9 +115,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       stateCookie + (language ? "; startodel_language=" + language : ""),
     );
     expect(callback.status).toBe(302);
-    expect(callback.headers.get("location")).toBe(
-      language === "ru" ? "/ru/dashboard" : "/dashboard",
-    );
+    expect(callback.headers.get("location")).toBe(language === "ru" ? "/ru/app" : "/app");
     const session = readCookie(callback, "nuxt-auth-session");
     expect(setCookies(callback).get("nuxt-auth-session")).toContain("HttpOnly");
     return session;
@@ -260,7 +258,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         headers: { ...headers, cookie },
         redirect: "manual",
       });
-      expect(callback.headers.get("location")).toBe("/dashboard");
+      expect(callback.headers.get("location")).toBe("/app");
       const email = github.email(provider === "github" ? "traffic" : "google-traffic");
       expect(
         (
@@ -289,27 +287,28 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         { redirect: "manual", headers: { cookie: cookies, accept: "text/html" } },
       );
       expect(callback.status).toBe(302);
-      expect(callback.headers.get("location")).toBe("/ru/dashboard");
-      const home = await fetch(origin + "/ru/dashboard", {
+      expect(callback.headers.get("location")).toBe("/ru/app");
+      const home = await fetch(origin + "/ru/app", {
         redirect: "manual",
         headers: { cookie: cookieHeader(callback, cookies), accept: "text/html" },
       });
       expect(home.status).toBe(200);
       const html = await home.text();
       expect(html).toContain('lang="ru"');
-      expect(html).toContain(ru.homeStart.title);
-      expect(html).toContain(ru.homeStart.connectTitle);
-      expect(html).toContain(ru.homeStart.browseTitle);
+      expect(html).toContain(ru.platformEntry.title);
+      expect(html).toContain('href="/ru/boards"');
+      expect(html).toContain('href="/ru/dashboard"');
       expect(html).toContain(ru.nav.language);
       expect(html).not.toContain("/onboarding");
     },
   );
 
-  test("Google sign-in resumes only the Track start intent saved with its state", async () => {
+  test("Google sign-in only resumes the validated intent bound to its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [
       [returnTo, returnTo],
-      ["//example.test", "/dashboard"],
+      ["/ru/boards", "/ru/boards"],
+      ["//example.test", "/app"],
     ] as const) {
       const start = await request("/auth/google?" + new URLSearchParams({ returnTo: requested }));
       const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
@@ -398,13 +397,10 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const landing = await (await request((prefix || "/") + "?error=oauth")).text();
       expect(landing).toContain((prefix ? ru : en).login.error);
       for (const path of [
-        "/dashboard",
         "/settings",
         "/settings/connect",
         "/progress",
         "/flags",
-        "/boards",
-        "/boards/019b0000-0000-7000-8000-000000000001",
         "/grills",
         "/reviews",
         "/tracks/" + fixtureIdentity("absent"),
@@ -426,14 +422,15 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
     const cookie = await signIn("alice");
     const page = await request("/", cookie);
-    expect(page.headers.get("location")).toBe("/dashboard");
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain("Alice");
     for (const path of ["/settings", "/settings/connect"]) {
       const response = await request(path, cookie);
       expect(response.status, path).toBe(200);
       expect(response.headers.get("cache-control"), path).toBe("private, no-store");
     }
     const login = await request("/login", cookie);
-    expect(login.headers.get("location")).toBe("/dashboard");
+    expect(login.headers.get("location")).toBe("/app");
     for (const kind of ["tracks", "lessons"]) {
       const missing = await request("/" + kind + "/" + crypto.randomUUID(), cookie);
       expect(missing.status).toBe(404);
@@ -656,13 +653,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(await (await request("/api/me", a)).json()).not.toHaveProperty("onboarded");
     expect(await bob.getProfile()).toEqual(before);
     for (const prefix of ["", "/ru"]) {
-      for (const entry of [prefix || "/", prefix + "/login"]) {
-        const response = await request(entry + "?from=link", a);
-        expect(response.status).toBe(302);
-        expect(response.headers.get("location")).toBe(prefix + "/dashboard?from=link");
-        expect(response.headers.get("cache-control")).toBe("private, no-store");
-        expect(await response.text()).not.toContain("Alice");
-      }
+      const landing = await request((prefix || "/") + "?from=link", a);
+      expect(landing.status).toBe(200);
+      expect(landing.headers.get("cache-control")).toBe("private, no-store");
+      expect(await landing.text()).not.toContain("Alice");
+      const login = await request(prefix + "/login?from=link", a);
+      expect(login.headers.get("location")).toBe(prefix + "/app?from=link");
       const missing = await fetch(origin + prefix + "/topics/" + crypto.randomUUID(), {
         headers: { cookie: a, accept: "text/html" },
       });
@@ -686,7 +682,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(body).toContain(messages.nav.language);
     }
     const russianRoot = await request("/?from=link", a + "; startodel_language=ru");
-    expect(russianRoot.headers.get("location")).toBe("/ru/dashboard?from=link");
+    expect(russianRoot.headers.get("location")).toBe("/ru?from=link");
     expect((await request("/onboarding/connect", a)).headers.get("location")).toBe("/dashboard");
     expect((await (await request("/api/dashboard", a)).json()).tracks).not.toContainEqual(
       expect.objectContaining({ trackId: track.id }),

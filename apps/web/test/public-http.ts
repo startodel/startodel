@@ -1441,7 +1441,6 @@ export function publicHttpTests(
     const missing = crypto.randomUUID();
     for (const prefix of ["", "/ru"]) {
       for (const path of [
-        "/dashboard",
         "/grills/" + missing,
         "/reviews/" + missing + "/practice",
         "/tracks/" + hidden.slug,
@@ -1459,7 +1458,9 @@ export function publicHttpTests(
     }
     const res = await requestPage("/dashboard", "startodel_language=ru");
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe("/");
+    expect(new URL(res.headers.get("location")!, "https://startodel.example").pathname).toBe(
+      "/signin",
+    );
   });
 
   test("Settings validate public identity and keep Track URLs in sync", async () => {
@@ -2753,6 +2754,45 @@ export function publicHttpTests(
     };
   }
 
+  test("private product entries resume the exact path without creating a Board or an Enrollment", async () => {
+    const { origin } = env();
+    const id = "019b0000-0000-7000-8000-000000000001";
+    for (const prefix of ["", "/ru"]) {
+      const language = prefix ? ru : en;
+      const signed = await githubSignIn(prefix + "/boards", "other-steps");
+      expect(signed.location).toBe(prefix + "/boards");
+      const before = await (await request("/api/boards", signed.session)).json();
+      for (const path of ["/app", "/dashboard", "/boards", "/boards/" + id]) {
+        const destination = prefix + path;
+        const guest = await requestPage(destination + "?tracking=discard");
+        expect(guest.status, destination).toBe(302);
+        expect(guest.headers.get("cache-control")).toBe("private, no-store");
+        const signIn = new URL(guest.headers.get("location")!, origin);
+        expect(signIn.pathname).toBe(prefix + "/signin");
+        expect([...signIn.searchParams]).toEqual([["returnTo", destination]]);
+        const resumed = await requestPage(signIn.pathname + signIn.search, signed.session);
+        expect(resumed.headers.get("location")).toBe(destination);
+      }
+      const invalid = await requestPage(
+        prefix + "/signin?returnTo=%2F%2Fexample.test",
+        signed.session,
+      );
+      expect(invalid.headers.get("location")).toBe(prefix + "/app");
+      const hub = await requestPage(prefix + "/app", signed.session);
+      expect(hub.status).toBe(200);
+      expect(hub.headers.get("cache-control")).toBe("private, no-store");
+      const html = await hub.text();
+      expect(html).toContain(language.platformEntry.title);
+      expect(html).toContain('href="' + prefix + '/boards"');
+      expect(html).toContain('href="' + prefix + '/dashboard"');
+      expect(html).not.toContain(language.homeStart.connectTitle);
+      expect((await requestPage(prefix + "/boards", signed.session)).status).toBe(200);
+      expect((await requestPage(prefix + "/boards/" + id, signed.session)).status).toBe(404);
+      expect(await (await request("/api/boards", signed.session)).json()).toEqual(before);
+      expect(await (await request("/api/tracks", signed.session)).json()).toEqual([]);
+    }
+  });
+
   test("header Sign in on a shared Track or Lesson returns there without enrolling", async () => {
     const { owner, db, track, sourceLesson, page } = await curriculum();
     await owner.setTrackVisibility(track.id, "public", true);
@@ -2831,8 +2871,8 @@ export function publicHttpTests(
       lessonPath + "?next=//example.test",
       "/t/" + track.slug + "/lessons/not-a-uuid",
     ])
-      expect((await githubSignIn(bad, "other-steps")).location, bad).toBe("/dashboard");
-    expect((await githubSignIn(undefined, "other-steps")).location).toBe("/dashboard");
+      expect((await githubSignIn(bad, "other-steps")).location, bad).toBe("/app");
+    expect((await githubSignIn(undefined, "other-steps")).location).toBe("/app");
 
     const signed = await githubSignIn(lessonPath, "practice-reader");
     expect(signed.location).toBe(lessonPath);
@@ -3321,6 +3361,7 @@ export function publicHttpTests(
         expect(robots).toContain("Allow: " + prefix + path);
       for (const path of [
         "/api/",
+        "/app",
         "/dashboard",
         "/settings",
         "/onboarding",
@@ -3334,7 +3375,7 @@ export function publicHttpTests(
         expect(robots).toContain("Disallow: " + prefix + path);
       }
       expect(sitemap).toContain("<loc>https://startodel.example" + (prefix || "/") + "</loc>");
-      for (const path of ["/login", "/dashboard"])
+      for (const path of ["/login", "/app", "/dashboard"])
         expect(sitemap).not.toContain(prefix + path + "</loc>");
       for (const path of ["/terms", "/privacy", "/rules", "/overlay"]) {
         expect(sitemap).toContain("<loc>https://startodel.example" + prefix + path + "</loc>");

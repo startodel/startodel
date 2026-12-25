@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { trackReturnTo } from "../shared/return-to";
+import { signInReturnTo, trackReturnTo } from "../shared/return-to";
 
 const lessonId = "01234567-89ab-4def-8123-456789abcdef";
 
@@ -16,7 +16,7 @@ test("resumes a Public Track, a Public Lesson, or the Track start intent", () =>
     `/ru/t/sql-2/lessons/${lessonId.toUpperCase()}`,
     `/ru/t/${slug}/lessons/${lessonId}`,
   ])
-    expect(trackReturnTo(path), path).toBe(path);
+    expect(signInReturnTo(path), path).toBe(path);
 });
 
 test("rejects anything other than those internal paths", () => {
@@ -61,4 +61,24 @@ test("rejects anything other than those internal paths", () => {
     `/t/node-js/lessons/${lessonId}&next=//example.test`,
   ])
     expect(trackReturnTo(path), String(path)).toBeUndefined();
+});
+
+test("resumes each localized product entry, including an exact Board id", () => {
+  for (const prefix of ["", "/ru"]) {
+    for (const path of ["/app", "/dashboard", "/boards", "/boards/" + lessonId]) {
+      expect(signInReturnTo(prefix + path), prefix + path).toBe(prefix + path);
+    }
+    for (const path of [
+      "/settings",
+      "/boards/new",
+      "/boards/..",
+      "/boards/%2f",
+      "/boards?start=1",
+      "/boards/" + lessonId + "#a",
+      "/app/next",
+      "/app?redirect=x",
+    ]) {
+      expect(signInReturnTo(prefix + path), prefix + path).toBeUndefined();
+    }
+  }
 });
