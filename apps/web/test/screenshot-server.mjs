@@ -25,7 +25,7 @@ export async function signInFixture(request, origin, login, provider = "github")
     maxRedirects: 0,
   });
   assert.equal(callback.status(), 302);
-  assert.match(callback.headers().location, /^\/(?:ru\/)?dashboard$/);
+  assert.match(callback.headers().location, /^\/(?:ru\/)?app$/);
 }
 
 export async function freePort() {
