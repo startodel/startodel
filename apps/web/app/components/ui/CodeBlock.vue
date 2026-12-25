@@ -2,6 +2,7 @@
 import type { Definition } from "../../editor/intelligence";
 import type { TermProse } from "../../utils/markdown";
 import {
+  type CodeBlockExperiment,
   type CodeBlockMode,
   type CodeNote,
   hasCodeNotes,
@@ -23,6 +24,7 @@ const props = withDefaults(
     lead?: string;
     mode?: CodeBlockMode;
     prediction?: string;
+    experiment?: CodeBlockExperiment;
     termProse?: TermProse;
     notes?: CodeNote[];
     files?: { path: string; code: string; notes?: CodeNote[] }[];
@@ -59,6 +61,26 @@ function onEditorEscape(event: KeyboardEvent) {
 const canRun = computed(() => props.runnable && typeof props.runner === "function");
 const effectiveMode = computed(() => effectiveCodeMode(props));
 const editable = computed(() => canRun.value && effectiveMode.value === "edit-code");
+// Guests can read the experiment even when they cannot edit or run the copy.
+const experimentPanel = computed(() =>
+  props.runnable && effectiveMode.value === "edit-code" ? props.experiment : undefined,
+);
+const interpretationOpen = ref(false);
+const interpretationId = useId();
+const comparison = useTemplateRef("comparison");
+watch([() => props.experiment?.instructions, () => props.experiment?.interpretation], () => {
+  interpretationOpen.value = false;
+});
+async function toggleInterpretation() {
+  interpretationOpen.value = !interpretationOpen.value;
+  if (!interpretationOpen.value) return;
+  await nextTick();
+  const section = comparison.value;
+  const body = section?.closest<HTMLElement>(".s-modal__body");
+  if (!section || !body) return;
+  // Scroll only the body. A long explanation must leave the header and close button in place.
+  body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top;
+}
 const prompt = computed(() => effectiveMode.value === "predict-output" && props.prediction);
 const answer = ref("");
 const stdin = ref("");
@@ -155,6 +177,7 @@ watch(
     stdin.value = "";
     inputOpen.value = false;
     notesOpen.value = false;
+    interpretationOpen.value = false;
     revealed.value = false;
     resetAll();
     result.value = undefined;
@@ -237,7 +260,12 @@ async function run() {
         <strong v-if="files && title && title !== entry" class="s-program__title">{{
           title
         }}</strong>
-        <UiProse v-if="lead && !prompt" :markdown="lead" size="sm" />
+        <UiProse
+          v-if="experimentPanel && !annotated"
+          :markdown="experimentPanel.instructions"
+          size="sm"
+        />
+        <UiProse v-else-if="lead && !prompt" :markdown="lead" size="sm" />
         <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
           <template v-for="(file, i) in files" :key="i" #[String(i)]>
             <UiExerciseEditor
@@ -276,6 +304,12 @@ async function run() {
           :language="language"
           :title="title"
           :line-numbers="lineNumbers"
+        />
+        <!-- Keep the steps next to the copy even when the original has a long walkthrough. -->
+        <UiProse
+          v-if="experimentPanel && annotated"
+          :markdown="experimentPanel.instructions"
+          size="sm"
         />
         <UiExerciseEditor
           v-if="editable && (annotated ? editing : !files)"
@@ -427,6 +461,23 @@ async function run() {
                     : $t("run.start")
             }}</template></UiButton
           >
+        </div>
+        <div v-if="experimentPanel" ref="comparison" class="s-program__trace s-program__comparison">
+          <UiButton
+            variant="ghost"
+            size="sm"
+            :icon-right="interpretationOpen ? 'chevron-up' : 'chevron-down'"
+            :aria-controls="interpretationOpen ? interpretationId : undefined"
+            :aria-expanded="interpretationOpen"
+            @click="toggleInterpretation"
+            >{{ $t("run.interpretation") }}</UiButton
+          >
+          <UiProse
+            v-if="interpretationOpen"
+            :id="interpretationId"
+            :markdown="experimentPanel.interpretation"
+            size="sm"
+          />
         </div>
         <div v-if="prompt && !predicting && (lead || trace)" class="s-program__trace">
           <UiProse v-if="lead" :markdown="lead" size="sm" />
@@ -587,6 +638,9 @@ async function run() {
 }
 .s-program__trace .s-button {
   color: var(--s-stone);
+}
+.s-program__comparison {
+  grid-template-columns: minmax(0, 1fr);
 }
 .s-program__status:focus-visible {
   outline-offset: var(--s-1);
