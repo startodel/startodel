@@ -20,14 +20,8 @@ export const methods = ["none", "client_secret_post", "client_secret_basic"] as 
 export const grantTypes = ["authorization_code", "refresh_token"] as const;
 export function scope(value?: string, scoped = false, registered?: McpScope): McpScope {
   if (registered !== undefined && !isMcpScope(registered)) throw new OAuthError("invalid_scope");
-  const requested =
-    value === undefined
-      ? (registered ?? "mcp")
-      : !value.trim() || value.trim() === "mcp"
-        ? "mcp"
-        : parseMcpScope(value);
+  const requested = tokenScope(value) ?? registered ?? "mcp";
   if (
-    !requested ||
     (requested !== "mcp" && !scoped) ||
     (registered !== undefined && !registeredScopeAllows(registered, requested))
   )
@@ -35,12 +29,14 @@ export function scope(value?: string, scoped = false, registered?: McpScope): Mc
   return requested;
 }
 
-// An omitted token scope inherits the grant. An explicit one must match it exactly.
+// RFC 6749 §3.3 makes order insignificant on the wire. The database compares
+// the canonical set with the immutable grant before consuming any credential.
 export function tokenScope(value?: string) {
   if (value === undefined) return;
   if (!value.trim() || value.trim() === "mcp") return "mcp";
-  if (!isMcpScope(value)) throw new OAuthError("invalid_scope");
-  return value;
+  const canonical = parseMcpScope(value);
+  if (!canonical) throw new OAuthError("invalid_scope");
+  return canonical;
 }
 // The MCP endpoint is the only protected resource, so an omitted indicator means it (RFC 8707).
 export function resourceIndicator(issuer: string, value?: string) {

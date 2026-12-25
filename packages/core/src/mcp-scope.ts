@@ -29,7 +29,7 @@ export function isMcpScope(value: unknown): value is McpScope {
   return typeof value === "string" && mcpScopes.some((scope) => scope === value);
 }
 
-/** At registration and authorization only, accept a permutation of distinct scope tokens. */
+/** For incoming OAuth requests, accept a permutation of distinct scope tokens. */
 export function parseMcpScope(value: string): McpScope | undefined {
   if (value === "mcp") return value;
   const tokens = value.split(" ");

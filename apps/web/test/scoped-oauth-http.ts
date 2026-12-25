@@ -403,19 +403,34 @@ export function scopedOAuthHttpTests(
       await ready(false, false);
       const learner = await issue(await approve(id, await begin(id, "mcp:learner")));
       await ready(false, true);
-      const authorPending = await begin(id, "mcp:boards mcp:author");
+      const requested = "mcp:boards mcp:author";
+      const authorPending = await begin(id, requested);
       const page = await (
         await get(on, "/consent?request=" + authorPending.request, authorPending.browser)
       ).text();
       expect(page).toContain(en.oauth.sharedReads);
       const unionCode = await approve(id, authorPending);
       await invalid(await token({ ...unionCode, scope: "mcp:boards" }));
-      const union = await issue(unionCode);
+      await invalid(await token({ ...unionCode, scope: requested + " mcp:boards" }));
+      const union = await issue({ ...unionCode, scope: requested });
       expect(union.scope).toBe("mcp:author mcp:boards");
       await ready(true, true);
       const refreshUnion = { ...refresh, refresh_token: union.refresh_token! };
       await invalid(await token({ ...refreshUnion, scope: "mcp:author" }));
-      expect((await issue({ ...refreshUnion, scope: union.scope! }, off)).scope).toBe(union.scope);
+      await invalid(await token({ ...refreshUnion, scope: "mcp:learner " + requested }, off));
+      const sameSet = await issue({ ...refreshUnion, scope: requested }, off);
+      expect(sameSet.scope).toBe(union.scope);
+      expect((await verifyAccess(sessionSecret, publicOrigin, sameSet.access_token))?.scope).toBe(
+        union.scope,
+      );
+      expect(
+        (
+          await issue(
+            { ...refreshUnion, refresh_token: sameSet.refresh_token!, scope: union.scope! },
+            off,
+          )
+        ).scope,
+      ).toBe(union.scope);
       const tools = async (server: string, access: string) =>
         (await (await status(server, access)).json()).result.tools.map(
           (t: { name: string }) => t.name,

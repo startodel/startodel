@@ -71,7 +71,14 @@ test("DCR and authorize normalize distinct scope tokens, only token requests inh
   for (const value of ["", " ", " mcp "]) expect(tokenScope(value)).toBe("mcp");
   expect(tokenScope(undefined)).toBeUndefined();
   expect(tokenScope(assigned)).toBe(assigned);
-  expect(() => tokenScope(client.scope)).toThrow("invalid_scope");
+  expect(tokenScope(client.scope)).toBe(assigned);
+  for (const value of [
+    "mcp:learner mcp:learner",
+    "mcp mcp:author",
+    "mcp:unknown",
+    "mcp:boards  mcp:author",
+  ])
+    expect(() => tokenScope(value)).toThrow("invalid_scope");
 });
 
 test("a valid signature cannot rescue a missing, mixed or noncanonical scope claim", async () => {
