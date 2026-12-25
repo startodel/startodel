@@ -1,3 +1,4 @@
+import type { AuthorPhase } from "./author-phases";
 import type { GuideMode, ToolProfile } from "./capabilities";
 import { guide, instructions, sections } from "./guide";
 import type { UserData } from "./register";
@@ -52,9 +53,15 @@ export function guideFor(profile: ToolProfile) {
   const review = modes.includes("learn")
     ? " Learn mode can create missing level-1 ReviewItems due now."
     : "";
+  const author = modes.includes("author")
+    ? " For author work use mode author and choose a phase. Pass each needed guideSections id as name with its heading to read_guide. Omit phase for full status."
+    : "";
+  const boards = modes.includes("boards")
+    ? ' For Boards use read_guide with name "boards" directly.'
+    : "";
   return {
     sections: available,
-    instructions: `Call get_guide first. Available modes are ${modes.join(", ")}. The default is ${modes[0]}.${review} Use read_guide to list available guidance.`,
+    instructions: `Available get_guide modes are ${modes.join(", ")}. The default is ${modes[0]}.${review}${author}${boards} Use read_guide to list available guidance.`,
   };
 }
 
@@ -65,9 +72,11 @@ export async function getGuide(
   contractVersion: string,
   track: string | undefined,
   mode: GuideMode = profile.modes[0]!,
+  phase?: AuthorPhase,
 ) {
   // Guard before even resolving a Track. Learning state can seed ReviewItems.
   if (!profile.modes.includes(mode)) throw new RangeError("Unavailable guide mode");
+  if (phase && mode !== "author") throw new RangeError("A phase requires author mode.");
   if (mode === "boards" || mode === "platform") {
     if (track !== undefined) throw new RangeError("This mode does not accept a Track");
     const boards = mode === "boards";
@@ -80,8 +89,15 @@ export async function getGuide(
       guideSections: [chapter],
     };
   }
-  const result = await guide(data, contractVersion, track, mode, profile.modes.includes("author"));
-  if (!result || profile.full) return result;
+  const result = await guide(
+    data,
+    contractVersion,
+    track,
+    mode,
+    profile.modes.includes("author"),
+    phase && { phase, available },
+  );
+  if (!result || profile.full || phase) return result;
   return {
     ...result,
     nextSteps: result.nextSteps.map((step) => ({

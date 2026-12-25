@@ -56,7 +56,12 @@ export function learningMcpTests(
   describe("learning through Streamable HTTP", () => {
     const clients: Client[] = [];
     const owners: string[] = [];
-    async function connect(login = fixtureIdentity("learner"), origin = environment().origin) {
+    type Protocol = "2025-11-25" | "2026-07-28";
+    async function connect(
+      login = fixtureIdentity("learner"),
+      origin = environment().origin,
+      revision?: Protocol,
+    ) {
       const { db } = environment();
       const user = await signInWithGitHub(db, {
         githubId: BigInt(-randomInt(1, 2 ** 47)),
@@ -65,12 +70,22 @@ export function learningMcpTests(
         name: null,
       });
       owners.push(user.id);
-      return connectAs(user, origin);
+      return connectAs(user, origin, revision);
     }
-    async function connectAs(user: Awaited<ReturnType<typeof signInWithGitHub>>, origin: string) {
+    async function connectAs(
+      user: Awaited<ReturnType<typeof signInWithGitHub>>,
+      origin: string,
+      revision?: Protocol,
+    ) {
       const data = forUser(environment().db, user.id);
       const { token } = await data.mcpTokens.create("learning test");
-      const client = new Client({ name: "learner", version: "1" });
+      const client = new Client(
+        { name: "learner", version: "1" },
+        revision && {
+          supportedProtocolVersions: [revision],
+          versionNegotiation: { mode: revision === "2025-11-25" ? "legacy" : { pin: revision } },
+        },
+      );
       clients.push(client);
       await client.connect(
         new StreamableHTTPClientTransport(new URL("/mcp", origin), {
@@ -7730,8 +7745,7 @@ export function learningMcpTests(
       await call("mark_lesson_read", { lessonId: lesson.id });
       await db.$client.query("delete from review_items where user_id=$1", [user.id]);
       const reviews = async () =>
-        (await db.$client.query("select topic_id from review_items where user_id=$1", [user.id]))
-          .rows;
+        (await db.$client.query("select * from review_items where user_id=$1", [user.id])).rows;
       const { boards, ...account } = forUser(db, user.id);
       const [token] = await account.mcpTokens.list();
       const credential = { kind: "token", id: token!.id } as const;
@@ -7763,9 +7777,113 @@ export function learningMcpTests(
           await scoped.close();
         }
       }
+      const readBoardGuide = async () => {
+        await call("read_guide", { name: "boards" });
+        await call("list_boards");
+      };
+      await readBoardGuide();
+      await call("get_guide", { mode: "author", phase: "edit", track: track.id });
+      expect(await reviews()).toHaveLength(0);
       await call("get_guide", { track: track.id });
-      expect(await reviews()).toHaveLength(1);
+      const due = await reviews();
+      expect(due).toHaveLength(1);
+      await call("get_guide", { mode: "author", phase: "draft", track: track.id });
+      await readBoardGuide();
+      const board = await call("create_board", {
+        title: "Callback order",
+        requestId: randomUUID(),
+      });
+      await call("get_board", { boardId: board.boardId });
+      expect(await reviews()).toEqual(due);
     });
+
+    test.each(["2025-11-25", "2026-07-28"] as const)(
+      "one %s connection can plan, draft, edit, review and publish a disposable Track",
+      async (revision) => {
+        const { client, call, user } = await connect(undefined, undefined, revision);
+        expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+        const catalog = await client.listTools();
+        expect(catalog.tools).toHaveLength(97);
+        const guide = async (phase: string, track?: string) => {
+          const result = await call("get_guide", { mode: "author", phase, track });
+          expect(result).toMatchObject({
+            phase,
+            contractVersion: client.getServerVersion()!.version.split("+")[1],
+            nextSteps: [{ id: phase }],
+          });
+          return result;
+        };
+        expect((await guide("plan")).nextSteps[0].tools).toContain("create_track");
+        const audience = "Readers who can follow a callback.";
+        const track = await call("create_track", {
+          title: "Node.js timers",
+          slug: "timers",
+          audience,
+        });
+        const trackId = track.id;
+        await call("upsert_topics", { topics: [{ slug: "wait", title: "Waiting for time" }] });
+        await call("attach_topics_to_track", { trackId, slugs: ["wait"] });
+        expect((await guide("draft", track.slug)).nextSteps[0].tools).toContain("create_lesson");
+        expect(
+          await call("check_teaching_plan", {
+            trackId,
+            priors: [{ key: "callback", audienceQuote: audience }],
+            steps: [{ key: "eligible", needs: ["callback"] }],
+          }),
+        ).toMatchObject({ basis: "plan", findings: [] });
+        const lesson = await call("create_lesson", {
+          topic: "wait",
+          title: "When a timer fires",
+          blocks: [
+            { id: "explain", type: "theory", markdown: "A deadline makes a callback eligible." },
+          ],
+        });
+        const edit = await guide("edit", trackId);
+        expect(edit.guideSections[0]).toEqual({
+          id: "lessons-and-blocks",
+          uri: "startodel://guide/lessons-and-blocks",
+          heading: "Edit one Block",
+        });
+        const { id: name, heading } = edit.guideSections[0];
+        const excerpt = await call("read_guide", { name, heading });
+        expect(excerpt.body).toContain("update_lesson_block");
+        expect(excerpt.body).not.toContain("## Edit several Blocks");
+        const full = await call("read_guide", { name });
+        expect(full.body).toContain(excerpt.body);
+        expect(full.body).toContain("## Edit several Blocks");
+        const { revision: expectedRevision } = await call("get_lesson", { id: lesson.id });
+        const patch = {
+          lessonId: lesson.id,
+          blockId: "explain",
+          expectedRevision,
+          block: {
+            type: "theory",
+            markdown:
+              "A deadline makes a callback eligible. If the current work continues past that deadline, the callback must still wait for it to return.",
+          },
+        };
+        await call("update_lesson_block", { ...patch, dryRun: true });
+        await call("update_lesson_block", patch);
+        expect((await call("get_lesson", { id: lesson.id })).blocks[0].markdown).toBe(
+          patch.block.markdown,
+        );
+        expect((await guide("check", trackId)).nextSteps[0].tools).toContain("check_track");
+        expect((await call("check_track", { trackId })).ok).toBe(true);
+        expect((await guide("review", trackId)).nextSteps[0].tools).toContain("get_track_audit");
+        expect((await call("get_track_audit", { trackId })).inviteReady).toBe(false);
+        expect((await guide("publish", trackId)).nextSteps[0].tools).toContain(
+          "set_track_visibility",
+        );
+        const publish = { trackId, visibility: "public" };
+        await call("set_track_visibility", publish, true);
+        await environment().db.transaction((tx) => recordTermsAcceptance(tx, user.id, "publish"));
+        expect(await call("set_track_visibility", publish)).toMatchObject({ visibility: "public" });
+        expect(
+          (await call("get_guide", { mode: "author", track: trackId })).authoring.emptyTopics,
+        ).toBe(0);
+        expect(await client.listTools()).toEqual(catalog);
+      },
+    );
 
     test("get_guide returns the same contractVersion across MCP server builds", async () => {
       const { client, call } = await connect();
@@ -9472,8 +9590,11 @@ export function learningMcpTests(
       const source = await createFlagSource(db, author.user.id);
       const input = { track: source.track.id, mode: "author" };
       expect(await learner.call("get_guide", input, true)).toEqual({ error: "Not found" });
+      const requested = { ...input, phase: "publish" };
+      expect(await learner.call("get_guide", requested, true)).toEqual({ error: "Not found" });
       await startFlagTrack(forUser(db, learner.user.id), forUser(db, author.user.id), source);
       const guide = await learner.call("get_guide", input);
+      expect(await learner.call("get_guide", requested)).toEqual(guide);
       expect(guide).not.toHaveProperty("authoring");
       expect(guide.nextSteps).toMatchObject([
         {

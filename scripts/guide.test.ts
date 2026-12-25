@@ -33,6 +33,9 @@ test("the first 512 characters of MCP instructions carry the complete authoring 
   expect(prefix).toMatch(
     /get_guide.*create_track.*upsert_topics.*add_edges.*attach_topics_to_track.*create_lesson.*every Topic.*check_track/i,
   );
+  expect(prefix).toMatch(/Boards.*read_guide.*name: "boards"/);
+  expect(prefix).toMatch(/get_guide.*mode: "author".*phase: "edit"/);
+  expect(instructions).toContain("due ReviewItems");
   expect(prefix).toContain("one observable outcome per Lesson");
   expect(prefix).toMatch(/teaching-plan.*check_teaching_plan.*create_lesson/);
   expect(prefix).toContain("teaching-review");

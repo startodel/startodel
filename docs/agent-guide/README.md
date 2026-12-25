@@ -10,7 +10,11 @@ In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://sta
 
 For a CLI or automation, create a personal MCP Token under **Advanced** at `/settings/connect`. Copy it before dismissing the notice. To revoke it, open **Settings → Connections** and select **Revoke**.
 
-Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
+Use the same Connection throughout. For study, call `get_guide` first and after each learning step. Its default learn mode can create due ReviewItems. For Boards, start directly with `read_guide` and `name: "boards"`.
+
+For an authoring task call `get_guide` with `mode: "author"`. For example, to revise a Lesson in an existing Track, send `{"mode":"author","track":"timers","phase":"edit"}`. Read the selected Lesson with `get_lesson`. For help changing just one Block, call `read_guide` with `{"name":"lessons-and-blocks","heading":"Edit one Block"}`. Each phase gives one decision and reading options under `guideSections`. Use the relevant id as `name` with its exact `heading` when present. Omit the heading for the whole resource.
+
+Choose `plan` for a new or existing roadmap, `repository` only for work tied to a specific revision, `draft` for a new Lesson, `edit` for an existing one, `check` for technical validation, `review` for a teaching audit and `publish` for visibility requirements. Pass `track` by slug or UUID for an existing Track. Omit `phase` for the full author status including `authoring.emptyTopics`, open Flags and audit findings. Existing calls still work. When `contractVersion` changes, list Tools again to discover optional inputs. Choosing a phase leaves permissions and the Tool list unchanged.
 
 Use the existing Connection or MCP Token to [create or edit a private Board](13-boards.md). Call `create_board` only on request. For a title, use `list_boards` and clarify ambiguous matches. Use `get_board`, `apply_board_ops` and, when requested, `rename_board` with the same confirmed Board ID. Use `compact_board` only on an explicit request to rearrange that Board. Call `read_guide` with `name: "boards"` for a connected explanation, a worked example, placement, evidence and retries. The same workflow is installed as `startodel-explain-on-board`.
 

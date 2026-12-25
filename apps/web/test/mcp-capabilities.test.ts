@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import { authorDecision, AuthorPhase } from "../server/mcp/author-phases";
 import { toolGroups, toolProfile, type Capability } from "../server/mcp/capabilities";
 import { guideFor } from "../server/mcp/capability-guide";
 import { deriveContractVersion } from "../server/mcp/guide";
@@ -21,8 +22,8 @@ function owner(login = "alice") {
       emptyTopics: 1,
       next: [{ slug: "empty" }],
     })),
-    getGuideSubject: async () => null,
-    getGuideAudits: async () => ({}),
+    getGuideSubject: vi.fn(async () => null),
+    getGuideAudits: vi.fn(async () => ({})),
     listFlags: () => ({ limit: async () => [] }),
     getNextStepState: vi.fn(async () => ({
       state: { topics: 1 },
@@ -214,4 +215,111 @@ test("a change to the actual Board Tool description has a distinct contract", as
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test("author phases give one bounded decision and only reachable reading on the current connection", async () => {
+  for (const capabilities of [undefined, ["author"], ["learner", "author"]] as const) {
+    const data = owner();
+    const { call, list, client, version } = await connect(capabilities, data);
+    const tools = await list();
+    const names = tools.map((t) => t.name);
+    const resources = (await client.listResources()).resources.map((r) => r.uri);
+    const phases = AuthorPhase.options;
+    const forbidden = Object.keys(toolGroups).filter((name) => !names.includes(name));
+    expect(tools.find((t) => t.name === "get_guide")!.inputSchema.properties).toMatchObject({
+      phase: { enum: phases },
+    });
+    for (const phase of phases) {
+      const response = await call("get_guide", { mode: "author", track: "timers", phase });
+      expect(response.isError).toBeFalsy();
+      const guidance = response.structuredContent as {
+        nextSteps: { tools: string[] }[];
+        guideSections: { id: string; uri: string; heading?: string }[];
+      };
+      expect(guidance).toMatchObject({
+        contractVersion: version!.split("+")[1],
+        phase,
+        nextSteps: [{ id: phase, trackId: "track" }],
+      });
+      const text = JSON.stringify(guidance);
+      expect(text.length).toBeLessThan(1600);
+      expect(text).not.toContain('"body"');
+      expect(text).not.toMatch(new RegExp("\\b(" + forbidden.join("|") + ")\\b"));
+      if (!capabilities) {
+        const expected = authorDecision(phase, "track").reading;
+        expect(
+          guidance.guideSections.map(({ id, heading }) => (heading ? [id, heading] : [id])),
+        ).toEqual(expected);
+      }
+      if (phase !== "repository") expect(text).not.toContain("build-track-from-repo");
+      if (phase === "edit") expect(text).not.toMatch(/audit|probe|scorecard|rebuild/);
+      for (const name of guidance.nextSteps[0]!.tools) expect(names).toContain(name);
+      expect(guidance.guideSections.length).toBeGreaterThan(0);
+      for (const { id, uri, heading } of guidance.guideSections) {
+        expect(resources).toContain(uri);
+        const excerpt = (await call("read_guide", { name: id, heading })).structuredContent as {
+          body: string;
+        };
+        expect(excerpt).toMatchObject({ uri, body: expect.any(String) });
+        if (heading) {
+          expect(excerpt).toMatchObject({ heading });
+          expect(excerpt.body.match(/^## .+$/gm)).toEqual(["## " + heading]);
+          if (heading === "Translations") {
+            for (const field of [
+              "update_lesson",
+              "translation.expectedHash",
+              "pair.changedQuestions",
+              "affectedAnswers",
+            ])
+              expect(excerpt.body).toContain(field);
+          }
+        }
+      }
+    }
+    expect(data.getNextStepState).not.toHaveBeenCalled();
+    expect(data.getTrackAuthoring).not.toHaveBeenCalled();
+    expect(data.getGuideAudits).not.toHaveBeenCalled();
+    expect(data.getGuideSubject).not.toHaveBeenCalled();
+    expect(await list()).toEqual(tools);
+  }
+});
+
+test("phase errors precede any reads and heading lookup cannot expand a scoped introduction", async () => {
+  for (const capability of ["learner", "platform", "boards"] as const) {
+    const data = owner();
+    const { call, list } = await connect([capability], data, platform);
+    expect(
+      (await list()).find((t) => t.name === "get_guide")!.inputSchema.properties,
+    ).not.toHaveProperty("phase");
+    expect((await call("get_guide", { phase: "edit" })).isError).toBe(true);
+    expect(data.getNextStepState).not.toHaveBeenCalled();
+    expect(
+      (await call("read_guide", { name: "lessons-and-blocks", heading: "Edit one Block" })).isError,
+    ).toBe(true);
+  }
+  const data = owner();
+  const { call } = await connect(undefined, data);
+  for (const args of [
+    { phase: "edit" },
+    { mode: "learn", phase: "edit" },
+    { mode: "author", phase: "other" },
+  ])
+    expect((await call("get_guide", { track: "timers", ...args })).isError).toBe(true);
+  expect(data.getTrack).not.toHaveBeenCalled();
+  expect(data.getNextStepState).not.toHaveBeenCalled();
+  for (const args of [
+    { heading: "Edit one Block" },
+    { name: "lessons-and-blocks", heading: "Edit.*" },
+    { name: "lessons-and-blocks", heading: "" },
+  ])
+    expect((await call("read_guide", args)).isError).toBe(true);
+  const author = await connect(["author"]);
+  expect(
+    (await author.call("read_guide", { name: "lessons-and-blocks", heading: "Edit one Block" }))
+      .isError,
+  ).toBe(true);
+  expect((await author.call("get_guide", { phase: "edit" })).structuredContent).toMatchObject({
+    nextSteps: [{ tools: ["list_tracks"] }],
+    guideSections: [],
+  });
 });

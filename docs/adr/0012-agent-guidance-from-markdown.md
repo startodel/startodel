@@ -53,3 +53,9 @@ For an owned Track, suggest the first empty Topic, an open Flag and a subject ne
 ## Amendment (accepted 2026-12-18)
 
 `initialize` reports `serverInfo.version` as `1.0.0+${contractVersion}`. An MCP client can detect a catalog change from that field without calling `get_guide`. Platform Owners and other learners each receive the version of the catalog they can see. Every request sets the version, including the first request before the per-catalog cache exists.
+
+## Amendment — optional author phases
+
+A Track can need one Lesson edit even when the whole Track has pending audits. Let the agent state its task with an optional `phase` in author mode. Resolve the Track through the same Owner reader and keep Enrollment guidance read-only. For a phase, return one decision and references into the visible Markdown. Skip the Track-wide status and learning reads. Without a phase keep the complete status. A phase never changes the Connection, permissions or Tool list.
+
+An optional exact second-level `heading` on `read_guide` selects an excerpt of the named chapter or reference visible to the caller. The chapter URI still identifies the whole resource. Omitting the heading preserves whole-document reads. For Boards, open `boards` directly with `read_guide` to avoid the ReviewItem side effects of default learn mode. The changed schemas and guide update the normal catalog version. Existing clients can continue their calls and discover the optional inputs with `tools/list`.
