@@ -88,6 +88,11 @@ defineEmits<{ logout: [] }>();
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+@container s-focus (width < 32rem) {
+  .s-focus__bar:has(.s-focus__who) .s-focus__home {
+    width: 2.75rem;
+  }
+}
 @container s-focus (width < 26rem) {
   .s-focus__who bdi {
     display: none;

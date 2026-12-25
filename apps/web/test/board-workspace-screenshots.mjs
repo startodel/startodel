@@ -1807,6 +1807,48 @@ export async function checkBoardWorkspace({
     await page.keyboard.press("Escape");
     assert.equal(await settled(), before);
   }
+  // A realistic title fits on desktop. The rest of its row is still canvas.
+  const rustName = "Rust и владение данными: перемещение, ссылки и время жизни значений";
+  const rust = await post("", { name: rustName, requestId: randomUUID() });
+  await post("/" + rust.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: 0,
+    ops: [card("ownership", "question", 0, 0, "Кто владеет значением?", "Владение в Rust")],
+  });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await visit("/ru/boards/" + rust.id);
+  await scene.locator(".s-board-node").waitFor();
+  await settled();
+  for (const [width, height] of [
+    [1280, 720],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await checkBoardHeader(page, "/ru");
+    assert(await rename.evaluate((el) => el.clientWidth > 480 && el.scrollWidth <= el.clientWidth));
+    await screen("rust-" + width);
+  }
+  const nameBox = await rename.boundingBox();
+  const toolsBox = await frame.locator(".s-work__tools").boundingBox();
+  const gapX = (nameBox.x + nameBox.width + toolsBox.x) / 2;
+  const gapY = nameBox.y + nameBox.height / 2;
+  assert(
+    await scene
+      .locator(".vue-flow__pane")
+      .evaluate((el, [x, y]) => document.elementFromPoint(x, y) === el, [gapX, gapY]),
+  );
+  await page.mouse.click(gapX, gapY);
+  assert.equal(await input.count(), 0);
+  const beforePan = await settled();
+  await page.mouse.down();
+  await page.mouse.move(gapX, gapY + 64, { steps: 6 });
+  await page.mouse.up();
+  assert.notEqual(await settled(), beforePan);
+  await rename.press("Enter");
+  assert.equal(await input.inputValue(), rustName);
+  await input.press("Escape");
+  await frame.locator("h1 button:focus").waitFor();
+
   // A full-length title over a live graph, with one continuous paragraph
   // in the inspector. Pan beneath the real header, leaving saved nodes intact.
   const longName =
@@ -1834,6 +1876,7 @@ export async function checkBoardWorkspace({
   await screen("long-320");
   for (const [width, height] of [
     [1280, 720],
+    [1440, 900],
     [1920, 1080],
     [390, 844],
   ]) {

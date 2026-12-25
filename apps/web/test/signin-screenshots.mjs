@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { checkCascade } from "./cascade.mjs";
+import { checkPhoneHeader } from "./product-navigation-screenshots.mjs";
 
 export async function checkSignIn({
   page,
@@ -29,6 +30,22 @@ export async function checkSignIn({
       const prefix = locale === "ru" ? "/ru" : "";
       const settings = prefix + "/settings";
       await signIn("email-link");
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await visit(prefix + "/privacy");
+      const hub = page.locator(".s-site__actions a");
+      await hub.waitFor();
+      assert.equal(await hub.getAttribute("href"), prefix + "/app");
+      await checkPhoneHeader(page, true);
+      assert(
+        await hub
+          .locator(".s-button__text")
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1,
+          ),
+      );
+      await page.setViewportSize(viewport);
       await visit(settings);
       await page.locator("#sign-in-settings").waitFor();
       if (cascade) await checkCascade(page, settings);
@@ -52,8 +69,9 @@ export async function checkSignIn({
       await visit(prefix + "/signin");
       if (cascade) await checkCascade(page);
       const email = page.locator("input[type=email]");
-      for (const width of [390, 1440]) {
+      for (const width of [320, 390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
+        if (width === 320) await checkPhoneHeader(page, false);
         await shot("signin-email-" + locale + "-" + width);
       }
       await email.fill(address);

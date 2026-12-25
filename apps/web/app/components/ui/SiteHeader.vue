@@ -20,7 +20,7 @@ defineEmits<{ signIn: [] }>();
 <template>
   <header class="s-site">
     <div class="s-site__inner">
-      <UiBrandLink :to="home" class="s-site__home" />
+      <UiBrandLink :to="home" class="s-site__home" :class="{ 's-site__home--signed': user }" />
       <slot />
       <div class="s-site__actions">
         <UiLanguageSwitcher class="s-site__lang" />
@@ -77,7 +77,13 @@ defineEmits<{ signIn: [] }>();
     gap: var(--s-1);
   }
 }
-@container s-site (max-width: 22rem) {
+/* The signed-in action has the longer product hub label in both languages. */
+@container s-site (width < 29rem) {
+  .s-site .s-site__home--signed {
+    width: 2.75rem;
+  }
+}
+@container s-site (max-width: 24rem) {
   .s-site .s-site__home {
     width: 2.75rem;
   }

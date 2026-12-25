@@ -6,7 +6,7 @@ defineProps<{
   to: LinkTarget;
   label?: string;
   compact?: boolean;
-  /** A public viewer also needs room for language, theme and fullscreen. */
+  /** Reserve space for the Board controls on narrow phones. */
   compactOnPhone?: boolean;
 }>();
 </script>
@@ -23,7 +23,7 @@ defineProps<{
       <img class="s-brand-link__dark" src="/brand/logo-dark.svg" alt="" width="189" height="32" />
     </span>
     <span class="s-brand-link__mark" aria-hidden="true">
-      <UiLogo variant="tile" :size="24" />
+      <UiLogo variant="tile" :size="30" />
     </span>
   </NuxtLinkLocale>
 </template>
@@ -31,7 +31,7 @@ defineProps<{
 .s-brand-link {
   /* Hosts may reserve just a tap target. Keep the matching artwork here. */
   container: s-brand / inline-size;
-  width: 141.75px;
+  width: calc(30px * 189 / 32);
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -45,7 +45,6 @@ defineProps<{
   display: inline-flex;
   align-items: center;
   width: 100%;
-  height: 24px;
 }
 .s-brand-link__full img {
   flex: none;
@@ -64,7 +63,7 @@ defineProps<{
 .s-brand-link--compact {
   width: 2.75rem;
 }
-@media (width <= 22rem) {
+@media (width <= 24rem) {
   .s-brand-link--responsive {
     width: 2.75rem;
   }
