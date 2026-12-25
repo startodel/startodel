@@ -14,9 +14,25 @@ Write like a colleague helping one person reason through a real task. Keep the t
 
 - Use natural phrasing in the language of the Track or Translation. Keep one form of address throughout, including hints and feedback. In a Russian Track, use informal singular address by default. Preserve an author’s established choice when editing.
 - Start with a concrete situation. Cut welcomes, sales claims, praise, scolding and remarks about difficulty such as “obviously” or “just”. Give the missing step instead. Keep drafting notes, audit results and instructions to the agent out of learner text.
-- Use short, connected sentences. State the condition, what happens and why it matters. Replace ambiguous “this” or “it” with the actor when two operations are in play. Use a list for steps or independent checks. Keep a causal explanation together in prose.
+- Write connected explanatory paragraphs with natural sentence rhythm. State the condition, what happens and why it matters. Show how one fact follows from another rather than placing fact after fact. Replace ambiguous “this” or “it” with the actor when two operations are in play. Use a list for steps or independent checks. Keep a causal explanation together in prose.
 - Pick one name per concept. Define it where the reader first needs it, then use it in the diagram, practice and ending. Add useful spellings and inflections as Term aliases. A chunk can contain half a row or several rows. Substituting “row” for “chunk” to vary the wording would change the meaning.
 - Prefer familiar words in the learner’s language to borrowed jargon and literal translations. For code, preserve exact API names, capitalization, filenames, units and literal output. Use inline code for identifiers and values where the field supports Markdown.
+
+### From a list of facts to an explanation
+
+A reader who knows JavaScript functions but not Node.js internals wants to understand why an order-status request can be served before a report is ready. Both passages below use the same hypothetical timing and mechanism.
+
+**Fact-list draft**
+
+> The handler calls `readFile`. The handler returns at 1 ms. The report is ready at 40 ms. A status request becomes ready at 8 ms. Its status is in memory. Node can run its handler before 40 ms. A synchronous calculation occupies the main JavaScript thread until 30 ms, in which case the status handler cannot start before 30 ms. Readiness is not a guarantee of immediate execution.
+
+**Connected explanation**
+
+> Imagine that a report handler starts reading a file with `readFile` and returns at 1 ms. The report will not be ready until 40 ms. In the meantime, at 8 ms, a customer asks whether their order has shipped. We already have that status in memory, so the status handler does not need the file. And since the report handler has returned, Node can run the status handler before the file is ready. It need not run at exactly 8 ms.
+>
+> Now change one detail. After starting the read, the report handler spends until 30 ms doing a synchronous calculation instead of returning. The customer's request still becomes ready at 8 ms, but its handler cannot interrupt the running JavaScript. It cannot start before 30 ms, even though its answer is already available in memory. The file is not what makes the status request wait. The occupied main thread is. This is what we mean by blocking the main JavaScript thread.
+
+The second passage keeps the condition, timestamps and limits of the inference intact. It gives the reader a reason to compare the two cases before naming blocking. Neither version proves an exact response time. Keep incidental API details out of the way until they help solve this question. Do not achieve conversational tone by omitting a condition, softening an API guarantee or substituting a catchy metaphor for the mechanism.
 
 ## Write the outline: a Node.js example
 

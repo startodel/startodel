@@ -844,7 +844,13 @@ test("Lesson prose defines terms and adapts citations and tone to learner experi
   expect(lesson).toMatch(/background reading.*Track Sources/i);
   expect(lesson).toMatch(/unlinked parenthetical/i);
   expect(lesson).toMatch(/confident learners.*colleague at a whiteboard/i);
-  expect(lesson).toMatch(/short, direct sentences/i);
+  expect(lesson).toMatch(/connected explanatory paragraphs with natural sentence rhythm/i);
+  expect(lesson).not.toMatch(/use short, direct sentences/i);
+  const editorial = workflow("references/editorial-standard");
+  expect(editorial).not.toMatch(/use short, connected sentences/i);
+  expect(editorial).toContain("**Fact-list draft**");
+  expect(editorial).toContain("**Connected explanation**");
+  expect(workflow("references/teaching-review")).toMatch(/paragraph joins[\s\S]*passage aloud/);
   expect(lesson).toMatch(/filler.*stock introductions.*em dashes/i);
   expect(workflow("rules")).toMatch(/every Lesson.*jargon.*first use/i);
 });
