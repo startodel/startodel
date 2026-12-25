@@ -109,6 +109,7 @@ export const toolGroups = {
   record_board_review: "boards",
   compact_board: "boards",
 
+  get_mcp_diagnostics: "platform",
   get_platform_overview: "platform",
   get_signup_funnel: "platform",
   get_traffic: "platform",
@@ -120,7 +121,11 @@ export const toolGroups = {
 } as const satisfies Record<string, Group>;
 export type ToolName = keyof typeof toolGroups;
 
-export function toolProfile(requested: readonly Capability[] | undefined, platformOwner: boolean) {
+export function toolProfile(
+  requested: readonly Capability[] | undefined,
+  platformOwner: boolean,
+  diagnostics = false,
+) {
   if (requested?.some((name) => !capabilities.includes(name)))
     throw new RangeError("Unknown MCP capability");
   const enabled = capabilities.filter(
@@ -129,6 +134,7 @@ export function toolProfile(requested: readonly Capability[] | undefined, platfo
       (requested === undefined || requested.includes(name)),
   );
   if (!enabled.length) throw new RangeError("No available MCP capability");
+  const report = diagnostics && enabled.includes("platform");
   const learner = enabled.includes("learner");
   const author = enabled.includes("author");
   const groups = new Set<Group>([...enabled, "common"]);
@@ -138,11 +144,12 @@ export function toolProfile(requested: readonly Capability[] | undefined, platfo
     ? ["learn", "author"]
     : enabled.map((name) => (name === "learner" ? "learn" : name));
   return {
-    key: enabled.join(","),
+    key: enabled.join(",") + (report ? ":diagnostics" : ""),
     full,
     modes,
     allows: (name: string | undefined): name is ToolName =>
       name !== undefined &&
+      (name !== "get_mcp_diagnostics" || report) &&
       Object.hasOwn(toolGroups, name) &&
       groups.has(toolGroups[name as ToolName]),
   };

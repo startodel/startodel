@@ -45,6 +45,7 @@ import {
   exerciseAttempts,
   grillSessions,
   lessons as sourceLessons,
+  mcpOutcomes,
   profiles,
   tracks,
   trackTopics,
@@ -185,6 +186,9 @@ export function forUser(
     ...mastery,
     recordMcpActivity: (credential: McpCredential, client?: AgentClient) =>
       recordMcpActivity(db, userId, credential, client),
+    deleteMcpDiagnostics: async () => {
+      await db.delete(mcpOutcomes).where(eq(mcpOutcomes.userId, userId));
+    },
     mcpTokens: tokensForUser(db, userId),
     connections: connectionsForUser(db, userId),
     async getPublicHandle() {

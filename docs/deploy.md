@@ -61,6 +61,16 @@ Both traffic reports accept `since` or `days` (default 30). `collectedSince` is 
 
 Traffic groups visits by UTM source, then foreign referrer host, then direct. The public origin’s host and its www/apex counterpart count as direct. Acquisition assigns each visitor-day to its earliest landing. A Signup Source requires the same browser identity, network and host on the signup day. Unmatched signups appear under `unattributed`. [ADR 0047](adr/0047-first-party-traffic.md)
 
+#### Optional MCP diagnostics
+
+Migration `0073_mcp_outcomes` adds an empty table and works with the previous application version. Leave `NUXT_MCP_DIAGNOSTICS=off` (the default) until the operator has reviewed the release, privacy notices, legal basis, backup policy and database connection budget. Off starts no recorder or cleanup worker. No historical data is imported.
+
+To collect locally, set `NUXT_MCP_DIAGNOSTICS=enabled` on every replica. Allow up to two extra database connections per process. Only the existing Platform Owner allowlist gets the read-only `get_mcp_diagnostics` Tool. Pass `daysAgo` from 0 (today, the default) through 29. It returns `items` grouped by registered Tool and outcome, with `calls` and total `durationMs`. All accounts including Platform Owners contribute. The report has no account filter. Small groups may represent one person.
+
+Counts cover authenticated learning Tools including Boards on both MCP transports. Input and output validation failures, missing objects and handler errors are counted separately. Authentication, unknown Tools, administrative Tools, discovery and transport failures are outside coverage. Durations cover validation and execution, capped at five minutes each. Samples can be dropped on errors or overload. An empty day can mean no collection. See [ADR 0085](adr/0085-mcp-diagnostics.md).
+
+An authenticated Session can remove its account’s existing totals with `DELETE /api/mcp-diagnostics`, even when collection is off. Stop calls first if you need the table to stay clear for that account. To stop collection and reporting across the deployment, set `NUXT_MCP_DIAGNOSTICS=drain`. This keeps cleanup running without new samples. Keep it running until the table is empty. Both enabled and drain prune expired rows on startup and every five minutes in batches of 500. For rollback to an older release, keep equivalent cleanup running for any retained data. Monitor for expired rows after database downtime.
+
 ## Run with Docker
 
 Save the runtime values in a private `startodel.env` file outside the build context. From the repository root, run the following commands with its path. This example publishes the app on loopback for a reverse proxy on the host. If PostgreSQL runs on a private Docker network, also pass `--network <network>` to both the application and manual migration commands.

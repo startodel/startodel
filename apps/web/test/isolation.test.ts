@@ -68,6 +68,29 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     });
   }
 
+  test("MCP diagnostics deletion requires a Session and clears only its Owner, even with collection off", async () => {
+    const cookies = [await signIn("alice"), await signIn("bob")];
+    const ids = await Promise.all(
+      cookies.map(
+        async (cookie) => (await (await request("/api/me", cookie)).json()).user.id as string,
+      ),
+    );
+    await db.$client.query(
+      `insert into mcp_outcomes (user_id,day,tool,outcome,calls,duration_ms)
+      select id,current_date,'get_profile','success',1,1 from users where id=any($1)`,
+      [ids],
+    );
+    const path = "/api/mcp-diagnostics";
+    expect((await request(path, "", "DELETE")).status).toBe(401);
+    expect((await request(path + "?userId=" + ids[1], cookies[0], "DELETE")).status).toBe(400);
+    expect((await request(path, cookies[0], "DELETE", { userId: ids[1] })).status).toBe(204);
+    expect(
+      (await db.$client.query("select user_id from mcp_outcomes where user_id=any($1)", [ids]))
+        .rows,
+    ).toEqual([{ user_id: ids[1] }]);
+    expect((await request(path, cookies[1], "DELETE")).status).toBe(204);
+  });
+
   const mail = new Map<string, CapturedMail>();
   emailHttpTests(
     () => ({ db, origin, publicOrigin, mail, githubEmail: github.email, sessionSecret }),

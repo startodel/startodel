@@ -1,3 +1,5 @@
+import type { RecordMcpOutcome } from "@startodel/db";
+import { observeTool, type ObserveValidation } from "./observe";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { mcpData } from "../lib/database";
 import { RunnerError } from "../lib/runner";
@@ -10,7 +12,7 @@ import {
   TrackSlug,
 } from "@startodel/core";
 import { z } from "zod";
-import { toolDescription, type ToolName, type ToolProfile } from "./capabilities";
+import { toolDescription, toolGroups, type ToolName, type ToolProfile } from "./capabilities";
 import { advertisedJsonSchema } from "./json-schema";
 
 export type UserData = NonNullable<Awaited<ReturnType<typeof mcpData>>>["data"];
@@ -154,7 +156,7 @@ type ListedSchema = {
 
 // tools/list converts the schema the SDK stores. Wrap it so that conversion
 // matches the catalog hash and omits keywords ChatGPT Apps rejects.
-function advertise<T extends z.ZodType>(schema: T): T & ListedSchema {
+function advertise<T extends z.ZodType>(schema: T, observe?: ObserveValidation): T & ListedSchema {
   const original = schema["~standard"] as unknown as ListedSchema["~standard"] &
     Record<string, unknown>;
   const cache = new Map<"input" | "output", object>();
@@ -169,6 +171,7 @@ function advertise<T extends z.ZodType>(schema: T): T & ListedSchema {
   };
   const standard = {
     ...original,
+    ...(observe && { validate: observe(schema["~standard"].validate) }),
     jsonSchema: {
       input: () => convert("input"),
       output: () => convert("output"),
@@ -182,7 +185,12 @@ function advertise<T extends z.ZodType>(schema: T): T & ListedSchema {
   }) as T & ListedSchema;
 }
 
-export function registerTools(server: McpServer, profile: ToolProfile, catalog?: ToolCatalog) {
+export function registerTools(
+  server: McpServer,
+  profile: ToolProfile,
+  catalog?: ToolCatalog,
+  record?: RecordMcpOutcome,
+) {
   return function register<Shape extends z.ZodRawShape>(
     name: ToolName,
     description: string,
@@ -193,8 +201,10 @@ export function registerTools(server: McpServer, profile: ToolProfile, catalog?:
   ) {
     // SDK 2.4.0 dispatches tools/call from the same registry as tools/list.
     if (!profile.allows(name)) return;
-    const listedInput = advertise(inputSchema);
-    const listedOutput = outputSchema && advertise(resultSchema(outputSchema));
+    const observer =
+      record && toolGroups[name] !== "platform" ? observeTool(name, record) : undefined;
+    const listedInput = advertise(inputSchema, observer?.input);
+    const listedOutput = outputSchema && advertise(resultSchema(outputSchema), observer?.output);
     const config = {
       description: toolDescription(profile, name, description),
       inputSchema: listedInput,
@@ -209,23 +219,27 @@ export function registerTools(server: McpServer, profile: ToolProfile, catalog?:
       };
     }
     server.registerTool<z.ZodObject, typeof listedInput>(name, config, async (args) => {
+      function complete(value: ToolValue, error?: "not_found" | "tool_error") {
+        const result = toolResult(name, value, !!error);
+        observer?.complete(args, error, !!listedOutput, result.structuredContent);
+        return result;
+      }
       try {
         const value = await run(args);
-        if (value !== undefined) return toolResult(name, value);
-        return toolResult(name, { error: "Not found" }, true);
+        if (value !== undefined) return complete(value);
+        return complete({ error: "Not found" }, "not_found");
       } catch (error) {
         if (error instanceof BoardConflict) {
           const { code, currentRevision, field } = error;
-          return toolResult(name, { error: code, currentRevision, field }, true);
+          return complete({ error: code, currentRevision, field }, "tool_error");
         }
         if (error instanceof RunnerError)
-          return toolResult(
-            name,
+          return complete(
             { error: error.message, retryAfterSeconds: error.retryAfterSeconds },
-            true,
+            "tool_error",
           );
         const message = error instanceof RangeError ? error.message : "Tool operation failed";
-        return toolResult(name, { error: message }, true);
+        return complete({ error: message }, "tool_error");
       }
     });
   };

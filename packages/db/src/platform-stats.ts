@@ -56,6 +56,20 @@ export function platformStats(
 ) {
   return {
     ...trafficReports(db, ownerIds, siteHosts),
+    async mcpDiagnostics(daysAgo: number) {
+      if (!Number.isInteger(daysAgo) || daysAgo < 0 || daysAgo > 29)
+        throw new RangeError("Invalid day");
+      const { rows } = await db.execute<{
+        tool: string;
+        outcome: string;
+        calls: number;
+        durationMs: number;
+      }>(sql`
+        select tool, outcome, sum(calls)::float8 as calls, sum(duration_ms)::float8 as "durationMs"
+        from mcp_outcomes where day = ${today} - ${daysAgo}::int
+        group by tool, outcome order by tool, outcome`);
+      return rows;
+    },
     async overview(excludeOwners: boolean) {
       const included = includedUsers(ownerIds, excludeOwners);
       const { rows } = await db.execute(sql`

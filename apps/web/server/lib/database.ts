@@ -1,7 +1,7 @@
 import { hkdfSync } from "node:crypto";
 import { env } from "node:process";
 import { isUuid } from "@startodel/core";
-import { boardAlerts, database } from "./pool";
+import { boardAlerts, database, diagnosticRecorder } from "./pool";
 import {
   forUser,
   platformStats,
@@ -96,6 +96,7 @@ export async function mcpData(plaintext: string, issuer: string) {
         boardReviews: boards.reviewsForCredential(credential),
       },
       credential,
+      record: diagnosticRecorder(userId),
       platform: ownerIds.includes(userId)
         ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })
         : undefined,

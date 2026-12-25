@@ -45,6 +45,8 @@ export default defineHandler(async (event) => {
     publicOrigin,
     platform,
     credential.kind === "oauth" ? credential.id : undefined,
+    undefined,
+    authenticated.record,
   );
   const response = (await isLegacyRequest(req))
     ? await legacyJsonResponse(req, server)

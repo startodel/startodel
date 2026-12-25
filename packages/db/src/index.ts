@@ -18,6 +18,7 @@ export {
   type GitHubIdentity,
 } from "./sign-in.ts";
 export { recordPageVisit, type VisitorInput } from "./traffic.ts";
+export { mcpDiagnostics, type McpOutcome, type RecordMcpOutcome } from "./mcp-diagnostics.ts";
 export { platformStats } from "./platform-stats.ts";
 export { boardListener } from "./board-listener.ts";
 export { boardDetailsWritable } from "./board-details.ts";
