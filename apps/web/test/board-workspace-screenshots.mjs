@@ -1,3 +1,4 @@
+import { checkBoardCaptions } from "./board-caption-screenshots.mjs";
 import { checkSharedRoutes } from "./board-route-screenshots.mjs";
 import { checkBoardPresentation } from "./board-presentation-screenshots.mjs";
 import { checkBoardHeader, checkProductHeader } from "./product-navigation-screenshots.mjs";
@@ -1992,6 +1993,7 @@ export async function checkBoardWorkspace({
   await page.locator(".s-boards__link").first().waitFor();
 
   await checkSharedRoutes({ page, post, visit, screen });
+  await checkBoardCaptions({ page, post, visit, screen });
 
   // A second locally authenticated profile has a picture. A failed load
   // must expose the same native fallback as an account with no picture.

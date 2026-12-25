@@ -8,6 +8,7 @@ import {
   type NodeDragEvent,
 } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
+import { boardCaptions, captionMetrics, type BoardCaption } from "../../ui-types/board-captions";
 import { boardFitScale, boardWorkspacePadding } from "@startodel/core";
 import {
   resizeCard,
@@ -167,6 +168,37 @@ const routes = computed<Map<string, BoardRoute>>((previous) =>
   boardRoutes(props.edges, positions.value, previous),
 );
 
+// Use the same 13px mono face as BoardEdge. One detached context measures
+// unique labels, and a completed font load invalidates fallback widths.
+const metrics = shallowRef<ReturnType<typeof captionMetrics>>();
+watchEffect(
+  (cleanup) => {
+    const scene = store.value?.vueFlowRef.value;
+    if (!props.workspace || !scene) return;
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return;
+    const font = getComputedStyle(scene).getPropertyValue("--s-board-caption-font");
+    const refresh = () => {
+      context.font = font;
+      metrics.value = captionMetrics((text) => context.measureText(text).width);
+    };
+    refresh();
+    document.fonts.addEventListener("loadingdone", refresh);
+    document.fonts.addEventListener("loadingerror", refresh);
+    cleanup(() => {
+      metrics.value = undefined;
+      document.fonts.removeEventListener("loadingdone", refresh);
+      document.fonts.removeEventListener("loadingerror", refresh);
+    });
+  },
+  { flush: "sync" },
+);
+const captions = computed<Map<string, BoardCaption>>((previous) =>
+  metrics.value
+    ? boardCaptions(props.edges, positions.value, routes.value, metrics.value, previous)
+    : new Map(),
+);
+
 let gesture:
   | {
       start: BoardResize;
@@ -305,7 +337,10 @@ function fit(initial = false) {
     width: w,
     height: h,
   } = boardBounds(
-    items.map((n) => ({ ...n.position, ...sizeOf(n.id) })),
+    [
+      ...items.map((n) => ({ ...n.position, ...sizeOf(n.id) })),
+      ...(initial ? [] : captions.value.values()),
+    ],
     initial ? [] : routes.value.values(),
   );
   const room = flow.dimensions.value;
@@ -514,7 +549,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         v-if="routes.has(data.id)"
         :edge="data"
         :workspace="workspace"
-        :origin="shapes?.get(data.from)?.role"
+        :caption="captions.get(data.id)"
         :destination="shapes?.get(data.to)?.role"
         :quiet="workspace && (stepping || path.size > 0) && !path.has(data.id)"
         :route="routes.get(data.id)!"
@@ -537,6 +572,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
 <style>
 .s-root .s-board-scene {
   --s-board-title: var(--s-text-xl);
+  --s-board-caption-font: 500 13px var(--s-font-mono);
   width: 100%;
   height: 100%;
   min-height: 25rem;
