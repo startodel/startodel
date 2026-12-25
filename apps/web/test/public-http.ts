@@ -1854,7 +1854,7 @@ export function publicHttpTests(
           const page = await browser.newPage();
           await page.goto(env().origin + path);
           await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-          const hero = page.locator("#home");
+          const hero = page.locator("#learning-sample");
           const subjects = hero.getByRole("radiogroup");
           expect(await subjects.getByRole("radio").count()).toBe(4);
           const initial = subjects.getByRole("radio", { name: photo });
@@ -1933,7 +1933,19 @@ export function publicHttpTests(
       expect(html).toContain(`<title>${messages.home.title} · ${messages.brand}</title>`);
       expect(html).toContain(messages.home.description);
       const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
+      for (const [label, target] of [
+        [messages.home.products.learnLink, "/dashboard"],
+        [messages.home.products.boardLink, "/boards"],
+      ]) {
+        const productLink = [...rendered.matchAll(/<a\b[^>]+>/g)].find(([tag]) =>
+          tag.includes(`aria-label="${label}"`),
+        );
+        expect(productLink?.[0]).toContain(`href="${lang === "ru" ? "/ru" : ""}${target}"`);
+      }
       const headings = [
+        messages.home.title,
+        messages.home.products.learning,
+        messages.home.products.boards,
         messages.home.hero.skill,
         messages.home.hero.map,
         messages.home.photo.name,
@@ -1946,7 +1958,7 @@ export function publicHttpTests(
       ];
       let position = -1;
       for (const heading of headings) {
-        const next = rendered.indexOf(heading);
+        const next = rendered.indexOf(heading, position + 1);
         expect(next, heading).toBeGreaterThan(position);
         position = next;
       }

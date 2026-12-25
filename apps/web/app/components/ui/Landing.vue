@@ -20,13 +20,13 @@ function respond(choice?: number) {
 </script>
 <template>
   <div class="landing">
+    <UiLandingProducts :error="error" :sample="sample" />
     <UiLandingHero
       v-model:subject="subject"
       v-model:selected="selected"
       :subjects="subjects"
       :topics="topics"
       :edges="edges"
-      :error="error"
     >
       <UiLandingActions :sign-in-to="signInTo" @sign-in="$emit('signIn')" />
     </UiLandingHero>

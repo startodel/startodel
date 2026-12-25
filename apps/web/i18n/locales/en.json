@@ -228,8 +228,25 @@
     "unknown": "Details are temporarily unavailable."
   },
   "home": {
-    "title": "Learn any skill on one living map",
-    "description": "Explore a personal learning Track in Startodel. See what you’ve mastered, what to learn next and when to review it.",
+    "title": "Learn and explain",
+    "description": "Follow a learning Track with hands-on practice, or build a visual Board with your agent and share it by link. Both Startodel products use one account.",
+    "products": {
+      "lead": "Study a topic in a Track or explain it on a Board. The same agent works with you in both, using one account.",
+      "nav": "Startodel products",
+      "learning": "Learning",
+      "boards": "Boards",
+      "learnLink": "Open Learning",
+      "boardLink": "Open Boards",
+      "learnCopy": "Read a lesson, test your understanding and come back to the topics that need another look.",
+      "boardCopy": "Ask your agent to map a question. Walk through the connections one step at a time and share the Board by link.",
+      "sampleLesson": "From a learning Track",
+      "sampleBoard": "On a Board",
+      "branchLabel": "Compare shutter speeds",
+      "slow": "Slow",
+      "fast": "Fast",
+      "slowDetail": "The spokes travel while the shutter is open, leaving a streak.",
+      "fastDetail": "The spokes barely move during the exposure, so the image looks sharper."
+    },
     "hero": {
       "kicker": "Personal learning Track",
       "skill": "Learn any skill",
@@ -346,8 +363,8 @@
       "intervals": "Review intervals"
     },
     "cta": {
-      "title": "What will you put on your map?",
-      "lead": "Sign in to start a Track, save your progress and pick up where you left off.",
+      "title": "Two ways to start",
+      "lead": "Use the same account to follow a Track or make a Board. Choose whichever you need today.",
       "track": "Explore a Public Track",
       "first": "Read the first lesson"
     }
