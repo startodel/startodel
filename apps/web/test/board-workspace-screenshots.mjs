@@ -2147,6 +2147,10 @@ export async function checkBoardWorkspace({
   // SVG outlines stretch with the card, including their keyboard-focus stroke.
   // The tall capsule beside them should keep its mark near the rounded end.
   const currentRevision = (await read(results.id)).revision;
+  const tall = [
+    card("tall-list", "step", 320, 1820, "Ш".repeat(64), "Ш".repeat(400)),
+    card("tall-decision", "decision", 640, 1820, "Ш".repeat(64), "Ш".repeat(400)),
+  ];
   await post("/" + results.id + "/changes", {
     requestId: randomUUID(),
     baseRevision: currentRevision,
@@ -2156,6 +2160,8 @@ export async function checkBoardWorkspace({
       card("pages", "finding", 0, 920, "Pages", "Reference"),
       card("list", "step", 320, 920, "List", "Check the sources"),
       edge("next", "sequence", "pages", "list", "Next", "Check the sources"),
+      ...tall,
+      edge("more", "sequence", "pages", "tall-list", "More", "Check the sources"),
     ],
   });
   await post("/" + results.id + "/changes", {
@@ -2166,18 +2172,35 @@ export async function checkBoardWorkspace({
       { op: "resizeNode", id: "dense", width: 264, height: 171 },
       { op: "resizeNode", id: "list", width: 1024, height: 768 },
       { op: "resizeNode", id: "ready", width: 192, height: 768 },
+      ...tall.map(({ id }) => ({ op: "resizeNode", id, width: 192, height: 768 })),
     ],
   });
   await visit("/boards/" + results.id);
-  await scene.locator(".as-list").waitFor();
+  await scene.locator(".as-list").nth(1).waitFor();
+  await page.evaluate(() => document.fonts.ready);
   await button(en.board.fit).press("Enter");
-  for (const role of [".as-folder", ".as-list"]) {
+  for (const role of [".as-folder", '.as-list[data-card-id="list"]']) {
     const wide = scene.locator(role);
     await wide.focus();
     await wide.and(page.locator(":focus-visible")).waitFor();
     await settled();
     assert.equal(await wide.evaluate((el) => el.offsetWidth), 1024);
+    assert.equal(await wide.locator(".s-board-node__symbol").count(), 1);
     await checkSymbols();
+  }
+  // At 192×768 the top SVG rule drops nearly 6px. The copy takes
+  // precedence over the mark, including the last complete preview line.
+  for (const [index, { id }] of tall.entries()) {
+    const node = scene.locator('[data-card-id="' + id + '"]');
+    assert.equal(await node.locator(".s-board-node__symbol").count(), 0);
+    assert.equal(
+      await node.locator(".s-board-node__face path").getAttribute("stroke-dasharray"),
+      null,
+    );
+    const lines = await node
+      .locator(".s-board-node__sub")
+      .evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
+    assert.equal(lines, index === 0 ? 23 : 26);
   }
   const denseTitle = scene.locator('[data-card-id="dense"] strong');
   // At 171px, applying the curved footer inset twice loses the seventh line.

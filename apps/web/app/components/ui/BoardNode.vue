@@ -36,6 +36,7 @@ const symbols: Record<string, IconName> = {
 
 // Omit only the stroke across the mark. Leave the paper, shadow and selection
 // outline on either side unchanged. SVG units scale independently of the icon.
+const copyTop = ref(Infinity);
 const mark = computed(() => {
   const shape = props.shape;
   if (
@@ -47,12 +48,14 @@ const mark = computed(() => {
     shape.role === "example"
   )
     return;
-  return (
-    props.mark ?? {
-      x: shape.width * 0.65,
-      y: shape.role === "folder" ? (shape.height * 12) / 126 : 0,
-    }
-  );
+  const point = props.mark ?? {
+    x: shape.width * 0.65,
+    y: shape.role === "folder" ? (shape.height * 12) / 126 : 0,
+  };
+  // A stretched SVG can bring the rule into the first line. Yield the
+  // mark and restore the stroke, allowing for offsetTop's pixel rounding.
+  if (props.item.size && point.y + 7.5 > copyTop.value) return;
+  return point;
 });
 function gap(viewWidth: number, start: number) {
   if (!mark.value) return;
@@ -83,6 +86,7 @@ watchPostEffect((cleanup) => {
     const lines = Math.floor(space / parseFloat(getComputedStyle(extra).lineHeight));
     extra.style.webkitLineClamp = String(Math.max(1, lines));
     extra.style.display = lines < 1 ? "none" : "";
+    copyTop.value = block!.offsetTop;
   }
   let frame = 0;
   const observer = new ResizeObserver(() => {
@@ -91,6 +95,7 @@ watchPostEffect((cleanup) => {
   });
   observer.observe(card);
   observer.observe(title);
+  observer.observe(block);
   if (captionRow) observer.observe(captionRow);
   fit();
   cleanup(() => {
