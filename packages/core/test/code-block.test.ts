@@ -222,6 +222,75 @@ test("one group counts prose once and hashes every authored field in file order"
   expect(blockHash(Block.parse(single))).not.toBe(blockHash(Block.parse({ ...single, ...run })));
 });
 
+test("a translated Code Block may repeat any subset of the original program fields", () => {
+  const one = { ...single, ...run, mode: "run-only" };
+  const text = { id: "sample", type: "code", title: "Output" };
+  const paths = files.map(({ path }) => ({ path }));
+  for (const [program, partials] of [
+    [
+      one,
+      [
+        { code: one.code },
+        { language: one.language },
+        { runnable: true },
+        { runtime: one.runtime },
+        { mode: one.mode },
+      ],
+    ],
+    [
+      group,
+      [
+        { entry: group.entry },
+        { files: paths },
+        { files: [files[0], paths[1]], runtime: group.runtime },
+      ],
+    ],
+  ] as const) {
+    const original = Block.parse(program);
+    for (const fields of [{}, ...partials, program]) {
+      const input = { ...text, ...fields };
+      const parsed = BlockUpdatePayload.parse(input);
+      expect(parsed).toEqual(input);
+      const overlay = validateBlockTranslation(original, parsed);
+      expect(overlay).toEqual({ type: "code", title: text.title });
+      expect(applyLessonTranslation([original], { sample: overlay })).toEqual([
+        { ...program, ...text },
+      ]);
+    }
+  }
+  for (const fields of [
+    { code: one.code, files: paths },
+    { code: one.code, entry: group.entry },
+    { notes: [{ line: 1, text: "Print" }], files: paths },
+    { files: [{ ...files[0], notes: [{ line: 2, text: "Missing" }] }, paths[1]] },
+    { language: "js", expectedOutput: "42\n" },
+    { runtime: "unknown" },
+    { mode: "custom" },
+    { runnable: "true" },
+  ])
+    expect(BlockUpdatePayload.safeParse({ ...text, ...fields }).success).toBe(false);
+
+  const block = Block.parse(one);
+  for (const fields of [
+    { entry: group.entry },
+    { files: paths },
+    { code: one.code + "\n" },
+    { language: "ts" },
+    { mode: "edit-code" },
+  ]) {
+    const input = BlockUpdatePayload.parse({ ...text, ...fields });
+    expect(() => validateBlockTranslation(block, input)).toThrow(/Translation cannot change/);
+  }
+  for (const input of [
+    { ...text, language: "js", ...run },
+    { ...group, files: paths },
+  ]) {
+    expect(BlockUpdatePayload.safeParse(input).success).toBe(true);
+    expect(BlockInput.safeParse(input).success).toBe(false);
+    expect(Block.safeParse(input).success).toBe(false);
+  }
+});
+
 test("translations and public readers keep the original files, entry, runtime and mode", () => {
   const program = { ...group, mode: "run-only" };
   const block = Block.parse(program);

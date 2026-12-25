@@ -318,10 +318,11 @@ const noteErrors = z.superRefine<{ notes?: CodeNote[]; path?: string }>(
 );
 
 function validateNotes(
-  { code, notes, path }: { code: string; notes?: CodeNote[]; path?: string },
+  { code, notes, path }: { code?: string; notes?: CodeNote[]; path?: string },
   ctx: z.RefinementCtx,
 ) {
-  if (!notes?.length || notes.length > maxNotes) return;
+  // A Translation can inherit the source. Its merged Block is checked again on write.
+  if (code === undefined || !notes?.length || notes.length > maxNotes) return;
   const lines = displayedCode(code).split("\n").length;
   for (const [i, note] of notes.entries()) {
     function check(field: string, value: number, min = 1) {
@@ -842,7 +843,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
             path: ["notes"],
             message: "Put notes inside each file of a Code Block group.",
           });
-        if (block.code !== undefined) validateNotes({ code: block.code, notes: block.notes }, ctx);
+        validateNotes(block, ctx);
         if ((block.runnable === true) !== (block.runtime !== undefined))
           ctx.addIssue({
             code: "custom",
@@ -980,12 +981,12 @@ function validateQuiz(
 // The transport checks the payload shape. The write validates Quiz text with the
 // resolved Lesson and Block ids, including after applying a patch or Translation.
 export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
-// Update Tools also accept just the text of a translated Code Block. The write
-// resolves the original language and validates the resulting complete Block.
+// Update Tools also accept translated Code Blocks with inherited source. The write
+// checks any supplied program fields against the proposed original and validates the merged Block.
 export const CodeTranslationFields = z.strictObject({
   notes: codeNotes,
   files: z
-    .array(codeFile.partial({ code: true }).check(noteErrors))
+    .array(codeFile.partial({ code: true }).check(noteErrors).superRefine(validateNotes))
     .min(CODE_GROUP_FILES.min)
     .max(CODE_GROUP_FILES.max)
     .optional(),
@@ -1078,11 +1079,24 @@ export const BlockUpdatePayload = surfaceMatchedUnionBranch(
           type: z.literal("code"),
           id: id.optional(),
           title: shortTitle,
+          language: codeLanguage.optional(),
+          code: sourceCode.optional(),
+          entry: codePath.optional(),
+          runnable: z.boolean().optional(),
+          runtime: runtimeId.optional(),
+          mode: codeBlockMode.optional(),
           prediction,
           explanation: markdown.optional(),
         })
         .check(noteErrors)
-        .describe("Code Block Translation only. Inherit the program from the original."),
+        .superRefine(validateNotes)
+        .refine(
+          (block) => !(block.code || block.notes) || !(block.files || block.entry),
+          "A Code Block group takes code and notes inside files only.",
+        )
+        .describe(
+          "Code Block Translation only. Omit the program or repeat any of its fields unchanged. Omit expectedOutput.",
+        ),
     ],
     { error: blockUnionError },
   ),
@@ -1169,6 +1183,17 @@ export function parseLessonWrite<T extends z.ZodType>(
         issue.params.questionIndex,
         issue.params.optionIndex,
       );
+    }
+    // Source can be omitted at the transport boundary. Only the write knows
+    // whether this is an original and can explain why it needs complete source.
+    if (issue.path.at(-1) === "code") {
+      const [index] = issue.path;
+      const block: unknown =
+        Array.isArray(input) && typeof index === "number" ? input[index] : input;
+      if (block && typeof block === "object" && "type" in block && block.type === "code") {
+        const path = (typeof index === "number" ? "blocks." : "") + issue.path.join(".");
+        throw new RangeError(`Original Code Block at ${path}: ${issue.message}`);
+      }
     }
   }
   throw result.error;
