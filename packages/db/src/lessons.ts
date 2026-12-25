@@ -1,7 +1,7 @@
 import { validateBoardPins } from "./board-publications.ts";
 import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
-import { loadLessonPreview } from "./lesson-preview.ts";
+import { loadLessonPreview, type PreviousOverlay } from "./lesson-preview.ts";
 import {
   readableLesson,
   readableTopic,
@@ -168,7 +168,7 @@ function preparePair(
 
 // The forward comparison identifies old answers at risk. The reverse one also
 // includes newly added questions, including those in a newly inserted Quiz.
-function pairQuestionChanges(
+function questionChanges(
   before: ReturnType<typeof questionsAtRisk>,
   after: ReturnType<typeof questionsAtRisk>,
   counts: Awaited<ReturnType<typeof countQuestionAnswers>>,
@@ -726,15 +726,39 @@ export function latestQuizAttempts(db: Connection, userId: string, lessonIds: st
 
 export function lessonsForUser(db: Connection, userId: string) {
   async function lessonWrite<T extends { id: string }>(
+    id: string,
     options: LessonWriteOptions | undefined,
-    write: (tx: Transaction) => Promise<T | undefined>,
+    write: (
+      tx: Transaction,
+      original: typeof lessons.$inferSelect,
+      saveTranslation: typeof saveLessonTranslation,
+    ) => Promise<T | undefined>,
   ) {
-    if (!options?.dryRun || !options.diagnostics) return contentWrite(db, options?.dryRun, write);
-    const result = await contentWrite(db, true, async (tx) => {
-      const row = await write(tx);
-      if (row) return { row, preview: await loadLessonPreview(tx, userId, row.id) };
+    const result = await contentWrite(db, options?.dryRun, async (tx) => {
+      const original = await lockLesson(tx, id, options?.expectedRevision);
+      if (!original) return;
+      // A write can replace one overlay. Its locked predecessor is already
+      // returned by the save, including when the proposed edit deletes it.
+      let overlay: PreviousOverlay | undefined;
+      const row = await write(tx, original, async (db, owner, lessonId, language, ...rest) => {
+        const previous = await saveLessonTranslation(db, owner, lessonId, language, ...rest);
+        overlay = { language, previous };
+        return previous;
+      });
+      if (!row) return;
+      const preview =
+        options?.dryRun && options.diagnostics
+          ? await loadLessonPreview(
+              tx,
+              userId,
+              id,
+              options.expectedRevision === undefined ? undefined : { original, overlay },
+            )
+          : undefined;
+      return { row, preview };
     });
-    return result && { ...result.row, diagnostics: result.preview() };
+    if (!result) return;
+    return result.preview ? { ...result.row, ...result.preview() } : result.row;
   }
 
   async function lockLesson(tx: Transaction, id: string, expectedRevision?: number) {
@@ -767,7 +791,17 @@ export function lessonsForUser(db: Connection, userId: string) {
       options,
       original,
     );
-    if (!pair) return row;
+    if (
+      !pair &&
+      !(options?.dryRun && options.diagnostics && options.expectedRevision !== undefined)
+    )
+      return row;
+    const changedQuestions = questionChanges(
+      changed,
+      questionsAtRisk(original.id, stored.blocks, original.blocks),
+      counts,
+    );
+    if (!pair) return { ...row, changedQuestions };
     const { sourceHash, overlay, status, previousHash } = pair;
     return {
       ...row,
@@ -779,11 +813,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         status,
         previousHash,
         translationHash: lessonTranslationHash(overlay),
-        changedQuestions: pairQuestionChanges(
-          changed,
-          questionsAtRisk(original.id, stored.blocks, original.blocks),
-          counts,
-        ),
+        changedQuestions,
       },
     };
   }
@@ -871,9 +901,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       language?: string,
       options?: LessonWriteOptions & { translation?: PairedTranslation },
     ) {
-      return lessonWrite(options, async (tx) => {
-        const current = await lockLesson(tx, id, options?.expectedRevision);
-        if (!current) return undefined;
+      return lessonWrite(id, options, async (tx, current, saveTranslation) => {
         if (options?.translation) {
           assertOriginalLanguage(current.language, language);
           if (options.expectedRevision === undefined)
@@ -892,7 +920,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             if (!updated) throw new Error("Missing locked Lesson");
             stored = updated;
           }
-          const previous = await saveLessonTranslation(
+          const previous = await saveTranslation(
             tx,
             userId,
             id,
@@ -912,7 +940,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             patch.blocks === undefined
               ? undefined
               : validateLessonTranslation(current.blocks, patch.blocks, id);
-          const previous = await saveLessonTranslation(
+          const previous = await saveTranslation(
             tx,
             userId,
             current.id,
@@ -1045,9 +1073,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
-      return lessonWrite(options, async (tx) => {
-        const row = await lockLesson(tx, id, options?.expectedRevision);
-        if (!row) return undefined;
+      return lessonWrite(id, options, async (tx, row, saveTranslation) => {
         if (language && language !== row.language) {
           const tag = assertTranslationLanguage(row.language, language);
           const [existing] = await tx
@@ -1106,7 +1132,7 @@ export function lessonsForUser(db: Connection, userId: string) {
               throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
             }
           }
-          const previous = await saveLessonTranslation(tx, userId, row.id, language, row.revision, {
+          const previous = await saveTranslation(tx, userId, row.id, language, row.revision, {
             blocks: stored,
           });
           const presented = (await presentLessons(tx, userId, [row], language))[0];
