@@ -98,6 +98,9 @@ withDefaults(
   }
 }
 @container s-shell (width < 32rem) {
+  .s-topbar:has(.s-topbar__actions > .s-segmented) {
+    flex-wrap: wrap;
+  }
   .s-topbar:has(.s-topbar__products) .s-topbar__crumbs {
     display: none;
   }
