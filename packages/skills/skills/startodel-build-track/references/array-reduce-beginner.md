@@ -15,7 +15,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Print the receipt total",
-      "markdown": "You scan a loaf for 3 coins, then a bag of apples for 5. The checkout shows 3, then 8. Now you scan a carton of milk. Should the checkout add its price to 5 or to 8? Explain which number still includes the loaf."
+      "markdown": "You scan a loaf for 3 coins, then a bag of apples for 5. The checkout shows 3, then 8. Now you scan a carton of milk for 2 coins. Should the checkout add its price to 5 or to 8? Explain which number still includes the loaf."
     },
     {
       "type": "code",
@@ -26,7 +26,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
       "expectedOutput": "3\n8\n",
       "language": "js",
       "code": "const itemPrices = [3, 5];\nitemPrices.reduce((soFar, price) => {\n  const total = soFar + price;\n  console.log(total);\n  return total;\n}, 0);",
-      "explanation": "Run the receipt as written. Add milk for 2 coins by changing `[3, 5]` to `[3, 5, 2]` and run it again.",
+      "explanation": "To see which amount carries over, run the receipt, choose **Edit copy**, change `[3, 5]` to `[3, 5, 2]` and run it again.",
       "notes": [
         {
           "line": 1,
@@ -35,19 +35,19 @@ For beginners who can read an array, add numbers and follow an arrow function. T
         {
           "from": 2,
           "to": 3,
-          "text": "Start with the zero on the last line. The first visit adds 3 to zero. The second adds 5 to the amount carried over, giving 8."
+          "text": "`soFar` starts at the zero supplied to `reduce`. The first visit adds 3 to zero. The second adds 5 to the amount carried over, giving 8."
         },
         {
           "from": 4,
           "to": 5,
-          "text": "Each visit prints the running total and returns it as the next starting amount. The two lines show `3` and `8`."
+          "text": "Each visit prints the running total and returns it as the next starting amount. The original prints `3` and `8`. With milk, a third total appears because the checkout adds 2 to 8, giving `10`."
         }
       ]
     },
     {
       "type": "theory",
       "title": "Name the carried value",
-      "markdown": "Adding 2 to 5 gives 7. That would leave the loaf off your bill. Adding 2 to 8 gives 10 and counts all three items.\n\nThe **accumulator** is the value carried from one item to the next. Here it starts at the zero on the last line. Each time `reduce` takes a price, it passes the previous sum into the function as `soFar`. The function returns the new sum, ready for the next price. Printing the sum lets you watch. Returning it is what carries it forward."
+      "markdown": "If the checkout remembered only the apples, it would add 2 coins for the milk to 5 for the apples and charge you 7. That would leave out the loaf. The running total of 8 already includes both the loaf and the apples, so adding the milk brings the bill to 10.\n\nThat running total is an **accumulator**, a value carried from one item to the next. In JavaScript, `reduce` can start with zero and pass the accumulated sum and each new price to a function. The function returns their sum, which becomes the starting amount for the next item. Printing a total lets you see it. Returning it carries it forward."
     },
     {
       "type": "quiz",

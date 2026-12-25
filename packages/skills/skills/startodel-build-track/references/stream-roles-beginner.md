@@ -80,7 +80,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "runnable": true,
       "mode": "run-only",
       "runtime": "node-26",
-      "explanation": "The writer takes the same two pieces in a separate run. Read the finished file back to see exactly what reached it.",
+      "explanation": "To check whether the writer preserved the newline, compare the finished row with the two pieces sent to it.",
       "code": "import { createWriteStream, readFileSync } from 'node:fs';\nimport { finished } from 'node:stream/promises';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();\nawait finished(output);\nconst copy = readFileSync('copy.csv', 'utf8');\nconsole.log(JSON.stringify(copy));",
       "notes": [
         {
@@ -96,19 +96,19 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
         {
           "from": 6,
           "to": 7,
-          "text": "Signal that no more data is coming, then wait for the queued writes to finish."
+          "text": "`end()` signals that no more data is coming. `await finished(output)` waits for the queued writes to finish."
         },
         {
           "from": 8,
           "to": 9,
-          "text": "Read the file as text and print it in quotes. The `\\n` inside the quotes belongs to the file."
+          "text": "Only then does `readFileSync` read the file as text. The program prints it in quotes. The `\\n` inside the quotes belongs to the file."
         }
       ]
     },
     {
       "type": "theory",
       "title": "How do we know the copy is complete?",
-      "markdown": "A **Writable** accepts chunks in order. Each `write` queues a piece for the file. The newline ends the row. The writer could still accept another row. Calling `end()` says there are no more pieces. `await finished(output)` waits for the queued writes to finish. Only then does `readFileSync` read the copy as text. The log shows `\"ok,no\\n\"`."
+      "markdown": "A **Writable** accepts chunks in order. If you send `\"ok,\"` and then `\"no\\n\"`, each `write` queues a piece for the file. Once both writes finish, the file contains `\"ok,no\\n\"`. The newline ends the row, but the writer can still accept another row. Calling `end()` tells the writer that no more pieces are coming."
     },
     {
       "type": "theory",
@@ -230,7 +230,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
         {
           "from": 1,
           "to": 3,
-          "text": "Create the middle step. For each incoming chunk, Node supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
+          "text": "Create the middle step. For each incoming chunk, Node.js supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
         },
         {
           "line": 4,
@@ -251,7 +251,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the middle step",
-      "markdown": "A **Transform** produces output from its input. Here `write` supplies `ok,`. Node calls `transform` with that chunk and a **callback**, a function you call once to report the result. `String(chunk)` turns the bytes into text. Uppercasing changes the letters and leaves the comma alone.\n\nIn `callback(null, output)`, `null` means success and the second argument gives the loop the changed text, `OK,`. The line break comes from `console.log`. It was never in the chunk."
+      "markdown": "A **Transform** produces output from its input. Here `write` supplies `ok,`. Node.js calls `transform` with that chunk and a **callback**, a function you call once to report the result. `String(chunk)` turns the bytes into text. Uppercasing changes the letters and leaves the comma alone.\n\nIn `callback(null, output)`, `null` means success and the second argument gives the loop the changed text, `OK,`. The line break comes from `console.log`. It was never in the chunk."
     },
     {
       "type": "theory",

@@ -4,7 +4,7 @@ The same two lines can answer different questions. Choose the explanation and th
 
 **For a beginner who can read a JavaScript function.** You asked for a reminder with a delay of zero. Can the reminder interrupt the message you are printing now? Use the Prediction below if both orders seem plausible. Follow it with the beginner explanation in the Lesson feed so the reader can reason about another message without opening the code dialog.
 
-**For a senior developer investigating a late reminder.** Use the same source with `mode: "run-only"` and omit `prediction`. The two labels show order. Can they tell you whether the timer was late? Node uses a one-millisecond delay for the requested zero. The callback still waits for the current work to release the event loop. Compare timestamps for scheduling, the end of synchronous work and the callback. If that work lasts twenty milliseconds, the late log alone cannot establish a timer fault. Use this diagnosis in place of a Quiz on basic order.
+**For a senior developer investigating a late reminder.** Use the same source with `mode: "run-only"` and omit `prediction`. The two labels show order. Can they tell you whether the timer was late? Node.js uses a one-millisecond delay for the requested zero. The callback still waits for the current work to release the event loop. Compare timestamps for scheduling, the end of synchronous work and the callback. If that work lasts twenty milliseconds, the late log alone cannot establish a timer fault. Use this diagnosis in place of a Quiz on basic order.
 
 ## Shared Code Block
 
@@ -39,7 +39,7 @@ The same two lines can answer different questions. Choose the explanation and th
 {
   "type": "theory",
   "title": "Can the reminder interrupt?",
-  "markdown": "The function you pass to `setTimeout` is a **callback**, a function the timer calls later. Even with a delay of zero, the current code finishes first. That’s why `now` appears before `reminder`.\n\nSuppose you add a line that prints `ready` immediately after `now`. Could the reminder come between them? Explain why.\n\nBoth messages belong to the same stretch of code. The timer has to wait for both, so the reminder still comes last."
+  "markdown": "Suppose a program sets a timer with a delay of zero to print `reminder`, then immediately prints `now`. The function that prints `reminder` is a **callback** you pass to `setTimeout`. The timer can call it only after the current code finishes, so `now` comes first.\n\nSuppose the current code also prints `ready` immediately after `now`. Could the reminder come between them? Explain why.\n\nBoth messages belong to the same stretch of code. The timer has to wait for both, so the reminder still comes last."
 }
 ```
 

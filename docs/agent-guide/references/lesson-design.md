@@ -99,15 +99,21 @@ Now the reader knows **which** age to try. The new decision is **which compariso
       "expectedOutput": "false\ntrue\n",
       "notes": [
         { "line": 1, "text": "Sam is exactly 12 today." },
-        { "line": 2, "text": "The booking page asks whether Sam is older than 12." },
-        { "line": 3, "text": "The door also accepts an age equal to 12." }
+        {
+          "line": 2,
+          "text": "The booking page asks whether Sam is older than 12. At exactly 12, the check prints `false`."
+        },
+        {
+          "line": 3,
+          "text": "The door also accepts an age equal to 12, so this check prints `true`."
+        }
       ]
     },
     {
       "id": "equals",
       "type": "theory",
       "title": "Read the extra mark",
-      "markdown": "The first check prints `false`. Sam is 12, so his age cannot be greater than 12. Read `>=` in the second check as “greater than or equal to”. The extra mark lets the exact birthday count. That’s why the second check prints `true` and matches the door."
+      "markdown": "Sam turns 12 today. The booking page requires him to be older than 12, so `age > 12` still rules him out. The door admits children aged 12 and up. Its check is `age >= 12`, where `>=` means “greater than or equal to”. That extra mark lets Sam in on his birthday."
     },
     {
       "id": "new-sign",
