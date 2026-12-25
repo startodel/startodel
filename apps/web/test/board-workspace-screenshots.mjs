@@ -1,4 +1,5 @@
 import { checkBoardPresentation } from "./board-presentation-screenshots.mjs";
+import { checkBoardHeader, checkProductHeader } from "./product-navigation-screenshots.mjs";
 import { checkBoardPublication } from "./board-publication-screenshots.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -26,14 +27,20 @@ export async function checkBoardWorkspace({
   const button = (name) => page.getByRole("button", { name, exact: true });
   const box = (name) => page.getByRole("textbox", { name, exact: true });
   const menuItem = (tab, name) => tab.getByRole("menuitem", { name, exact: true });
+  const productHome = (tab, copy) =>
+    tab
+      .getByRole("link", { name: copy.nav.productHub, exact: true })
+      .and(
+        tab.locator(
+          ".s-rail__home:visible, .s-topbar__home:visible, .s-workspace-shell__home:visible",
+        ),
+      );
+  const boardsEntry = (tab, copy) =>
+    tab.getByRole("link", { name: copy.platformEntry.openBoards, exact: true });
   async function openBoards(tab, copy, touch = false) {
     const activate = (item) => (touch ? item.tap() : item.click());
-    const button = tab.getByRole("button", {
-      name: copy.nav.productSwitch.replace("{product}", copy.nav.productLearning),
-      exact: true,
-    });
-    await activate(button);
-    await activate(menuItem(tab, copy.nav.productBoards));
+    await activate(productHome(tab, copy));
+    await activate(boardsEntry(tab, copy));
   }
   async function openAdd(role, tab = page, touch = false, copy = ru) {
     const activate = (item) => (touch ? item.tap() : item.click());
@@ -94,7 +101,9 @@ export async function checkBoardWorkspace({
   const status = async (copy = ru) => page.getByText(copy.boards.saved, { exact: true }).waitFor();
   const ssr = async (path) => (await request.get(origin + path)).text();
   await visit("/ru/dashboard");
-  const cabinet = () => openBoards(page, ru);
+  // Finish the hub's recent Board read before failing the list request.
+  await productHome(page, ru).click();
+  await boardsEntry(page, ru).waitFor();
   const loading = Promise.withResolvers();
   await page.route(
     api,
@@ -104,7 +113,7 @@ export async function checkBoardWorkspace({
     },
     { times: 1 },
   );
-  await cabinet();
+  await boardsEntry(page, ru).click();
   await page.locator("main .s-skeleton-list").waitFor();
   loading.resolve();
   await button(ru.common.retry).click();
@@ -113,14 +122,18 @@ export async function checkBoardWorkspace({
   // The account is shared. Boards must not detour through Learning on the way
   // to Connections, language preferences or back to the list.
   const listShell = page.locator(".s-workspace-shell");
-  const boardSwitch = listShell.getByRole("button", {
-    name: ru.nav.productSwitch.replace("{product}", ru.nav.productBoards),
-  });
-  await boardSwitch.press("Enter");
-  await menuItem(page, ru.nav.productLearning).waitFor();
-  await screen("product-switch");
+  await productHome(page, ru).press("Enter");
+  await page.waitForURL(origin + "/ru/app");
+  const hubAccount = page.locator(".s-focus__bar .s-account");
+  await hubAccount.press("Enter");
+  await page.locator(".s-account__theme").getByText(ru.nav.themeDark).waitFor();
+  await language.waitFor();
+  await page.locator(".s-account__actions a[href='/ru/settings']").waitFor();
+  await screen("hub-account");
   await page.keyboard.press("Escape");
-  await boardSwitch.and(page.locator(":focus")).waitFor();
+  await hubAccount.and(page.locator(":focus")).waitFor();
+  await boardsEntry(page, ru).press("Enter");
+  await page.waitForURL(origin + "/ru/boards");
   await listShell.getByRole("button", { name: ru.nav.account }).click();
   await listShell.getByRole("button", { name: ru.nav.account }).waitFor();
   await page.getByRole("link", { name: ru.nav.settings, exact: true }).click();
@@ -283,7 +296,7 @@ export async function checkBoardWorkspace({
   assert.equal(await frame.locator(".s-work__feedback").count(), 0);
   gate.resolve();
   await button(ru.common.retry).waitFor();
-  await frame.getByRole("link", { name: ru.boards.section }).click();
+  await frame.getByRole("link", { name: ru.boards.mine }).click();
   assert.equal(page.url(), origin + "/ru/boards/" + id);
   await button(ru.common.retry).click();
   await status();
@@ -342,7 +355,7 @@ export async function checkBoardWorkspace({
   assert.equal(await frame.locator("h1").innerText(), next);
   assert.equal((await read(id)).revision, 4);
   const other = await post("", { name: "Холодный аудит урока", requestId: randomUUID() });
-  const boards = frame.getByRole("link", { name: en.boards.section });
+  const boards = frame.getByRole("link", { name: en.boards.mine });
   const openBoard = async (target) => {
     await boards.click();
     await page.locator(".s-boards__link[href='/boards/" + target + "']").click();
@@ -984,7 +997,13 @@ export async function checkBoardWorkspace({
         if (new URL(r.url()).pathname === "/api/dashboard") dashboardReads.push(r.url());
       };
       page.on("request", recordDashboard);
-      await openBoards(page, copy);
+      const version = lang + "-" + width + "-" + theme;
+      await checkProductHeader(page, prefix);
+      await productHome(page, copy).click();
+      await boardsEntry(page, copy).waitFor();
+      await checkProductHeader(page, prefix);
+      await screen("hub-" + version);
+      await boardsEntry(page, copy).click();
       const link = page.locator(".s-boards__link[href='" + prefix + graphPath + "']");
       await link.waitFor();
       await checkWidth();
@@ -992,7 +1011,7 @@ export async function checkBoardWorkspace({
       assert.deepEqual(dashboardReads, []);
       assert.equal(await page.locator(".s-tabbar__item").count(), 0);
       assert.equal(await page.locator(".s-rail").count(), 0);
-      const version = lang + "-" + width + "-" + theme;
+      await checkProductHeader(page, prefix);
       await screen("index-" + version);
       await link.click();
       await scene.locator(".s-board-node.as-goal").waitFor();
@@ -1025,6 +1044,7 @@ export async function checkBoardWorkspace({
         await button(copy.boards.startExplanation).getAttribute("aria-description"),
         copy.boards.stepCount.replace("{count}", "18"),
       );
+      await checkBoardHeader(page, prefix);
       assert.equal(await frame.locator("h1 button").getAttribute("title"), question);
       assert.equal(await frame.locator(".s-lang__option").count(), 0);
       assert.equal(await account.innerText(), "МО");
@@ -1429,7 +1449,8 @@ export async function checkBoardWorkspace({
     await manual.waitFor({ state: "hidden" });
     assert.equal(await viewport(), custom);
     const switchTo = async (target) => {
-      await activate(tab.locator(".s-work__links"));
+      await activate(tab.locator(".s-work__brand"));
+      await tab.waitForURL(origin + "/ru/boards");
       await activate(tab.locator(".s-boards__link[href='/ru/boards/" + target + "']"));
       await tab.waitForURL(origin + "/ru/boards/" + target);
     };
@@ -1804,6 +1825,12 @@ export async function checkBoardWorkspace({
       { op: "addFocusStep", id: "end", targetId: "ready", label: "Результат" },
     ],
   });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await visit("/ru/boards/" + dense.id);
+  await rename.waitFor();
+  await checkBoardHeader(page, "/ru");
+  assert.equal(await rename.getAttribute("title"), longName);
+  await screen("long-320");
   for (const [width, height] of [
     [1280, 720],
     [1920, 1080],
@@ -1823,10 +1850,11 @@ export async function checkBoardWorkspace({
         await rename.getAttribute("aria-label"),
         ru.boards.editItem.replace("{label}", longName),
       );
+      await checkBoardHeader(page, "/ru");
       assert(
-        await frame.locator(".s-work__brand,.s-work__links,.s-work__title").evaluateAll(
+        await frame.locator(".s-work__brand,.s-work__title").evaluateAll(
           (els) =>
-            els.length === 3 &&
+            els.length === 2 &&
             els.every((el) => {
               const style = getComputedStyle(el);
               return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.boxShadow === "none";

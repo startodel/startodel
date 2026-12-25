@@ -26,7 +26,11 @@ const backLabel = computed(() =>
   <div class="s-workspace-shell">
     <a class="s-workspace-shell__skip" href="#s-main">{{ $t("nav.skip") }}</a>
     <header class="s-chrome-bar s-workspace-shell__bar">
-      <UiBrandLink class="s-workspace-shell__home" :to="links?.hub ?? '/app'" :label="$t('nav.productHub')" />
+      <UiBrandLink
+        class="s-workspace-shell__home"
+        :to="links?.hub ?? '/app'"
+        :label="$t('nav.productHub')"
+      />
       <UiNavAccount
         v-if="user"
         top-bar

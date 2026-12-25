@@ -6,13 +6,15 @@ defineProps<{
   to: LinkTarget;
   label?: string;
   compact?: boolean;
+  /** A public viewer also needs room for language, theme and fullscreen. */
+  compactOnPhone?: boolean;
 }>();
 </script>
 <template>
   <NuxtLinkLocale
     :to="to"
     class="s-brand-link"
-    :class="{ 's-brand-link--compact': compact }"
+    :class="{ 's-brand-link--compact': compact, 's-brand-link--responsive': compactOnPhone }"
     :aria-label="label ?? $t('nav.home')"
     :title="label ?? $t('nav.home')"
   >
@@ -64,5 +66,16 @@ defineProps<{
 }
 .s-brand-link--compact .s-brand-link__mark {
   display: inline-flex;
+}
+@media (width <= 22rem) {
+  .s-brand-link--responsive {
+    width: 2.75rem;
+  }
+  .s-brand-link--responsive .s-brand-link__full {
+    display: none;
+  }
+  .s-brand-link--responsive .s-brand-link__mark {
+    display: inline-flex;
+  }
 }
 </style>

@@ -23,7 +23,14 @@ withDefaults(
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />
       </slot>
       <div v-if="user" class="s-topbar__user">
-        <UiNavAccount top-bar floating language-in-menu :user="user" :settings-to="settingsTo" @logout="$emit('logout')" />
+        <UiNavAccount
+          top-bar
+          floating
+          language-in-menu
+          :user="user"
+          :settings-to="settingsTo"
+          @logout="$emit('logout')"
+        />
       </div>
     </div>
   </header>
@@ -37,7 +44,7 @@ withDefaults(
   background: color-mix(in srgb, var(--s-bg) 92%, transparent);
   backdrop-filter: blur(6px);
 }
-.s-topbar__home,
+.s-topbar .s-topbar__home,
 .s-topbar__navigation,
 .s-topbar__user {
   display: none;
@@ -71,7 +78,7 @@ withDefaults(
   .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
     display: none;
   }
-  .s-topbar__home,
+  .s-topbar .s-topbar__home,
   .s-topbar__navigation,
   .s-topbar__user {
     display: inline-flex;
@@ -94,10 +101,14 @@ withDefaults(
   .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented)) .s-topbar__home {
     width: 2.75rem;
   }
-  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented)) .s-topbar__home :deep(.s-brand-link__full) {
+  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
+    .s-topbar__home
+    :deep(.s-brand-link__full) {
     display: none;
   }
-  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented)) .s-topbar__home :deep(.s-brand-link__mark) {
+  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
+    .s-topbar__home
+    :deep(.s-brand-link__mark) {
     display: inline-flex;
   }
 }

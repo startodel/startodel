@@ -728,6 +728,7 @@ onBeforeUnmount(() => {
     <div class="s-work__bar">
       <UiBrandLink
         class="s-work__brand"
+        :compact-on-phone="!user"
         :to="user ? (samplePath ?? '/boards') : '/'"
         :label="user ? $t('boards.mine') : $t('brand')"
       />
@@ -1386,10 +1387,9 @@ onBeforeUnmount(() => {
 }
 .s-work__bar {
   position: absolute;
-  inset: calc(6px + env(safe-area-inset-top)) calc(var(--s-4) + env(safe-area-inset-right))
-    auto calc(var(--s-4) + env(safe-area-inset-left));
+  inset: env(safe-area-inset-top) calc(var(--s-4) + env(safe-area-inset-right)) auto
+    calc(var(--s-4) + env(safe-area-inset-left));
   z-index: 2;
-  min-height: 46px;
   pointer-events: none;
   gap: 0;
 }
@@ -1410,6 +1410,8 @@ onBeforeUnmount(() => {
     linear-gradient(to right, transparent 44rem, black 51rem);
 }
 .s-work .s-work__brand {
+  /* Also centres the floating controls at the same height as the list header. */
+  min-height: 3.5rem;
   margin-right: var(--s-2);
 }
 .s-work__dark {

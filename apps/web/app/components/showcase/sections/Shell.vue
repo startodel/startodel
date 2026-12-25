@@ -97,7 +97,11 @@ const userName = sampleUser.name ?? sampleUser.login;
         </UiAppShell>
       </div>
     </ShowcaseSpecimen>
-    <ShowcaseSpecimen id="specimen-product-brand" label="Product brand · lockup and compact mark" surface="grid">
+    <ShowcaseSpecimen
+      id="specimen-product-brand"
+      label="Product brand · lockup and compact mark"
+      surface="grid"
+    >
       <UiBrandLink :to="{ hash: '#shell' }" :label="$t('nav.productHub')" />
       <UiBrandLink :to="{ hash: '#shell' }" :label="$t('nav.productHub')" compact />
     </ShowcaseSpecimen>

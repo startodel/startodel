@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { tracks } from "@startodel/db/schema";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
+import { checkAccountLanguage } from "./product-navigation-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
 
 async function sampleTrack(db, owner, userId, language, { photo }) {
@@ -130,7 +131,7 @@ export async function checkEasyStart({
           .waitFor();
         await measure();
         await visit("/settings");
-        await page.getByRole("button", { name: messages.nav.language }).first().waitFor();
+        await checkAccountLanguage(page, messages);
         await capture("settings");
         assert.deepEqual(errors, []);
       } finally {

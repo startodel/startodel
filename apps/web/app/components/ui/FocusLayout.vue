@@ -20,11 +20,23 @@ defineEmits<{ logout: [] }>();
 <template>
   <div class="s-focus">
     <header class="s-chrome-bar s-focus__bar">
-      <UiBrandLink :to="home" class="s-focus__home" :label="user ? $t('nav.productHub') : undefined" />
+      <UiBrandLink
+        :to="home"
+        class="s-focus__home"
+        :label="user ? $t('nav.productHub') : undefined"
+      />
       <div class="s-focus__actions">
         <UiLanguageSwitcher v-if="!settingsTo" compact />
         <slot name="actions">
-          <UiNavAccount v-if="user && settingsTo" top-bar floating language-in-menu :user="user" :settings-to="settingsTo" @logout="$emit('logout')" />
+          <UiNavAccount
+            v-if="user && settingsTo"
+            top-bar
+            floating
+            language-in-menu
+            :user="user"
+            :settings-to="settingsTo"
+            @logout="$emit('logout')"
+          />
           <template v-else-if="user">
             <span class="s-focus__who"
               ><UiAvatar :name="user.name || user.login" :src="user.avatarUrl" :size="24" /><bdi>{{
