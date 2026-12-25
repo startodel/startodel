@@ -58,7 +58,7 @@ test("products share one official brand link and no separate product switcher", 
   const brand = component("BrandLink");
   for (const path of ["/brand/logo.svg", "/brand/logo-dark.svg"])
     expect(brand).toContain(`src="${path}"`);
-  expect(brand).toContain('<UiLogo variant="tile" :size="24"');
+  expect(brand).toContain('<UiLogo variant="tile" :size="30"');
   for (const host of [
     "SiteHeader",
     "FocusLayout",
