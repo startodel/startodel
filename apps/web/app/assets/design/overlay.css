@@ -113,6 +113,33 @@
   font-weight: 600;
   color: var(--s-ink);
 }
+/* A Term is part of the reading, not a menu option. Keep the definition at reading
+ * size, put the scrollport inside the card so the anchor arrow is not clipped,
+ * and use the strong border to distinguish the surface in both themes. */
+.s-root .s-popover.s-popover--definition {
+  width: min(24rem, calc(100vw - var(--s-6)), var(--reka-popover-content-available-width, 100vw));
+  padding: 0;
+  overflow: visible;
+  color: var(--s-ink);
+  border: 1px solid var(--s-line-strong);
+}
+.s-root .s-popover.s-popover--definition:focus-visible {
+  outline: 2px solid var(--s-copper);
+  outline-offset: -2px;
+}
+.s-root .s-popover__definition {
+  max-height: min(60dvh, var(--reka-popover-content-available-height, 60dvh));
+  padding: var(--s-4) var(--s-5);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+  font: 400 var(--s-read-size) / 1.6 var(--s-font-read);
+}
+.s-root .s-popover__definition .s-popover__title {
+  margin-bottom: var(--s-2);
+  font: 650 var(--s-text-xl) / 1.3 var(--s-font-read);
+  color: var(--s-copper);
+}
 .s-root .s-popup__arrow {
   fill: var(--s-raised);
   stroke: var(--s-line-strong);

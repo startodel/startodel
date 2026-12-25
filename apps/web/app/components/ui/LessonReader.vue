@@ -285,6 +285,7 @@ useStudyOutline(() => props.study);
           v-if="reference && activeTerm"
           v-model:open="open"
           :reference="reference"
+          definition
           :title="activeTerm.term"
         >
           <p>{{ activeTerm.definition }}</p>
@@ -370,8 +371,21 @@ useStudyOutline(() => props.study);
 }
 .lesson :deep(.s-prose a[data-term-id]) {
   color: inherit;
-  text-decoration: underline dotted var(--s-muted);
+  text-decoration: underline dotted var(--s-copper);
+  text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em;
+  border-radius: var(--s-radius-xs);
+  box-decoration-break: clone;
   cursor: pointer;
+}
+.lesson :deep(.s-prose a[data-term-id]:is(:hover, [aria-expanded="true"])) {
+  background: var(--s-selected);
+  text-decoration-color: var(--s-copper);
+  text-decoration-style: solid;
+}
+.lesson :deep(.s-prose a[data-term-id]:focus-visible) {
+  outline: 2px solid var(--s-copper);
+  outline-offset: 1px;
+  background: var(--s-selected);
 }
 </style>

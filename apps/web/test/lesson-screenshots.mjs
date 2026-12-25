@@ -905,8 +905,8 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     ];
     const term = ru ? "рендер" : "render";
     const definition = ru
-      ? "Построение представления компонента."
-      : "Producing a view of the component.";
+      ? "Построение представления компонента. Во время рендера React вычисляет, какое содержимое должно появиться на экране."
+      : "Producing a view of the component. During a render, React calculates what the screen should display.";
     const lesson = await owner.createLesson({
       topicId: topic.id,
       title: ru ? "Первый рендер" : "First render",
@@ -984,8 +984,29 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
           .getByText(definition)
           .waitFor();
         await trigger.press(key);
-        const dialog = page.getByRole("dialog");
-        await dialog.getByText(definition, { exact: false }).waitFor();
+        const dialog = page.getByRole("dialog", { name: term, exact: true });
+        await dialog.getByText(definition, { exact: true }).waitFor();
+        assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+        const metrics = await dialog.evaluate((el) => {
+          const content = el.querySelector(".s-popover__definition");
+          const title = el.querySelector(".s-popover__title");
+          const rect = el.getBoundingClientRect();
+          return {
+            textSize: parseFloat(getComputedStyle(content).fontSize),
+            titleSize: parseFloat(getComputedStyle(title).fontSize),
+            border: getComputedStyle(el).borderTopStyle,
+            fits:
+              rect.left >= 0 &&
+              rect.right <= innerWidth &&
+              rect.top >= 0 &&
+              rect.bottom <= innerHeight,
+            textFits: content.scrollWidth <= content.clientWidth + 1,
+          };
+        });
+        assert.ok(metrics.textSize >= 18, "definition remains at reading size");
+        assert.ok(metrics.titleSize >= 20, "Term heading is substantial");
+        assert.equal(metrics.border, "solid");
+        assert.ok(metrics.fits && metrics.textFits, JSON.stringify(metrics));
         await shot(`lesson-term-${locale}-${theme}-${width}`, { fullPage: false });
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
@@ -993,6 +1014,13 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
           (element) => document.activeElement === element,
           await trigger.elementHandle(),
         );
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+        await trigger.click();
+        await dialog.getByText(definition, { exact: true }).waitFor();
+        // Click the surrounding lesson, not another interactive control.
+        await page.locator(".lesson__intro h1").click();
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await trigger.getAttribute("aria-expanded"), "false");
       }
       const gaps = [];
       for (const [i, q] of questions.entries()) {
