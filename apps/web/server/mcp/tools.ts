@@ -22,6 +22,7 @@ import {
   TrackAudience,
   TranslationLanguage,
 } from "@startodel/core";
+import { boardDetailsWritable } from "@startodel/db";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
 import { serverIcons } from "../../shared/server-icons";
@@ -45,17 +46,22 @@ import { registerTeachingPlan } from "./teaching-plan";
 import { registerProbeValidity } from "./probe-validity";
 import { registerProbeEvidence } from "./probe-evidence";
 import { registerPractice } from "./practice";
-import { deriveContractVersion, guide, instructions, readGuide, sections } from "./guide";
+import { deriveContractVersion, readGuide } from "./guide";
+import { toolProfile, type Capability } from "./capabilities";
+import { getGuide, guideFor } from "./capability-guide";
 
-// Platform Owners see an extended catalog. Requests with the same catalog share its version.
-const contractVersions = new Map<boolean, string>();
+// Cache only the version. Every Owner gets fresh handlers bound to their own data.
+const contractVersions = new Map<string, string>();
 
 export function createToolServer(
   data: UserData,
   origin: string,
   platform: PlatformStats | undefined,
   connectionId?: string,
+  capabilities?: readonly Capability[],
 ) {
+  const profile = toolProfile(capabilities, !!platform);
+  const { sections, instructions } = guideFor(profile);
   // initialize reads this object when the request is handled. The version is filled in
   // after registration, because the hash covers every Tool on this catalog.
   const serverInfo: Implementation = {
@@ -64,9 +70,12 @@ export function createToolServer(
     icons: serverIcons(origin),
   };
   const server = new McpServer(serverInfo, { instructions });
-  const cachedVersion = contractVersions.get(!!platform);
+  // The Board rollout changes the advertised apply_board_ops description.
+  const writableDetails = profile.allows("apply_board_ops") && boardDetailsWritable();
+  const key = profile.key + ":" + writableDetails;
+  const cachedVersion = contractVersions.get(key);
   const catalog: ToolCatalog = {};
-  const register = registerTools(server, cachedVersion ? undefined : catalog);
+  const register = registerTools(server, profile, cachedVersion ? undefined : catalog);
   register(
     "get_profile",
     "Read the Profile before planning a Track. Includes the GitHub login, preferred UI language (ru, en or null) and any stored questionnaire answers. Confirm the Owner’s goal, prior knowledge of the subject and learning language. Choose the starting Topic, pace and examples accordingly. Stack and developer experience are optional software context, not subject proficiency. For a Track written for others, use its audience field.",
@@ -320,26 +329,39 @@ export function createToolServer(
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },
   );
-  registerBoardTools(register, data, origin);
+  registerBoardTools(register, data, origin, writableDetails);
   if (platform) registerPlatformTools(register, platform);
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Before drafting or editing, read teaching-plan via read_guide and use check_teaching_plan. Before grading, follow teaching-review and resume list_track_probes and get_probe_evidence even with green audits. The editorial readiness step points to get_track_scorecard for teaching.core and all editorial.issues and get_track_audit for current grades. The guide itself does not verify rubric freshness. For a full rebuild use read_guide with name rebuild-track even when all Topics have Lessons. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
-    z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
-    ({ track, mode }) => guide(data, contractVersion, track, mode),
+    profile.full
+      ? 'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Before drafting or editing, read teaching-plan via read_guide and use check_teaching_plan. Before grading, follow teaching-review and resume list_track_probes and get_probe_evidence even with green audits. The editorial readiness step points to get_track_scorecard for teaching.core and all editorial.issues and get_track_audit for current grades. The guide itself does not verify rubric freshness. For a full rebuild use read_guide with name rebuild-track even when all Topics have Lessons. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.'
+      : instructions,
+    z.strictObject({
+      ...(profile.allows("get_track") ? { track: trackRef.optional() } : {}),
+      mode: z.enum(profile.modes).optional(),
+    }),
+    ({ track, mode }) =>
+      getGuide(
+        data,
+        profile,
+        sections,
+        contractVersion,
+        typeof track === "string" ? track : undefined,
+        mode,
+      ),
     { readOnlyHint: true },
   );
   register(
     "read_guide",
     "List guide chapters and worked references. Pass a short name, section id or full guide URI to read its Markdown.",
     z.strictObject({ name: z.string().optional() }),
-    async ({ name }) => readGuide(name),
+    async ({ name }) => readGuide(sections, name),
     { readOnlyHint: true },
   );
   const contractVersion = cachedVersion ?? deriveContractVersion(catalog, sections);
-  if (!cachedVersion) contractVersions.set(!!platform, contractVersion);
+  if (!cachedVersion) contractVersions.set(key, contractVersion);
   serverInfo.version = `1.0.0+${contractVersion}`;
   for (const section of sections) {
     server.registerResource(

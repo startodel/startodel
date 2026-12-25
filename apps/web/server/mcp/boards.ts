@@ -6,13 +6,17 @@ import {
   BoardRename,
   BoardReviewBatch,
 } from "@startodel/core";
-import { boardDetailsWritable } from "@startodel/db";
 import { z } from "zod";
 import type { Register, UserData } from "./register";
 
 const boardId = z.uuid().toLowerCase();
 
-export function registerBoardTools(register: Register, data: UserData, origin: string) {
+export function registerBoardTools(
+  register: Register,
+  data: UserData,
+  origin: string,
+  writableDetails: boolean,
+) {
   register(
     "create_board",
     "Create an empty private Board only when the Owner asks for a new one. Supply a title and fresh requestId UUID. Retry a lost reply with both unchanged. Returns boardId, original title, revision 0 and the private workspace URL. Never creates a public version.",
@@ -32,7 +36,7 @@ export function registerBoardTools(register: Register, data: UserData, origin: s
     ({ boardId }) => data.boards.read(boardId),
     { readOnlyHint: true },
   );
-  const details = boardDetailsWritable()
+  const details = writableDetails
     ? "content.details writes enabled. Use paragraphs, lists or inert code in focus. On edit omit to keep, replace the array or use null to clear."
     : "content.details writes disabled. Omit details on additions and edits. Existing blocks remain readable. DETAILS_DISABLED rejects the entire batch.";
   register(

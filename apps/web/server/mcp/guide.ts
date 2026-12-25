@@ -14,18 +14,17 @@ function catalogEntry({ id, uri, title }: (typeof sections)[number]) {
   const name = id.replace(/^references\//, "");
   return { name, uri, title, kind: name === id ? "chapter" : "reference" };
 }
-const catalog = sections.map(catalogEntry);
-const names = catalog.map(({ name }) => name);
+const names = sections.map((item) => catalogEntry(item).name);
 if (new Set(names).size !== names.length) throw new Error("Guide short names must be unique");
 
-export function readGuide(name?: string) {
-  if (name === undefined) return catalog;
-  const match = sections.find(
+export function readGuide(available: typeof sections, name?: string) {
+  if (name === undefined) return available.map(catalogEntry);
+  const match = available.find(
     (s) => s.id === name || s.uri === name || s.id === `references/${name}`,
   );
   if (!match) {
     throw new RangeError(
-      `Unknown guide name ${JSON.stringify(name)}. Valid names: ${names.join(", ")}.`,
+      `Unknown guide name ${JSON.stringify(name)}. Valid names: ${available.map((s) => catalogEntry(s).name).join(", ")}.`,
     );
   }
   return { ...catalogEntry(match), body: match.body };
@@ -294,22 +293,32 @@ async function authorGuide(
 export async function guide(
   data: UserData,
   contractVersion: string,
-  track?: string,
-  mode: "learn" | "author" = "learn",
+  track: string | undefined,
+  mode: "learn" | "author",
+  canAuthor: boolean,
 ) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
   if (mode === "author") return authorGuide(data, contractVersion, selected);
   const [learning, authoring] = await Promise.all([
     data.getNextStepState(selected?.id),
-    selected && data.getTrackAuthoring(selected.id),
+    canAuthor && selected ? data.getTrackAuthoring(selected.id) : undefined,
   ]);
   const { profile } = learning;
   const step = nextStep(learning);
-  const { state, id } = step;
+  const { state } = step;
+  const id =
+    !canAuthor && (step.id === "first-steps" || step.id === "build-track-technology")
+      ? "agent-workflow"
+      : step.id;
   const russian = profile?.preferredLanguage === "ru";
   let why = russian ? russianReason(step, !!selected) : step.why;
+  if (!canAuthor && ("authorTopic" in step || learning.nextStep.kind === "plan"))
+    why = russian
+      ? "Пока нет тем с уроками, готовых к изучению."
+      : "No Topics with Lessons are ready to study.";
   const blockedOwner =
+    canAuthor &&
     selected &&
     !selected.enrolled &&
     state.topics > 0 &&

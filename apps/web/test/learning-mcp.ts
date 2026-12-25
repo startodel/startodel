@@ -36,6 +36,8 @@ import {
   trackCheckIssueCodes,
 } from "@startodel/core";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
+import { createToolServer } from "../server/mcp/tools";
 import type { Database } from "@startodel/db";
 import { forUser as baseForUser, signInWithGitHub } from "@startodel/db";
 import { recordTermsAcceptance } from "../../../packages/db/src/terms-acceptance.ts";
@@ -7704,6 +7706,65 @@ export function learningMcpTests(
       const { error } = await call("read_guide", { name: "missing" }, true);
       expect(error).toContain('Unknown guide name "missing"');
       for (const { name } of catalog) expect(error).toContain(name);
+    });
+
+    test("only learning guidance can seed missing ReviewItems for the same Owner", async () => {
+      const { db, publicOrigin } = environment();
+      const { user, call } = await connect();
+      const track = await call("create_track", { title: "Practice" });
+      await call("upsert_topics", { topics: [{ slug: "loops", title: "Loops" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["loops"] });
+      const lesson = await call("create_lesson", {
+        topic: "loops",
+        title: "Turns",
+        blocks: [
+          {
+            id: "q",
+            type: "quiz",
+            questions: [
+              { prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 },
+            ],
+          },
+        ],
+      });
+      await call("mark_lesson_read", { lessonId: lesson.id });
+      await db.$client.query("delete from review_items where user_id=$1", [user.id]);
+      const reviews = async () =>
+        (await db.$client.query("select topic_id from review_items where user_id=$1", [user.id]))
+          .rows;
+      const { boards, ...account } = forUser(db, user.id);
+      const [token] = await account.mcpTokens.list();
+      const credential = { kind: "token", id: token!.id } as const;
+      const data = {
+        ...account,
+        userId: user.id,
+        boards: boards.forCredential(credential),
+        boardReviews: boards.reviewsForCredential(credential),
+      };
+      for (const capability of ["boards", "author"] as const) {
+        const scoped = createToolServer(data, publicOrigin, undefined, undefined, [capability]);
+        const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+        const client = new Client({ name: "internal", version: "1" });
+        try {
+          await scoped.connect(serverSide);
+          await client.connect(clientSide);
+          const guide = (args: object) =>
+            client.callTool({ name: "get_guide", arguments: { ...args } });
+          expect((await guide({ mode: "learn", track: track.id })).isError).toBe(true);
+          expect(
+            (await guide(capability === "author" ? { track: track.id } : {})).isError,
+          ).toBeFalsy();
+          await expect(client.callTool({ name: "get_progress", arguments: {} })).rejects.toThrow(
+            /not found/,
+          );
+          expect(await reviews()).toHaveLength(0);
+        } finally {
+          await client.close();
+          await scoped.close();
+        }
+      }
+      await call("get_guide", { track: track.id });
+      expect(await reviews()).toHaveLength(1);
     });
 
     test("get_guide returns the same contractVersion across MCP server builds", async () => {

@@ -218,6 +218,10 @@ export function oauthHttpTests(
         lastActiveAt: expect.any(String),
       });
       expect(await list(a)).not.toContainEqual(expect.objectContaining({ id: unused.id }));
+      const catalog = async (access: string) =>
+        (await (await rpc("tools/list", {}, headers(access))).json()).result.tools;
+      const initialTools = await catalog(first.access_token);
+      expect(initialTools).toHaveLength(97);
       const profile = await (await call(first.access_token)).json();
       const me = await (await get("/api/me", { headers: { cookie: b } })).json();
       expect(JSON.parse(profile.result.content[0].text)).toMatchObject({
@@ -373,6 +377,7 @@ export function oauthHttpTests(
       expect(retried.refresh_token).not.toBe(rotated.refresh_token);
       const final = await tokens({ ...refresh, refresh_token: retried.refresh_token! });
       expect((await call(final.access_token)).status).toBe(200);
+      expect(await catalog(final.access_token)).toEqual(initialTools);
       expect(await boardTool(final.access_token, "create_board", creation)).toEqual(created);
       expect(await boardTool(final.access_token, "rename_board", rename)).toEqual({
         boardId: manual.id,

@@ -10,6 +10,7 @@ import {
   TrackSlug,
 } from "@startodel/core";
 import { z } from "zod";
+import { toolDescription, type ToolName, type ToolProfile } from "./capabilities";
 import { advertisedJsonSchema } from "./json-schema";
 
 export type UserData = NonNullable<Awaited<ReturnType<typeof mcpData>>>["data"];
@@ -181,19 +182,21 @@ function advertise<T extends z.ZodType>(schema: T): T & ListedSchema {
   }) as T & ListedSchema;
 }
 
-export function registerTools(server: McpServer, catalog?: ToolCatalog) {
+export function registerTools(server: McpServer, profile: ToolProfile, catalog?: ToolCatalog) {
   return function register<Shape extends z.ZodRawShape>(
-    name: string,
+    name: ToolName,
     description: string,
     inputSchema: z.ZodObject<Shape, z.core.$strict>,
     run: (args: z.output<typeof inputSchema>) => PromiseLike<ToolValue | undefined>,
     annotations?: { readOnlyHint: boolean; destructiveHint?: boolean },
     outputSchema?: z.ZodObject,
   ) {
+    // SDK 2.4.0 dispatches tools/call from the same registry as tools/list.
+    if (!profile.allows(name)) return;
     const listedInput = advertise(inputSchema);
     const listedOutput = outputSchema && advertise(resultSchema(outputSchema));
     const config = {
-      description,
+      description: toolDescription(profile, name, description),
       inputSchema: listedInput,
       annotations,
       outputSchema: listedOutput,

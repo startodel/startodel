@@ -39,6 +39,7 @@ import { platformOwnerHttpTests } from "./platform-owner-http";
 import { learningMcpTests } from "./learning-mcp";
 import { chromePath, chromium } from "./browser";
 import { serverIcons } from "../shared/server-icons";
+import { deriveContractVersion, sections } from "../server/mcp/guide";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
@@ -1122,9 +1123,15 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           name: "Startodel",
           icons: serverIcons(publicOrigin),
         });
-        expect((await client.listTools()).tools).toContainEqual(
-          expect.objectContaining({ name: "get_profile" }),
-        );
+        const { tools } = await client.listTools();
+        expect(tools).toHaveLength(97);
+        expect(tools).toContainEqual(expect.objectContaining({ name: "get_profile" }));
+        const catalog = Object.fromEntries(tools.map(({ name, ...tool }) => [name, tool]));
+        const contractVersion = deriveContractVersion(catalog, sections);
+        expect(client.getServerVersion()?.version).toBe("1.0.0+" + contractVersion);
+        const guide = await client.callTool({ name: "get_guide", arguments: {} });
+        expect(guide.structuredContent).toMatchObject({ contractVersion });
+        expect((await client.listTools()).tools).toEqual(tools);
         const profile = await client.callTool({ name: "get_profile", arguments: {} });
         expect(profile.structuredContent).toMatchObject({ login: "sdk-owner" });
         const tokens = await (await request("/api/mcp-tokens", cookie)).json();
