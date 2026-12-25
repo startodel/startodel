@@ -991,9 +991,27 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
           const content = el.querySelector(".s-popover__definition");
           const title = el.querySelector(".s-popover__title");
           const rect = el.getBoundingClientRect();
+          const luminance = (color) => {
+            const values = color
+              .match(/[\d.]+/g)
+              .slice(0, 3)
+              .map(Number);
+            return values.reduce((sum, value, i) => {
+              const c = value / 255;
+              const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+              return sum + linear * [0.2126, 0.7152, 0.0722][i];
+            }, 0);
+          };
+          const background = luminance(getComputedStyle(el).backgroundColor);
+          const contrast = (text) => {
+            const ink = luminance(getComputedStyle(text).color);
+            return (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+          };
           return {
             textSize: parseFloat(getComputedStyle(content).fontSize),
             titleSize: parseFloat(getComputedStyle(title).fontSize),
+            bodyContrast: contrast(content.lastElementChild),
+            titleContrast: contrast(title),
             border: getComputedStyle(el).borderTopStyle,
             fits:
               rect.left >= 0 &&
@@ -1005,6 +1023,10 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         });
         assert.ok(metrics.textSize >= 18, "definition remains at reading size");
         assert.ok(metrics.titleSize >= 20, "Term heading is substantial");
+        assert.ok(
+          metrics.bodyContrast >= 4.5 && metrics.titleContrast >= 4.5,
+          JSON.stringify(metrics),
+        );
         assert.equal(metrics.border, "solid");
         assert.ok(metrics.fits && metrics.textFits, JSON.stringify(metrics));
         await shot(`lesson-term-${locale}-${theme}-${width}`, { fullPage: false });
