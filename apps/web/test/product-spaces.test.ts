@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { settingsOrigin, settingsDestination, spaceHome } from "../app/ui-types/product-space";
@@ -53,10 +54,25 @@ test("signed-in exits from focused or public pages lead to the product hub", () 
   expect(source("components/ui/SiteLayout.vue")).toContain(':cabinet="cabinet"');
 });
 
+test.each([
+  ["", "#141413", "801ce013c6964662f883adebf8efdb8328238f9e669edcc10837f1d4dd1c94c6"],
+  ["-dark", "#f3efea", "e48e45840ede917d69edd306a3adc68eeb812ad6fbb186b2f4673ac84a9bc6f6"],
+])("wordmark%s.svg contains only the original outlined lettering", (theme, fill, hash) => {
+  const svg = (name: string) =>
+    readFileSync(new URL(`../public/brand/${name}${theme}.svg`, import.meta.url), "utf8");
+  const logo = svg("logo");
+  expect(createHash("sha256").update(logo).digest("hex")).toBe(hash);
+  const path = logo.match(/<path transform="[^"]+" fill="[^"]+" d="[^"]+"\/>/)![0];
+  expect(path).toContain(`transform="translate(40 23.5) scale(0.29 0.25)" fill="${fill}"`);
+  expect(svg("wordmark").trim()).toBe(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 0 149 32" width="149" height="32">${path}</svg>`,
+  );
+});
+
 test("products share one official brand link and no separate product switcher", () => {
   const component = (name: string) => source("components/ui/" + name + ".vue");
   const brand = component("BrandLink");
-  for (const path of ["/brand/logo.svg", "/brand/logo-dark.svg"])
+  for (const path of ["/brand/wordmark.svg", "/brand/wordmark-dark.svg"])
     expect(brand).toContain(`src="${path}"`);
   expect(brand).toContain('<UiLogo variant="tile" :size="30"');
   for (const host of [

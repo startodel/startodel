@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
 
-/** The same official lockup and hit area in each product; the rail uses its compact mark. */
+/** Every layout keeps the same tile. A compact link hides only the wordmark. */
 defineProps<{
   to: LinkTarget;
   label?: string;
@@ -18,20 +18,26 @@ defineProps<{
     :aria-label="label ?? $t('nav.home')"
     :title="label ?? $t('nav.home')"
   >
-    <span class="s-brand-link__full" aria-hidden="true">
-      <img class="s-brand-link__light" src="/brand/logo.svg" alt="" width="189" height="32" />
-      <img class="s-brand-link__dark" src="/brand/logo-dark.svg" alt="" width="189" height="32" />
-    </span>
-    <span class="s-brand-link__mark" aria-hidden="true">
-      <UiLogo variant="tile" :size="30" />
+    <UiLogo variant="tile" :size="30" aria-hidden="true" />
+    <span class="s-brand-link__wordmark" aria-hidden="true">
+      <img class="s-brand-link__light" src="/brand/wordmark.svg" alt="" width="149" height="32" />
+      <img
+        class="s-brand-link__dark"
+        src="/brand/wordmark-dark.svg"
+        alt=""
+        width="149"
+        height="32"
+      />
     </span>
   </NuxtLinkLocale>
 </template>
 <style scoped>
 .s-brand-link {
-  /* Hosts may reserve just a tap target. Keep the matching artwork here. */
+  /* Keep the original 24px wordmark scale and 6px gap beside the larger tile. */
+  --_wordmark-width: calc(24px * 149 / 32);
   container: s-brand / inline-size;
-  width: calc(30px * 189 / 32);
+  width: calc(30px + 6px + var(--_wordmark-width));
+  gap: 6px;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -41,12 +47,11 @@ defineProps<{
   text-decoration: none;
   border-radius: var(--s-radius-xs);
 }
-.s-brand-link__full {
+.s-brand-link__wordmark {
   display: inline-flex;
-  align-items: center;
-  width: 100%;
+  width: var(--_wordmark-width);
 }
-.s-brand-link__full img {
+.s-brand-link__wordmark img {
   flex: none;
   width: 100%;
   height: auto;
@@ -57,23 +62,17 @@ defineProps<{
 .s-brand-link__dark {
   display: var(--_brand-dark-display);
 }
-.s-brand-link__mark {
-  display: none;
-}
 .s-brand-link--compact {
   width: 2.75rem;
 }
-@media (width <= 24rem) {
+@media (width < 22.5rem) {
   .s-brand-link--responsive {
     width: 2.75rem;
   }
 }
 @container s-brand (max-width: 2.75rem) {
-  .s-brand-link__full {
+  .s-brand-link__wordmark {
     display: none;
-  }
-  .s-brand-link__mark {
-    display: inline-flex;
   }
 }
 </style>

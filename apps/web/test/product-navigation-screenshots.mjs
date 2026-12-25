@@ -16,26 +16,47 @@ const closeTo = (actual, expected) =>
   assert(Math.abs(actual - expected) <= 1, `Expected ${actual} to be within 1px of ${expected}`);
 
 async function checkBrand(brand, compact = false, hitHeight = 44) {
-  const logo = brand.locator(".s-brand-link__full img:visible, .s-brand-link__mark svg:visible");
-  const box = await logo.boundingBox();
+  assert.equal(await brand.count(), 1);
+  const mark = brand.locator(".s-logo--tile svg:visible");
+  const text = brand.locator(".s-brand-link__wordmark img:visible");
   const hit = await brand.boundingBox();
+  const tile = await mark.boundingBox();
+  assert(
+    await brand.evaluate(
+      (link) =>
+        link.matches("a[href]") &&
+        link.tabIndex === 0 &&
+        !!link.getAttribute("aria-label") &&
+        [...link.querySelectorAll("*")].every((child) => child.tabIndex < 0) &&
+        [...link.children].every((child) => child.getAttribute("aria-hidden") === "true"),
+    ),
+  );
   closeTo(hit.height, hitHeight);
-  closeTo(hit.width, compact ? 44 : 177.1875);
-  closeTo(box.height, 30);
-  closeTo(box.width, compact ? 30 : 177.1875);
-  closeTo(box.x + box.width / 2, hit.x + hit.width / 2);
-  closeTo(box.y + box.height / 2, hit.y + hit.height / 2);
-  if (!compact) {
-    const image = await logo.evaluate(async (img) => {
-      await img.decode();
-      const theme = img.closest("[data-theme]")?.dataset.theme;
-      const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
-      return { dark, path: img.getAttribute("src") };
-    });
-    assert.equal(image.path, image.dark ? "/brand/logo-dark.svg" : "/brand/logo.svg");
-    closeTo(box.x, 16);
-    closeTo(box.y, 13);
+  closeTo(hit.width, compact ? 44 : 147.75);
+  closeTo(tile.height, 30);
+  closeTo(tile.width, 30);
+  closeTo(tile.y + tile.height / 2, hit.y + hit.height / 2);
+  if (!(await brand.evaluate((el) => !!el.closest(".s-rail")))) closeTo(tile.y, 13);
+  assert.equal(await text.count(), compact ? 0 : 1);
+  if (compact) {
+    closeTo(tile.x + tile.width / 2, hit.x + hit.width / 2);
+    return;
   }
+  const image = await text.evaluate(async (img) => {
+    await img.decode();
+    const theme = img.closest("[data-theme]")?.dataset.theme;
+    const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    return { dark, path: img.getAttribute("src"), alt: img.getAttribute("alt") };
+  });
+  assert.equal(image.path, image.dark ? "/brand/wordmark-dark.svg" : "/brand/wordmark.svg");
+  assert.equal(image.alt, "");
+  const word = await text.boundingBox();
+  closeTo(tile.x, 16);
+  closeTo(word.x - tile.x - tile.width, 6);
+  closeTo(word.y, 16);
+  closeTo(word.width, 111.75);
+  closeTo(word.height, 24);
+  closeTo(word.x + word.width, hit.x + hit.width);
 }
 
 export async function checkPhoneHeader(page, compact) {
@@ -87,7 +108,7 @@ export async function checkBoardHeader(page, prefix, guest = false) {
   assert.equal(await brand.getAttribute("href"), guest ? prefix || "/" : prefix + "/boards");
   assert.equal(await bar.locator(".s-work__links").count(), 0);
   await page.evaluate(() => document.fonts.ready);
-  await checkBrand(brand, width <= 384, 56);
+  await checkBrand(brand, width < 360, 56);
   if (!guest) await checkAccount(bar, width);
   const logo = await brand.boundingBox();
   const tools = await bar.locator(".s-work__tools").boundingBox();
@@ -104,6 +125,7 @@ export async function checkBoardHeader(page, prefix, guest = false) {
     );
   }
   if (width <= 544) {
+    assert(tools.x - (logo.x + logo.width) >= 8);
     closeTo(title.y, logo.y + logo.height);
     closeTo(title.width, width - 32);
     if (!guest) closeTo((await bar.boundingBox()).height, 100);
