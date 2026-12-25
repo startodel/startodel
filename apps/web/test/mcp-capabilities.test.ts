@@ -1,0 +1,217 @@
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import { toolGroups, toolProfile, type Capability } from "../server/mcp/capabilities";
+import { guideFor } from "../server/mcp/capability-guide";
+import { deriveContractVersion } from "../server/mcp/guide";
+import type { PlatformStats } from "../server/mcp/platform";
+import type { UserData } from "../server/mcp/register";
+import { createToolServer } from "../server/mcp/tools";
+
+const platform = { overview: async () => ({ users: 12 }) } as unknown as PlatformStats;
+
+function owner(login = "alice") {
+  return {
+    getProfileWithLogin: async () => ({ login }),
+    updateProfile: vi.fn(async (patch: object) => ({ login, ...patch })),
+    getTrack: vi.fn(async () => ({ id: "track", enrolled: false })),
+    getTrackAuthoring: vi.fn(async () => ({
+      track: {},
+      totalTopics: 1,
+      emptyTopics: 1,
+      next: [{ slug: "empty" }],
+    })),
+    getGuideSubject: async () => null,
+    getGuideAudits: async () => ({}),
+    listFlags: () => ({ limit: async () => [] }),
+    getNextStepState: vi.fn(async () => ({
+      state: { topics: 1 },
+      nextStep: {
+        kind: "awaiting_author",
+        topic: { slug: "empty", title: "Empty", trackId: "track" },
+      },
+      profile: null,
+    })),
+  };
+}
+
+async function connect(
+  capabilities?: readonly Capability[],
+  data = owner(),
+  stats?: PlatformStats,
+) {
+  const server = createToolServer(
+    data as unknown as UserData,
+    "https://startodel.example",
+    stats,
+    undefined,
+    capabilities,
+  );
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "manifest", version: "1" });
+  onTestFinished(async () => {
+    await client.close();
+    await server.close();
+  });
+  await server.connect(b);
+  await client.connect(a);
+  const call = (name: string, args: Record<string, unknown> = {}) =>
+    client.callTool({ name, arguments: args });
+  const list = async () => (await client.listTools()).tools;
+  const version = client.getServerVersion()?.version;
+  return { client, call, list, version };
+}
+
+test("every registration belongs to one group and the full unions preserve the wire catalog", async () => {
+  const normal = await connect();
+  const extended = await connect(undefined, owner(), platform);
+  const all = await extended.list();
+  expect(all.map((t) => t.name).sort()).toEqual(Object.keys(toolGroups).sort());
+  expect(all).toHaveLength(105);
+  expect(await normal.list()).toHaveLength(97);
+  const union = ["boards", "learner", "platform", "author"] as const;
+  for (const [full, stats] of [
+    [normal, undefined],
+    [extended, platform],
+  ] as const) {
+    const explicit = await connect(union, owner(), stats);
+    expect(await explicit.list()).toEqual(await full.list());
+    expect(explicit.version).toBe(full.version);
+    expect(explicit.client.getInstructions()).toBe(full.client.getInstructions());
+    expect(await explicit.client.listResources()).toEqual(await full.client.listResources());
+  }
+});
+
+test.each([
+  ["learner", 34, "get_progress", "create_track"],
+  ["author", 66, "create_track", "update_profile"],
+  ["boards", 10, "create_board", "get_profile"],
+  ["platform", 10, "get_platform_overview", "list_boards"],
+] as const)(
+  "%s registers only its Tools, recommendations and guide resources",
+  async (capability, count, included, excluded) => {
+    const data = owner();
+    const { client, call, list, version } = await connect([capability], data, platform);
+    const tools = await list();
+    const names = tools.map((t) => t.name);
+    const shared = capability === "learner" || capability === "author";
+    const expected = Object.entries(toolGroups)
+      .filter(([, g]) => g === "common" || g === capability || (g === "learning" && shared))
+      .map(([name]) => name);
+    expect(names).toHaveLength(count);
+    expect([...names].sort()).toEqual(expected.sort());
+    expect(names).toContain(included);
+    expect(names).not.toContain(excluded);
+    const forbidden = Object.keys(toolGroups).filter((name) => !names.includes(name));
+    for (const name of forbidden) {
+      await expect(call(name)).rejects.toMatchObject({
+        code: -32602,
+        message: expect.stringContaining(name + " not found"),
+      });
+    }
+    const profile = toolProfile([capability], true);
+    const { sections } = guideFor(profile);
+    const contractVersion = deriveContractVersion(
+      Object.fromEntries(tools.map(({ name, ...tool }) => [name, tool])),
+      sections,
+    );
+    expect(version).toBe("1.0.0+" + contractVersion);
+    const resources = (await client.listResources()).resources.map((r) => r.uri);
+    expect(resources).toEqual(sections.map((s) => s.uri));
+    const read = (await call("read_guide")).structuredContent;
+    expect(read).toMatchObject({ items: resources.map((uri) => ({ uri })) });
+    for (const section of sections) {
+      for (const [link] of section.body.matchAll(/startodel:\/\/guide\/[\w/-]+/g))
+        expect(resources).toContain(link);
+      expect((await client.readResource({ uri: section.uri })).contents[0]).toMatchObject({
+        text: section.body,
+      });
+      expect((await call("read_guide", { name: section.uri })).structuredContent).toMatchObject({
+        body: section.body,
+      });
+    }
+    const hidden = capability === "boards" ? "teaching-plan" : "board-operations";
+    const id = "references/" + hidden;
+    const uri = "startodel://guide/" + id;
+    for (const name of [hidden, id, uri])
+      expect((await call("read_guide", { name })).isError).toBe(true);
+    await expect(client.readResource({ uri })).rejects.toThrow();
+    const guide = (await call("get_guide")).structuredContent;
+    expect(guide).toMatchObject({ contractVersion });
+    const visible = JSON.stringify([
+      client.getInstructions(),
+      guide,
+      read,
+      sections,
+      tools.map((t) => t.description),
+    ]);
+    expect(visible.match(new RegExp("\\b(" + forbidden.join("|") + ")\\b", "g"))).toBeNull();
+    if (capability === "platform")
+      expect((await call(included)).structuredContent).toEqual({ users: 12 });
+    if (capability !== "learner") expect(data.getNextStepState).not.toHaveBeenCalled();
+    expect(await list()).toEqual(tools);
+  },
+);
+
+test("forbidden guide modes fail before Track lookup, learning state or authoring", async () => {
+  for (const capability of ["learner", "author", "boards", "platform"] as const) {
+    const data = owner();
+    const { call } = await connect([capability], data, platform);
+    for (const mode of ["learn", "author", "boards", "platform"]) {
+      if (mode === (capability === "learner" ? "learn" : capability)) continue;
+      expect((await call("get_guide", { mode, track: "mine" })).isError).toBe(true);
+    }
+    expect(data.getTrack).not.toHaveBeenCalled();
+    expect(data.getNextStepState).not.toHaveBeenCalled();
+    expect(data.getTrackAuthoring).not.toHaveBeenCalled();
+    if (capability === "author") {
+      const result = await call("get_guide", { track: "mine" });
+      expect(result.structuredContent).toMatchObject({ authoring: { emptyTopics: 1 } });
+      expect(data.getNextStepState).not.toHaveBeenCalled();
+    } else if (capability === "learner") {
+      const result = await call("get_guide", { track: "mine" });
+      expect(result.isError).toBeFalsy();
+      expect(JSON.stringify(result.structuredContent)).not.toMatch(
+        /authoring|Write Lessons|create_lesson|check_track/,
+      );
+      expect(data.getTrackAuthoring).not.toHaveBeenCalled();
+    }
+  }
+});
+
+test("capabilities are fixed at construction, canonical across reconnects and independent of Owner data", async () => {
+  const requested: Capability[] = ["boards", "learner", "boards"];
+  const data = owner();
+  const first = await connect(requested, data, platform);
+  requested.push("author", "platform");
+  const before = await first.list();
+  expect(before).toHaveLength(42);
+  expect((await first.call("get_guide", { mode: "boards" })).isError).toBeFalsy();
+  expect(data.getNextStepState).not.toHaveBeenCalled();
+  expect(
+    (await first.call("update_profile", { preferredLanguage: "ru" })).structuredContent,
+  ).toMatchObject({ login: "alice", preferredLanguage: "ru" });
+  expect(data.updateProfile).toHaveBeenCalledOnce();
+  expect(await first.list()).toEqual(before);
+  const again = await connect(["learner", "boards", "platform"], owner("bob"));
+  expect(again.version).toBe(first.version);
+  expect(await again.list()).toEqual(before);
+  expect((await again.call("get_profile")).structuredContent).toEqual({ login: "bob" });
+  await expect(again.call("get_platform_overview")).rejects.toThrow(/not found/);
+  expect(() => toolProfile(["platform"], false)).toThrow();
+  expect(() => toolProfile([], true)).toThrow();
+  expect(() => toolProfile(["unknown" as Capability], true)).toThrow();
+});
+
+test("a change to the actual Board Tool description has a distinct contract", async () => {
+  try {
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
+    const reader = await connect(["boards"]);
+    vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    const writer = await connect(["boards"]);
+    expect(writer.version).not.toBe(reader.version);
+    expect(await writer.list()).not.toEqual(await reader.list());
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

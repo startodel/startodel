@@ -89,3 +89,4 @@
 - [ADR 0080. Bind private Board findings to the claims an Agent reviewed](adr/0080-board-claim-reviews.md)
 - [ADR 0081. Compact an existing private Board on request](adr/0081-board-compaction.md)
 - [ADR 0082. Show structured details when a Board item is selected](adr/0082-board-details.md)
+- [ADR 0084. Select MCP Tools at registration](adr/0084-mcp-capabilities.md)
