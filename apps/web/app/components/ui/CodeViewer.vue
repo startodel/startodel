@@ -59,27 +59,60 @@ function select(ids: string[]) {
   hovered.value = undefined;
   selected.value = ids;
 }
+const viewport = useTemplateRef("viewport");
+const rail = useTemplateRef("rail");
+// Only move the pane containing the destination. Keep the start visible for long ranges.
+function reveal(pane: HTMLElement, first: HTMLElement, last = first) {
+  const edge = pane.getBoundingClientRect().top + pane.clientTop;
+  const top = first.getBoundingClientRect().top - edge;
+  const bottom = last.getBoundingClientRect().bottom - edge;
+  if (top < 0 || bottom - top > pane.clientHeight) pane.scrollTop += top;
+  else if (bottom > pane.clientHeight) pane.scrollTop += bottom - pane.clientHeight;
+}
+function followStacked(button: HTMLElement, first: HTMLElement, last = first) {
+  const pre = viewport.value;
+  const notes = rail.value;
+  if (!pre || !notes || notes.getBoundingClientRect().top < pre.getBoundingClientRect().bottom)
+    return;
+  const body = pre.closest<HTMLElement>(".s-modal__body");
+  if (!body) return;
+  reveal(body, first, last);
+  button.focus({ preventScroll: true });
+}
 function showNote(ids: string[]) {
   select(ids);
-  const first = ids[0];
-  if (!first) return;
-  if (!window.getSelection()?.toString())
-    document.getElementById(first)?.scrollIntoView({ block: "nearest" });
+  if (!ids[0] || !rail.value || window.getSelection()?.toString()) return;
+  const note = document.getElementById(ids[0]);
+  if (!note) return;
+  reveal(rail.value, note);
+  const button = note.querySelector("button");
+  if (button) followStacked(button, note);
 }
-function selectNote(id: string, line: number) {
-  select([id]);
+function selectNote(note: (typeof annotations.value)[number], follow = false) {
+  select([note.id]);
   const pre = viewport.value;
-  const row = pre?.querySelector<HTMLElement>(`[data-line="${line}"]`);
-  if (!row || !pre) return;
-  const target = row.getBoundingClientRect();
-  const frame = pre.getBoundingClientRect();
-  if (target.top < frame.top || target.bottom > frame.bottom)
-    pre.scrollTop += target.top - frame.top;
+  if (!pre) return;
+  const row = (line: number) => pre.querySelector<HTMLElement>(`[data-line="${line}"]`);
+  const first = row(note.start);
+  const last = row(note.end);
+  if (!first || !last) return;
+  reveal(pre, first, last);
+  if (follow) {
+    const marker = first.querySelector<HTMLElement>(`button[aria-describedby="${note.id}"]`);
+    if (marker) followStacked(marker, first, last);
+  }
 }
+watch(
+  rail,
+  (notes) => {
+    const first = annotations.value[0];
+    if (notes && first) selectNote(first);
+  },
+  { flush: "post" },
+);
 function tokenStyle(token: CodeToken) {
   return { color: token.color, fontStyle: token.italic ? "italic" : undefined };
 }
-const viewport = useTemplateRef("viewport");
 const content = useTemplateRef("content");
 const fadeLeft = ref(false);
 const fadeRight = ref(false);
@@ -174,7 +207,7 @@ onMounted(() =>
           class="s-code__line"
           :data-line="lineNumbers ? i + 1 : undefined"
         ><template v-if="lines?.[i]"><span v-for="(token, j) in lines[i]" :key="j" :style="tokenStyle(token)">{{ token.content }}</span></template><template v-else>{{ line }}</template>{{ "\n" }}</span></template></code></pre>
-      <ol v-if="annotations.length" class="s-code__notes" role="list">
+      <ol v-if="annotations.length" ref="rail" class="s-code__notes" role="list">
         <li
           v-for="note in annotations"
           :id="note.id"
@@ -182,8 +215,8 @@ onMounted(() =>
           :class="{ 'is-active': active.includes(note.id) }"
           @mouseenter="hovered = [note.id]"
           @mouseleave="hovered = undefined"
-          @focusin="selectNote(note.id, note.start)"
-          @click="selectNote(note.id, note.start)"
+          @focusin="selectNote(note)"
+          @click="selectNote(note, true)"
         >
           <button type="button" :aria-pressed="active.includes(note.id)">
             <span class="s-code__marker">{{ note.number }}</span
@@ -218,6 +251,7 @@ onMounted(() =>
 .s-code__viewport.can-scroll-right::after {
   content: "";
   position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
   inset-block: 0;
   width: var(--s-8);
   pointer-events: none;
@@ -399,9 +433,13 @@ onMounted(() =>
 }
 @container (min-width: 38rem) {
   .s-code__trace:has(.s-code__notes) {
+    --_pane-height: var(--_walkthrough-height);
     grid-template-columns: minmax(0, 5fr) minmax(14rem, 3fr);
   }
   .s-code__notes {
+    max-height: var(--_pane-height);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border-top: none;
     border-left: 1px solid var(--s-line);
   }

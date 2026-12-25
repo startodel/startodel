@@ -223,6 +223,7 @@ async function run() {
     <UiModal
       v-model:open="open"
       size="code"
+      :wide-code="hasCodeNotes(props)"
       :title="$t('block.code')"
       :description="prompt || undefined"
     >
@@ -257,6 +258,7 @@ async function run() {
             </UiExerciseEditor>
             <UiCodeViewer
               v-else
+              :key="file.path"
               :code="file.code"
               :notes="file.notes"
               :hide-notes="predicting"
@@ -483,6 +485,7 @@ async function run() {
   margin-right: var(--s-1);
 }
 .s-program__workspace {
+  --_walkthrough-height: min(30rem, 50dvh);
   gap: var(--s-4);
   color: var(--s-ink);
 }
@@ -491,7 +494,7 @@ async function run() {
 }
 .s-program__workspace :deep(.s-code__pre) {
   --_gutter: max(var(--s-10), var(--_digits) + var(--s-4));
-  max-height: min(20rem, 36dvh);
+  max-height: var(--_pane-height, min(20rem, 36dvh));
   padding-block: var(--s-4);
   overscroll-behavior: contain;
 }

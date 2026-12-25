@@ -20,12 +20,15 @@ const props = withDefaults(
     description?: string;
     /** A side panel fills the phone. A nav panel shares the first row with its close button. */
     size?: "sm" | "md" | "lg" | "fullscreen" | "side" | "nav" | "code";
+    /** Give annotated code the large dialog width while retaining the code sheet on phones. */
+    wideCode?: boolean;
     /** Render the panel in the page flow. For documentation only. */
     inline?: boolean;
   }>(),
   { size: "md" },
 );
 const open = defineModel<boolean>("open", { default: false });
+const panelClass = computed(() => ["s-modal--" + props.size, { "s-modal--wide": props.wideCode }]);
 const layer = useLayer();
 // Mobile keyboards can shrink and pan the visual viewport without changing 100dvh.
 const codeViewport = shallowRef<Record<string, string>>();
@@ -60,7 +63,7 @@ watchEffect((cleanup) => {
   <div
     v-if="inline"
     class="s-modal s-modal--inline"
-    :class="'s-modal--' + size"
+    :class="panelClass"
     role="group"
     :aria-label="title"
   >
@@ -80,7 +83,7 @@ watchEffect((cleanup) => {
       <DialogOverlay class="s-modal__scrim" :class="{ 's-modal__scrim--code': size === 'code' }" />
       <DialogContent
         class="s-modal"
-        :class="'s-modal--' + size"
+        :class="panelClass"
         :style="codeViewport"
         :aria-describedby="description ? undefined : ''"
       >
@@ -154,7 +157,8 @@ watchEffect((cleanup) => {
   padding: 0;
   grid-template-columns: minmax(0, 1fr);
 }
-.s-root .s-modal--lg {
+.s-root .s-modal--lg,
+.s-root .s-modal--code.s-modal--wide {
   --_w: 72rem;
 }
 .s-root .s-modal--fullscreen,
