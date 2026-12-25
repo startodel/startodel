@@ -18,6 +18,7 @@ export const icons = {
     path("M5.5 4h8M5.5 8h8M5.5 12h8") + dot(2.5, 4, 0.75) + dot(2.5, 8, 0.75) + dot(2.5, 12, 0.75),
   scale: path("M8 2.5v11M4 13.5h8M3 5h10M3 5 1.5 9h3zM13 5l-1.5 4h3z"),
   dashboard: path("M2.5 2.5H7v5H2.5zM9.5 2.5h4v3h-4zM9.5 8h4v5.5h-4zM2.5 10H7v3.5H2.5z"),
+  stage: path("M2.5 3.5h7v4h-7zM6.5 9.5h7v3.5h-7zM7 7.5v2"),
   track: path("M4.5 8H7l2-4h2M7 8l2 4.5h2") + dot(3, 8) + dot(12.5, 4) + dot(12.5, 12.5),
   pause: path("M5.5 3.5v9m5-9v9"),
   headphones: path("M2 9V8a6 6 0 0 1 12 0v1M2 9h3v5H3a1 1 0 0 1-1-1zM14 9h-3v5h2a1 1 0 0 0 1-1z"),

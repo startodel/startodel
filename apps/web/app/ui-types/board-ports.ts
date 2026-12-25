@@ -1,5 +1,5 @@
 import { boardFootprint } from "@startodel/core";
-import type { BoardPoint } from "./board-scene.ts";
+import type { BoardPoint, BoardRoute } from "./board-scene.ts";
 
 export type Box = BoardPoint & { width?: number; height?: number; role?: string };
 export const right = (p: Box) => p.x + (p.width ?? boardFootprint.width);
@@ -79,4 +79,66 @@ export function attach(points: BoardPoint[], a: Box, b: Box) {
   meet(points[0]!, points[1]!, a);
   meet(points.at(-1)!, points.at(-2)!, b);
   return points;
+}
+
+export const boardMarkSize = 26;
+export const markHalfGap = boardMarkSize / 2 + 2;
+
+// Read the final routes, including fanned connections and drag previews. A
+// decorative mark may move or yield its slot, but never displaces a port.
+export function boardMark(
+  box: Box,
+  routes: ReadonlyMap<string, BoardRoute> = new Map(),
+  captions: ReadonlyMap<string, Box> = new Map(),
+) {
+  const width = right(box) - box.x;
+  const height = bottom(box) - box.y;
+  const folder = box.role === "folder";
+  const pill = ["goal", "repair", "outcome"].includes(box.role ?? "");
+  // Aim at 84% of the width, leaving a short straight rule before the corner.
+  const shoulder = 0.34;
+  const margin = markHalfGap + 6;
+  // On tight bends keep the full gap on the flat top. Broader capsules
+  // can carry it into the shoulder. Tall ones follow the rounded crown.
+  const radius = height / 2;
+  const pillInset = radius < boardMarkSize * 2 ? markHalfGap + 1 : boardMarkSize / 3;
+  const limit = pill
+    ? Math.max(boardMarkSize / 2 + 12, width / 2 - radius - pillInset)
+    : box.role === "decision"
+      ? width * (0.5 - 31 / 206) - margin
+      : width / 2 - 16 - margin;
+  candidate: for (const fraction of [shoulder, -shoulder, 0.18, -0.18, 0.12, -0.12]) {
+    if (folder && fraction < 0) continue; // Leave the tab intact.
+    const x = width / 2 + Math.max(-limit, Math.min(limit, width * fraction));
+    const y = inset(box, true, false, x);
+    const cx = box.x + x,
+      cy = box.y + y;
+    for (const label of captions.values()) {
+      if (
+        label.x < cx + markHalfGap &&
+        right(label) > cx - markHalfGap &&
+        label.y < cy + markHalfGap &&
+        bottom(label) > cy - markHalfGap
+      )
+        continue candidate;
+    }
+    // Allow for the gap, arrow wings and rounded bends, also on unrelated wires.
+    const dx = markHalfGap + 10,
+      dy = boardMarkSize / 2 + 9;
+    for (const { points } of routes.values()) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!,
+          b = points[i]!;
+        if (
+          Math.min(a.x, b.x) < cx + dx &&
+          Math.max(a.x, b.x) > cx - dx &&
+          Math.min(a.y, b.y) < cy + dy &&
+          Math.max(a.y, b.y) > cy - dy
+        )
+          continue candidate;
+      }
+    }
+    return { x, y };
+  }
+  return null;
 }

@@ -9,6 +9,7 @@ import {
 } from "@vue-flow/core";
 import "@vue-flow/core/dist/style.css";
 import { boardCaptions, captionMetrics, type BoardCaption } from "../../ui-types/board-captions";
+import { boardMark } from "../../ui-types/board-ports";
 import { boardFitScale, boardWorkspacePadding } from "@startodel/core";
 import {
   resizeCard,
@@ -198,6 +199,18 @@ const captions = computed<Map<string, BoardCaption>>((previous) =>
     ? boardCaptions(props.edges, positions.value, routes.value, metrics.value, previous)
     : new Map(),
 );
+
+const marks = computed<Map<string, BoardPoint | null>>((previous) => {
+  const result = new Map<string, BoardPoint | null>();
+  if (props.workspace) {
+    for (const [id, box] of positions.value) {
+      const mark = boardMark(box, routes.value, captions.value);
+      const old = previous?.get(id);
+      result.set(id, mark && old && old.x === mark.x && old.y === mark.y ? old : mark);
+    }
+  }
+  return result;
+});
 
 let gesture:
   | {
@@ -509,6 +522,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         :item="data"
         :data-card-id="data.id"
         :shape="shapes?.get(data.id)"
+        :mark="!readonly && !stepping && selected === data.id ? null : marks.get(data.id)"
         :quiet="workspace && (stepping || path.size > 0) && !activeNodes.has(data.id)"
         :active="activeNodes.has(data.id)"
         :selected="editing ? editing === data.id : selected === data.id"

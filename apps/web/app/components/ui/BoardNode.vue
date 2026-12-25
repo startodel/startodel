@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { boardMark, boardMarkSize, markHalfGap } from "../../ui-types/board-ports";
 import type { IconName } from "../../ui-types/icons";
-import type { BoardItem, BoardShape } from "../../ui-types/board-scene";
+import type { BoardItem, BoardPoint, BoardShape } from "../../ui-types/board-scene";
 const props = defineProps<{
   item: BoardItem;
   shape?: BoardShape;
+  mark?: BoardPoint | null;
   quiet?: boolean;
   selected?: boolean;
   active?: boolean;
@@ -18,12 +20,12 @@ const caption = computed(() =>
 );
 const symbols: Record<string, IconName> = {
   goal: "goal",
-  plan: "arrow-right",
+  plan: "stage",
   folder: "search",
   pages: "lesson",
   list: "list",
   review: "review",
-  assessment: "arrow-right",
+  assessment: "stage",
   decision: "track",
   outcome: "check",
   repair: "review",
@@ -33,17 +35,46 @@ const symbols: Record<string, IconName> = {
   heading: "comment",
 };
 
+// Omit only the stroke across the mark. Leave the paper, shadow and selection
+// outline on either side unchanged. SVG units scale independently of the icon.
+const copyTop = ref(Infinity);
+const mark = computed(() => {
+  const shape = props.shape;
+  if (
+    !shape ||
+    props.mark === null ||
+    !symbols[shape.role] ||
+    shape.caption ||
+    shape.role === "heading" ||
+    shape.role === "example"
+  )
+    return;
+  const point = props.mark ?? boardMark({ x: 0, y: 0, ...shape });
+  // Give the first line priority on dense cards, including stretched SVGs.
+  if (!point || point.y + boardMarkSize / 2 >= copyTop.value) return;
+  return point;
+});
+function gap(viewWidth: number, start: number) {
+  if (!mark.value) return;
+  const scale = viewWidth / props.shape!.width;
+  return [(mark.value.x - markHalfGap) * scale - start, 2 * markHalfGap * scale, 10000, 0].join(
+    " ",
+  );
+}
+
 // A manual box can be shorter than its contents. Count only complete lines
 // inside the face, in untransformed CSS pixels, also after web fonts load.
 const copy = useTemplateRef("copy");
 watchPostEffect((cleanup) => {
   const block = copy.value;
-  if (!props.item.size || !block) return;
+  copyTop.value = Infinity;
+  const manual = !!props.item.size;
+  if (!block) return;
   const card = block.parentElement!;
   const title = block.querySelector("strong")!;
   const captionRow = card.querySelector<HTMLElement>(".s-board-node__caption");
   const extra = block.querySelector<HTMLElement>(".s-board-node__sub, .s-board-node__action");
-  function fit() {
+  function fitLines() {
     const css = getComputedStyle(card);
     const padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
     const top = captionRow ? captionRow.offsetHeight + parseFloat(css.rowGap) : 0;
@@ -57,6 +88,14 @@ watchPostEffect((cleanup) => {
     extra.style.webkitLineClamp = String(Math.max(1, lines));
     extra.style.display = lines < 1 ? "none" : "";
   }
+  function fit() {
+    if (manual) fitLines();
+    // offsetTop rounds away the clearance on a two-line 192×96 result.
+    // Read the fractional inset in card coordinates, independent of zoom.
+    const bounds = card.getBoundingClientRect();
+    const scale = bounds.width / card.offsetWidth;
+    copyTop.value = scale ? (block!.getBoundingClientRect().top - bounds.top) / scale : 0;
+  }
   let frame = 0;
   const observer = new ResizeObserver(() => {
     cancelAnimationFrame(frame);
@@ -64,11 +103,13 @@ watchPostEffect((cleanup) => {
   });
   observer.observe(card);
   observer.observe(title);
+  observer.observe(block);
   if (captionRow) observer.observe(captionRow);
   fit();
   cleanup(() => {
     observer.disconnect();
     cancelAnimationFrame(frame);
+    if (!manual) return;
     title.style.webkitLineClamp = "";
     extra?.style.removeProperty("display");
     extra?.style.removeProperty("-webkit-line-clamp");
@@ -94,14 +135,15 @@ watchPostEffect((cleanup) => {
         'is-dense': shape && item.content.label.length > 40,
       },
     ]"
-    :style="
+    :style="[
+      mark && { '--mark-x': mark.x + 'px', '--mark-half-gap': markHalfGap + 'px' },
       item.size
         ? {
             '--card-height': item.size.height + 'px',
             '--caption-lines': Math.max(1, Math.floor(item.size.height / 58)),
           }
-        : !$slots.editor && shape && { minHeight: shape.height + 'px' }
-    "
+        : !$slots.editor && shape && { minHeight: shape.height + 'px' },
+    ]"
     :aria-pressed="$slots.editor ? undefined : !!selected"
     :title="item.content.label"
     @click="!$slots.editor && $emit('select')"
@@ -119,7 +161,14 @@ watchPostEffect((cleanup) => {
           class="s-board-node__tab"
           d="M1 22V7Q1 -6 15 -6H77Q84 -6 89 0L102 13H229Q243 13 243 28V104H1Z"
         />
-        <rect x="1" y="12" width="242" height="114" rx="14" />
+        <rect
+          x="1"
+          y="12"
+          width="242"
+          height="114"
+          rx="14"
+          :stroke-dasharray="$slots.editor ? undefined : gap(244, 15)"
+        />
       </svg>
       <svg
         v-else-if="shape.role === 'list'"
@@ -128,7 +177,10 @@ watchPostEffect((cleanup) => {
         preserveAspectRatio="none"
         viewBox="0 0 224 132"
       >
-        <path d="M15 1H209Q223 1 223 15V118C151 94 77 154 1 119V15Q1 1 15 1Z" />
+        <path
+          :stroke-dasharray="$slots.editor ? undefined : gap(224, 15)"
+          d="M15 1H209Q223 1 223 15V118C151 94 77 154 1 119V15Q1 1 15 1Z"
+        />
       </svg>
       <svg
         v-else-if="shape.role === 'decision'"
@@ -138,6 +190,7 @@ watchPostEffect((cleanup) => {
         viewBox="0 0 206 132"
       >
         <path
+          :stroke-dasharray="$slots.editor ? undefined : gap(206, 31)"
           d="M31 1H175Q182 1 185 9L204 59Q207 66 204 73L185 123Q182 131 175 131H31Q24 131 21 123L2 73Q-1 66 2 59L21 9Q24 1 31 1Z"
         />
       </svg>
@@ -159,8 +212,13 @@ watchPostEffect((cleanup) => {
           <UiIcon :name="shape.returning ? 'code' : symbols[shape.role]!" :size="18" />
           <span>{{ shape.caption ?? caption }}</span>
         </span>
-        <span v-else-if="symbols[shape.role]" class="s-board-node__symbol" aria-hidden="true">
-          <UiIcon :name="symbols[shape.role]!" :size="shape.role === 'outcome' ? 16 : 20" />
+        <span
+          v-else-if="mark"
+          class="s-board-node__symbol"
+          :style="{ top: mark.y + 'px' }"
+          aria-hidden="true"
+        >
+          <UiIcon :name="symbols[shape.role]!" :size="boardMarkSize" />
         </span>
         <span ref="copy" class="s-board-node__copy">
           <strong>{{ item.content.label }}</strong>
@@ -389,13 +447,12 @@ watchPostEffect((cleanup) => {
 }
 .s-board-node__symbol {
   position: absolute;
-  inset-inline-end: var(--symbol-inset);
-  top: 50%;
-  transform: translateY(-50%);
+  left: var(--mark-x);
+  transform: translate(-50%, -50%);
   pointer-events: none;
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--paper));
 }
 .s-board-node__caption,
 .s-board-node__action {
@@ -485,13 +542,6 @@ watchPostEffect((cleanup) => {
 .as-goal::before,
 .as-outcome::before {
   border: 2px solid var(--accent);
-}
-.as-outcome .s-board-node__symbol {
-  width: 20px;
-  height: 20px;
-  background: var(--accent);
-  color: var(--paper);
-  border-radius: 50%;
 }
 .as-folder,
 .as-conditional {
@@ -612,7 +662,7 @@ watchPostEffect((cleanup) => {
   --s-board-title: 17px;
   gap: 3px;
 }
-.is-workspace.is-dense:not(.as-heading, .as-folder, .as-example) {
+.is-workspace.is-dense:is(.as-parallel, .as-conditional, .as-note, .as-list) {
   padding-top: 9px;
 }
 .as-heading.is-dense {
@@ -674,45 +724,98 @@ watchPostEffect((cleanup) => {
 .is-sized:is(.as-goal, .as-outcome, .as-parallel, .as-repair) {
   --shape-inset: 14%;
   padding-inline: var(--shape-inset);
-  padding-block: min(12%, calc(0.12 * var(--card-height)));
+  --curve-inset: min(12%, calc(0.12 * var(--card-height)));
+  padding-block: var(--curve-inset);
+}
+.is-sized.is-dense:is(.as-goal, .as-repair, .as-outcome) {
+  /* Split the old 9px top inset and curved footer evenly. Keep the same
+     number of complete lines for manual cards at a clamp threshold. */
+  padding-block: calc((9px + var(--curve-inset)) / 2);
 }
 .is-sized.as-example {
   padding: 12px 20px;
 }
-/* Only a decorative symbol needs a lane. Captions stay in flow. */
-.s-board-node.is-workspace:has(> .s-board-node__symbol) {
-  /* The SVG stroke scales with manual width. The sloping hexagon needs
-     more clearance. Leave 4px between the 20px symbol and the copy. */
-  --symbol-inset: max(10px, 1.5%);
-  --symbol-lane: calc(var(--symbol-inset) + 24px);
-  padding-inline-end: max(var(--symbol-lane), var(--shape-inset, 0px));
-
-  &.as-decision {
-    --symbol-inset: max(10px, 4%);
+/* For CSS faces, interrupt just the top rule. The intact paper and its
+   shadow sit behind it. On a stack the outer sheet stays continuous. */
+.is-workspace:not(.as-folder, .as-list, .as-decision):has(> .s-board-node__symbol) {
+  &::before {
+    --left: calc(var(--mark-x) - var(--mark-half-gap));
+    --right: calc(var(--mark-x) + var(--mark-half-gap));
+    clip-path: polygon(
+      -16px -16px,
+      var(--left) -16px,
+      var(--left) 16px,
+      var(--right) 16px,
+      var(--right) -16px,
+      calc(100% + 16px) -16px,
+      calc(100% + 16px) 100%,
+      -16px 100%
+    );
+    box-shadow: none;
   }
-
-  /* The title now reaches the curved shoulders and the folder tab.
-     Keep both ends of the text inside the actual paper outline. */
-  &:is(.as-goal, .as-outcome, .as-repair) {
-    --preview-inset: 0px;
+  &::after {
+    content: "";
+    border: none;
+    box-shadow: var(--s-shadow-lift);
+    z-index: -2;
   }
-  &.is-expanded:is(.as-goal, .as-outcome, .as-repair) {
-    padding-inline-start: var(--symbol-lane);
-    padding-block: 24px 18px;
+  &.as-repair::after {
+    box-shadow: none;
+  }
+  &.as-pages::before {
+    box-shadow:
+      5px -5px var(--paper),
+      6px -6px var(--rule);
+  }
+  &.as-pages::after {
+    box-shadow:
+      var(--s-shadow-lift),
+      11px -11px var(--paper),
+      12px -12px var(--rule);
+  }
+}
+
+/* Centre the copy independently of the mark. Only silhouettes with a
+   tab or a wavy footer need unequal top and bottom insets. */
+.is-workspace:is(.as-goal, .as-outcome, .as-repair) {
+  --preview-inset: 0px;
+  &.is-expanded {
+    padding-inline: 34px;
+    padding-block: 21px;
     --preview-inset: 16px;
   }
-  &.is-dense.is-expanded:is(.as-goal, .as-outcome, .as-repair) {
-    padding-block: 40px 20px;
+  &.is-dense.is-expanded {
+    padding-block: 30px;
+    /* Narrow only the first line where it meets the same curve as the
+       preview. Keep the middle lines at full width. */
+    .s-board-node__copy {
+      display: block;
+    }
+    strong {
+      display: block;
+      text-wrap: wrap;
+      margin-bottom: 5px;
+    }
+    .s-board-node__copy::before,
+    strong::before {
+      content: "";
+      float: left;
+      width: var(--preview-inset);
+      height: 19px;
+    }
+    strong::before {
+      float: right;
+    }
   }
-  &.is-expanded.as-folder {
-    padding-top: 28px;
-  }
-  &.is-expanded.as-list {
-    padding-bottom: 40px;
-  }
-  &.is-dense.is-expanded.as-decision {
-    padding-top: 14px;
-  }
+}
+.is-workspace.is-expanded.as-folder {
+  padding-top: 28px;
+}
+.is-workspace.is-expanded.as-list {
+  padding-bottom: 40px;
+}
+.is-workspace.is-dense.is-expanded.as-decision {
+  padding-block: 13px;
 }
 .is-sized .s-board-node__copy {
   display: flex;
