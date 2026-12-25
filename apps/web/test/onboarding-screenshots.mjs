@@ -28,7 +28,8 @@ export async function checkOnboarding({
   await page.waitForURL(origin + "/app");
   await page.getByRole("link", { name: messages.platformEntry.openLearning, exact: true }).click();
   await page.waitForURL(origin + "/dashboard");
-  await page.getByRole("heading", { name: messages.homeStart.title, exact: true }).waitFor();
+  const startHeading = page.getByRole("heading", { name: messages.homeStart.title, exact: true });
+  await startHeading.waitFor();
   await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).waitFor();
   await page.getByRole("link", { name: messages.homeStart.browse, exact: true }).waitFor();
   await checkAccountLanguage(page, messages);
@@ -41,6 +42,8 @@ export async function checkOnboarding({
   await page.locator("main a[href='/settings/connect?from=learning']").waitFor();
   await page.locator(".s-workspace-shell__back[href='/dashboard']").click();
   await page.waitForURL(origin + "/dashboard");
+  // Settings still has a Connect link with the same name while the Dashboard loads.
+  await startHeading.waitFor();
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
