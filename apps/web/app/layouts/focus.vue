@@ -7,7 +7,13 @@ const logout = useLogout();
 <template>
   <UiRoot>
     <slot v-if="router.currentRoute.value.meta.boardWorkspace" />
-    <UiFocusLayout v-else :home="user ? '/app' : '/'" :user="user ?? undefined" @logout="logout">
+    <UiFocusLayout
+      v-else
+      :home="user ? '/app' : '/'"
+      :width="router.currentRoute.value.meta.wideFocus ? 'lg' : undefined"
+      :user="user ?? undefined"
+      @logout="logout"
+    >
       <slot />
       <template v-if="consent" #footer>{{ $t("oauth.disconnectHint") }}</template>
     </UiFocusLayout>

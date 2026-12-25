@@ -38,6 +38,36 @@ function remove(id: string) {
       the account cannot be locked out.</template
     >
     <ShowcaseSpecimen
+      id="specimen-product-hub"
+      label="Product hub"
+      note="Learning and Boards are independent choices in the same account. Owner data is supplied by the page."
+      layout="block"
+    >
+      <div class="main">
+        <UiProductHub
+          has-track
+          connected
+          boards-available
+          :latest-board="{ title: 'Shutter speeds', to: screenPath('board-workspace') }"
+          :learning-to="screenPath('dashboard')"
+          :boards-to="screenPath('board-list')"
+          :settings-to="screenPath('settings')"
+          :connections-to="screenPath('settings')"
+        />
+      </div>
+      <div class="main">
+        <UiProductHub
+          :has-track="false"
+          :connected="false"
+          boards-available
+          :learning-to="screenPath('dashboard')"
+          :boards-to="screenPath('board-list')"
+          :settings-to="screenPath('settings')"
+          :connect-to="screenPath('connect')"
+        />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-settings-group"
       label="Settings group and row"
       note="A titled group with its controls. The title sits beside them in a wide container"

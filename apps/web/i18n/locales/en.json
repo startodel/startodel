@@ -213,7 +213,19 @@
   "platformEntry": {
     "title": "Choose a product",
     "learning": "Learning",
-    "boards": "Boards"
+    "boards": "Boards",
+    "lead": "Your account, settings and connected agents are shared.",
+    "learningDescription": "Lessons, practice and reviews at your own pace.",
+    "boardsDescription": "Visual explanations and presentations with your agent.",
+    "openLearning": "Open Learning",
+    "openBoards": "Open Boards",
+    "newLearning": "No Tracks yet.",
+    "returnLearning": "Pick up your learning Tracks.",
+    "newBoards": "No Boards yet.",
+    "recentBoard": "Latest created Board",
+    "shared": "Shared settings and agents",
+    "manageAgents": "Agent connections",
+    "unknown": "Details are temporarily unavailable."
   },
   "home": {
     "title": "Learn any skill on one living map",
