@@ -16,6 +16,10 @@ Start the sample Topic at Mastery 1. Its one Quiz gives feedback on the first ch
 
 Sign-in is the primary action. The secondary action opens the sample Lesson on the same page. Keep the GitHub link and optional star count at the end, alongside links to the featured Public Track and first Lesson when available.
 
+### Public entry for Learning and Boards
+
+The home page now introduces both products before this Track walkthrough. Each entry links to its localized workspace: `/dashboard` for Learning and `/boards` for Boards. The two examples run in the browser without a Session. The Learning example opens the Lesson, Quiz and Review chapters; the Board example lets visitors compare two branches of a published-style explanation without loading a real owner's Board. Only the closing, product-neutral action points to sign-in. Direct product entry relies on the shared routing layer rather than a second sign-in flow.
+
 ## Consequences
 
 The Landing and its showcase screen use the same examples in both languages. The public catalog supplies destinations only. A change to the featured curriculum cannot replace the sample or change the chapter order.

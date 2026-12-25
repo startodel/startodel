@@ -3,7 +3,6 @@ import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 import { boardModel, type BoardTopic, type BoardEdge } from "../../../ui-types/board";
 import type { IconName } from "../../../ui-types/icons";
 const props = defineProps<{
-  error?: boolean;
   subjects: readonly { id: T; label: string; icon: IconName }[];
   topics: BoardTopic[];
   edges: BoardEdge[];
@@ -17,12 +16,11 @@ const board = computed(() =>
 );
 </script>
 <template>
-  <section id="home" class="s-home-hero">
+  <section id="learning-sample" class="s-home-hero">
     <div class="s-page s-home-hero__inner">
       <div class="s-home-hero__copy">
-        <UiNotice v-if="error" tone="danger" :title="$t('login.error')" />
         <p class="s-eyebrow"><UiIcon name="track" :size="21" />{{ $t("home.hero.kicker") }}</p>
-        <h1 class="s-display">{{ $t("home.hero.skill") }} <em>{{ $t("home.hero.map") }}</em></h1>
+        <h2 class="s-display">{{ $t("home.hero.skill") }} <em>{{ $t("home.hero.map") }}</em></h2>
         <p class="s-read s-muted">{{ $t("home.hero.lead") }}</p>
         <slot />
       </div>

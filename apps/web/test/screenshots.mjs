@@ -2151,15 +2151,15 @@ async function exercise() {
               ground: getComputedStyle(document.querySelector("#home")).backgroundColor,
               stage: getComputedStyle(document.querySelector(".s-home-hero__field"))
                 .backgroundColor,
-              cards: [...document.querySelectorAll("#home .s-part")].map(
+              cards: [...document.querySelectorAll("#learning-sample .s-part")].map(
                 (el) => getComputedStyle(el).backgroundColor,
               ),
-              board: document.querySelectorAll("#home .s-part").length,
-              subjects: [...document.querySelectorAll('#home [role="radio"]')].map((el) =>
-                el.textContent.trim(),
+              board: document.querySelectorAll("#learning-sample .s-part").length,
+              subjects: [...document.querySelectorAll('#learning-sample [role="radio"]')].map(
+                (el) => el.textContent.trim(),
               ),
               blocks: document.querySelectorAll(".landing .s-block").length,
-              levels: document.querySelectorAll("#home figcaption li").length,
+              levels: document.querySelectorAll("#learning-sample figcaption li").length,
               sections: [...document.querySelectorAll(".landing section[id]")].map((el) => el.id),
             };
           });
@@ -2175,7 +2175,14 @@ async function exercise() {
         assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
         assert.equal(product.stage, theme === "light" ? "rgb(250, 246, 239)" : "rgb(29, 28, 26)");
         assert.equal(product.subjects.length, 4);
-        assert.deepEqual(product.sections, ["home", "lesson", "practice", "reviews", "start"]);
+        assert.deepEqual(product.sections, [
+          "home",
+          "learning-sample",
+          "lesson",
+          "practice",
+          "reviews",
+          "start",
+        ]);
         assert.equal(product.blocks, 2);
         assert.equal(product.levels, 5);
         if (process.env.SCREENSHOT_DIR)

@@ -346,6 +346,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
         "UiLanding",
       ]),
     ),
+    UiLandingWheel: "UiLandingLesson",
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
     UiDashboardAgenda: "UiDashboardOverview",
@@ -729,6 +730,15 @@ test("the Landing and its specimen render one screen whose copy comes from the c
   expect(page).toContain('@sign-in="rememberLanguage"');
 });
 
+test("the public Landing offers both product destinations before the learning walkthrough", () => {
+  const home = sourceOf("components/ui/Landing.vue");
+  expect(home.indexOf("<UiLandingProducts")).toBeGreaterThanOrEqual(0);
+  expect(home.indexOf("<UiLandingProducts")).toBeLessThan(home.indexOf("<UiLandingHero"));
+  const products = sourceOf("components/ui/landing/LandingProducts.vue");
+  for (const to of ["/dashboard", "/boards"]) expect(products).toContain(`to="${to}"`);
+  expect(products).not.toMatch(/useFetch|useUserSession/);
+});
+
 test("the Landing is one story of numbered chapters built from shared parts", () => {
   const landing = sourceOf("components/ui/Landing.vue");
   const story = [
@@ -754,7 +764,9 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   for (const part of ["boardModel(", "<UiTrackTrace", "<UiTopicPart", "<UiMasteryRing"])
     expect(hero).toContain(part);
   const actions = sourceOf("components/ui/landing/LandingActions.vue");
-  expect(actions).toMatch(/<UiButton\b[^>]*variant="primary"[^>]*:to="signInTo"/);
+  expect(actions).toMatch(
+    /<UiButton\b[^>]*variant="primary"[^>]*:to="final \? signInTo : '\/dashboard'"/,
+  );
   expect(actions).toContain('href="#lesson"');
   expect(actions).toContain('href="https://github.com/startodel/startodel"');
 });

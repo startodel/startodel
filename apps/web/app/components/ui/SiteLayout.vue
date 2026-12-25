@@ -31,11 +31,9 @@ defineEmits<{ signIn: [] }>();
       :cabinet="cabinet"
       @sign-in="$emit('signIn')"
     >
-      <nav v-if="landing" class="s-home-nav" :aria-label="$t('home.board.label')">
-        <a href="#track">{{ $t("home.board.map") }}</a>
-        <a href="#lesson">{{ $t("home.lesson.kicker") }}</a>
-        <a href="#practice">{{ $t("home.practice.kicker") }}</a>
-        <a href="#reviews">{{ $t("home.reviews.kicker") }}</a>
+      <nav v-if="landing" class="s-home-nav" :aria-label="$t('home.products.nav')">
+        <a href="#learn">{{ $t("home.products.learning") }}</a>
+        <a href="#boards">{{ $t("home.products.boards") }}</a>
       </nav>
     </UiSiteHeader>
     <main class="s-site-layout__main"><slot /></main>

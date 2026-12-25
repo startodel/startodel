@@ -31,10 +31,10 @@ defineEmits<{ signIn: [] }>();
     <UiButton
       variant="primary"
       size="lg"
-      :to="signInTo"
+      :to="final ? signInTo : '/dashboard'"
       icon-right="arrow-right"
-      @click="$emit('signIn')"
-      >{{ $t("home.hero.start") }}</UiButton
+      @click="final && $emit('signIn')"
+      >{{ final ? $t("home.hero.start") : $t("home.products.learnLink") }}</UiButton
     >
     <a v-if="!final" href="#lesson">{{ $t("home.hero.lesson") }}<UiIcon name="arrow-right" /></a>
     <div v-else class="s-cluster s-home-actions__links">
