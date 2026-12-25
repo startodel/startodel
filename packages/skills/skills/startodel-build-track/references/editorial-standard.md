@@ -16,6 +16,7 @@ Write like a colleague helping one person reason through a real task. Keep the t
 - Start with a concrete situation. Cut welcomes, sales claims, praise, scolding and remarks about difficulty such as “obviously” or “just”. Give the missing step instead. Keep drafting notes, audit results and instructions to the agent out of learner text.
 - Write connected explanatory paragraphs with natural sentence rhythm. State the condition, what happens and why it matters. Show how one fact follows from another rather than placing fact after fact. Replace ambiguous “this” or “it” with the actor when two operations are in play. Use a list for steps or independent checks. Keep a causal explanation together in prose.
 - Pick one name per concept. Define it where the reader first needs it, then use it in the diagram, practice and ending. Add useful spellings and inflections as Term aliases. A chunk can contain half a row or several rows. Substituting “row” for “chunk” to vary the wording would change the meaning.
+- Use the full official name of each product or technology in titles, prose, Diagrams, Exercises and Quizzes. If you need an abbreviation, introduce it alongside the full name unless your readers already know it. Write “Node.js” throughout. Keep the command `node`, the module name `node:fs` and the runtime ID `node-26` intact.
 - Prefer familiar words in the learner’s language to borrowed jargon and literal translations. For code, preserve exact API names, capitalization, filenames, units and literal output. Use inline code for identifiers and values where the field supports Markdown.
 
 ### From a list of facts to an explanation
@@ -24,11 +25,11 @@ A reader who knows JavaScript functions but not Node.js internals wants to under
 
 **Fact-list draft**
 
-> The handler calls `readFile`. The handler returns at 1 ms. The report is ready at 40 ms. A status request becomes ready at 8 ms. Its status is in memory. Node can run its handler before 40 ms. A synchronous calculation occupies the main JavaScript thread until 30 ms, in which case the status handler cannot start before 30 ms. Readiness is not a guarantee of immediate execution.
+> The handler calls `readFile`. The handler returns at 1 ms. The report is ready at 40 ms. A status request becomes ready at 8 ms. Its status is in memory. Node.js can run its handler before 40 ms. A synchronous calculation occupies the main JavaScript thread until 30 ms, in which case the status handler cannot start before 30 ms. Readiness is not a guarantee of immediate execution.
 
 **Connected explanation**
 
-> Imagine that a report handler starts reading a file with `readFile` and returns at 1 ms. The report will not be ready until 40 ms. In the meantime, at 8 ms, a customer asks whether their order has shipped. We already have that status in memory, so the status handler does not need the file. And since the report handler has returned, Node can run the status handler before the file is ready. It need not run at exactly 8 ms.
+> Imagine that a report handler starts reading a file with `readFile` and returns at 1 ms. The report will not be ready until 40 ms. In the meantime, at 8 ms, a customer asks whether their order has shipped. We already have that status in memory, so the status handler does not need the file. And since the report handler has returned, Node.js can run the status handler before the file is ready. It need not run at exactly 8 ms.
 >
 > Now change one detail. After starting the read, the report handler spends until 30 ms doing a synchronous calculation instead of returning. The customer's request still becomes ready at 8 ms, but its handler cannot interrupt the running JavaScript. It cannot start before 30 ms, even though its answer is already available in memory. The file is not what makes the status request wait. The occupied main thread is. This is what we mean by blocking the main JavaScript thread.
 
@@ -49,11 +50,11 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 
 ## Edit for technical meaning in code
 
-| Draft                                                       | Revision                                                                                                                                                             | Why                                                             |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Obviously, the callback fires as soon as the file is ready. | The file can finish loading while your function is still running. Node waits for the current JavaScript call stack to clear before it calls the `readFile` callback. | Separate completion of the read from execution of the callback. |
-| A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                      | Distinguish a timing threshold from a guarantee.                |
-| Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                       | Give the reader an observation and a decision.                  |
+| Draft                                                       | Revision                                                                                                                                                        | Why                                                             |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Obviously, the callback fires as soon as the file is ready. | The file can finish loading while your function is still running. Node.js waits for the JavaScript call stack to clear before it calls the `readFile` callback. | Separate completion of the read from execution of the callback. |
+| A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                 | Distinguish a timing threshold from a guarantee.                |
+| Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                  | Give the reader an observation and a decision.                  |
 
 Read learner-facing code at a narrow width. Use one statement per line; break nested callbacks and chains across lines. Aim for 72 characters, at most 80, in Lesson Code files, Quiz snippets and variants, Exercise Markdown fences and starter or readonly files.
 

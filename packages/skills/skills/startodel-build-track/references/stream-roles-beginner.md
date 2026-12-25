@@ -230,7 +230,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
         {
           "from": 1,
           "to": 3,
-          "text": "Create the middle step. For each incoming chunk, Node supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
+          "text": "Create the middle step. For each incoming chunk, Node.js supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
         },
         {
           "line": 4,
@@ -251,7 +251,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the middle step",
-      "markdown": "A **Transform** produces output from its input. Here `write` supplies `ok,`. Node calls `transform` with that chunk and a **callback**, a function you call once to report the result. `String(chunk)` turns the bytes into text. Uppercasing changes the letters and leaves the comma alone.\n\nIn `callback(null, output)`, `null` means success and the second argument gives the loop the changed text, `OK,`. The line break comes from `console.log`. It was never in the chunk."
+      "markdown": "A **Transform** produces output from its input. Here `write` supplies `ok,`. Node.js calls `transform` with that chunk and a **callback**, a function you call once to report the result. `String(chunk)` turns the bytes into text. Uppercasing changes the letters and leaves the comma alone.\n\nIn `callback(null, output)`, `null` means success and the second argument gives the loop the changed text, `OK,`. The line break comes from `console.log`. It was never in the chunk."
     },
     {
       "type": "theory",
