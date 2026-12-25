@@ -25,6 +25,38 @@
 .s-root[data-theme="dark"] {
   color-scheme: dark;
 }
+/* Select the unchanged official logo at the same theme boundary as the colour tokens.
+ * Inherited display values also work in nested light/dark showcase specimens. */
+:root {
+  --_brand-light-display: block;
+  --_brand-dark-display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --_brand-light-display: none;
+    --_brand-dark-display: block;
+  }
+}
+[data-theme="light"] {
+  --_brand-light-display: block;
+  --_brand-dark-display: none;
+}
+[data-theme="dark"] {
+  --_brand-light-display: none;
+  --_brand-dark-display: block;
+}
+/* Horizontal authenticated product chrome. The desktop Learning rail and the
+ * floating Board canvas intentionally keep their own space-specific arrangement. */
+:where(.s-root) .s-chrome-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 3.5rem;
+  gap: var(--s-2);
+  padding-inline: var(--s-4);
+  border-bottom: 1px solid var(--s-line);
+  background: var(--s-bg);
+}
 html:has(.s-root) {
   color-scheme: light dark;
   background: var(--s-bg);

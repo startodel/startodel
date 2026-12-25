@@ -46,24 +46,18 @@ function remove(id: string) {
       <div class="main">
         <UiProductHub
           has-track
-          connected
           boards-available
           :latest-board="{ title: 'Shutter speeds', to: screenPath('board-workspace') }"
           :learning-to="screenPath('dashboard')"
           :boards-to="screenPath('board-list')"
-          :settings-to="screenPath('settings')"
-          :connections-to="screenPath('settings')"
         />
       </div>
       <div class="main">
         <UiProductHub
           :has-track="false"
-          :connected="false"
           boards-available
           :learning-to="screenPath('dashboard')"
           :boards-to="screenPath('board-list')"
-          :settings-to="screenPath('settings')"
-          :connect-to="screenPath('connect')"
         />
       </div>
     </ShowcaseSpecimen>

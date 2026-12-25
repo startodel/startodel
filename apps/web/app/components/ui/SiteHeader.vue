@@ -20,9 +20,7 @@ defineEmits<{ signIn: [] }>();
 <template>
   <header class="s-site">
     <div class="s-site__inner">
-      <NuxtLinkLocale :to="home" class="s-site__home" :aria-label="$t('nav.home')">
-        <UiLogo :size="32" />
-      </NuxtLinkLocale>
+      <UiBrandLink :to="home" class="s-site__home" />
       <slot />
       <div class="s-site__actions">
         <UiLanguageSwitcher class="s-site__lang" />
@@ -60,13 +58,6 @@ defineEmits<{ signIn: [] }>();
   margin: 0 auto;
   padding: 0 var(--s-page-gutter, var(--s-5));
 }
-.s-site__home {
-  display: flex;
-  align-items: center;
-  min-height: var(--s-control-md);
-  color: var(--s-ink);
-  text-decoration: none;
-}
 .s-site__actions {
   display: flex;
   align-items: center;
@@ -85,13 +76,16 @@ defineEmits<{ signIn: [] }>();
   .s-site__actions {
     gap: var(--s-1);
   }
-  .s-site__home :deep(.s-logo__word) {
-    font-size: var(--s-text-md);
-  }
 }
 @container s-site (max-width: 22rem) {
-  .s-site__home :deep(.s-logo__word) {
+  .s-site__home {
+    width: 2.75rem;
+  }
+  .s-site__home :deep(.s-brand-link__full) {
     display: none;
+  }
+  .s-site__home :deep(.s-brand-link__mark) {
+    display: inline-flex;
   }
   .s-site__inner {
     padding-inline: var(--s-2);

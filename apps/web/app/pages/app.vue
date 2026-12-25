@@ -13,16 +13,12 @@ const [learning, boards] = await Promise.all([
   useFetch("/api/boards", { key: "product-hub-boards", retry: 0 }),
 ]);
 const hasTrack = computed(() => (learning.error.value ? undefined : learning.data.value?.hasTrack));
-const connected = computed(() =>
-  learning.error.value ? undefined : learning.data.value?.hasConnectedAgent,
-);
 const boardAvailable = computed(() => !boards.error.value && !!boards.data.value);
 const latest = computed(() => (boardAvailable.value ? boards.data.value?.items[0] : undefined));
 </script>
 <template>
   <UiProductHub
     :has-track="hasTrack"
-    :connected="connected"
     :boards-available="boardAvailable"
     :latest-board="latest ? { title: latest.name, to: '/boards/' + latest.id } : undefined"
   />

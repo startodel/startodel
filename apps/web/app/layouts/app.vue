@@ -65,7 +65,7 @@ const navigation = computed(() => appNavigation(route.path, items.value));
       v-model:collapsed="collapsed"
       style="--s-sticky-top: 0px"
       :items="items"
-      learning-space
+      :settings-to="settingsDestination('/settings', 'learning')"
       home="/app"
       :tracks="tracks"
       :user="user ?? undefined"

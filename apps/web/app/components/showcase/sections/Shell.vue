@@ -25,12 +25,7 @@ const userName = sampleUser.name ?? sampleUser.login;
     <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
       <div class="frame">
         <UiAppShell
-          learning-space
-          :product-links="{
-            learning: screenPath('dashboard'),
-            boards: screenPath('board-list'),
-            hub: screenPath('dashboard'),
-          }"
+          :settings-to="screenPath('settings')"
           :items="sampleNav"
           :tracks="sampleNavTracks"
           current-track="node"
@@ -54,12 +49,7 @@ const userName = sampleUser.name ?? sampleUser.login;
       <div class="frame" data-theme="dark">
         <UiAppShell
           v-model:collapsed="collapsed"
-          learning-space
-          :product-links="{
-            learning: screenPath('dashboard'),
-            boards: screenPath('board-list'),
-            hub: screenPath('dashboard'),
-          }"
+          :settings-to="screenPath('settings')"
           :items="sampleNav"
           current="reviews"
           :tracks="sampleNavTracks"
@@ -80,12 +70,7 @@ const userName = sampleUser.name ?? sampleUser.login;
     >
       <div class="frame frame--phone">
         <UiAppShell
-          learning-space
-          :product-links="{
-            learning: screenPath('dashboard'),
-            boards: screenPath('board-list'),
-            hub: screenPath('dashboard'),
-          }"
+          :settings-to="screenPath('settings')"
           :items="sampleNav"
           current="grills"
           :tracks="sampleNavTracks"
@@ -99,12 +84,7 @@ const userName = sampleUser.name ?? sampleUser.login;
       </div>
       <div class="frame frame--phone" data-theme="dark">
         <UiAppShell
-          learning-space
-          :product-links="{
-            learning: screenPath('dashboard'),
-            boards: screenPath('board-list'),
-            hub: screenPath('dashboard'),
-          }"
+          :settings-to="screenPath('settings')"
           :items="sampleNav"
           :tracks="sampleNavTracks"
           current-track="node"
@@ -117,15 +97,9 @@ const userName = sampleUser.name ?? sampleUser.login;
         </UiAppShell>
       </div>
     </ShowcaseSpecimen>
-    <ShowcaseSpecimen id="specimen-product-switch" label="Product switch" surface="grid">
-      <UiProductSwitcher
-        space="boards"
-        :links="{
-          learning: screenPath('dashboard'),
-          boards: screenPath('board-list'),
-          hub: screenPath('dashboard'),
-        }"
-      />
+    <ShowcaseSpecimen id="specimen-product-brand" label="Product brand · lockup and compact mark" surface="grid">
+      <UiBrandLink :to="{ hash: '#shell' }" :label="$t('nav.productHub')" />
+      <UiBrandLink :to="{ hash: '#shell' }" :label="$t('nav.productHub')" compact />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-board-shell" label="Board workspace shell" layout="block" flush>
       <div class="frame">

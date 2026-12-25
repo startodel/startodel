@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { LinkTarget, NavUser } from "../../ui-types/nav";
-import type { ProductSpace } from "../../ui-types/product-space";
+import type { ProductLinks, ProductSpace } from "../../ui-types/product-space";
 import { settingsDestination, spaceHome } from "../../ui-types/product-space";
-import type { ProductLinks } from "./ProductSwitcher.vue";
 const props = defineProps<{
   kind: "boards" | "settings";
   from?: ProductSpace;
@@ -26,19 +25,8 @@ const backLabel = computed(() =>
 <template>
   <div class="s-workspace-shell">
     <a class="s-workspace-shell__skip" href="#s-main">{{ $t("nav.skip") }}</a>
-    <header class="s-workspace-shell__bar">
-      <div class="s-workspace-shell__identity">
-        <NuxtLinkLocale
-          :to="links?.hub ?? '/app'"
-          class="s-workspace-shell__home"
-          :aria-label="$t('nav.productHub')"
-        >
-          <UiLogo :size="24" />
-        </NuxtLinkLocale>
-        <span class="s-workspace-shell__divider" aria-hidden="true" />
-        <UiProductSwitcher v-if="kind === 'boards'" space="boards" :links="links" />
-        <span v-else class="s-workspace-shell__account">{{ $t("nav.settings") }}</span>
-      </div>
+    <header class="s-chrome-bar s-workspace-shell__bar">
+      <UiBrandLink class="s-workspace-shell__home" :to="links?.hub ?? '/app'" :label="$t('nav.productHub')" />
       <UiNavAccount
         v-if="user"
         top-bar
@@ -71,35 +59,6 @@ const backLabel = computed(() =>
   background: var(--s-bg);
   min-height: var(--s-shell-height, 100dvh);
 }
-.s-workspace-shell__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 3.75rem;
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-8);
-  border-bottom: 1px solid var(--s-line);
-  background: var(--s-bg);
-}
-.s-workspace-shell__identity {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-.s-workspace-shell__home {
-  display: flex;
-  align-items: center;
-  min-height: var(--s-control-md);
-}
-.s-workspace-shell__divider {
-  width: 1px;
-  height: var(--s-6);
-  background: var(--s-line);
-}
-.s-workspace-shell__account {
-  color: var(--s-muted);
-  font: 500 var(--s-text-sm) / 1.4 var(--s-font-mono);
-}
 .s-workspace-shell__main {
   container: s-main / inline-size;
   width: 100%;
@@ -130,12 +89,6 @@ const backLabel = computed(() =>
   translate: 0;
 }
 @container s-workspace-shell (width < 44rem) {
-  .s-workspace-shell__bar {
-    padding-inline: var(--s-4);
-  }
-  .s-workspace-shell__identity {
-    gap: var(--s-2);
-  }
   .s-workspace-shell__main {
     padding: var(--s-5) var(--s-4) var(--s-10);
   }

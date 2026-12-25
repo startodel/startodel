@@ -1,3 +1,11 @@
+import type { LinkTarget } from "./nav";
+
+export interface ProductLinks {
+  learning?: LinkTarget;
+  boards?: LinkTarget;
+  hub?: LinkTarget;
+}
+
 export type ProductSpace = "learning" | "boards";
 
 /** A shared Settings page can remember a product, never an arbitrary return URL. */

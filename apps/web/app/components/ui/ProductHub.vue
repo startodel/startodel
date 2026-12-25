@@ -2,28 +2,19 @@
 import type { LinkTarget } from "../../ui-types/nav";
 const learningId = useId();
 const boardsId = useId();
-const sharedId = useId();
 
 withDefaults(
   defineProps<{
     hasTrack?: boolean;
-    connected?: boolean;
     boardsAvailable?: boolean;
     latestBoard?: { title: string; to: LinkTarget };
     learningTo?: LinkTarget;
     boardsTo?: LinkTarget;
-    settingsTo?: LinkTarget;
-    connectTo?: LinkTarget;
-    connectionsTo?: LinkTarget;
   }>(),
   {
     learningTo: "/dashboard",
     boardsTo: "/boards",
-    settingsTo: "/settings",
-    connectTo: "/settings/connect",
-    connectionsTo: "/settings#connections",
     hasTrack: undefined,
-    connected: undefined,
   },
 );
 </script>
@@ -98,24 +89,6 @@ withDefaults(
         </div>
       </article>
     </div>
-    <section class="s-hub__shared" :aria-labelledby="sharedId">
-      <h2 :id="sharedId" class="s-label">{{ $t("platformEntry.shared") }}</h2>
-      <div class="s-hub__account-links">
-        <UiButton v-if="connected === false" variant="ghost" :to="connectTo" icon="plus">{{
-          $t("dashboard.connect")
-        }}</UiButton>
-        <UiButton
-          v-else
-          variant="ghost"
-          :to="connectionsTo"
-          :icon="connected ? 'check' : 'diagram'"
-          >{{ connected ? $t("agent.connected") : $t("platformEntry.manageAgents") }}</UiButton
-        >
-        <UiButton variant="ghost" :to="settingsTo" icon="settings">{{
-          $t("nav.settings")
-        }}</UiButton>
-      </div>
-    </section>
   </div>
 </template>
 
@@ -301,20 +274,6 @@ withDefaults(
   overflow-wrap: anywhere;
   font-size: var(--s-text-md);
   color: var(--s-ink);
-}
-.s-hub__shared {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-  border-top: 1px solid var(--s-line);
-  padding-top: var(--s-3);
-}
-.s-hub__account-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-3);
 }
 @container s-main (width < 44rem) {
   .s-product-hub {
