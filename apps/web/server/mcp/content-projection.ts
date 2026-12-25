@@ -13,16 +13,27 @@ type FieldGroup = (typeof fieldGroups)[number];
 
 function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
   switch (block.type) {
-    case "code":
+    case "code": {
+      const visible =
+        exclude.includes("solutions") && block.experiment
+          ? {
+              ...block,
+              experiment: {
+                instructions: block.experiment.instructions,
+                interpretation: undefined,
+              },
+            }
+          : block;
       return exclude.includes("code")
         ? {
-            ...block,
+            ...visible,
             code: undefined,
             files: hasCodeNotes(block)
               ? block.files?.map(({ path, notes }) => ({ path, notes, code: undefined }))
               : undefined,
           }
-        : block;
+        : visible;
+    }
     case "comparison":
       return exclude.includes("code") && isCodeLanguage(block.language)
         ? { ...block, before: undefined, after: undefined }
@@ -76,8 +87,9 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
     case "code": {
       if (block.mode) parts.push(`**Mode** ${block.mode}`);
       if (block.prediction) parts.push(`**Prediction** ${block.prediction}`);
-      const annotated = hasCodeNotes(block);
+      const annotated = hasCodeNotes(block) || block.experiment;
       if (annotated) parts.push(block.explanation);
+      if (block.experiment) parts.push(`**Instructions** ${block.experiment.instructions}`);
       for (const file of block.files ?? [])
         parts.push(
           file.path + (file.path === block.entry ? " (entry)" : ""),
@@ -86,6 +98,8 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
         );
       parts.push(fenced(block.code, block.language), ...noteMarkdown(block.notes));
       if (!annotated) parts.push(block.explanation);
+      if (block.experiment?.interpretation)
+        parts.push(`**Interpretation** ${block.experiment.interpretation}`);
       break;
     }
     case "board":

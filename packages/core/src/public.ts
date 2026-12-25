@@ -213,6 +213,12 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         runtime: block.runtime,
         mode: block.mode,
         prediction: block.prediction,
+        ...(block.experiment && {
+          experiment: {
+            instructions: block.experiment.instructions,
+            interpretation: block.experiment.interpretation,
+          },
+        }),
         language: block.language,
         explanation: block.explanation,
       };

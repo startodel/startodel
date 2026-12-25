@@ -52,7 +52,8 @@ export function lessonWarnings(lesson: { summary?: string | null; blocks: Lesson
       case "comparison":
       case "code":
         visitBlockFields(block, (path, text) => {
-          if (path === "explanation" || path.includes("notes[")) check(field(path), text);
+          if (path === "explanation" || path.startsWith("experiment.") || path.includes("notes["))
+            check(field(path), text);
         });
         break;
       case "link":

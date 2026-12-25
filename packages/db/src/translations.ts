@@ -1,3 +1,4 @@
+import { guardTranslatedExperiments } from "./code-experiments.ts";
 import { enrolledTrack, readableLesson } from "./enrollment.ts";
 import {
   applyLessonTranslation,
@@ -511,6 +512,7 @@ export async function saveLessonTranslation(
   lessonId: string,
   language: string,
   sourceRevision: number,
+  original: LessonBlocks,
   patch: {
     title?: string | null;
     summary?: string | null;
@@ -566,6 +568,7 @@ export async function saveLessonTranslation(
     eq(lessonTranslations.lessonId, lessonId),
     eq(lessonTranslations.language, tag),
   );
+  guardTranslatedExperiments(existing?.blocks ?? {}, blocks, original);
   assertTranslationQuizText(blocks, lessonId);
   if (
     title == null &&

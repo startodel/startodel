@@ -7,6 +7,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   Block,
+  CodeBlockExperiment,
   CodeTranslationFields,
   hasCodeNotes,
   type CodeNote,
@@ -109,6 +110,7 @@ export interface TranslatedBlock {
   notes?: CodeNote[];
   files?: { path: string; notes: CodeNote[] }[];
   prediction?: string;
+  experiment?: CodeBlockExperiment;
   title?: string;
   markdown?: string;
   explanation?: string;
@@ -355,7 +357,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: ["title", "markdown"],
-  code: ["title", "prediction", "explanation", "notes", "files"],
+  code: ["title", "prediction", "explanation", "notes", "files", "experiment"],
   comparison: ["title", "beforeTitle", "afterTitle", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
   board: ["title", "caption"],
@@ -395,12 +397,21 @@ function codeTranslation(
   input: Record<string, unknown>,
   translated: TranslatedBlock,
 ) {
-  const parsed = CodeTranslationFields.safeParse({ notes: input.notes, files: input.files });
+  const parsed = CodeTranslationFields.safeParse({
+    notes: input.notes,
+    files: input.files,
+    experiment: input.experiment,
+  });
   if (!parsed.success)
     throw new RangeError(
-      `Translation cannot change files or notes on Block ${original.id}: ${parsed.error.message}`,
+      `Invalid translated files, notes or experiment on Block ${original.id}: ${parsed.error.message}`,
     );
-  const { notes, files } = parsed.data;
+  const { notes, files, experiment } = parsed.data;
+  if (experiment) {
+    if (!original.experiment)
+      throw new RangeError(`Translation cannot add an experiment on Block ${original.id}`);
+    translated.experiment = experiment;
+  }
   function checkNotes(source: CodeNote[] | undefined, target: CodeNote[], path: string) {
     if (source?.length !== target.length)
       throw new RangeError(`Translation cannot change ${path}notes count on Block ${original.id}`);
@@ -429,14 +440,15 @@ function codeTranslation(
   }
   if (input.prediction !== undefined && original.prediction === undefined)
     throw new RangeError(`Translation cannot add a prediction on Block ${original.id}`);
-  if (original.prediction || hasCodeNotes(original)) translated.sourceHash = blockHash(original);
+  if (original.prediction || original.experiment || hasCodeNotes(original))
+    translated.sourceHash = blockHash(original);
 }
 
 // Keep coverage and presentation aligned when a program, file or note anchor changes.
 function codeOverlay(
   original: CodeBlock,
   translated: TranslatedBlock,
-): Pick<CodeBlock, "title" | "explanation" | "prediction" | "notes"> & {
+): Pick<CodeBlock, "title" | "explanation" | "prediction" | "notes" | "experiment"> & {
   files?: { notes?: CodeNote[] }[];
 } {
   const title = translated.title === undefined ? {} : { title: translated.title };
@@ -446,6 +458,8 @@ function codeOverlay(
     ...(translated.explanation !== undefined && { explanation: translated.explanation }),
   };
   if (!translated.sourceHash) return text;
+  // Both halves describe the same program. Never mix a partial or unbound pair into a reading.
+  const experiment = original.experiment && CodeBlockExperiment.safeParse(translated.experiment);
   function overlay(file: { notes?: CodeNote[] }, notes?: CodeNote[]) {
     if (
       !notes ||
@@ -457,6 +471,7 @@ function codeOverlay(
   }
   return {
     ...text,
+    ...(experiment?.success && { experiment: experiment.data }),
     ...(translated.prediction !== undefined && { prediction: translated.prediction }),
     ...(original.files
       ? {

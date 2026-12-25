@@ -148,6 +148,7 @@ function visibleFields(block: Block, presentation: Presentation, ref: string) {
       const prompt = mode === "predict-output" && block.prediction;
       if (prompt) fields.prediction = prompt;
       else if (block.explanation) prose("explanation", block.explanation);
+      if (block.experiment) prose("experiment.instructions", block.experiment.instructions);
       fields.language = block.language;
       if (block.runnable) fields.mode = mode;
 

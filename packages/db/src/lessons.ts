@@ -1,3 +1,8 @@
+import {
+  guardCodeExperiments,
+  guardTranslatedExperiments,
+  guardExperimentDeletion,
+} from "./code-experiments.ts";
 import { validateBoardPins } from "./board-publications.ts";
 import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
@@ -240,6 +245,7 @@ function lessonFields(
   previous?: typeof lessons.$inferSelect,
 ) {
   const prepared = blocks === undefined ? undefined : prepareLessonBlocks(blocks, previous?.id);
+  if (prepared) guardCodeExperiments(previous?.blocks ?? [], prepared);
   return {
     title,
     summary,
@@ -513,15 +519,30 @@ function patchBlock(block: unknown, edit: Extract<LessonBlockEdit, { op: "patch"
 
 // A patch starts from the reader's presentation, which may contain original-language
 // fallbacks. Only a patch to that wording can replace its stored Translation.
-function keepUnpatchedQuizText(
+function keepUnpatchedText(
   next: TranslatedBlock,
   previous: TranslatedBlock | undefined,
   op: Extract<LessonBlockEdit, { op: "patch" }>,
 ) {
+  const edits = ("set" in op ? Object.keys(op.set) : [op.replace.path]).map(parsePatchPath);
+  if (next.type === "code" && (next.experiment || previous?.experiment)) {
+    const touched = edits.filter(([field]) => field === "experiment");
+    if (!touched.length && edits.every(([field]) => field === "title"))
+      return { ...previous, type: next.type, title: next.title };
+    if (!touched.length && !previous?.experiment) {
+      // Never promote the original-language fallback to a Translation.
+      delete next.experiment;
+    } else if (
+      (!previous?.experiment || previous.sourceHash !== next.sourceHash) &&
+      !touched.some((path) => path.length === 1)
+    ) {
+      throw new RangeError(
+        "Refresh both experiment fields together before patching a missing or stale Translation.",
+      );
+    }
+  }
   if (!next.questions) return next;
-  const paths = ("set" in op ? Object.keys(op.set) : [op.replace.path])
-    .map(parsePatchPath)
-    .filter(([field]) => field === "questions");
+  const paths = edits.filter(([field]) => field === "questions");
   if (!paths.length) return { ...next, questions: previous?.questions };
   const questions = next.questions.map((question, index) => {
     const old = previous?.questions?.[index];
@@ -621,6 +642,21 @@ function applyLessonBlockEdit(
   blocks: LessonBlocks,
   edit: LessonBlockEdit,
 ): LessonBlocks | undefined {
+  const next = editBlocks(lessonId, blocks, edit);
+  if (next && next !== blocks && edit.op !== "move") {
+    const removing =
+      edit.op === "delete" ||
+      (edit.op === "patch" && "set" in edit && edit.set.experiment === null);
+    guardCodeExperiments(blocks, next, removing ? edit.blockId : undefined);
+  }
+  return next;
+}
+
+function editBlocks(
+  lessonId: string,
+  blocks: LessonBlocks,
+  edit: LessonBlockEdit,
+): LessonBlocks | undefined {
   switch (edit.op) {
     case "update": {
       const input = parseLessonWrite(BlockInput, edit.block, lessonId, edit.blockId);
@@ -671,6 +707,16 @@ function applyLessonBlockEdit(
       if (index < 0) return undefined;
       const current = blocks[index];
       const patched = patchBlock(current, edit);
+      // A null patch is an explicit removal, never a stored Block value.
+      if (
+        "set" in edit &&
+        edit.set.experiment === null &&
+        current?.type === "code" &&
+        patched &&
+        typeof patched === "object" &&
+        "experiment" in patched
+      )
+        delete patched.experiment;
       const input = parseLessonWrite(BlockInput, patched, lessonId, edit.blockId);
       if (input.id !== undefined && input.id !== edit.blockId)
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
@@ -853,7 +899,6 @@ export function lessonsForUser(db: Connection, userId: string) {
       dryRun?: boolean,
     ) {
       const { title, topicId, afterLessonId } = input;
-      const fields = lessonFields(input);
       return contentWrite(db, dryRun, async (tx) => {
         const [topic] = await tx
           .select({ language: topics.language })
@@ -861,6 +906,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(topics, userId, topicId))
           .for("update");
         if (!topic) return undefined;
+        const fields = lessonFields(input);
         let position = input.position;
         let order: string[] | undefined;
         if (afterLessonId) {
@@ -926,6 +972,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             id,
             overlay.language,
             stored.revision,
+            stored.blocks,
             overlay,
             { expectedHash: options.translation.expectedHash, requireHash: !options.dryRun },
           );
@@ -946,6 +993,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             current.id,
             language,
             current.revision,
+            current.blocks,
             {
               title: patch.title,
               summary: patch.summary,
@@ -1015,6 +1063,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           current.id,
           language,
           current.revision,
+          current.blocks,
           {
             block: { id: blockId, value: translated },
           },
@@ -1113,13 +1162,13 @@ export function lessonsForUser(db: Connection, userId: string) {
               const input =
                 op.op === "patch" ? patchBlock(withoutExpectedOutput(before!), op) : op.block;
               const translated = validateBlockTranslation(original, input, id);
-              stored = {
-                ...stored,
-                [op.blockId]:
-                  op.op === "patch"
-                    ? keepUnpatchedQuizText(translated, stored[op.blockId], op)
-                    : translated,
-              };
+              const next =
+                op.op === "patch"
+                  ? keepUnpatchedText(translated, stored[op.blockId], op)
+                  : translated;
+              const updated = { ...stored, [op.blockId]: next };
+              guardTranslatedExperiments(stored, updated, row.blocks);
+              stored = updated;
               presentedBlocks = applyLessonTranslation(
                 row.blocks,
                 stored,
@@ -1132,9 +1181,17 @@ export function lessonsForUser(db: Connection, userId: string) {
               throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
             }
           }
-          const previous = await saveTranslation(tx, userId, row.id, language, row.revision, {
-            blocks: stored,
-          });
+          const previous = await saveTranslation(
+            tx,
+            userId,
+            row.id,
+            language,
+            row.revision,
+            row.blocks,
+            {
+              blocks: stored,
+            },
+          );
           const presented = (await presentLessons(tx, userId, [row], language))[0];
           if (!presented) return undefined;
           return settleLesson({ ...presented, results, ...counts }, options, row, previous);
@@ -1325,6 +1382,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .for("update");
         if (!lesson || lesson.topicId !== topic.id) return undefined;
         await assertLessonUnlinked(tx, userId, lesson.id);
+        await guardExperimentDeletion(tx, userId, { lessonId: lesson.id });
         await assertProgressDeletion(tx, userId, "Lesson", lesson, options);
         await tx.delete(lessons).where(ownedId(lessons, userId, id));
         const remaining = await orderedLessonIds(tx, userId, topic.id);

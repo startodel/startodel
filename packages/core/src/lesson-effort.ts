@@ -54,7 +54,8 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
       case "code":
         visitBlockFields(block, (path, text) => {
           if (path === "prediction" && effectiveCodeMode(block) === "predict-output") count(text);
-          if (path === "explanation" || path.includes("notes[")) count(text);
+          if (path === "explanation" || path.startsWith("experiment.") || path.includes("notes["))
+            count(text);
         });
         practice += 1;
         break;

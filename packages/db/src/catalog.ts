@@ -1,3 +1,4 @@
+import { guardExperimentDeletion } from "./code-experiments.ts";
 import { assertProgressDeletion, type DeleteProgressOptions } from "./delete-progress.ts";
 import { linkedExerciseList } from "./linked-exercises.ts";
 import { trackExerciseList } from "./track-exercise-practice.ts";
@@ -395,6 +396,7 @@ export function catalogForUser(db: Connection, userId: string) {
             "(unlockedBy needs at least one Lesson), or use delete_track_exercise only if you intend to delete the Exercises. Then retry delete_topic.",
         );
       }
+      await guardExperimentDeletion(tx, userId, { topicId: topic.id });
       await assertProgressDeletion(tx, userId, "Topic", topic, options);
       const [deleted] = await tx
         .delete(topics)

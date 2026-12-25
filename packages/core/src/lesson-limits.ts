@@ -106,9 +106,11 @@ export function visitBlockFields(
     case "code":
       field("prediction", row.prediction);
       field("explanation", row.explanation);
+      field("experiment.instructions", asRecord(row.experiment)?.instructions);
       source(row);
       if (Array.isArray(row.files))
         for (const [i, file] of row.files.entries()) source(asRecord(file), `files[${i}].`);
+      field("experiment.interpretation", asRecord(row.experiment)?.interpretation);
       break;
     case "comparison": {
       const group = isCodeLanguage(row.language) ? "code" : "text";
