@@ -121,6 +121,47 @@ const owner = () =>
     .references(() => users.id, { onDelete: "cascade" });
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
+export const mcpFriction = pgTable(
+  "mcp_friction",
+  {
+    userId: owner(),
+    day: date("day").notNull(),
+    tool: varchar("tool", { length: 64 }).notNull(),
+    section: varchar("section", { length: 64 }).notNull().default(""),
+    category: text("category").notNull(),
+    effect: text("effect").notNull(),
+    reports: integer("reports").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.day, t.tool, t.section, t.category, t.effect] }),
+    index("mcp_friction_day").on(t.day),
+    check("mcp_friction_tool", sql`${t.tool} ~ '^[a-z][a-z0-9_]*$'`),
+    check("mcp_friction_section", sql`${t.section} ~ '^[a-z0-9-]*$'`),
+    check(
+      "mcp_friction_category",
+      sql`${t.category} in ('guide_too_broad','unclear_guidance','literal_term_match','missing_projection','schema_mismatch','missing_capability')`,
+    ),
+    check(
+      "mcp_friction_effect",
+      sql`${t.effect} in ('blocked','worked_around','retried_once','retried_2_to_3','retried_4_plus')`,
+    ),
+    check("mcp_friction_reports", sql`${t.reports} between 1 and 240`),
+  ],
+);
+
+export const mcpFrictionLimits = pgTable(
+  "mcp_friction_limits",
+  {
+    userId: owner().primaryKey(),
+    hourUtc: timestamp("hour_utc").notNull(),
+    used: integer("used").notNull(),
+  },
+  (t) => [
+    index("mcp_friction_limits_hour").on(t.hourUtc),
+    check("mcp_friction_limits_used", sql`${t.used} between 1 and 10`),
+  ],
+);
+
 export const trafficState = pgTable(
   "traffic_state",
   {

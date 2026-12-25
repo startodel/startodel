@@ -23,7 +23,9 @@ Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 31
 
 Diagnostics are off by default. If the operator enables them to identify slow or failing tools, the server keeps daily counts and total durations by account, tool name and outcome in this instance’s database. Only designated operators can request the combined totals through MCP. The report omits account identifiers. Diagnostics send no data to an external analytics service.
 
-These records exclude prompts, arguments, results, error text, learning content, client details, credential identifiers and IP addresses. We keep the current UTC day and the previous 29 days. Deleting an account removes its totals. You can also request deletion from the operator or send `DELETE /api/mcp-diagnostics` while signed in. Calls in progress or made later can add new counts.
+With diagnostics enabled, a connected agent can optionally report an obstacle. Each report adds to a daily count for your account. The agent chooses from fixed lists of tool names, obstacle categories, effects (including retry ranges) and, optionally, guide sections. To limit submissions, the server keeps one counter per account for the current UTC hour. An operator may see a combined count that represents only one account.
+
+Diagnostics exclude prompts, arguments and results of the affected tools, error text, private reasoning, learning and Board content, client details, credential identifiers and IP addresses. We keep daily counts for the current UTC day and the previous 29 days. Deleting an account removes its counts. You can also request deletion from the operator or send `DELETE /api/mcp-diagnostics` while signed in. Calls in progress or made later can add new counts.
 
 ## First-party visit statistics
 

@@ -519,6 +519,13 @@
       "when": 1798194202691,
       "tag": "0073_mcp_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798199055489,
+      "tag": "0074_mcp_friction",
+      "breakpoints": true
     }
   ]
 }

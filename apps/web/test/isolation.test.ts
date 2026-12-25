@@ -80,14 +80,25 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       select id,current_date,'get_profile','success',1,1 from users where id=any($1)`,
       [ids],
     );
+    await db.$client.query(
+      `insert into mcp_friction(user_id,day,tool,category,effect,reports)
+      select id,current_date,'get_profile','missing_projection','blocked',1 from users where id=any($1)`,
+      [ids],
+    );
+    await db.$client.query(
+      `insert into mcp_friction_limits(user_id,hour_utc,used)
+      select id,date_trunc('hour',now() at time zone 'UTC'),1 from users where id=any($1)`,
+      [ids],
+    );
     const path = "/api/mcp-diagnostics";
     expect((await request(path, "", "DELETE")).status).toBe(401);
     expect((await request(path + "?userId=" + ids[1], cookies[0], "DELETE")).status).toBe(400);
     expect((await request(path, cookies[0], "DELETE", { userId: ids[1] })).status).toBe(204);
-    expect(
-      (await db.$client.query("select user_id from mcp_outcomes where user_id=any($1)", [ids]))
-        .rows,
-    ).toEqual([{ user_id: ids[1] }]);
+    for (const table of ["mcp_outcomes", "mcp_friction", "mcp_friction_limits"]) {
+      expect(
+        (await db.$client.query(`select user_id from ${table} where user_id=any($1)`, [ids])).rows,
+      ).toEqual([{ user_id: ids[1] }]);
+    }
     expect((await request(path, cookies[1], "DELETE")).status).toBe(204);
   });
 

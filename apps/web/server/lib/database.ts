@@ -1,7 +1,7 @@
 import { hkdfSync } from "node:crypto";
 import { env } from "node:process";
 import { isUuid } from "@startodel/core";
-import { boardAlerts, database, diagnosticRecorder } from "./pool";
+import { boardAlerts, database, diagnosticRecorder, frictionReporter } from "./pool";
 import {
   forUser,
   platformStats,
@@ -80,6 +80,7 @@ export async function mcpData(plaintext: string, issuer: string) {
       : [];
   function bind(userId: string, credential: McpCredential) {
     const host = new URL(issuer).host.replace(/^www\./, "");
+    const reportFriction = frictionReporter(userId);
     // Keep the full Session service out of the Tool context.
     const { boards, ...account } = forUser(
       db,
@@ -94,6 +95,7 @@ export async function mcpData(plaintext: string, issuer: string) {
         userId,
         boards: boards.forCredential(credential),
         boardReviews: boards.reviewsForCredential(credential),
+        ...(reportFriction && { reportFriction }),
       },
       credential,
       record: diagnosticRecorder(userId),

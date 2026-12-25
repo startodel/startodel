@@ -17,6 +17,7 @@ const platform = {
 
 function owner(login = "alice") {
   return {
+    reportFriction: vi.fn(async (_input: object) => "saved"),
     getProfileWithLogin: async () => ({ login }),
     updateProfile: vi.fn(async (patch: object) => ({ login, ...patch })),
     getTrack: vi.fn(async () => ({ id: "track", enrolled: false })),
@@ -75,7 +76,7 @@ test("every registration belongs to one group and the full unions preserve the w
   const all = await extended.list();
   expect(all.map((t) => t.name).sort()).toEqual(
     Object.keys(toolGroups)
-      .filter((name) => name !== "get_mcp_diagnostics")
+      .filter((name) => name !== "get_mcp_diagnostics" && name !== "report_friction")
       .sort(),
   );
   expect(all).toHaveLength(105);
@@ -165,16 +166,34 @@ test.each([
   },
 );
 
-test("the enabled platform union adds just the report and covers the complete manifest", async () => {
-  const extended = await connect(undefined, owner(), platform);
-  const all = await extended.list();
-  const withReport = await connect(undefined, owner(), platform, vi.fn());
-  const registered = await withReport.list();
-  expect(registered.map((t) => t.name).sort()).toEqual(Object.keys(toolGroups).sort());
-  expect(registered.filter((t) => t.name !== "get_mcp_diagnostics")).toEqual(all);
-  expect(registered).toHaveLength(106);
-  expect(withReport.version).not.toBe(extended.version);
-});
+test.each([false, true])(
+  "feedback and trusted report contracts match the full catalog (platform %s)",
+  async (trusted) => {
+    const stats = trusted ? platform : undefined;
+    const off = await connect(undefined, owner(), stats);
+    const on = await connect(undefined, owner(), stats, vi.fn());
+    const before = await off.list();
+    const after = await on.list();
+    if (trusted) expect(after.map((t) => t.name).sort()).toEqual(Object.keys(toolGroups).sort());
+    expect(
+      after.filter((t) => t.name !== "get_mcp_diagnostics" && t.name !== "report_friction"),
+    ).toEqual(before);
+    expect(after).toHaveLength(trusted ? 107 : 98);
+    expect(on.version).not.toBe(off.version);
+    for (const [connection, listed] of [
+      [off, before],
+      [on, after],
+    ] as const) {
+      const tools = Object.fromEntries(listed.map(({ name, ...rest }) => [name, rest]));
+      const { sections } = guideFor(toolProfile(undefined, trusted));
+      const contractVersion = deriveContractVersion(tools, sections);
+      expect(connection.version).toBe("1.0.0+" + contractVersion);
+      expect((await connection.call("get_guide")).structuredContent).toMatchObject({
+        contractVersion,
+      });
+    }
+  },
+);
 
 test("diagnostics require the platform group, trusted reader and switch together, including on a warm cache", async () => {
   const record = vi.fn();
@@ -189,9 +208,9 @@ test("diagnostics require the platform group, trusted reader and switch together
   const after = await connect(["platform"], owner(), platform);
   expect(after.version).toBe(off.version);
   const ordinary = await connect(undefined, owner(), undefined, record);
-  expect(ordinary.version).toBe((await connect()).version);
+  expect(ordinary.version).not.toBe((await connect()).version);
   const boards = await connect(["boards"], owner(), platform, record);
-  expect(boards.version).toBe((await connect(["boards"])).version);
+  expect(boards.version).not.toBe((await connect(["boards"])).version);
   for (const client of [
     off,
     after,
@@ -205,6 +224,49 @@ test("diagnostics require the platform group, trusted reader and switch together
   expect(record).not.toHaveBeenCalled();
   await ordinary.call("get_profile");
   expect(record).toHaveBeenCalledExactlyOnceWith("get_profile", "success", expect.any(Number));
+});
+
+test("feedback only accepts visible non-administrative Tools and guide names, even after a wider catalog", async () => {
+  const record = vi.fn();
+  const name = "report_friction";
+  for (const [scope, tool, section, hidden, hiddenSection] of [
+    ["learner", "get_progress", "review-loop", "create_track", "teaching-plan"],
+    ["author", "check_track", "teaching-plan", "list_boards", "board-operations"],
+    ["boards", "get_board", "board-operations", "get_profile", "review-loop"],
+  ] as const) {
+    const data = owner();
+    const c = await connect([scope, "platform"], data, platform, record);
+    const tools = await c.list();
+    const schema = tools.find((t) => t.name === name)?.inputSchema;
+    expect(schema).toBeDefined();
+    const good = { tool, section, category: "missing_projection", effect: "worked_around" };
+    for (const bad of [
+      { tool: hidden },
+      { section: hiddenSection },
+      { section: "operator" },
+      { tool: "get_mcp_diagnostics" },
+      { tool: "get_traffic" },
+      { tool: name },
+    ]) {
+      expect((await c.call(name, { ...good, ...bad })).isError).toBe(true);
+      expect(JSON.stringify(schema)).not.toContain(JSON.stringify(Object.values(bad)[0]));
+    }
+    expect(data.reportFriction).not.toHaveBeenCalled();
+    expect((await c.call(name, good)).structuredContent).toEqual({ saved: true });
+    expect(data.reportFriction).toHaveBeenCalledExactlyOnceWith(good);
+    expect(record).not.toHaveBeenCalled();
+    const off = await connect([scope, "platform"], data, platform);
+    await expect(off.call(name, good)).rejects.toThrow(/not found/);
+  }
+  const noReporter = owner();
+  Reflect.deleteProperty(noReporter, "reportFriction");
+  for (const c of [
+    await connect(["platform"], owner(), platform, record),
+    await connect(undefined, noReporter, undefined, record),
+  ]) {
+    expect((await c.list()).some((t) => t.name === name)).toBe(false);
+    await expect(c.call(name)).rejects.toThrow(/not found/);
+  }
 });
 
 test("forbidden guide modes fail before Track lookup, learning state or authoring", async () => {

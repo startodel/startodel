@@ -33,6 +33,8 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "lesson_rubrics",
       "lesson_translations",
       "lessons",
+      "mcp_friction",
+      "mcp_friction_limits",
       "mcp_outcomes",
       "mcp_tokens",
       "oauth_clients",

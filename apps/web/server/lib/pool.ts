@@ -25,6 +25,10 @@ export function diagnosticRecorder(userId: string) {
   return diagnostics?.forUser(userId);
 }
 
+export function frictionReporter(userId: string) {
+  return diagnostics?.frictionForUser(userId);
+}
+
 let alerts: ReturnType<typeof boardListener> | undefined;
 
 export function boardAlerts() {

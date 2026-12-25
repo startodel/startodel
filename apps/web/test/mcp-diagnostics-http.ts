@@ -4,6 +4,13 @@ import { expect } from "vite-plus/test";
 import { startBuiltServer } from "./built-server";
 
 const report = "get_mcp_diagnostics";
+const feedback = "report_friction";
+const obstacle = {
+  tool: "read_guide",
+  category: "guide_too_broad",
+  effect: "blocked",
+  section: "boards",
+};
 const canary = "private-canary";
 type Fixtures = {
   ownerToken: string;
@@ -43,11 +50,16 @@ export async function checkMcpDiagnostics(
   const rows = async () =>
     (await db.$client.query("select * from mcp_outcomes order by day, tool, outcome, user_id"))
       .rows;
+  const feedbackRows = async () =>
+    (await db.$client.query("select * from mcp_friction order by tool, user_id")).rows;
+  const quotas = async () =>
+    (await db.$client.query("select * from mcp_friction_limits order by user_id")).rows;
   const servers: Awaited<ReturnType<typeof startBuiltServer>>[] = [];
   try {
     const baseline = await connect(origin, f.regularToken, "2025-11-25");
     const disabledOwner = await connect(origin, f.ownerToken, "2026-07-28");
     await expect(invoke(disabledOwner, report)).rejects.toThrow(/not found/);
+    await expect(invoke(baseline, feedback, obstacle)).rejects.toThrow(/not found/);
     await invoke(baseline, "get_profile");
     expect(await rows()).toEqual([]);
     await db.$client.query(
@@ -74,8 +86,15 @@ export async function checkMcpDiagnostics(
     const reader = await connect(enabled.origin, f.readerOAuth, "2026-07-28");
     const owner = await connect(enabled.origin, f.ownerOAuth, "2026-07-28");
     const operator = await connect(enabled.origin, f.ownerToken, "2025-11-25");
-    expect(member.getServerVersion()).toEqual(baseline.getServerVersion());
-    expect(await member.listTools()).toEqual(await baseline.listTools());
+    expect(member.getServerVersion()?.version).not.toBe(baseline.getServerVersion()?.version);
+    const enabledTools = (await member.listTools()).tools;
+    expect(enabledTools.filter((t) => t.name !== feedback)).toEqual(
+      (await baseline.listTools()).tools,
+    );
+    expect(enabledTools.find((t) => t.name === feedback)?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: false,
+    });
     expect(owner.getServerVersion()?.version).not.toBe(disabledOwner.getServerVersion()?.version);
     expect(
       (await owner.listTools()).tools.find((t) => t.name === report)?.annotations?.readOnlyHint,
@@ -126,10 +145,31 @@ export async function checkMcpDiagnostics(
     });
     expect((await invoke(owner, report, { daysAgo: 30 })).isError).toBe(true);
     expect((await invoke(owner, report, { userId: f.reader })).isError).toBe(true);
+    for (const bad of [
+      { tool: canary },
+      { tool: "constructor" },
+      { tool: feedback },
+      { tool: report },
+      { tool: "get_platform_overview" },
+      { section: canary },
+      { section: "operator" },
+      { category: canary },
+      { effect: canary },
+      { userId: f.reader },
+      { text: canary },
+    ]) {
+      expect((await invoke(member, feedback, { ...obstacle, ...bad })).isError).toBe(true);
+    }
+    expect(await feedbackRows()).toEqual([]);
+    expect(await quotas()).toEqual([]);
     const lock = await db.$client.connect();
     try {
       await lock.query("begin");
-      await lock.query("lock table mcp_outcomes in access exclusive mode");
+      await lock.query("lock table mcp_friction, mcp_outcomes in access exclusive mode");
+      expect(await invoke(member, feedback, obstacle)).toMatchObject({
+        isError: true,
+        structuredContent: { error: expect.stringContaining("Could not confirm") },
+      });
       expect(
         (await invoke(member, "update_profile", { preferredLanguage: "en" })).isError,
       ).toBeFalsy();
@@ -141,6 +181,56 @@ export async function checkMcpDiagnostics(
       await lock.query("rollback");
       lock.release();
     }
+    expect(await feedbackRows()).toEqual([]);
+    expect(await quotas()).toEqual([]);
+    for (const client of [member, member, reader]) {
+      const response = await invoke(client, feedback, obstacle);
+      expect(response.isError).toBeFalsy();
+      expect(response.structuredContent).toEqual({ saved: true });
+    }
+    const stored = await feedbackRows();
+    expect(stored).toHaveLength(2);
+    for (const [id, count] of [
+      [f.regular, 2],
+      [f.reader, 1],
+    ] as const) {
+      expect(stored).toContainEqual({
+        ...obstacle,
+        user_id: id,
+        day: expect.any(Date),
+        reports: count,
+      });
+      expect(await quotas()).toContainEqual({
+        user_id: id,
+        hour_utc: expect.any(Date),
+        used: count,
+      });
+    }
+    const totals = { kind: "friction" };
+    await expect(invoke(reader, report, totals)).rejects.toThrow(/not found/);
+    expect((await invoke(owner, report, { ...totals, userId: f.reader })).isError).toBe(true);
+    expect((await invoke(owner, report, { ...totals, daysAgo: 30 })).isError).toBe(true);
+    for (const client of [owner, operator])
+      expect((await invoke(client, report, totals)).structuredContent).toEqual({
+        items: [{ ...obstacle, reports: 3 }],
+      });
+    // A Platform Owner acting as a learner shares one quota across credentials.
+    const term = { tool: "check_track", category: "literal_term_match", effect: "retried_2_to_3" };
+    for (let i = 0; i < 10; i++)
+      expect((await invoke(i % 2 ? owner : operator, feedback, term)).structuredContent).toEqual({
+        saved: true,
+      });
+    expect(await invoke(owner, feedback, term)).toMatchObject({
+      isError: true,
+      structuredContent: { error: expect.stringContaining("limit reached") },
+    });
+    expect((await invoke(operator, report, totals)).structuredContent).toEqual({
+      items: [
+        { ...term, section: null, reports: 10 },
+        { ...obstacle, reports: 3 },
+      ],
+    });
+    expect(JSON.stringify([await feedbackRows(), await quotas()])).not.toContain(canary);
     expect(await rows()).toEqual(raw);
     await invoke(member, "get_profile");
     await expect
@@ -156,11 +246,20 @@ export async function checkMcpDiagnostics(
       values ($1,current_date-31,'get_profile','success',7,12)`,
       [f.reader],
     );
+    const retainedFeedback = await feedbackRows();
+    await db.$client.query(
+      `insert into mcp_friction(user_id,day,tool,category,effect,reports)
+         values ($1,current_date-30,'get_track','missing_projection','blocked',1)`,
+      [f.reader],
+    );
     const drain = await startBuiltServer({ ...env, NUXT_MCP_DIAGNOSTICS: "drain" });
     servers.push(drain);
     await expect.poll(rows).toEqual(retained);
     const retiring = await connect(drain.origin, f.ownerToken, "2025-11-25");
     await expect(invoke(retiring, report)).rejects.toThrow(/not found/);
+    await expect(invoke(retiring, feedback, obstacle)).rejects.toThrow(/not found/);
+    await expect.poll(feedbackRows).toEqual(retainedFeedback);
+    expect(retiring.getServerVersion()).toEqual(disabledOwner.getServerVersion());
     expect((await invoke(retiring, "get_profile")).isError).toBeFalsy();
     expect(await rows()).toEqual(retained);
   } finally {
