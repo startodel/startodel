@@ -9,8 +9,8 @@ import {
 import { lessons, lessonTranslations } from "./schema.ts";
 import type { Transaction } from "./owned.ts";
 
-// Enable in a separate release after the readers AND the panel. See docs/deploy.md.
-const released = false;
+// Roll back only to a verified reader + panel image. See docs/deploy.md.
+const released = true;
 
 export function codeExperimentsWritable() {
   if (env.NODE_ENV === "test" && env.TEST_CODE_EXPERIMENT_WRITES !== undefined)

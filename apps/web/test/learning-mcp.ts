@@ -934,29 +934,34 @@ export function learningMcpTests(
     }
 
     test("Code Block experiment readers preserve a paired Lesson and enforce the release phase", async () => {
-      const fake = await fakeRunner();
-      onTestFinished(() => fake.close());
-      const writer = await startBuiltServer({
+      const {
+        fake,
+        author: { user, call, client },
+      } = await runnerClient();
+      const rollback = await startBuiltServer({
         DATABASE_URL: process.env.DATABASE_URL_TEST,
         NODE_ENV: "test",
-        TEST_CODE_EXPERIMENT_WRITES: "1",
+        TEST_CODE_EXPERIMENT_WRITES: "0",
         NUXT_APP_SECRET: environment().sessionSecret,
-        ...fake.env,
       });
-      onTestFinished(() => writer.close());
-      const { user, call } = await connect(undefined, writer.origin);
-      const reader = await connectAs(user, environment().origin);
+      onTestFinished(() => rollback.close());
+      const reader = await connectAs(user, rollback.origin);
       const { tools } = await reader.client.listTools();
+      const writer = await client.listTools();
       for (const name of [
         "create_lesson",
         "update_lesson",
         "update_lesson_block",
         "insert_lesson_block",
         "edit_lesson_blocks",
-      ])
+      ]) {
         expect(tools.find((t) => t.name === name)?.description).toContain(
           "experiment writes are disabled",
         );
+        expect(writer.tools.find((t) => t.name === name)?.description).toContain(
+          "A runnable edit-code Block can include experiment",
+        );
+      }
       const { id, ref } = await outputLesson(call);
       const trackId = ref.trackId;
       await call("update_track", {
