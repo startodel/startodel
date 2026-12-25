@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { screenPath } from "../sample";
+import { sampleUser, screenPath } from "../sample";
 const props = defineProps<{ state: string }>();
 const items = ref(
   props.state === "list"
@@ -19,12 +19,21 @@ function open() {
 }
 </script>
 <template>
-  <ShowcaseApp current="boards">
+  <UiWorkspaceShell
+    kind="boards"
+    :user="sampleUser"
+    :settings-to="screenPath('settings')"
+    :links="{
+      learning: screenPath('dashboard'),
+      boards: screenPath('board-list'),
+      hub: screenPath('dashboard'),
+    }"
+  >
     <UiBoardList
       :sample-path="screenPath('board-workspace')"
       :list="{ items, failed, more: false, loading: state === 'loading' }"
       @load="failed = false"
       @create="open"
     />
-  </ShowcaseApp>
+  </UiWorkspaceShell>
 </template>

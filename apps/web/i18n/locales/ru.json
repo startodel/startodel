@@ -54,6 +54,11 @@
     "saveError": "Не удалось сохранить язык чтения"
   },
   "nav": {
+    "productLearning": "Обучение",
+    "productBoards": "Доски",
+    "productSwitch": "Переключить продукт: {product}",
+    "productHub": "Все продукты",
+    "returnToSpace": "Назад · {product}",
     "programme": "Программа трека",
     "search": "Поиск",
     "searchTrack": "Поиск по треку",

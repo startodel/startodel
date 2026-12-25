@@ -43,12 +43,13 @@ For the browser and test database setup, see [Browser screenshots](../../CONTRIB
 
 The layouts each render `UiRoot` once. It hosts the theme, toasts and overlay layer `#s-layer`. `overlay` is the capture plate and has no chrome. See [ADR 0022](../adr/0022-stream-overlay-layout.md).
 
-| Layout    | Built from      | Mock                                      | Data it needs                                                                                                 |
-| --------- | --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `app`     | `UiAppShell`    | `components/showcase/App.vue`             | The User from the Session, the Track list from `/api/tracks`, the due count from `/api/dashboard`, and logout |
-| `site`    | `UiSiteLayout`  | `components/showcase/Site.vue`            | The Session, to choose between “Sign in” and “Dashboard”                                                      |
-| `focus`   | `UiFocusLayout` | the Sign-in and Consent screens           | The User from the Session                                                                                     |
-| `overlay` | `UiRoot` only   | `components/showcase/screens/Overlay.vue` | None. The pitch, goal and roadmap come from the `overlay` catalog                                             |
+| Layout      | Built from         | Mock                                      | Data it needs                                                                                                     |
+| ----------- | ------------------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `app`       | `UiAppShell`       | `components/showcase/App.vue`             | The Learning space: the User from the Session, the Track list and the due count from `/api/dashboard`, and logout |
+| `workspace` | `UiWorkspaceShell` | Board list, Settings and Connect screens  | The User from the Session and a bounded product origin. No Learning requests.                                     |
+| `site`      | `UiSiteLayout`     | `components/showcase/Site.vue`            | The Session, to choose between “Sign in” and “Dashboard”                                                          |
+| `focus`     | `UiFocusLayout`    | the Sign-in and Consent screens           | The User from the Session                                                                                         |
+| `overlay`   | `UiRoot` only      | `components/showcase/screens/Overlay.vue` | None. The pitch, goal and roadmap come from the `overlay` catalog                                                 |
 
 Each product page selects its layout with `definePageMeta({ layout: "app" })`. `UiAppShell` sets `--s-sticky-top`, which sticky elements inside a page use as their offset.
 
@@ -84,7 +85,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 
 ### `/settings`
 
-- Step 3 · `app` layout · `settings` screen
+- Step 3 · `workspace` layout · `settings` screen
 - Shared components — `UiSettings` with `UiConnections`, `UiSignInMethods` and `UiPublicProfileSettings` in its slots
 - `UiConnections` lists OAuth apps and active personal MCP Tokens together by creation date, newest first. Each row uses `UiAgentIdentity`. Token revocation requires confirmation.
 - Migration — `LanguageSwitcher` → `UiLanguageSwitcher`

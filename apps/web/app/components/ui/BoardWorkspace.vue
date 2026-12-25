@@ -619,9 +619,9 @@ onBeforeUnmount(() => {
     <div class="s-work__bar">
       <NuxtLinkLocale
         class="s-work__brand"
-        :to="user ? (samplePath ?? '/dashboard') : '/'"
-        :aria-label="user ? $t('nav.dashboard') : $t('brand')"
-        :title="user ? $t('nav.dashboard') : $t('brand')"
+        :to="user ? (samplePath ?? '/app') : '/'"
+        :aria-label="user ? $t('nav.productHub') : $t('brand')"
+        :title="user ? $t('nav.productHub') : $t('brand')"
       >
         <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
         <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />

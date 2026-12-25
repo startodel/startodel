@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav";
+import type { ProductLinks } from "./ProductSwitcher.vue";
 withDefaults(
   defineProps<{
     items: NavItem[];
+    learningSpace?: boolean;
+    productLinks?: ProductLinks;
     current?: string;
     tracks?: NavTrack[];
     currentTrack?: string;
@@ -43,6 +46,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
       <NuxtLinkLocale :to="home" class="s-rail__home" :aria-label="$t('nav.home')"
         ><UiLogo variant="tile" :size="30"
       /></NuxtLinkLocale>
+      <UiProductSwitcher v-if="learningSpace" compact space="learning" :links="productLinks" />
       <nav class="s-rail__nav" :aria-label="$t('nav.main')">
         <UiTooltip v-if="tracks?.length" :text="toggleLabel" side="right">
           <button

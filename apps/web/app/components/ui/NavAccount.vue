@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { NavUser } from "../../ui-types/nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 const props = defineProps<{
   user: NavUser;
   topBar?: boolean;
   floating?: boolean;
+  settingsTo?: LinkTarget;
+  languageInMenu?: boolean;
   beforeSwitch?: () => Promise<boolean>;
 }>();
 const open = ref(false);
@@ -45,11 +47,21 @@ defineEmits<{ logout: [] }>();
         <p class="s-eyebrow">{{ $t("nav.theme") }}</p>
         <UiThemeToggle labelled />
       </div>
-      <div v-if="beforeSwitch" class="s-account__language">
+      <div v-if="beforeSwitch || languageInMenu" class="s-account__language">
         <p class="s-eyebrow">{{ $t("nav.language") }}</p>
         <UiLanguageSwitcher :before-switch="switchLanguage" />
       </div>
       <div class="s-account__actions">
+        <UiButton
+          v-if="settingsTo"
+          variant="ghost"
+          block
+          size="sm"
+          icon="settings"
+          :to="settingsTo"
+          @click="open = false"
+          >{{ $t("nav.settings") }}</UiButton
+        >
         <UiButton variant="ghost" block size="sm" icon="logout" @click="$emit('logout')">{{
           $t("nav.logout")
         }}</UiButton>

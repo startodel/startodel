@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { settingsDestination, settingsOrigin } from "../../ui-types/product-space";
 import { isFirstTrackConnect } from "../../utils/connect-agents";
 
-definePageMeta({ layout: "app" });
+definePageMeta({ layout: "workspace" });
 const { t } = useI18n();
 useHead({ title: () => t("dashboard.connect") });
 const route = useRoute();
@@ -15,7 +16,12 @@ const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent
   <UiConnectAgent
     settings
     :first-track="learning"
-    next="/settings"
+    :next="
+      settingsDestination(
+        '/settings',
+        settingsOrigin(route.query.from) ?? (learning ? 'learning' : undefined),
+      )
+    "
     :endpoint="endpoint ?? ''"
     :agents="agents"
     :prompt="learning ? firstPrompt : undefined"

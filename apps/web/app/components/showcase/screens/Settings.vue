@@ -4,7 +4,7 @@ import type { ProfileSettings } from "../../ui/PublicProfileSettings.vue";
 import { specimenEmailActions } from "../signin";
 import { specimenSettings } from "../public-profile";
 import { activeConnections } from "../../../utils/connect-agents";
-import { sampleConnections, sampleTokens, screenPath } from "../sample";
+import { sampleUser, sampleConnections, sampleTokens, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
 const connections = ref(
   props.state === "disconnected" ? [] : activeConnections(sampleConnections, sampleTokens),
@@ -30,7 +30,16 @@ async function saveProfile({ pinnedTrackIds, ...patch }: PublicProfilePatch) {
 const { push: notify } = useToast();
 </script>
 <template>
-  <ShowcaseApp current="settings" :crumbs="[{ label: $t('nav.settings') }]">
+  <UiWorkspaceShell
+    kind="settings"
+    from="learning"
+    :user="sampleUser"
+    :links="{
+      learning: screenPath('dashboard'),
+      boards: screenPath('board-list'),
+      hub: screenPath('dashboard'),
+    }"
+  >
     <UiSettings @logout="notify({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })">
       <template #connections>
         <UiSkeletonList v-if="state === 'loading'" variant="table" />
@@ -58,5 +67,5 @@ const { push: notify } = useToast();
         />
       </template>
     </UiSettings>
-  </ShowcaseApp>
+  </UiWorkspaceShell>
 </template>

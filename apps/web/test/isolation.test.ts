@@ -985,14 +985,14 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const waiting = await main(prefix + "/settings/connect?learn=1");
       expect(waiting).toContain(messages.agent.choose);
       expect(waiting).not.toContain("s-prompt__text");
+      // The setup-specific return action remains hidden until a connection exists;
+      // the shared Settings shell still provides a way back to Learning.
       expect(waiting).not.toContain(messages.dashboard.returnTracks);
-      expect(anchors(waiting).some((anchor) => anchor.includes(`href="${prefix}/dashboard"`))).toBe(
-        false,
-      );
       expect(
         anchors(waiting).some(
           (anchor) =>
-            anchor.includes(`href="${prefix}/settings"`) && anchor.includes(messages.settings.back),
+            anchor.includes(`href="${prefix}/settings?from=learning"`) &&
+            anchor.includes(messages.settings.back),
         ),
       ).toBe(true);
     }
@@ -1017,7 +1017,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(
         anchors(learning).some(
           (anchor) =>
-            anchor.includes(`href="${prefix}/settings"`) && anchor.includes(messages.settings.back),
+            anchor.includes(`href="${prefix}/settings?from=learning"`) &&
+            anchor.includes(messages.settings.back),
         ),
       ).toBe(true);
 

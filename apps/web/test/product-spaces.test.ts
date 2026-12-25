@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vite-plus/test";
+import { settingsOrigin, settingsDestination, spaceHome } from "../app/ui-types/product-space";
+
+describe("shared account settings retain only a bounded product intent", () => {
+  test.each(["boards", "learning"] as const)("%s returns to its own space", (space) => {
+    expect(settingsOrigin(space)).toBe(space);
+    expect(settingsDestination("/settings/connect", space)).toEqual({
+      path: "/settings/connect",
+      query: { from: space },
+    });
+    expect(settingsDestination("/settings", space)).toEqual({
+      path: "/settings",
+      query: { from: space },
+    });
+  });
+  test.each([
+    undefined,
+    null,
+    "/boards",
+    "/app",
+    "https://example.org",
+    "//example.org",
+    ["boards"],
+    "learning?x=1",
+    "BOARDS",
+  ])("invalid settings origin %j falls back to the product hub", (value) => {
+    expect(settingsOrigin(value)).toBeUndefined();
+    expect(spaceHome(settingsOrigin(value))).toBe("/app");
+    expect(settingsDestination("/settings", settingsOrigin(value))).toEqual({ path: "/settings" });
+  });
+  test("destinations are the existing product routes", () => {
+    expect(spaceHome("boards")).toBe("/boards");
+    expect(spaceHome("learning")).toBe("/dashboard");
+  });
+});
+
+const source = (path: string) => readFileSync(new URL("../app/" + path, import.meta.url), "utf8");
+
+test("the Board list and common account settings never mount the Learning layout", () => {
+  for (const page of ["boards/index", "settings/index", "settings/connect"])
+    expect(source("pages/" + page + ".vue")).toContain('layout: "workspace"');
+  expect(source("layouts/workspace.vue")).not.toMatch(/useDashboard|UiAppShell/);
+  expect(source("layouts/app.vue")).not.toContain('id: "boards"');
+});
