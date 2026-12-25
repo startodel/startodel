@@ -29,6 +29,9 @@ defineProps<{
 </template>
 <style scoped>
 .s-brand-link {
+  /* Hosts may reserve just a tap target. Keep the matching artwork here. */
+  container: s-brand / inline-size;
+  width: 141.75px;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -41,7 +44,7 @@ defineProps<{
 .s-brand-link__full {
   display: inline-flex;
   align-items: center;
-  width: 141.75px;
+  width: 100%;
   height: 24px;
 }
 .s-brand-link__full img {
@@ -61,20 +64,16 @@ defineProps<{
 .s-brand-link--compact {
   width: 2.75rem;
 }
-.s-brand-link--compact .s-brand-link__full {
-  display: none;
-}
-.s-brand-link--compact .s-brand-link__mark {
-  display: inline-flex;
-}
 @media (width <= 22rem) {
   .s-brand-link--responsive {
     width: 2.75rem;
   }
-  .s-brand-link--responsive .s-brand-link__full {
+}
+@container s-brand (max-width: 2.75rem) {
+  .s-brand-link__full {
     display: none;
   }
-  .s-brand-link--responsive .s-brand-link__mark {
+  .s-brand-link__mark {
     display: inline-flex;
   }
 }

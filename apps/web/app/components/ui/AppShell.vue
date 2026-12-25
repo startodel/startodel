@@ -14,7 +14,7 @@ withDefaults(
     /** Where the logo leads. */
     home?: LinkTarget;
   }>(),
-  { home: "/dashboard" },
+  { home: "/app" },
 );
 defineEmits<{ logout: [] }>();
 provideStudyOutline();

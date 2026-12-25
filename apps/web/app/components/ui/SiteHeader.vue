@@ -78,14 +78,8 @@ defineEmits<{ signIn: [] }>();
   }
 }
 @container s-site (max-width: 22rem) {
-  .s-site__home {
+  .s-site .s-site__home {
     width: 2.75rem;
-  }
-  .s-site__home :deep(.s-brand-link__full) {
-    display: none;
-  }
-  .s-site__home :deep(.s-brand-link__mark) {
-    display: inline-flex;
   }
   .s-site__inner {
     padding-inline: var(--s-2);

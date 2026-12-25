@@ -10,7 +10,7 @@ withDefaults(
     user?: NavUser;
     home?: LinkTarget;
   }>(),
-  { home: "/dashboard" },
+  { home: "/app" },
 );
 defineEmits<{ logout: [] }>();
 const collapsed = defineModel<boolean>("collapsed", { default: false });

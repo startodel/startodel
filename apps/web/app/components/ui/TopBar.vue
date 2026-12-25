@@ -8,7 +8,7 @@ withDefaults(
     settingsTo?: LinkTarget;
     home?: LinkTarget;
   }>(),
-  { home: "/dashboard" },
+  { home: "/app" },
 );
 </script>
 <template>
@@ -91,25 +91,12 @@ withDefaults(
   .s-topbar__crumbs {
     display: none;
   }
-  .s-topbar__crumbs:has(+ .s-topbar__actions > :is(.s-button, .s-segmented)) {
-    display: none;
-  }
 }
 @container s-shell (width < 24rem) {
   /* Do not crowd page actions on the smallest screens. At the product entry,
      retain the full lockup even on a phone. */
   .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented)) .s-topbar__home {
     width: 2.75rem;
-  }
-  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
-    .s-topbar__home
-    :deep(.s-brand-link__full) {
-    display: none;
-  }
-  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
-    .s-topbar__home
-    :deep(.s-brand-link__mark) {
-    display: inline-flex;
   }
 }
 </style>
