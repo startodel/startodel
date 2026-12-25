@@ -1,3 +1,4 @@
+import type { RecordMcpOutcome } from "@startodel/db";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { expect, onTestFinished, test, vi } from "vite-plus/test";
@@ -9,7 +10,10 @@ import type { PlatformStats } from "../server/mcp/platform";
 import type { UserData } from "../server/mcp/register";
 import { createToolServer } from "../server/mcp/tools";
 
-const platform = { overview: async () => ({ users: 12 }) } as unknown as PlatformStats;
+const platform = {
+  overview: async () => ({ users: 12 }),
+  mcpDiagnostics: async () => [],
+} as unknown as PlatformStats;
 
 function owner(login = "alice") {
   return {
@@ -40,6 +44,7 @@ async function connect(
   capabilities?: readonly Capability[],
   data = owner(),
   stats?: PlatformStats,
+  record?: RecordMcpOutcome,
 ) {
   const server = createToolServer(
     data as unknown as UserData,
@@ -47,6 +52,7 @@ async function connect(
     stats,
     undefined,
     capabilities,
+    record,
   );
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "manifest", version: "1" });
@@ -67,7 +73,11 @@ test("every registration belongs to one group and the full unions preserve the w
   const normal = await connect();
   const extended = await connect(undefined, owner(), platform);
   const all = await extended.list();
-  expect(all.map((t) => t.name).sort()).toEqual(Object.keys(toolGroups).sort());
+  expect(all.map((t) => t.name).sort()).toEqual(
+    Object.keys(toolGroups)
+      .filter((name) => name !== "get_mcp_diagnostics")
+      .sort(),
+  );
   expect(all).toHaveLength(105);
   expect(await normal.list()).toHaveLength(97);
   const union = ["boards", "learner", "platform", "author"] as const;
@@ -97,6 +107,7 @@ test.each([
     const names = tools.map((t) => t.name);
     const shared = capability === "learner" || capability === "author";
     const expected = Object.entries(toolGroups)
+      .filter(([name]) => name !== "get_mcp_diagnostics")
       .filter(([, g]) => g === "common" || g === capability || (g === "learning" && shared))
       .map(([name]) => name);
     expect(names).toHaveLength(count);
@@ -153,6 +164,48 @@ test.each([
     expect(await list()).toEqual(tools);
   },
 );
+
+test("the enabled platform union adds just the report and covers the complete manifest", async () => {
+  const extended = await connect(undefined, owner(), platform);
+  const all = await extended.list();
+  const withReport = await connect(undefined, owner(), platform, vi.fn());
+  const registered = await withReport.list();
+  expect(registered.map((t) => t.name).sort()).toEqual(Object.keys(toolGroups).sort());
+  expect(registered.filter((t) => t.name !== "get_mcp_diagnostics")).toEqual(all);
+  expect(registered).toHaveLength(106);
+  expect(withReport.version).not.toBe(extended.version);
+});
+
+test("diagnostics require the platform group, trusted reader and switch together, including on a warm cache", async () => {
+  const record = vi.fn();
+  const name = "get_mcp_diagnostics";
+  const off = await connect(["platform"], owner(), platform);
+  const on = await connect(["platform"], owner(), platform, record);
+  expect(on.version).not.toBe(off.version);
+  expect(await on.list()).toHaveLength(11);
+  expect((await on.call(name)).structuredContent).toEqual({ items: [] });
+  await on.call("get_platform_overview");
+  expect(record).not.toHaveBeenCalled();
+  const after = await connect(["platform"], owner(), platform);
+  expect(after.version).toBe(off.version);
+  const ordinary = await connect(undefined, owner(), undefined, record);
+  expect(ordinary.version).toBe((await connect()).version);
+  const boards = await connect(["boards"], owner(), platform, record);
+  expect(boards.version).toBe((await connect(["boards"])).version);
+  for (const client of [
+    off,
+    after,
+    ordinary,
+    boards,
+    await connect(["learner", "platform"], owner(), undefined, record),
+  ]) {
+    expect((await client.list()).some((t) => t.name === name)).toBe(false);
+    await expect(client.call(name)).rejects.toThrow(/not found/);
+  }
+  expect(record).not.toHaveBeenCalled();
+  await ordinary.call("get_profile");
+  expect(record).toHaveBeenCalledExactlyOnceWith("get_profile", "success", expect.any(Number));
+});
 
 test("forbidden guide modes fail before Track lookup, learning state or authoring", async () => {
   for (const capability of ["learner", "author", "boards", "platform"] as const) {

@@ -88,6 +88,33 @@ export const users = pgTable(
   (t) => [check("users_normalized_email", sql`${t.email} = lower(trim(${t.email}))`)],
 );
 
+export const mcpOutcomes = pgTable(
+  "mcp_outcomes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    tool: varchar("tool", { length: 64 }).notNull(),
+    outcome: text("outcome").notNull(),
+    calls: integer("calls").notNull(),
+    durationMs: bigint("duration_ms", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.day, t.tool, t.outcome] }),
+    index("mcp_outcomes_day").on(t.day),
+    check("mcp_outcomes_tool", sql`${t.tool} ~ '^[a-z][a-z0-9_]*$'`),
+    check(
+      "mcp_outcomes_outcome",
+      sql`${t.outcome} in ('success','invalid_input','invalid_output','not_found','tool_error')`,
+    ),
+    check(
+      "mcp_outcomes_totals",
+      sql`${t.calls} between 1 and 1000000 and ${t.durationMs} between 0 and ${t.calls}::bigint * 300000`,
+    ),
+  ],
+);
+
 const owner = () =>
   uuid("user_id")
     .notNull()

@@ -1,3 +1,4 @@
+import type { RecordMcpOutcome } from "@startodel/db";
 import { requestTrackReset } from "../lib/track-reset";
 import { publicLinkFromTargets } from "../lib/public-link";
 import { ownerPublicTrackLink } from "../lib/reading";
@@ -60,8 +61,9 @@ export function createToolServer(
   platform: PlatformStats | undefined,
   connectionId?: string,
   capabilities?: readonly Capability[],
+  record?: RecordMcpOutcome,
 ) {
-  const profile = toolProfile(capabilities, !!platform);
+  const profile = toolProfile(capabilities, !!platform, !!record);
   const { sections, instructions } = guideFor(profile);
   // initialize reads this object when the request is handled. The version is filled in
   // after registration, because the hash covers every Tool on this catalog.
@@ -76,7 +78,7 @@ export function createToolServer(
   const key = profile.key + ":" + writableDetails;
   const cachedVersion = contractVersions.get(key);
   const catalog: ToolCatalog = {};
-  const register = registerTools(server, profile, cachedVersion ? undefined : catalog);
+  const register = registerTools(server, profile, cachedVersion ? undefined : catalog, record);
   register(
     "get_profile",
     "Read the Profile before planning a Track. Includes the GitHub login, preferred UI language (ru, en or null) and any stored questionnaire answers. Confirm the Owner’s goal, prior knowledge of the subject and learning language. Choose the starting Topic, pace and examples accordingly. Stack and developer experience are optional software context, not subject proficiency. For a Track written for others, use its audience field.",

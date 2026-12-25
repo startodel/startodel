@@ -1,4 +1,4 @@
-import { boardListener, createDatabase } from "@startodel/db";
+import { boardListener, createDatabase, mcpDiagnostics } from "@startodel/db";
 let pool: ReturnType<typeof createDatabase>;
 
 export function database() {
@@ -9,6 +9,20 @@ export function database() {
     useNitroApp().hooks.hook("close", () => pool.$client.end());
   }
   return pool;
+}
+
+let diagnostics: ReturnType<typeof mcpDiagnostics> | undefined;
+
+export function startDiagnostics(mode: string) {
+  const url = process.env.DATABASE_URL;
+  if (!url || (mode !== "enabled" && mode !== "drain")) return;
+  const service = mcpDiagnostics(url);
+  if (mode === "enabled") diagnostics = service;
+  return () => service.close();
+}
+
+export function diagnosticRecorder(userId: string) {
+  return diagnostics?.forUser(userId);
 }
 
 let alerts: ReturnType<typeof boardListener> | undefined;

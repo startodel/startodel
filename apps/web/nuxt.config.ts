@@ -73,6 +73,7 @@ export default defineNuxtConfig({
     runnerPerMinute: 10,
     runnerAuthorPerMinute: 60,
     platformOwnerIds: "",
+    mcpDiagnostics: "off",
     oauth: { github: { apiURL: "https://api.github.com" } },
     // NUXT_PUBLIC_DESIGN_SHOWCASE=true serves /design outside development.
     public: { designShowcase: false },

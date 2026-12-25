@@ -15,6 +15,7 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { checkMcpDiagnostics } from "./mcp-diagnostics-http";
 import { trafficCollectionTests } from "./traffic-http";
 import { startBuiltServer } from "./built-server";
 
@@ -30,6 +31,7 @@ export function platformOwnerHttpTests() {
     const date = (offset: number) =>
       new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
     let db: ReturnType<typeof createDatabase>;
+    let databaseUrl: string;
     let app: Awaited<ReturnType<typeof startBuiltServer>>;
     let ownerToken: string;
     let ownerOAuth: string;
@@ -54,7 +56,8 @@ export function platformOwnerHttpTests() {
       // Platform totals require an empty namespace even when other suites are seeding Users.
       const url = new URL(process.env.DATABASE_URL_TEST!);
       url.searchParams.set("options", "-c search_path=" + schema + " -c timezone=UTC");
-      db = createDatabase(url.href);
+      databaseUrl = url.href;
+      db = createDatabase(databaseUrl);
       await db.$client.query("create schema " + schema);
       const migrations = new URL("../../../packages/db/migrations/", import.meta.url);
       for (const file of (await readdir(migrations)).filter((f) => f.endsWith(".sql")).sort()) {
@@ -108,7 +111,8 @@ export function platformOwnerHttpTests() {
       await seedContent(db, owner, reader);
       await seedStudy(db);
       app = await startBuiltServer({
-        DATABASE_URL: url.href,
+        DATABASE_URL: databaseUrl,
+        NUXT_MCP_DIAGNOSTICS: undefined,
         NUXT_APP_SECRET: secret,
         MAIL_TRANSPORT: "capture",
         NUXT_OAUTH_GITHUB_REDIRECT_URL: issuer + "/auth/github",
@@ -875,6 +879,21 @@ export function platformOwnerHttpTests() {
         expect(after.shared).toEqual(before.shared);
       });
     });
+    test("MCP diagnostics preserve both transports and isolate aggregate access", async () => {
+      await checkMcpDiagnostics(
+        db,
+        {
+          DATABASE_URL: databaseUrl,
+          NUXT_APP_SECRET: secret,
+          MAIL_TRANSPORT: "capture",
+          NUXT_OAUTH_GITHUB_REDIRECT_URL: issuer + "/auth/github",
+          NUXT_PLATFORM_OWNER_IDS: owner.toUpperCase(),
+        },
+        app.origin,
+        { ownerToken, ownerOAuth, regularToken, readerOAuth, regular, reader },
+      );
+    }, 30_000);
+
     trafficCollectionTests(
       () => ({ db, origin: app.origin, issuer, secret }),
       () => call("get_traffic"),

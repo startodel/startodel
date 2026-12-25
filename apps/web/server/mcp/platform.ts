@@ -20,6 +20,13 @@ const active =
 
 export function registerPlatformTools(register: Register, stats: PlatformStats) {
   register(
+    "get_mcp_diagnostics",
+    "Read best-effort counts and total durationMs of authenticated learning Tool calls by registered name and outcome for one UTC day. daysAgo defaults to today (0), up to 29. Includes Platform Owners. Excludes administrative calls, unknown Tools and transport failures. Each duration is capped at five minutes.",
+    z.strictObject({ daysAgo: z.int().min(0).max(29).default(0) }),
+    ({ daysAgo }) => stats.mcpDiagnostics(daysAgo),
+    { readOnlyHint: true },
+  );
+  register(
     "get_platform_overview",
     `Count registered Users, active Users over the past 7 and 30 rolling days, Users with an unrevoked Connection or MCP Token, content and learning activity across Startodel. ${active} Quiz answers include gaps and Re-asks. Enrollments include learners who left or lost access. Traffic includes Page Visits and daily-unique visitors (sum distinct visitors per UTC day) over rolling 7 and 30 days. traffic.collectedSince is the first collected visit, or null. Page Visits carry no User, so traffic includes owner visits. ${ownerRule}`,
     filtered,
