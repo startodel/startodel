@@ -210,6 +210,11 @@
     "source": "Source code",
     "error": "Could not sign in. Please try again."
   },
+  "platformEntry": {
+    "title": "Choose a product",
+    "learning": "Learning",
+    "boards": "Boards"
+  },
   "home": {
     "title": "Learn any skill on one living map",
     "description": "Explore a personal learning Track in Startodel. See what you’ve mastered, what to learn next and when to review it.",

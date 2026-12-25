@@ -6,6 +6,7 @@ export default defineHandler((event) => {
   const origin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || event.req.url).origin;
   const privatePaths = [
     "/api/",
+    "/app",
     "/dashboard",
     "/settings",
     "/onboarding",

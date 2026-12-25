@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { trackReturnTo } from "../../../shared/return-to";
+import { platformHome, signInReturnTo } from "../../../shared/return-to";
 definePageMeta({ layout: "focus" });
 const { t } = useI18n();
 useHead({ title: () => t("nav.signIn"), meta: [{ name: "referrer", content: "no-referrer" }] });
@@ -19,7 +19,7 @@ onMounted(async () => {
       method: "POST",
       body: { id, token },
     });
-    await navigateTo(trackReturnTo(result.returnTo) ?? path(result.consent ?? "/dashboard"), {
+    await navigateTo(signInReturnTo(result.returnTo) ?? path(result.consent ?? platformHome), {
       external: true,
     });
   } catch (e) {

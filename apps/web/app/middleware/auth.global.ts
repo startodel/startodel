@@ -1,4 +1,4 @@
-import { trackReturnTo } from "../../shared/return-to";
+import { platformHome, productReturnTo, signInReturnTo } from "../../shared/return-to";
 import { cabinetResourceKind, isPublicPage } from "../../shared/public-pages";
 import {
   basePath,
@@ -23,13 +23,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { session, loggedIn } = useUserSession();
   const redirectEntry = (value: string) =>
     navigateTo({ path: target(value), query: to.query, hash: to.hash });
-  if (path === "/" && loggedIn.value) return redirectEntry("/dashboard");
   if (to.path === "/" && locale === "ru") return redirectEntry("/");
   if (path === "/signin/link") return;
   if (path === "/signin") {
     if (!loggedIn.value) return;
-    if (to.query.returnTo === undefined) return redirectEntry("/dashboard");
-    return navigateTo(trackReturnTo(to.query.returnTo) ?? target("/dashboard"));
+    return navigateTo(signInReturnTo(to.query.returnTo) ?? target(platformHome));
   }
   // Old bookmarks carry a fragment, invisible to SSR. Hydrate the original page
   // before replacing it. The public catalogue has no separate Exercises list.
@@ -91,13 +89,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!loggedIn.value) {
     me.value = undefined;
     if (/^\/login\/?$/.test(path)) return redirectEntry("/");
+    const returnTo = productReturnTo(to.path.replace(/\/$/, ""));
+    if (returnTo) return navigateTo({ path: target("/signin"), query: { returnTo } });
     return navigateTo(target("/"), { external: true, redirectCode: 302 });
   }
-  if (path === "/consent" || path === "/flags") return;
+  if (path === "/consent" || path === "/flags" || path === platformHome) return;
   // The Track programme and Exercises use their graph; the shell uses the Session.
   // Their cabinet lookup above still checks access on every navigation.
   if (kind === "tracks") return;
   me.value = await fetchMe();
   if (kind || to.meta.trackAuthorPage) return;
-  if (/^\/login\/?$/.test(path)) return redirectEntry("/dashboard");
+  if (/^\/login\/?$/.test(path)) return redirectEntry(platformHome);
 });

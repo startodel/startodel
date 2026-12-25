@@ -36,7 +36,7 @@ export default defineHandler((event) => {
     );
   } else if (
     path !== pathname ||
-    /^\/(signin|auth|dashboard|settings|onboarding|tracks|lessons|exercises|topics|boards|grills|reviews|progress|flags|mcp|api)(\/|$)/i.test(
+    /^\/(app|signin|auth|dashboard|settings|onboarding|tracks|lessons|exercises|topics|boards|grills|reviews|progress|flags|mcp|api)(\/|$)/i.test(
       path,
     )
   ) {

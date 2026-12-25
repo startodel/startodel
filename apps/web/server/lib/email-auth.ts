@@ -1,6 +1,6 @@
 import { requestVisitor } from "./visitor";
 import { clientIp } from "./client-ip";
-import { trackReturnTo } from "../../shared/return-to";
+import { signInReturnTo } from "../../shared/return-to";
 import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, createError, readBody, type RequestEvent } from "nuxt/server";
 import { allowAuthRequest, issueEmailChallenge, verifyEmailChallenge } from "@startodel/db";
@@ -47,7 +47,7 @@ export function requestEmail(change: boolean) {
       secret,
       email,
       owner,
-      trackReturnTo(input.data.returnTo),
+      signInReturnTo(input.data.returnTo),
     );
     if (!challenge) fail(429, "limited");
     try {
@@ -92,7 +92,7 @@ export function verifyEmail(change: boolean) {
       const pending = !session.user ? pendingRequest(session) : undefined;
       await replaceUserSession(event, { user: result.user, secure: { oauthPending: pending } });
       if (pending) return { ok: true, consent: consentPath(pending.id) };
-      return { ok: true, returnTo: trackReturnTo(result.returnTo) };
+      return { ok: true, returnTo: signInReturnTo(result.returnTo) };
     }
     return { ok: true };
   });
