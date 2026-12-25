@@ -16,6 +16,8 @@ withDefaults(
     title?: string;
     /** A narrow, arrowless panel whose content supplies its own padding. */
     compact?: boolean;
+    /** A reading-sized definition, with a separated surface and bounded body. */
+    definition?: boolean;
     /** External focusable trigger in rendered Lesson prose. */
     reference?: HTMLElement;
     align?: "start" | "center" | "end";
@@ -41,17 +43,23 @@ function restoreFocus(event: Event) {
     <PopoverPortal :to="layer">
       <PopoverContent
         class="s-popup s-popover"
-        :class="{ 's-popover--compact': compact }"
+        :class="{ 's-popover--compact': compact, 's-popover--definition': definition }"
         :aria-label="title"
         @escape-key-down="returnTo = reference"
         @close-auto-focus="restoreFocus"
         :align="align"
         :side="side"
-        :side-offset="8"
-        :collision-padding="8"
+        :side-offset="definition ? 10 : 8"
+        :collision-padding="definition ? 12 : 8"
       >
-        <p v-if="title" class="s-popover__title">{{ title }}</p>
-        <slot />
+        <div v-if="definition" class="s-popover__definition">
+          <p v-if="title" class="s-popover__title">{{ title }}</p>
+          <slot />
+        </div>
+        <template v-else>
+          <p v-if="title" class="s-popover__title">{{ title }}</p>
+          <slot />
+        </template>
         <PopoverArrow v-if="!compact" class="s-popup__arrow" :width="12" :height="6" />
       </PopoverContent>
     </PopoverPortal>
