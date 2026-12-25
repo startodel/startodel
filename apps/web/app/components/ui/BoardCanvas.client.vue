@@ -551,6 +551,7 @@ const zoom = computed(() => Math.round((store.value?.viewport.value.zoom ?? 1) *
         :workspace="workspace"
         :caption="captions.get(data.id)"
         :destination="shapes?.get(data.to)?.role"
+        :target="data.kind === 'parallel' ? positions.get(data.to) : undefined"
         :quiet="workspace && (stepping || path.size > 0) && !path.has(data.id)"
         :route="routes.get(data.id)!"
         :active="path.has(data.id)"

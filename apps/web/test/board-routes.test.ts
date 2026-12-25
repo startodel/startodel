@@ -1,5 +1,12 @@
 import { expect, test } from "vite-plus/test";
-import { boardBounds, boardRoute, boardRoutes, type BoardRoute } from "../app/ui-types/board-scene";
+import { attach, pageOverhang } from "../app/ui-types/board-ports";
+import {
+  boardBounds,
+  boardRoute,
+  boardRoutes,
+  parallelArrow,
+  type BoardRoute,
+} from "../app/ui-types/board-scene";
 
 const box = (x: number, y: number, role?: string) => ({ x, y, width: 214, height: 116, role });
 const five = new Map([
@@ -241,3 +248,89 @@ test.each([20, 40, 60, 80])(
     expect(boardRoutes(edges, positions, live)).toEqual(original);
   },
 );
+
+test("parallel rails finish at the head base on all four sides of a stack without moving the route", () => {
+  const pages = box(0, 0, "pages");
+  for (const [source, tip, paint] of [
+    [box(468, 0), { x: 226, y: 58 }, "M468 58 L238 58"],
+    [box(0, -275), { x: 107, y: -12 }, "M107 -159 L107 -24"],
+    [box(-468, 0), { x: 0, y: 58 }, "M-254 58 L-12 58"],
+    [box(0, 275), { x: 107, y: 116 }, "M107 275 L107 128"],
+  ] as const) {
+    const positions = new Map([
+      ["a", source],
+      ["b", pages],
+    ]);
+    const edges = [{ id: "ab", from: "a", to: "b", kind: "parallel" as const }];
+    const routes = boardRoutes(edges, positions);
+    const route = routes.get("ab")!;
+    const before = structuredClone(route);
+    const bounds = boardBounds([...positions.values()], routes.values());
+    expect(parallelArrow(route, pages)).toEqual({ tip, depth: 12, path: paint });
+    expect(parallelArrow(route, box(0, 0, "plan")).tip).toEqual(route.end);
+    expect(route).toEqual(before);
+    expect(boardRoutes(edges, positions, routes).get("ab")).toBe(route);
+    expect(boardBounds([...positions.values()], routes.values())).toEqual(bounds);
+  }
+});
+
+test("a resized stack exposes a different paper near each rounded corner", () => {
+  const target = { ...box(30, -20, "pages"), width: 350, height: 170 };
+  // At 11px from the bottom the last paper has ended. At 6px the front is outermost.
+  for (const [distance, offset] of [
+    [11, 6],
+    [6, 0],
+    [36, 12],
+  ] as const) {
+    const y = target.y + target.height - distance;
+    const x = target.x + distance;
+    const right = target.x + target.width;
+    const inset = 16 - Math.sqrt(16 ** 2 - Math.max(0, 16 - distance + offset) ** 2);
+    const east = attach(
+      [
+        { x: 600, y },
+        { x: right, y },
+      ],
+      box(600, y - 58),
+      target,
+    )[1]!;
+    const north = attach(
+      [
+        { x, y: -200 },
+        { x, y: target.y },
+      ],
+      box(x - 107, -316),
+      target,
+    )[1]!;
+    expect(east.x + pageOverhang(target, east, { x: 1, y: 0 })).toBeCloseTo(right + offset - inset);
+    expect(north.y - pageOverhang(target, north, { x: 0, y: -1 })).toBeCloseTo(
+      target.y - offset + inset,
+    );
+  }
+});
+
+test("short drag gaps never reverse the rails or pull the final curve out of shape", () => {
+  const target = box(0, 0, "pages");
+  const route = (x: number, y: number) => boardRoute(box(x, y), target, []);
+  expect(parallelArrow(route(216, 0), target)).toMatchObject({ depth: 0, path: "M216 58 L216 58" });
+  expect(parallelArrow(route(237, 0), target)).toMatchObject({
+    depth: 6.5,
+    path: "M237 58 L232.5 58",
+  });
+  for (const [x, y] of [
+    [260, 110],
+    [280, 110],
+    [290, 110],
+    [400, 280],
+  ] as const) {
+    const hit = route(x, y);
+    const { path, depth } = parallelArrow(hit, target);
+    const prefix = hit.path.slice(0, hit.path.lastIndexOf(" L"));
+    expect(path.startsWith(prefix + " L")).toBe(true);
+    const bendEnd = Number(prefix.split(" ").at(-2));
+    const railEnd = Number(path.split(" L").at(-1)!.split(" ")[0]);
+    expect(railEnd).toBeLessThanOrEqual(bendEnd);
+    expect(railEnd).toBeCloseTo(Math.min(bendEnd, 226 + depth));
+    expect(depth).toBeLessThanOrEqual(Math.max(0, bendEnd - 226) + 1e-8);
+  }
+});
