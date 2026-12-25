@@ -9,7 +9,7 @@ const logout = useLogout();
     <slot v-if="router.currentRoute.value.meta.boardWorkspace" />
     <UiFocusLayout
       v-else
-      :home="user ? '/dashboard' : '/'"
+      :home="user ? '/app' : '/'"
       :user="user ?? undefined"
       @logout="logout"
     >

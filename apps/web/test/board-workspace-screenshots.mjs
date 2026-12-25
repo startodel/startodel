@@ -119,7 +119,7 @@ export async function checkBoardWorkspace({
   await menuItem(page, ru.nav.productLearning).waitFor();
   await screen("product-switch");
   await page.keyboard.press("Escape");
-  assert(await boardSwitch.evaluate((el) => el === document.activeElement));
+  await boardSwitch.and(page.locator(":focus")).waitFor();
   await listShell.getByRole("button", { name: ru.nav.account }).click();
   await listShell.getByRole("button", { name: ru.nav.account }).waitFor();
   await page.getByRole("link", { name: ru.nav.settings, exact: true }).click();

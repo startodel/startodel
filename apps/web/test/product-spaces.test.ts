@@ -43,3 +43,12 @@ test("the Board list and common account settings never mount the Learning layout
   expect(source("layouts/workspace.vue")).not.toMatch(/useDashboard|UiAppShell/);
   expect(source("layouts/app.vue")).not.toContain('id: "boards"');
 });
+
+test("signed-in exits from focused or public pages lead to the product hub", () => {
+  expect(source("layouts/focus.vue")).toContain(":home=\"user ? '/app' : '/'\"");
+  const header = source("components/ui/SiteHeader.vue");
+  expect(header).toContain('cabinet: "/app"');
+  expect(header).toContain(':to="cabinet"');
+  expect(header).toContain('$t("nav.productHub")');
+  expect(source("components/ui/SiteLayout.vue")).toContain(':cabinet="cabinet"');
+});

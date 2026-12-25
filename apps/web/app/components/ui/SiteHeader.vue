@@ -2,7 +2,7 @@
 import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * The header of public pages: the landing page, Public Tracks, Public Profiles and legal pages.
- * A signed-in learner sees a way back to their dashboard instead of the sign-in action.
+ * A signed-in Owner sees a way back to the product hub instead of the sign-in action.
  */
 withDefaults(
   defineProps<{
@@ -10,10 +10,10 @@ withDefaults(
     user?: NavUser;
     /** Where sign-in starts. */
     signIn?: LinkTarget;
-    /** Where a signed-in learner's dashboard is. */
-    dashboard?: LinkTarget;
+    /** Where the signed-in Owner chooses a product. */
+    cabinet?: LinkTarget;
   }>(),
-  { home: "/", dashboard: "/dashboard" },
+  { home: "/", cabinet: "/app" },
 );
 defineEmits<{ signIn: [] }>();
 </script>
@@ -26,8 +26,8 @@ defineEmits<{ signIn: [] }>();
       <slot />
       <div class="s-site__actions">
         <UiLanguageSwitcher class="s-site__lang" />
-        <UiButton v-if="user" :to="dashboard" size="sm" icon-right="arrow-right">{{
-          $t("nav.dashboard")
+        <UiButton v-if="user" :to="cabinet" size="sm" icon-right="arrow-right">{{
+          $t("nav.productHub")
         }}</UiButton>
         <UiButton
           v-else
