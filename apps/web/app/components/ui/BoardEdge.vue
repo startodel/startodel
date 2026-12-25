@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { BoardCaption } from "../../ui-types/board-captions";
 import type { BoardRoute, BoardLink } from "../../ui-types/board-scene";
 const props = defineProps<{
   edge: BoardLink;
@@ -6,7 +7,7 @@ const props = defineProps<{
   active?: boolean;
   workspace?: boolean;
   quiet?: boolean;
-  origin?: string;
+  caption?: BoardCaption;
   destination?: string;
   selected?: boolean;
 }>();
@@ -76,27 +77,23 @@ const label = computed(() => {
       :transform="`translate(${route.end.x} ${route.end.y}) rotate(${route.angle})`"
       d="M-10 -5L-2 0L-10 5"
     />
-    <text
-      v-if="
-        destination === 'outcome' && route.levelSpan > Math.max(142, edge.content.label.length * 11)
-      "
-      text-anchor="middle"
-      :x="(route.start.x + route.end.x) / 2"
-      :y="route.points[1]!.y + (route.points[1]!.y > route.start.y ? 24 : -16)"
-      >{{ edge.content.label }}</text
+    <g
+      v-if="caption"
+      class="s-board-edge__caption"
+      aria-hidden="true"
+      :transform="`translate(${caption.x} ${caption.y})`"
     >
-    <text
-      v-else-if="
-        workspace &&
-        edge.kind === 'repair' &&
-        edge.content.label.length <= 14 &&
-        Math.abs(route.start.y - route.end.y) > 62 &&
-        origin === 'decision'
-      "
-      :x="route.start.x + 13"
-      :y="route.start.y + 42"
-      >{{ edge.content.label }}</text
-    >
+      <rect :width="caption.width" :height="caption.height" rx="6" />
+      <text text-anchor="middle">
+        <tspan
+          v-for="(line, i) in caption.lines"
+          :key="i"
+          :x="caption.width / 2"
+          :y="18 + i * 18"
+          >{{ line }}</tspan
+        >
+      </text>
+    </g>
   </g>
 </template>
 <style scoped>
@@ -181,10 +178,13 @@ const label = computed(() => {
 .is-workspace.is-pass {
   color: var(--s-sage);
 }
-.s-board-edge text {
-  font: 500 13px var(--s-font-mono);
-  fill: currentColor;
+.s-board-edge .s-board-edge__caption {
+  fill: var(--s-raised);
   stroke: none;
   pointer-events: all;
+}
+.s-board-edge text {
+  font: var(--s-board-caption-font);
+  fill: currentColor;
 }
 </style>
