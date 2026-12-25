@@ -7,7 +7,7 @@ defineProps<{ signedIn?: boolean }>();
   <UiSiteLayout
     :home="screenPath('landing')"
     :sign-in="screenPath('signin')"
-    :dashboard="screenPath('dashboard')"
+    :cabinet="screenPath('dashboard')"
     :user="signedIn ? sampleUser : undefined"
     :terms="screenPath('legal')"
     :rules="screenPath('legal')"

@@ -54,6 +54,11 @@
     "saveError": "Could not save the reading language"
   },
   "nav": {
+    "productLearning": "Learning",
+    "productBoards": "Boards",
+    "productSwitch": "Switch product: {product}",
+    "productHub": "All products",
+    "returnToSpace": "Back · {product}",
     "programme": "Track programme",
     "search": "Search",
     "searchTrack": "Search this Track",

@@ -802,8 +802,8 @@ export function topicSelectionHttpTests(
         // Pages that consume the profile still fetch it on a real link navigation.
         for (const [section, destination] of [
           [".s-rail__nav", "/ru/dashboard"],
-          [".s-rail__nav", "/ru/settings"],
-          ["main", "/ru/settings/connect"],
+          [".s-rail__nav", "/ru/settings?from=learning"],
+          ["main", "/ru/settings/connect?from=learning"],
         ] as const) {
           const [profile] = await Promise.all([
             page.waitForResponse((response) => response.url() === origin + "/api/me"),

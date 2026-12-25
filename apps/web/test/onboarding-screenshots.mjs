@@ -70,5 +70,5 @@ export async function checkOnboarding({
   await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
   await dismiss.click();
   await page.getByRole("link", { name: messages.settings.back }).click();
-  await page.waitForURL(origin + "/settings");
+  await page.waitForURL(origin + "/settings?from=learning");
 }

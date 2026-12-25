@@ -463,7 +463,7 @@ function usesDesignLayout(source: string) {
         (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
         prop.name.text === "layout" &&
         ts.isStringLiteral(prop.initializer) &&
-        ["app", "site", "focus", "overlay"].includes(prop.initializer.text),
+        ["app", "site", "focus", "overlay", "workspace"].includes(prop.initializer.text),
     );
   }
   return false;
@@ -480,7 +480,7 @@ test("a layout must be declared directly in page metadata", () => {
   expect(usesDesignLayout("<template><input /></template>")).toBe(false);
   expect(usesDesignLayout(page('{ layout: "default" }'))).toBe(false);
   expect(usesDesignLayout(page('{ custom: { layout: "app" } }'))).toBe(false);
-  for (const layout of ["app", "site", "focus", "overlay"])
+  for (const layout of ["app", "site", "focus", "overlay", "workspace"])
     expect(usesDesignLayout(page(`{ custom: {}, layout: "${layout}" }`))).toBe(true);
 });
 
@@ -500,9 +500,10 @@ test.each([
   ["u/[login]/index", "site"],
   ["u/[login]/[slug]/index", "site"],
   ["u/[login]/[slug]/lessons/[lessonId]", "site"],
-  ["settings/connect", "app"],
+  ["settings/index", "workspace"],
+  ["settings/connect", "workspace"],
   ["index", "site"],
-  ["boards/index", "app"],
+  ["boards/index", "workspace"],
   ["boards/[id]", "focus"],
   ["b/[version]", "focus"],
   ["dashboard", "app"],

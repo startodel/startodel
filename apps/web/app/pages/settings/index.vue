@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { settingsDestination, settingsOrigin } from "../../ui-types/product-space";
 import type { PublicProfilePatch } from "@startodel/core";
 import { activeConnections } from "../../utils/connect-agents";
-definePageMeta({ layout: "app" });
+definePageMeta({ layout: "workspace" });
 const { t } = useI18n();
 useHead({ title: t("nav.settings") });
 const me = useMe();
@@ -84,6 +85,7 @@ const logout = useLogout();
       <UiConnections
         v-else-if="connections"
         :connections="connections"
+        :connect-to="settingsDestination('/settings/connect', settingsOrigin(route.query.from))"
         :busy="busy"
         @disconnect="removeAccess('oauth', $event)"
         @revoke="removeAccess('token', $event)"

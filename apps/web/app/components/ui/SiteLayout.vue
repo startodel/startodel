@@ -10,7 +10,7 @@ withDefaults(
     home?: LinkTarget;
     user?: NavUser;
     signIn?: LinkTarget;
-    dashboard?: LinkTarget;
+    cabinet?: LinkTarget;
     terms?: LinkTarget;
     rules?: LinkTarget;
   }>(),
@@ -28,7 +28,7 @@ defineEmits<{ signIn: [] }>();
       :home="home"
       :user="user"
       :sign-in="signIn"
-      :dashboard="dashboard"
+      :cabinet="cabinet"
       @sign-in="$emit('signIn')"
     >
       <nav v-if="landing" class="s-home-nav" :aria-label="$t('home.board.label')">

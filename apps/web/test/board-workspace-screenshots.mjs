@@ -25,6 +25,15 @@ export async function checkBoardWorkspace({
   const button = (name) => page.getByRole("button", { name, exact: true });
   const box = (name) => page.getByRole("textbox", { name, exact: true });
   const menuItem = (tab, name) => tab.getByRole("menuitem", { name, exact: true });
+  async function openBoards(tab, copy, touch = false) {
+    const activate = (item) => (touch ? item.tap() : item.click());
+    const button = tab.getByRole("button", {
+      name: copy.nav.productSwitch.replace("{product}", copy.nav.productLearning),
+      exact: true,
+    });
+    await activate(button);
+    await activate(menuItem(tab, copy.nav.productBoards));
+  }
   async function openAdd(role, tab = page, touch = false, copy = ru) {
     const activate = (item) => (touch ? item.tap() : item.click());
     await activate(tab.getByRole("button", { name: copy.boards.addCard, exact: true }));
@@ -84,7 +93,7 @@ export async function checkBoardWorkspace({
   const status = async (copy = ru) => page.getByText(copy.boards.saved, { exact: true }).waitFor();
   const ssr = async (path) => (await request.get(origin + path)).text();
   await visit("/ru/dashboard");
-  const cabinet = page.locator(".s-rail a[href='/ru/boards']");
+  const cabinet = () => openBoards(page, ru);
   const loading = Promise.withResolvers();
   await page.route(
     api,
@@ -94,12 +103,34 @@ export async function checkBoardWorkspace({
     },
     { times: 1 },
   );
-  await cabinet.click();
+  await cabinet();
   await page.locator("main .s-skeleton-list").waitFor();
   loading.resolve();
   await button(ru.common.retry).click();
   await page.getByText(ru.boards.none).waitFor();
   await screen("empty");
+  // The account is shared. Boards must not detour through Learning on the way
+  // to Connections, language preferences or back to the list.
+  const listShell = page.locator(".s-workspace-shell");
+  const boardSwitch = listShell.getByRole("button", {
+    name: ru.nav.productSwitch.replace("{product}", ru.nav.productBoards),
+  });
+  await boardSwitch.press("Enter");
+  await menuItem(page, ru.nav.productLearning).waitFor();
+  await screen("product-switch");
+  await page.keyboard.press("Escape");
+  await boardSwitch.and(page.locator(":focus")).waitFor();
+  await listShell.getByRole("button", { name: ru.nav.account }).click();
+  await listShell.getByRole("button", { name: ru.nav.account }).waitFor();
+  await page.getByRole("link", { name: ru.nav.settings, exact: true }).click();
+  await page.waitForURL(origin + "/ru/settings?from=boards");
+  await page.locator(".s-workspace-shell__back[href='/ru/boards']").waitFor();
+  await page.locator("main a[href='/ru/settings/connect?from=boards']").click();
+  await page.waitForURL(origin + "/ru/settings/connect?from=boards");
+  await page.getByRole("link", { name: ru.settings.back, exact: true }).click();
+  await page.waitForURL(origin + "/ru/settings?from=boards");
+  await page.locator(".s-workspace-shell__back").click();
+  await page.waitForURL(origin + "/ru/boards");
   await button(ru.boards.new).click();
   const title = "Как агент собирает учебный трек?";
   await box(ru.boards.name).fill(title);
@@ -923,7 +954,7 @@ export async function checkBoardWorkspace({
           document.documentElement.scrollWidth <= innerWidth &&
           [
             ...document.querySelectorAll(
-              ".s-work__bar button,.s-work__bar a,.s-topbar a,.s-topbar button",
+              ".s-work__bar button,.s-work__bar a,.s-topbar a,.s-topbar button,.s-workspace-shell__bar a,.s-workspace-shell__bar button",
             ),
           ].every((el) => el.getBoundingClientRect().right <= innerWidth + 1),
       ),
@@ -947,14 +978,19 @@ export async function checkBoardWorkspace({
       });
       await visit(prefix + "/dashboard");
       await checkWidth();
-      const entry = page
-        .locator(width > 832 ? ".s-rail__nav" : ".s-topbar")
-        .getByRole("link", { name: copy.boards.mine });
-      await entry.click();
+      const dashboardReads = [];
+      const recordDashboard = (r) => {
+        if (new URL(r.url()).pathname === "/api/dashboard") dashboardReads.push(r.url());
+      };
+      page.on("request", recordDashboard);
+      await openBoards(page, copy);
       const link = page.locator(".s-boards__link[href='" + prefix + graphPath + "']");
       await link.waitFor();
       await checkWidth();
-      if (width < 400) assert.equal(await page.locator(".s-tabbar__item").count(), 6);
+      page.off("request", recordDashboard);
+      assert.deepEqual(dashboardReads, []);
+      assert.equal(await page.locator(".s-tabbar__item").count(), 0);
+      assert.equal(await page.locator(".s-rail").count(), 0);
       const version = lang + "-" + width + "-" + theme;
       await screen("index-" + version);
       await link.click();
@@ -1285,9 +1321,7 @@ export async function checkBoardWorkspace({
     const counter = tab.locator(".s-work__steps");
     await tab.goto(origin + "/ru/dashboard");
     await tab.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
-    await activate(
-      tab.locator(touch ? ".s-topbar" : ".s-rail__nav").getByRole("link", { name: ru.boards.mine }),
-    );
+    await openBoards(tab, ru, touch);
     await activate(tab.locator(".s-boards__link[href='/ru" + graphPath + "']"));
     const source = map.locator(".as-folder");
     await source.waitFor();

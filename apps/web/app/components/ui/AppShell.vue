@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav";
+import type { ProductLinks } from "./ProductSwitcher.vue";
 withDefaults(
   defineProps<{
     items: NavItem[];
-    boards?: NavItem;
+    learningSpace?: boolean;
+    productLinks?: ProductLinks;
     current?: string;
     tracks?: NavTrack[];
     currentTrack?: string;
@@ -62,7 +64,9 @@ async function setCollapsed(value: boolean) {
         :collapsed="collapsed"
         @update:collapsed="setCollapsed"
         class="s-shell__rail"
-        :items="boards ? [...items, boards] : items"
+        :items="items"
+        :learning-space="learningSpace"
+        :product-links="productLinks"
         :current="current"
         :tracks="tracks"
         :current-track="currentTrack"
@@ -74,8 +78,8 @@ async function setCollapsed(value: boolean) {
       </UiNavRail>
       <div class="s-shell__column">
         <UiTopBar
-          :boards="boards"
-          :current="current"
+          :learning-space="learningSpace"
+          :product-links="productLinks"
           :crumbs="crumbs"
           :user="user"
           :home="home"

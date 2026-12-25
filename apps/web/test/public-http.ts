@@ -3030,7 +3030,7 @@ export function publicHttpTests(
         });
         await visit("/dashboard");
         const connect = page.getByRole("link", { name: en.dashboard.connect, exact: true });
-        expect(await connect.getAttribute("href")).toBe("/settings/connect");
+        expect(await connect.getAttribute("href")).toBe("/settings/connect?from=learning");
         await page.getByRole("button", { name: en.dashboard.hideAgentOffer, exact: true }).click();
         await visit("/dashboard");
         expect(await connect.count()).toBe(0);

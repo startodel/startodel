@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
 import { appNavigation, type NavItem } from "../ui-types/nav";
+import { settingsDestination } from "../ui-types/product-space";
 
 const { t } = useI18n();
 const { user } = useUserSession();
@@ -44,7 +45,7 @@ const items = computed<NavItem[]>(() => [
     id: "settings",
     label: t("nav.settings"),
     icon: "settings",
-    to: "/settings",
+    to: settingsDestination("/settings", "learning"),
   },
 ]);
 const tracks = computed(() =>
@@ -56,13 +57,7 @@ const tracks = computed(() =>
     percent,
   })),
 );
-const boards = computed<NavItem>(() => ({
-  id: "boards",
-  label: t("boards.mine"),
-  icon: "diagram",
-  to: "/boards",
-}));
-const navigation = computed(() => appNavigation(route.path, [...items.value, boards.value]));
+const navigation = computed(() => appNavigation(route.path, items.value));
 </script>
 <template>
   <UiRoot>
@@ -70,7 +65,8 @@ const navigation = computed(() => appNavigation(route.path, [...items.value, boa
       v-model:collapsed="collapsed"
       style="--s-sticky-top: 0px"
       :items="items"
-      :boards="boards"
+      learning-space
+      home="/app"
       :tracks="tracks"
       :user="user ?? undefined"
       :current="navigation.current"

@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import type { LinkTarget, NavItem, NavUser } from "../../ui-types/nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
+import type { ProductLinks } from "./ProductSwitcher.vue";
 defineEmits<{ logout: [] }>();
 withDefaults(
   defineProps<{
     crumbs?: { label: string; to?: LinkTarget }[];
     user?: NavUser;
-    boards?: NavItem;
-    current?: string;
+    learningSpace?: boolean;
+    productLinks?: ProductLinks;
     home?: LinkTarget;
   }>(),
   { home: "/dashboard" },
@@ -17,17 +18,10 @@ withDefaults(
     <NuxtLinkLocale :to="home" class="s-topbar__home" :aria-label="$t('nav.home')">
       <UiLogo variant="mark" :size="22" />
     </NuxtLinkLocale>
-    <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
-    <div v-if="boards" class="s-topbar__boards">
-      <UiTooltip :text="boards.label">
-        <NuxtLinkLocale
-          :to="boards.to"
-          :aria-label="boards.label"
-          :aria-current="boards.id === current ? 'page' : undefined"
-          ><UiIcon :name="boards.icon" :size="20"
-        /></NuxtLinkLocale>
-      </UiTooltip>
+    <div v-if="learningSpace" class="s-topbar__products">
+      <UiProductSwitcher space="learning" :links="productLinks" />
     </div>
+    <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
     <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
     <div class="s-topbar__actions">
       <div class="s-topbar__lang"><UiLanguageSwitcher /></div>
@@ -55,7 +49,7 @@ withDefaults(
   background: color-mix(in srgb, var(--s-bg) 92%, transparent);
   backdrop-filter: blur(6px);
 }
-.s-topbar__boards,
+.s-topbar__products,
 .s-topbar__home,
 .s-topbar__navigation,
 .s-topbar__user {
@@ -87,19 +81,8 @@ withDefaults(
   .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
     display: none;
   }
-  .s-topbar__boards,
-  .s-topbar__boards a {
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    flex: none;
-    color: var(--s-stone);
-    border-radius: var(--s-radius-sm);
-  }
-  .s-topbar__boards a[aria-current] {
-    background: var(--s-selected);
-    color: var(--s-copper);
+  .s-topbar__products {
+    display: inline-flex;
   }
   .s-topbar__home,
   .s-topbar__navigation,
@@ -115,10 +98,23 @@ withDefaults(
   }
 }
 @container s-shell (width < 32rem) {
-  .s-topbar__boards + .s-topbar__crumbs {
+  .s-topbar:has(.s-topbar__actions > .s-segmented) {
+    flex-wrap: wrap;
+  }
+  .s-topbar:has(.s-topbar__products) .s-topbar__crumbs {
     display: none;
   }
-  /* The home mark still links to the Dashboard beside a page action. */
+  /* The home mark still links to the product hub beside a page action. */
+  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
+    .s-topbar__products
+    :deep(.s-products__name) {
+    display: none;
+  }
+  .s-topbar:has(.s-topbar__actions > :is(.s-button, .s-segmented))
+    .s-topbar__products
+    :deep(.s-products__icon) {
+    display: inline-flex;
+  }
   .s-topbar__crumbs:has(+ .s-topbar__actions > :is(.s-button, .s-segmented)) {
     display: none;
   }

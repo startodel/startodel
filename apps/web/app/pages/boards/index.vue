@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ layout: "app" });
+definePageMeta({ layout: "workspace" });
 const { t } = useI18n();
 const localePath = useLocalePath();
 useHead({ title: t("boards.mine") });

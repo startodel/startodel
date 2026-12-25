@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AgentClient } from "../../../ui-types/connect-agent";
-import { sampleConnectAgents, sampleMcpUrl, sampleToken, screenPath } from "../sample";
+import { sampleUser, sampleConnectAgents, sampleMcpUrl, sampleToken, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
 const clients = ["chatgpt", "claude", "grok", "other"] as const;
 const client = ref<AgentClient>(
@@ -21,15 +21,21 @@ function create() {
 }
 </script>
 <template>
-  <ShowcaseApp
+  <UiWorkspaceShell
     v-if="
       state === 'settings' ||
       state === 'settings-connected' ||
       state === 'settings-created' ||
       state === 'learning'
     "
-    current="settings"
-    :crumbs="[{ label: $t('nav.settings') }]"
+    kind="settings"
+    from="learning"
+    :user="sampleUser"
+    :links="{
+      learning: screenPath('dashboard'),
+      boards: screenPath('board-list'),
+      hub: screenPath('dashboard'),
+    }"
   >
     <UiConnectAgent
       settings
@@ -52,7 +58,7 @@ function create() {
       @token="create"
       @dismiss="issued = false"
     />
-  </ShowcaseApp>
+  </UiWorkspaceShell>
   <ShowcaseApp v-else current="settings" :crumbs="[{ label: $t('dashboard.connect') }]">
     <UiConnectAgent
       v-model:client="client"

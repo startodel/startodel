@@ -164,12 +164,12 @@ const steps = [
       <UiSiteHeader
         :home="{ hash: '#navigation' }"
         sign-in="#navigation"
-        :dashboard="{ hash: '#navigation' }"
+        :cabinet="{ hash: '#navigation' }"
       />
       <UiSiteHeader
         :home="{ hash: '#navigation' }"
         sign-in="#navigation"
-        :dashboard="{ hash: '#navigation' }"
+        :cabinet="{ hash: '#navigation' }"
         :user="{ name: 'Alice Petrova', login: 'alice' }"
       />
     </ShowcaseSpecimen>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
+import { settingsDestination } from "../ui-types/product-space";
 import { dashboardNext } from "../ui-types/dashboard-next";
 import { firstTrackConnectTo } from "../utils/connect-agents";
 definePageMeta({ layout: "app" });
@@ -136,7 +137,7 @@ function practiceTo(id: string) {
       data?.tracks.some((track) => track.enrolled) &&
       !data.hasConnectedAgent &&
       !agentPromptDismissed
-        ? '/settings/connect'
+        ? settingsDestination('/settings/connect', 'learning')
         : undefined
     "
     @dismiss-agent-prompt="agentPromptDismissed = true"

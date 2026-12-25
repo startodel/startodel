@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { specimenEmailActions } from "../signin";
-import { useSampleNav, sampleNavTracks, sampleTrack, sampleUser } from "../sample";
+import { useSampleNav, sampleNavTracks, sampleTrack, sampleUser, screenPath } from "../sample";
 const sampleNav = useSampleNav();
 const { t } = useI18n();
 const shellScreens = computed(() => [
@@ -25,6 +25,12 @@ const userName = sampleUser.name ?? sampleUser.login;
     <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
       <div class="frame">
         <UiAppShell
+          learning-space
+          :product-links="{
+            learning: screenPath('dashboard'),
+            boards: screenPath('board-list'),
+            hub: screenPath('dashboard'),
+          }"
           :items="sampleNav"
           :tracks="sampleNavTracks"
           current-track="node"
@@ -48,6 +54,12 @@ const userName = sampleUser.name ?? sampleUser.login;
       <div class="frame" data-theme="dark">
         <UiAppShell
           v-model:collapsed="collapsed"
+          learning-space
+          :product-links="{
+            learning: screenPath('dashboard'),
+            boards: screenPath('board-list'),
+            hub: screenPath('dashboard'),
+          }"
           :items="sampleNav"
           current="reviews"
           :tracks="sampleNavTracks"
@@ -68,6 +80,12 @@ const userName = sampleUser.name ?? sampleUser.login;
     >
       <div class="frame frame--phone">
         <UiAppShell
+          learning-space
+          :product-links="{
+            learning: screenPath('dashboard'),
+            boards: screenPath('board-list'),
+            hub: screenPath('dashboard'),
+          }"
           :items="sampleNav"
           current="grills"
           :tracks="sampleNavTracks"
@@ -81,6 +99,12 @@ const userName = sampleUser.name ?? sampleUser.login;
       </div>
       <div class="frame frame--phone" data-theme="dark">
         <UiAppShell
+          learning-space
+          :product-links="{
+            learning: screenPath('dashboard'),
+            boards: screenPath('board-list'),
+            hub: screenPath('dashboard'),
+          }"
           :items="sampleNav"
           :tracks="sampleNavTracks"
           current-track="node"
@@ -91,6 +115,33 @@ const userName = sampleUser.name ?? sampleUser.login;
           <UiPageHeader :title="trackTitle" kicker="6 of 12 Topics" />
           <UiEmptyState title="Content area" compact>Screens are composed here.</UiEmptyState>
         </UiAppShell>
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-product-switch" label="Product switch" surface="grid">
+      <UiProductSwitcher
+        space="boards"
+        :links="{
+          learning: screenPath('dashboard'),
+          boards: screenPath('board-list'),
+          hub: screenPath('dashboard'),
+        }"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-board-shell" label="Board workspace shell" layout="block" flush>
+      <div class="frame">
+        <UiWorkspaceShell
+          kind="boards"
+          :user="sampleUser"
+          :settings-to="screenPath('settings')"
+          :links="{
+            learning: screenPath('dashboard'),
+            boards: screenPath('board-list'),
+            hub: screenPath('dashboard'),
+          }"
+        >
+          <UiPageHeader :title="$t('boards.mine')" />
+          <UiEmptyState :title="$t('boards.none')" icon="diagram" compact />
+        </UiWorkspaceShell>
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

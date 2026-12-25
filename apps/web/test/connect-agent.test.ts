@@ -115,7 +115,8 @@ test("a first-time connection shows the shared starter prompt and a way back to 
   expect(page).toContain("isFirstTrackConnect(route.query.learn)");
   expect(page).toContain(':first-track="learning"');
   expect(page).toContain(':prompt="learning ? firstPrompt : undefined"');
-  expect(page).toContain('next="/settings"');
+  expect(page).toContain("settingsDestination(");
+  expect(page).toContain("settingsOrigin(route.query.from)");
   expect(dashboard).toContain("connectTo: firstTrackConnectTo");
-  expect(dashboard).toContain("'/settings/connect'");
+  expect(dashboard).toContain("settingsDestination('/settings/connect', 'learning')");
 });
