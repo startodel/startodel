@@ -983,6 +983,8 @@ export const sampleTokens: McpTokenRow[] = [
 ];
 export const sampleConnections = [
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "sample",
     name: "ChatGPT",
     host: "chatgpt.com",
@@ -992,6 +994,8 @@ export const sampleConnections = [
     lastActiveAt: "2026-11-28T10:00:00Z",
   },
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "grok",
     name: "Cursor",
     host: "www.cursor.com",
@@ -1003,6 +1007,8 @@ export const sampleConnections = [
 ];
 export const sampleConnectAgents = [
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "grok",
     via: "oauth" as const,
     clientName: "Grok Bot",

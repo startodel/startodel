@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { boardVisibleContent, type BoardDocument } from "@startodel/core";
 import type { Connection, McpCredential } from "./index.ts";
-import { exchangedConnection } from "./oauth.ts";
+import { exchangedConnection, grantAllows } from "./oauth.ts";
 import { mcpTokens, oauthConnections } from "./schema.ts";
 
 // Hold the active credential through commit so revocation and even receipt
@@ -12,7 +12,7 @@ export async function lockCredential(tx: Connection, userId: string, credential:
   const active = and(
     eq(table.userId, userId),
     eq(table.id, credential.id),
-    token ? isNull(mcpTokens.revokedAt) : exchangedConnection,
+    token ? isNull(mcpTokens.revokedAt) : and(exchangedConnection, grantAllows("boards")),
   );
   const [row] = await tx.select({ id: table.id }).from(table).where(active).for("share");
   return row;

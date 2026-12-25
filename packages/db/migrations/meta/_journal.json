@@ -526,6 +526,13 @@
       "when": 1798199055489,
       "tag": "0074_mcp_friction",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798203067431,
+      "tag": "0075_mcp_scopes",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,7 @@ const route = useRoute();
 const learning = computed(() => isFirstTrackConnect(route.query.learn));
 const firstPrompt = useFirstTrackPrompt();
 const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent({
-  includeExisting: learning,
+  firstTrack: learning,
 });
 </script>
 <template>

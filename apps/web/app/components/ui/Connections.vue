@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accessLabels } from "../../utils/connect-agents";
 import type { AgentConnection } from "../../ui-types/connect-agent";
 import type { LinkTarget } from "../../ui-types/nav";
 import { connectionCardTitle, connectionDetailsLabel } from "../../../shared/connection-label";
@@ -38,6 +39,9 @@ const date = useDisplayDate();
                 ><bdi>{{ connectionDetailsLabel(item, t) }}</bdi></strong
               >
               <bdi class="s-mono">{{ item.host }}</bdi>
+              <UiBadge v-for="label in accessLabels(item.scope)" :key="label">{{
+                t(`oauth.access.${label}`)
+              }}</UiBadge>
               <span>{{ t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
             </template>
             <template v-else>

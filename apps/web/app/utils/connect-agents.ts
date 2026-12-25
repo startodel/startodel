@@ -1,7 +1,23 @@
+import { isMcpScope, mcpCapabilities, scopeIncludes, type McpScope } from "@startodel/core";
 import type { McpTokenRow } from "../ui-types/mcp";
 import type { AgentConnection } from "../ui-types/connect-agent";
 
+export function accessLabels(scope: McpScope | undefined) {
+  // A pre-upgrade Settings response has no scope. Do not infer a badge.
+  if (!isMcpScope(scope)) return [];
+  return scope === "mcp"
+    ? ["full" as const]
+    : mcpCapabilities.filter((name) => scopeIncludes(scope, name));
+}
+
+export function readyAgent(agent: AgentConnection, firstTrack: boolean) {
+  if (agent.via === "token") return !!agent.lastActiveAt;
+  return !!agent.exchangedAt && (!firstTrack || scopeIncludes(agent.scope, "author"));
+}
+
 interface ListedConnection {
+  scope: McpScope;
+  exchangedAt: string | null;
   id: string;
   name: string | null;
   host: string;
@@ -19,6 +35,8 @@ export function activeConnections(
   const apps = connections.map((app) => ({
     id: app.id,
     via: "oauth" as const,
+    scope: app.scope,
+    exchangedAt: app.exchangedAt,
     clientName: app.clientName,
     clientVersion: app.clientVersion,
     lastActiveAt: app.lastActiveAt,

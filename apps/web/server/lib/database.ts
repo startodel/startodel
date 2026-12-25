@@ -1,6 +1,7 @@
 import { hkdfSync } from "node:crypto";
 import { env } from "node:process";
-import { isUuid } from "@startodel/core";
+import { mcpCapabilities, scopeIncludes, type McpScope } from "@startodel/core";
+import { platformOwnerIds } from "./oauth-issuance";
 import { boardAlerts, database, diagnosticRecorder, frictionReporter } from "./pool";
 import {
   forUser,
@@ -71,14 +72,16 @@ export async function boardEvents(event: RequestEvent, id: string) {
 export async function mcpData(plaintext: string, issuer: string) {
   const db = database();
   const config = useRuntimeConfig();
-  const ownerIds =
-    typeof config.platformOwnerIds === "string"
-      ? config.platformOwnerIds
-          .split(",")
-          .map((id) => id.trim().toLowerCase())
-          .filter(isUuid)
-      : [];
-  function bind(userId: string, credential: McpCredential) {
+  const ownerIds = platformOwnerIds();
+  function bind(userId: string, credential: McpCredential, scope: McpScope) {
+    const operator = ownerIds.includes(userId);
+    const capabilities =
+      scope === "mcp"
+        ? undefined
+        : mcpCapabilities.filter(
+            (name) => (name !== "platform" || operator) && scopeIncludes(scope, name),
+          );
+    if (capabilities?.length === 0) return null;
     const host = new URL(issuer).host.replace(/^www\./, "");
     const reportFriction = frictionReporter(userId);
     // Keep the full Session service out of the Tool context.
@@ -98,18 +101,20 @@ export async function mcpData(plaintext: string, issuer: string) {
         ...(reportFriction && { reportFriction }),
       },
       credential,
+      capabilities,
       record: diagnosticRecorder(userId),
-      platform: ownerIds.includes(userId)
-        ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })
-        : undefined,
+      platform:
+        operator && scopeIncludes(scope, "platform")
+          ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })
+          : undefined,
     };
   }
   if (!plaintext.startsWith("sto_")) {
     const access = await verifyAccess(config.appSecret, issuer, plaintext);
     if (!access) return null;
     const owner = await resolveOAuthAccess(db, access);
-    return owner ? bind(owner, { kind: "oauth", id: access.grantId }) : null;
+    return owner ? bind(owner, { kind: "oauth", id: access.grantId }, access.scope) : null;
   }
   const token = await resolveMcpToken(db, plaintext);
-  return token ? bind(token.userId, { kind: "token", id: token.id }) : null;
+  return token ? bind(token.userId, { kind: "token", id: token.id }, "mcp") : null;
 }

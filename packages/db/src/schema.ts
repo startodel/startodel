@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { mcpScopes, type McpScope } from "@startodel/core";
 import type {
   AnswerSource,
   BoardDocument,
@@ -1018,18 +1019,29 @@ export const mcpTokens = pgTable("mcp_tokens", {
 
 export type ClientAuthMethod = "none" | "client_secret_post" | "client_secret_basic";
 
-export const oauthClients = pgTable("oauth_clients", {
-  id: uuid("id")
-    .default(sql`uuidv7()`)
-    .primaryKey(),
-  createdAt: time("created_at").notNull().defaultNow(),
-  name: text("name"),
-  redirectUris: text("redirect_uris").array().notNull(),
-  authMethod: text("auth_method").$type<ClientAuthMethod>().notNull(),
-  secretHash: text("secret_hash"),
-});
+const oauthScope = () => text("scope").$type<McpScope>().notNull().default("mcp");
+// Only manifest constants enter the generated CHECK, never request data.
+const scopeCheck = (name: string) =>
+  check(name, sql.raw(`"scope" in (${mcpScopes.map((scope) => "'" + scope + "'").join(", ")})`));
+
+export const oauthClients = pgTable(
+  "oauth_clients",
+  {
+    scope: oauthScope(),
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    name: text("name"),
+    redirectUris: text("redirect_uris").array().notNull(),
+    authMethod: text("auth_method").$type<ClientAuthMethod>().notNull(),
+    secretHash: text("secret_hash"),
+  },
+  () => [scopeCheck("oauth_clients_scope")],
+);
 
 const authorizationFields = () => ({
+  scope: oauthScope(),
   clientId: uuid("client_id")
     .notNull()
     .references(() => oauthClients.id),
@@ -1048,7 +1060,7 @@ export const oauthRequests = pgTable(
       .notNull()
       .default(sql`now() + interval '15 minutes'`),
   },
-  (t) => [index("oauth_requests_expiry").on(t.expiresAt)],
+  (t) => [index("oauth_requests_expiry").on(t.expiresAt), scopeCheck("oauth_requests_scope")],
 );
 
 export const oauthConnections = pgTable(
@@ -1070,7 +1082,7 @@ export const oauthConnections = pgTable(
     lastUsedAt: time("last_used_at").defaultNow().notNull(),
     revokedAt: time("revoked_at"),
   },
-  (t) => [unique().on(t.userId, t.id)],
+  (t) => [unique().on(t.userId, t.id), scopeCheck("oauth_connections_scope")],
 );
 
 export const auditRuns = pgTable(

@@ -134,9 +134,7 @@ function practiceTo(id: string) {
     :next="hero"
     :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
-      data?.tracks.some((track) => track.enrolled) &&
-      !data.hasConnectedAgent &&
-      !agentPromptDismissed
+      data?.tracks.some((track) => track.enrolled) && !data.hasLearnerAgent && !agentPromptDismissed
         ? settingsDestination('/settings/connect', 'learning')
         : undefined
     "

@@ -1,4 +1,5 @@
 import { OAuthClientMetadataSchema, OAuthErrorResponseSchema } from "@modelcontextprotocol/core";
+import { parseMcpScope, isMcpScope, registeredScopeAllows, type McpScope } from "@startodel/core";
 import { z } from "zod";
 
 export class OAuthError extends Error {
@@ -17,9 +18,29 @@ export class OAuthError extends Error {
 }
 export const methods = ["none", "client_secret_post", "client_secret_basic"] as const;
 export const grantTypes = ["authorization_code", "refresh_token"] as const;
-export function scope(value?: string) {
-  if (value?.trim() && value.trim() !== "mcp") throw new OAuthError("invalid_scope");
-  return "mcp";
+export function scope(value?: string, scoped = false, registered?: McpScope): McpScope {
+  if (registered !== undefined && !isMcpScope(registered)) throw new OAuthError("invalid_scope");
+  const requested =
+    value === undefined
+      ? (registered ?? "mcp")
+      : !value.trim() || value.trim() === "mcp"
+        ? "mcp"
+        : parseMcpScope(value);
+  if (
+    !requested ||
+    (requested !== "mcp" && !scoped) ||
+    (registered !== undefined && !registeredScopeAllows(registered, requested))
+  )
+    throw new OAuthError("invalid_scope");
+  return requested;
+}
+
+// An omitted token scope inherits the grant. An explicit one must match it exactly.
+export function tokenScope(value?: string) {
+  if (value === undefined) return;
+  if (!value.trim() || value.trim() === "mcp") return "mcp";
+  if (!isMcpScope(value)) throw new OAuthError("invalid_scope");
+  return value;
 }
 // The MCP endpoint is the only protected resource, so an omitted indicator means it (RFC 8707).
 export function resourceIndicator(issuer: string, value?: string) {
@@ -53,7 +74,7 @@ const clientMetadata = OAuthClientMetadataSchema.extend({
     .default([...grantTypes]),
   response_types: z.array(z.literal("code")).length(1).default(["code"]),
 });
-export function registration(input: unknown) {
+export function registration(input: unknown, scoped = false) {
   const result = clientMetadata.safeParse(input);
   if (!result.success) throw new OAuthError("invalid_client_metadata");
   const { redirect_uris } = result.data;
@@ -72,7 +93,7 @@ export function registration(input: unknown) {
     token_endpoint_auth_method: result.data.token_endpoint_auth_method,
     response_types: ["code"],
     grant_types: [...grantTypes],
-    scope: scope(result.data.scope),
+    scope: scope(result.data.scope, scoped),
   };
 }
 

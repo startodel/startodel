@@ -46,6 +46,8 @@ export {
 } from "./email-challenge.ts";
 export {
   type AccessGrant,
+  type OAuthIssuance,
+  InvalidOAuthScope,
   authenticateOAuthClient,
   beginAuthorization,
   exchangeOAuthCode,
