@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
+import { checkBoardHeader } from "./product-navigation-screenshots.mjs";
 import { signInFixture } from "./screenshot-server.mjs";
 
 export async function checkBoardPublication({
@@ -141,6 +142,7 @@ export async function checkBoardPublication({
       [1404, 1080, "light", "ru"],
       [936, 720, "light", "en"],
       [390, 844, "dark", "en"],
+      [320, 700, "dark", "ru"],
       [1404, 1080, "dark", "en"],
       [360, 800, "light", "ru"],
     ]) {
@@ -157,6 +159,7 @@ export async function checkBoardPublication({
       assert.equal((await tab.goto(origin + path)).status(), 200);
       const card = tab.locator(".s-board-node.as-folder");
       await card.waitFor();
+      await checkBoardHeader(tab, copy === ru ? "/ru" : "", true);
       assert(await tab.locator(".s-work__title h1").evaluate((el) => el.clientWidth > 100));
       assert.equal(
         await tab

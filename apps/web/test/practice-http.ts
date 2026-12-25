@@ -26,7 +26,10 @@ function expectShellNavigation(html: string, href: string, label: string, parent
   expect(current[0]).toContain('href="' + href + '"');
   expect(links.filter((link) => link.includes('aria-current="page"'))).toEqual(current);
 
-  const topBar = html.match(/<header\b[^>]*class="s-topbar"[^>]*>([\s\S]*?)<\/header>/)?.[1];
+  const topBar = html.match(
+    /<header\b[^>]*class="[^"]*\bs-topbar\b[^"]*"[^>]*>([\s\S]*?)<\/header>/,
+  )?.[1];
+  expect(topBar, href).toBeDefined();
   if (href.startsWith("/tracks/")) {
     expect(topBar).not.toContain("s-crumbs");
     expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]).toContain(label);

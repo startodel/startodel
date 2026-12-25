@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "../../ui-types/nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * A page with one job and no navigation: sign-in and consent. The logo leads home and
  * the content sits in one centred column. The bar shows who is signed in with a way out, or
@@ -9,7 +9,9 @@ withDefaults(
   defineProps<{
     home?: LinkTarget;
     width?: "sm" | "md" | "lg";
-    user?: { login: string; name?: string | null; avatarUrl?: string | null };
+    user?: NavUser;
+    /** The product hub uses the same account menu as the two spaces. */
+    settingsTo?: LinkTarget;
   }>(),
   { home: "/", width: "sm" },
 );
@@ -17,14 +19,25 @@ defineEmits<{ logout: [] }>();
 </script>
 <template>
   <div class="s-focus">
-    <header class="s-focus__bar">
-      <NuxtLinkLocale :to="home" class="s-focus__home" :aria-label="$t('nav.home')"
-        ><UiLogo :size="22"
-      /></NuxtLinkLocale>
+    <header class="s-chrome-bar s-focus__bar">
+      <UiBrandLink
+        :to="home"
+        class="s-focus__home"
+        :label="user ? $t('nav.productHub') : undefined"
+      />
       <div class="s-focus__actions">
-        <UiLanguageSwitcher compact />
+        <UiLanguageSwitcher v-if="!settingsTo" compact />
         <slot name="actions">
-          <template v-if="user">
+          <UiNavAccount
+            v-if="user && settingsTo"
+            top-bar
+            floating
+            language-in-menu
+            :user="user"
+            :settings-to="settingsTo"
+            @logout="$emit('logout')"
+          />
+          <template v-else-if="user">
             <span class="s-focus__who"
               ><UiAvatar :name="user.name || user.login" :src="user.avatarUrl" :size="24" /><bdi>{{
                 user.login
@@ -50,21 +63,7 @@ defineEmits<{ logout: [] }>();
   background: var(--s-bg);
 }
 .s-focus__bar {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-3);
-  min-height: 3.5rem;
-  padding: var(--s-2) var(--s-4);
-  border-bottom: 1px solid var(--s-line);
-}
-.s-focus__home {
-  display: flex;
-  align-items: center;
-  min-height: var(--s-control-sm);
-  color: var(--s-ink);
-  text-decoration: none;
 }
 .s-focus__actions {
   display: flex;
@@ -90,9 +89,6 @@ defineEmits<{ logout: [] }>();
   white-space: nowrap;
 }
 @container s-focus (width < 26rem) {
-  .s-focus__bar {
-    padding-inline: var(--s-3);
-  }
   .s-focus__who bdi {
     display: none;
   }

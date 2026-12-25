@@ -314,7 +314,7 @@ export async function checkTrackWorkspace({
     const y = (await tab("track").boundingBox()).y;
     if (width === 390) {
       const top = page.locator(".s-topbar");
-      assert.ok(await top.getByRole("link", { name: ru.nav.home }).isVisible());
+      assert.ok(await top.getByRole("link", { name: ru.nav.productHub }).isVisible());
       assert.ok(await top.getByRole("button", { name: ru.nav.account }).isVisible());
       await top.getByRole("button", { name: ru.nav.tracks }).click();
       await page.getByRole("dialog").getByRole("link", { name: track.title }).waitFor();

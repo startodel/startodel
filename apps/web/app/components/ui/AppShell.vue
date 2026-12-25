@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav";
-import type { ProductLinks } from "./ProductSwitcher.vue";
 withDefaults(
   defineProps<{
     items: NavItem[];
-    learningSpace?: boolean;
-    productLinks?: ProductLinks;
+    settingsTo?: LinkTarget;
     current?: string;
     tracks?: NavTrack[];
     currentTrack?: string;
@@ -16,7 +14,7 @@ withDefaults(
     /** Where the logo leads. */
     home?: LinkTarget;
   }>(),
-  { home: "/dashboard" },
+  { home: "/app" },
 );
 defineEmits<{ logout: [] }>();
 provideStudyOutline();
@@ -65,8 +63,7 @@ async function setCollapsed(value: boolean) {
         @update:collapsed="setCollapsed"
         class="s-shell__rail"
         :items="items"
-        :learning-space="learningSpace"
-        :product-links="productLinks"
+        :settings-to="settingsTo"
         :current="current"
         :tracks="tracks"
         :current-track="currentTrack"
@@ -78,8 +75,7 @@ async function setCollapsed(value: boolean) {
       </UiNavRail>
       <div class="s-shell__column">
         <UiTopBar
-          :learning-space="learningSpace"
-          :product-links="productLinks"
+          :settings-to="settingsTo"
           :crumbs="crumbs"
           :user="user"
           :home="home"
@@ -209,6 +205,11 @@ async function setCollapsed(value: boolean) {
   display: none;
 }
 @container s-shell (width > 52rem) {
+  /* The breadcrumb bar beside the rail is shorter. Sticky Lesson navigation
+     and scroll targets must use the same height as the bar above them. */
+  .s-shell__column {
+    --s-chrome-height: var(--s-12);
+  }
   .s-shell__main {
     transition: translate var(--s-dur-2) var(--s-ease);
   }
@@ -229,7 +230,7 @@ async function setCollapsed(value: boolean) {
   }
   .s-shell__main {
     padding: var(--s-5) var(--s-4) var(--s-10);
-    scroll-margin-top: var(--s-12);
+    scroll-margin-top: var(--s-chrome-height);
   }
   .s-shell__main--flush {
     padding: 0;

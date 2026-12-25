@@ -52,3 +52,26 @@ test("signed-in exits from focused or public pages lead to the product hub", () 
   expect(header).toContain('$t("nav.productHub")');
   expect(source("components/ui/SiteLayout.vue")).toContain(':cabinet="cabinet"');
 });
+
+test("products share one official brand link and no separate product switcher", () => {
+  const component = (name: string) => source("components/ui/" + name + ".vue");
+  const brand = component("BrandLink");
+  for (const path of ["/brand/logo.svg", "/brand/logo-dark.svg"])
+    expect(brand).toContain(`src="${path}"`);
+  expect(brand).toContain('<UiLogo variant="tile" :size="24"');
+  for (const host of [
+    "SiteHeader",
+    "FocusLayout",
+    "TopBar",
+    "NavRail",
+    "WorkspaceShell",
+    "BoardWorkspace",
+  ]) {
+    expect(component(host), host).toContain("<UiBrandLink");
+    expect(component(host), host).not.toContain("UiProductSwitcher");
+  }
+  expect(source("layouts/app.vue")).toContain('home="/app"');
+  expect(component("BoardWorkspace")).toContain("user ? (samplePath ?? '/boards') : '/'");
+  expect(component("BoardWorkspace")).not.toContain("s-work__links");
+  expect(component("ProductHub")).not.toMatch(/s-hub__shared|s-hub__account-links/);
+});

@@ -1135,6 +1135,12 @@ export function boardHttpTests(
         const html = await response.text();
         expect(html).not.toContain("source-canary");
         expect(html).not.toContain("Private note for");
+        const brand = [...html.matchAll(/<a\b[^>]*>/g)].filter(([tag]) =>
+          tag.includes("s-brand-link"),
+        );
+        expect(brand).toHaveLength(1);
+        expect(brand[0]?.[0]).toContain(`href="${path === editor ? list : prefix + "/app"}"`);
+        expect(html).not.toContain("s-work__links");
         if (path === editor) {
           expect(html).toContain("A private question");
           expect(html).not.toContain('class="s-shell"');

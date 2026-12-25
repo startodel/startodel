@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav";
-import type { ProductLinks } from "./ProductSwitcher.vue";
 withDefaults(
   defineProps<{
     items: NavItem[];
-    learningSpace?: boolean;
-    productLinks?: ProductLinks;
+    settingsTo?: LinkTarget;
     current?: string;
     tracks?: NavTrack[];
     currentTrack?: string;
     user?: NavUser;
     home?: LinkTarget;
   }>(),
-  { home: "/dashboard" },
+  { home: "/app" },
 );
 defineEmits<{ logout: [] }>();
 const collapsed = defineModel<boolean>("collapsed", { default: false });
@@ -43,10 +41,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 <template>
   <aside ref="rail" class="s-rail" :class="{ 's-rail--collapsed': collapsed }">
     <div class="s-rail__icons">
-      <NuxtLinkLocale :to="home" class="s-rail__home" :aria-label="$t('nav.home')"
-        ><UiLogo variant="tile" :size="30"
-      /></NuxtLinkLocale>
-      <UiProductSwitcher v-if="learningSpace" compact space="learning" :links="productLinks" />
+      <UiBrandLink :to="home" class="s-rail__home" compact :label="$t('nav.productHub')" />
       <nav class="s-rail__nav" :aria-label="$t('nav.main')">
         <UiTooltip v-if="tracks?.length" :text="toggleLabel" side="right">
           <button
@@ -77,8 +72,15 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         </UiTooltip>
       </nav>
       <slot name="foot" />
-      <UiLanguageSwitcher compact />
-      <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
+      <UiNavAccount
+        v-if="user"
+        floating
+        language-in-menu
+        :user="user"
+        :settings-to="settingsTo"
+        @logout="$emit('logout')"
+      />
+      <UiLanguageSwitcher v-else compact />
     </div>
     <div v-if="tracks?.length" :id="panelId" ref="panel" class="s-rail__panel" :inert="collapsed">
       <UiNavProgramme
@@ -132,7 +134,6 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 .s-rail__nav {
   flex: 1;
 }
-.s-rail__home,
 .s-rail__item,
 .s-rail__toggle {
   position: relative;

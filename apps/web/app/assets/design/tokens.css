@@ -140,6 +140,7 @@
   --s-z-overlay: 40;
   --s-z-toast: 50;
 
+  --s-chrome-height: 3.5rem;
   --s-rail: 21rem;
   --s-rail-collapsed: 4rem;
 }

@@ -16,12 +16,7 @@ const { push: notify } = useToast();
 <template>
   <UiAppShell
     :items="sampleNav"
-    learning-space
-    :product-links="{
-      learning: screenPath('dashboard'),
-      boards: screenPath('board-list'),
-      hub: screenPath('dashboard'),
-    }"
+    :settings-to="screenPath('settings')"
     :tracks="tracks ?? sampleNavTracks"
     :user="sampleUser"
     :current="current"

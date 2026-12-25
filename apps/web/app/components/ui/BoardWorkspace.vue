@@ -2,6 +2,7 @@
 import type { BoardChangeSummary, BoardSize } from "@startodel/core";
 import { fitFocusPaper, focusPageLength, type FocusPage } from "../../ui-types/board-focus-pages";
 import type { NavUser } from "../../ui-types/nav";
+import { settingsDestination } from "../../ui-types/product-space";
 import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
 import { boardShapes, type BoardPoint, type BoardCameraRequest } from "../../ui-types/board-scene";
 import {
@@ -725,22 +726,12 @@ onBeforeUnmount(() => {
     class="s-work"
   >
     <div class="s-work__bar">
-      <NuxtLinkLocale
+      <UiBrandLink
         class="s-work__brand"
-        :to="user ? (samplePath ?? '/app') : '/'"
-        :aria-label="user ? $t('nav.productHub') : $t('brand')"
-        :title="user ? $t('nav.productHub') : $t('brand')"
-      >
-        <img class="s-work__light" src="/brand/logo.svg" alt="" width="135" height="23" />
-        <img class="s-work__dark" src="/brand/logo-dark.svg" alt="" width="135" height="23" />
-      </NuxtLinkLocale>
-      <NuxtLinkLocale
-        v-if="user"
-        class="s-work__links"
-        :to="samplePath ?? '/boards'"
-        :title="$t('boards.mine')"
-        >{{ $t("boards.section") }}</NuxtLinkLocale
-      >
+        :compact-on-phone="!user"
+        :to="user ? (samplePath ?? '/boards') : '/'"
+        :label="user ? $t('boards.mine') : $t('brand')"
+      />
       <div class="s-work__title">
         <h1>
           <button
@@ -809,6 +800,7 @@ onBeforeUnmount(() => {
           floating
           :user="user"
           :before-switch="beforeSwitch"
+          :settings-to="samplePath ? undefined : settingsDestination('/settings', 'boards')"
           @logout="$emit('logout')"
         />
       </div>
@@ -1395,10 +1387,9 @@ onBeforeUnmount(() => {
 }
 .s-work__bar {
   position: absolute;
-  inset: calc(var(--pad) + env(safe-area-inset-top)) calc(var(--pad) + env(safe-area-inset-right))
-    auto calc(var(--pad) + env(safe-area-inset-left));
+  inset: env(safe-area-inset-top) calc(var(--s-4) + env(safe-area-inset-right)) auto
+    calc(var(--s-4) + env(safe-area-inset-left));
   z-index: 2;
-  min-height: 46px;
   pointer-events: none;
   gap: 0;
 }
@@ -1418,16 +1409,10 @@ onBeforeUnmount(() => {
     ),
     linear-gradient(to right, transparent 44rem, black 51rem);
 }
-.s-work__brand {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  width: 116px;
-  margin-right: var(--s-3);
-}
-.s-work__brand img {
-  width: 100%;
-  height: auto;
+.s-work .s-work__brand {
+  /* Also centres the floating controls at the same height as the list header. */
+  min-height: var(--s-chrome-height);
+  margin-right: var(--s-2);
 }
 .s-work__dark {
   display: none;
@@ -1445,15 +1430,6 @@ onBeforeUnmount(() => {
   :global(html:not([data-theme]) .s-work__dark) {
     display: inline-block;
   }
-}
-.s-work__links {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--s-muted);
-  font: 520 13px/1.4 var(--s-font-mono);
-  text-decoration: none;
-  padding-right: var(--s-3);
 }
 .s-work__title {
   flex: 0 1 auto;
@@ -1484,7 +1460,6 @@ onBeforeUnmount(() => {
 .s-work__title button {
   min-height: 44px;
 }
-.s-work__links:hover,
 .s-work__title button:hover {
   color: var(--s-copper);
   text-decoration: underline;
@@ -1766,12 +1741,7 @@ onBeforeUnmount(() => {
   padding: var(--s-2);
 }
 @media (width <= 70rem) {
-  .s-work__brand {
-    width: 100px;
-    margin-right: var(--s-2);
-  }
-  .s-work__title h1,
-  .s-work__links {
+  .s-work__title h1 {
     font-size: 12px;
   }
   .s-work__routes {
@@ -1783,9 +1753,6 @@ onBeforeUnmount(() => {
 @media (width <= 49rem) {
   .s-work {
     --pad: 10px;
-  }
-  .s-work__links {
-    padding-right: var(--s-2);
   }
   .s-work__title {
     padding-inline: var(--s-2);
@@ -1903,9 +1870,8 @@ onBeforeUnmount(() => {
   .s-work {
     --pad: 6px;
   }
-  .s-work__brand {
-    width: 93px;
-    margin-inline: var(--s-2) var(--s-3);
+  .s-work .s-work__brand {
+    margin-inline: 0;
   }
   .s-work__tools {
     gap: 2px;
@@ -1916,6 +1882,7 @@ onBeforeUnmount(() => {
   .s-work__title {
     flex-basis: 100%;
     order: 2;
+    padding-inline: 0;
   }
   .s-work__title::before {
     display: none;

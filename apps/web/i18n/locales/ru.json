@@ -56,7 +56,6 @@
   "nav": {
     "productLearning": "Обучение",
     "productBoards": "Доски",
-    "productSwitch": "Переключить продукт: {product}",
     "productHub": "Все продукты",
     "returnToSpace": "Назад · {product}",
     "programme": "Программа трека",
@@ -223,8 +222,6 @@
     "returnLearning": "Продолжите работу со своими треками.",
     "newBoards": "Первой доски пока нет.",
     "recentBoard": "Последняя созданная доска",
-    "shared": "Общие настройки и агенты",
-    "manageAgents": "Подключения агентов",
     "unknown": "Данные пока недоступны."
   },
   "home": {
@@ -1194,7 +1191,6 @@
     "more": "Ещё доски",
     "updated": "Обновлено {date}",
     "agentChange": "Изменения агента",
-    "section": "Доски",
     "rename": "Переименовать",
     "note": "Заметка",
     "explanation": "Пояснение",

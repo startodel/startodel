@@ -298,7 +298,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(html).toContain(ru.platformEntry.title);
       expect(html).toContain('href="/ru/boards"');
       expect(html).toContain('href="/ru/dashboard"');
-      expect(html).toContain(ru.nav.language);
+      expect(html).toContain(`aria-label="${ru.nav.account}"`);
       expect(html).not.toContain("/onboarding");
     },
   );
@@ -316,6 +316,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       return response.text();
     }
     const empty = await render("/app", owner);
+    expect(empty).toContain(`aria-label="${en.nav.account}"`);
     expect(empty).toContain(en.platformEntry.newLearning);
     expect(empty).toContain(en.platformEntry.newBoards);
     const title = "Hub-specific private Board";
@@ -341,9 +342,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const html = await render(prefix + "/app", owner);
       expect(html).toContain(copy.platformEntry.returnLearning);
       expect(html).toContain(copy.platformEntry.recentBoard);
-      expect(html).toContain(copy.agent.connected);
+      expect(html).toContain(`aria-label="${copy.nav.account}"`);
+      expect(html).not.toContain("s-hub__shared");
+      expect(html).not.toContain("s-hub__account-links");
       expect(html).toContain(title);
-      for (const path of ["/dashboard", "/boards", "/boards/" + board.id, "/settings"])
+      for (const path of ["/dashboard", "/boards", "/boards/" + board.id])
         expect(html).toContain('href="' + prefix + path + '"');
       expect(html).toContain('content="noindex"');
       const foreign = await render(prefix + "/app", other);
@@ -493,7 +496,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(html).toContain('lang="ru"');
     expect(html).toContain(ru.homeStart.title);
     expect(html).toContain(ru.homeStart.browse);
-    expect(html).toContain(ru.nav.language);
+    expect(html).toContain(`aria-label="${ru.nav.account}"`);
     expect(html).not.toContain("/onboarding");
     const { user } = await (await request("/api/_auth/session", cookie)).json();
     expect(user).toEqual({
@@ -730,7 +733,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(body).toContain(messages.homeStart.connectTitle);
       expect(body).toContain(messages.homeStart.browse);
       expect(body).toContain('href="' + (prefix || "") + '/settings/connect?learn=1"');
-      expect(body).toContain(messages.nav.language);
+      expect(body).toContain(`aria-label="${messages.nav.account}"`);
     }
     const russianRoot = await request("/?from=link", a + "; startodel_language=ru");
     expect(russianRoot.headers.get("location")).toBe("/ru?from=link");

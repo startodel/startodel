@@ -56,7 +56,6 @@
   "nav": {
     "productLearning": "Learning",
     "productBoards": "Boards",
-    "productSwitch": "Switch product: {product}",
     "productHub": "All products",
     "returnToSpace": "Back · {product}",
     "programme": "Track programme",
@@ -223,8 +222,6 @@
     "returnLearning": "Pick up your learning Tracks.",
     "newBoards": "No Boards yet.",
     "recentBoard": "Latest created Board",
-    "shared": "Shared settings and agents",
-    "manageAgents": "Agent connections",
     "unknown": "Details are temporarily unavailable."
   },
   "home": {
@@ -1194,7 +1191,6 @@
     "more": "More boards",
     "updated": "Updated {date}",
     "agentChange": "Changed by an agent",
-    "section": "Boards",
     "rename": "Rename",
     "note": "Note",
     "explanation": "Explanation",
