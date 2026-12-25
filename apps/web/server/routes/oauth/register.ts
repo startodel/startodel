@@ -1,3 +1,4 @@
+import { oauthIssuance } from "../../lib/oauth-issuance";
 import { clientIp } from "../../lib/client-ip";
 import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/core";
 import { allowAuthRequest, registerOAuthClient } from "@startodel/db";
@@ -18,12 +19,19 @@ export default oauthEndpoint("POST", true, async (event) => {
   } catch {
     throw new OAuthError("invalid_client_metadata");
   }
-  const meta = registration(json);
-  const client = await registerOAuthClient(database(), secret, {
-    name: meta.client_name,
-    redirectUris: meta.redirect_uris,
-    authMethod: meta.token_endpoint_auth_method,
-  });
+  const policy = oauthIssuance();
+  const meta = registration(json, policy.scoped);
+  const client = await registerOAuthClient(
+    database(),
+    secret,
+    {
+      name: meta.client_name,
+      redirectUris: meta.redirect_uris,
+      authMethod: meta.token_endpoint_auth_method,
+      scope: meta.scope,
+    },
+    policy,
+  );
   return Response.json(
     OAuthClientInformationFullSchema.parse({
       ...meta,

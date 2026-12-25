@@ -2,7 +2,7 @@
 import { privateTrackPath } from "../../shared/locale";
 import { settingsDestination } from "../ui-types/product-space";
 import { dashboardNext } from "../ui-types/dashboard-next";
-import { firstTrackConnectTo } from "../utils/connect-agents";
+import { firstTrackConnectTo, needsLearnerAgent } from "../utils/connect-agents";
 definePageMeta({ layout: "app" });
 const { t, n, locale } = useI18n();
 const me = useMe();
@@ -134,9 +134,7 @@ function practiceTo(id: string) {
     :next="hero"
     :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
-      data?.tracks.some((track) => track.enrolled) &&
-      !data.hasConnectedAgent &&
-      !agentPromptDismissed
+      data && needsLearnerAgent(data) && !agentPromptDismissed
         ? settingsDestination('/settings/connect', 'learning')
         : undefined
     "

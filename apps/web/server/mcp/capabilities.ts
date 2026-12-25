@@ -1,6 +1,6 @@
-// Canonical order for unions and the default guide mode. Only server code selects a profile.
-const capabilities = ["learner", "author", "boards", "platform"] as const;
-export type Capability = (typeof capabilities)[number];
+import { mcpCapabilities as capabilities, type McpCapability } from "@startodel/core";
+
+export type Capability = McpCapability;
 export type GuideMode = Exclude<Capability, "learner"> | "learn";
 type Group = Capability | "common" | "learning" | "feedback";
 

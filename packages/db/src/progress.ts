@@ -62,9 +62,9 @@ async function progressMetrics(tx: Transaction, userId: string) {
 }
 
 export function progressForUser(db: Connection, userId: string, timeZone = "UTC") {
-  const connectedAgent = sql`exists(select 1 from ${mcpTokens}
+  const connectedAgent = (capability: "author" | "learner") => sql`exists(select 1 from ${mcpTokens}
     where ${mcpTokens.userId}=${userId} and ${mcpTokens.revokedAt} is null
-      and ${mcpTokens.lastUsedAt} is not null) or ${hasOAuthConnection(userId)}`;
+      and ${mcpTokens.lastUsedAt} is not null) or ${hasOAuthConnection(userId, capability)}`;
   const dueBefore = (now: Date) => startOfNextLocalDay(now, timeZone);
   async function readTrackProgress<T>(
     ref: CatalogKey,
@@ -191,7 +191,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         sql`select (exists(select 1 from ${tracks} where ${tracks.userId}=${userId})
           or exists(select 1 from ${enrollments} where ${enrollments.userId}=${userId}
             and ${enrollments.leftAt} is null)) as "hasTrack",
-          (${connectedAgent}) as "hasConnectedAgent"`,
+          (${connectedAgent("author")}) as "hasConnectedAgent"`,
       );
       return rows[0]!;
     },
@@ -206,8 +206,8 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             await learningNextStep(tx, userId, perTrack.length, before);
           const {
             rows: [connection],
-          } = await tx.execute<{ connected: boolean }>(
-            sql`select (${connectedAgent}) as connected`,
+          } = await tx.execute<{ connected: boolean; learner: boolean }>(
+            sql`select (${connectedAgent("author")}) as connected, (${connectedAgent("learner")}) as learner`,
           );
           return {
             activeTrackId,
@@ -215,6 +215,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             nextStep,
             secondaryReview,
             hasConnectedAgent: connection!.connected,
+            hasLearnerAgent: connection!.learner,
             dueReviewsCount,
             tracks: perTrack.map((track) => ({
               ...track,

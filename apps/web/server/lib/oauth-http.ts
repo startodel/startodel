@@ -7,7 +7,7 @@ import {
   type RequestEvent,
 } from "nuxt/server";
 import { z } from "zod";
-import { authenticateOAuthClient } from "@startodel/db";
+import { authenticateOAuthClient, InvalidOAuthScope } from "@startodel/db";
 import { database } from "./pool";
 import { OAuthError, parameters } from "./oauth-policy";
 import { languageCookie, localizedPath, type UiLocale } from "../../shared/locale";
@@ -120,6 +120,7 @@ export function oauthEndpoint(
     try {
       return await handle(event);
     } catch (e) {
+      if (e instanceof InvalidOAuthScope) return new OAuthError("invalid_scope").response();
       if (e instanceof OAuthError) return e.response();
       throw e;
     }

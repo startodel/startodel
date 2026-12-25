@@ -1,3 +1,4 @@
+import { mcpCapabilities } from "../packages/core/src/mcp-scope.ts";
 import { CompileErrorCodes, createParser } from "@intlify/message-compiler";
 import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -49,6 +50,8 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 const masteryLevels = ["0", "1", "2", "3", "4"];
 const visibility = ["private", "invite", "public"];
 const families = {
+  "oauth.access.": ["full", ...mcpCapabilities],
+  "oauth.operation.": mcpCapabilities,
   "resetTrack.counts.": [
     "reads",
     "lessonQuizzes",

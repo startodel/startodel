@@ -212,19 +212,19 @@ function remove(id: string) {
     >
       <div class="state">
         <p class="s-label">Named app</p>
-        <UiConsentPanel name="ChatGPT" host="chatgpt.com" />
+        <UiConsentPanel scope="mcp" name="ChatGPT" host="chatgpt.com" />
       </div>
       <div class="state">
         <p class="s-label">Known redirect</p>
-        <UiConsentPanel name="Cursor" host="www.cursor.com" />
+        <UiConsentPanel scope="mcp" name="Cursor" host="www.cursor.com" />
       </div>
       <div class="state">
         <p class="s-label">Unknown redirect</p>
-        <UiConsentPanel name="Cursor" host="agent.example.org" />
+        <UiConsentPanel scope="mcp" name="Cursor" host="agent.example.org" />
       </div>
       <div class="state">
         <p class="s-label">Unnamed app</p>
-        <UiConsentPanel :name="null" host="agent.example.org" />
+        <UiConsentPanel scope="mcp" :name="null" host="agent.example.org" />
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

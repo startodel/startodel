@@ -1,7 +1,41 @@
+import { isMcpScope, mcpCapabilities, scopeIncludes, type McpScope } from "@startodel/core";
 import type { McpTokenRow } from "../ui-types/mcp";
 import type { AgentConnection } from "../ui-types/connect-agent";
 
+export function accessLabels(scope: McpScope | undefined) {
+  // A pre-upgrade Settings response has no scope. Do not infer a badge.
+  if (!isMcpScope(scope)) return [];
+  return scope === "mcp"
+    ? ["full" as const]
+    : mcpCapabilities.filter((name) => scopeIncludes(scope, name));
+}
+
+export function readyAgent(agent: AgentConnection, firstTrack: boolean) {
+  if (agent.via === "token") return !!agent.lastActiveAt;
+  // A pre-0075 server listed OAuth approvals without either field. Preserve
+  // that display only during the flag-off rollout. Never infer a scope.
+  if (!Object.hasOwn(agent, "scope") && !Object.hasOwn(agent, "exchangedAt")) return true;
+  return (
+    isMcpScope(agent.scope) &&
+    typeof agent.exchangedAt === "string" &&
+    Number.isFinite(Date.parse(agent.exchangedAt)) &&
+    (!firstTrack || scopeIncludes(agent.scope, "author"))
+  );
+}
+
+export function needsLearnerAgent(data: {
+  tracks: readonly { enrolled: boolean }[];
+  hasConnectedAgent: boolean;
+  hasLearnerAgent?: boolean;
+}) {
+  return (
+    data.tracks.some((track) => track.enrolled) && !(data.hasLearnerAgent ?? data.hasConnectedAgent)
+  );
+}
+
 interface ListedConnection {
+  scope?: McpScope;
+  exchangedAt?: string | null;
   id: string;
   name: string | null;
   host: string;
@@ -19,6 +53,8 @@ export function activeConnections(
   const apps = connections.map((app) => ({
     id: app.id,
     via: "oauth" as const,
+    ...(Object.hasOwn(app, "scope") && { scope: app.scope }),
+    ...(Object.hasOwn(app, "exchangedAt") && { exchangedAt: app.exchangedAt }),
     clientName: app.clientName,
     clientVersion: app.clientVersion,
     lastActiveAt: app.lastActiveAt,

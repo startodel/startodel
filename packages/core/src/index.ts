@@ -9,6 +9,7 @@ import type {
   TrackVisibility,
 } from "./content.ts";
 import type { ReviewSchedule, Verdict } from "./review.ts";
+export * from "./mcp-scope.ts";
 export * from "./content.ts";
 export * from "./answer.ts";
 export * from "./board.ts";

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accessLabels } from "../../utils/connect-agents";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { AgentClient, AgentConnection } from "../../ui-types/connect-agent";
 import { connectionCardTitle, connectionDetailsLabel } from "../../../shared/connection-label";
@@ -92,6 +93,9 @@ const tokenConfig = computed(() =>
                 ><bdi>{{ connectionDetailsLabel(agent, t) }}</bdi></strong
               >
               <bdi class="s-mono">{{ agent.host }}</bdi>
+              <UiBadge v-for="label in accessLabels(agent.scope)" :key="label">{{
+                t(`oauth.access.${label}`)
+              }}</UiBadge>
               <span>{{ t("oauth.connectedOn", { date: date(agent.createdAt) }) }}</span>
             </template>
           </UiAgentIdentity>

@@ -104,6 +104,8 @@ export const sampleReinforce: GrillReviewTopic[] = [
 
 export const sampleConnectedApps = [
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "c1",
     name: "Claude",
     host: "claude.ai",
@@ -113,6 +115,8 @@ export const sampleConnectedApps = [
     lastActiveAt: "2026-11-25T09:00:00Z",
   },
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "c3",
     name: "Cursor",
     host: "www.cursor.com",
@@ -122,6 +126,8 @@ export const sampleConnectedApps = [
     lastActiveAt: "2026-11-28T14:42:00Z",
   },
   {
+    scope: "mcp" as const,
+    exchangedAt: "2026-11-22",
     id: "c2",
     name: null,
     host: "agent.example.org",

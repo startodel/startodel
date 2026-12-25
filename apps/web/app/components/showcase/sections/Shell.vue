@@ -143,7 +143,7 @@ const userName = sampleUser.name ?? sampleUser.login;
               >{{ $t("nav.logout") }}</UiButton
             ></template
           >
-          <UiConsentPanel name="ChatGPT" host="chatgpt.com" />
+          <UiConsentPanel scope="mcp" name="ChatGPT" host="chatgpt.com" />
           <template #footer>{{ $t("oauth.disconnectHint") }}</template>
         </UiFocusLayout>
       </div>

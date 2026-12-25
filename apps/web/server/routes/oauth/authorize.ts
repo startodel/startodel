@@ -1,3 +1,4 @@
+import { oauthIssuance } from "../../lib/oauth-issuance";
 import { beginAuthorization, oauthClient } from "@startodel/db";
 import { sendRedirect } from "nuxt/server";
 import { z } from "zod";
@@ -30,15 +31,22 @@ export default oauthEndpoint("GET", false, async (event) => {
       !/^[A-Za-z0-9_-]{43}$/.test(challenge)
     )
       throw new OAuthError("invalid_request");
-    scope(input.scope);
+    const policy = oauthIssuance();
+    const requested = scope(input.scope, policy.scoped, client.scope);
     const resource = resourceIndicator(issuer, input.resource);
-    const request = await beginAuthorization(database(), useRuntimeConfig().appSecret, {
-      clientId: client.id,
-      redirectUri,
-      challenge,
-      state,
-      resource,
-    });
+    const request = await beginAuthorization(
+      database(),
+      useRuntimeConfig().appSecret,
+      {
+        clientId: client.id,
+        redirectUri,
+        challenge,
+        state,
+        resource,
+        scope: requested,
+      },
+      policy,
+    );
     const session = await getUserSession(event);
     await setUserSession(event, {
       secure: { oauthPending: { id: request, expires: Date.now() + 900000 } },

@@ -1,4 +1,5 @@
 import { OAuthClientMetadataSchema, OAuthErrorResponseSchema } from "@modelcontextprotocol/core";
+import { parseMcpScope, isMcpScope, registeredScopeAllows, type McpScope } from "@startodel/core";
 import { z } from "zod";
 
 export class OAuthError extends Error {
@@ -17,9 +18,25 @@ export class OAuthError extends Error {
 }
 export const methods = ["none", "client_secret_post", "client_secret_basic"] as const;
 export const grantTypes = ["authorization_code", "refresh_token"] as const;
-export function scope(value?: string) {
-  if (value?.trim() && value.trim() !== "mcp") throw new OAuthError("invalid_scope");
-  return "mcp";
+export function scope(value?: string, scoped = false, registered?: McpScope): McpScope {
+  if (registered !== undefined && !isMcpScope(registered)) throw new OAuthError("invalid_scope");
+  const requested = tokenScope(value) ?? registered ?? "mcp";
+  if (
+    (requested !== "mcp" && !scoped) ||
+    (registered !== undefined && !registeredScopeAllows(registered, requested))
+  )
+    throw new OAuthError("invalid_scope");
+  return requested;
+}
+
+// RFC 6749 §3.3 makes order insignificant on the wire. The database compares
+// the canonical set with the immutable grant before consuming any credential.
+export function tokenScope(value?: string) {
+  if (value === undefined) return;
+  if (!value.trim() || value.trim() === "mcp") return "mcp";
+  const canonical = parseMcpScope(value);
+  if (!canonical) throw new OAuthError("invalid_scope");
+  return canonical;
 }
 // The MCP endpoint is the only protected resource, so an omitted indicator means it (RFC 8707).
 export function resourceIndicator(issuer: string, value?: string) {
@@ -53,7 +70,7 @@ const clientMetadata = OAuthClientMetadataSchema.extend({
     .default([...grantTypes]),
   response_types: z.array(z.literal("code")).length(1).default(["code"]),
 });
-export function registration(input: unknown) {
+export function registration(input: unknown, scoped = false) {
   const result = clientMetadata.safeParse(input);
   if (!result.success) throw new OAuthError("invalid_client_metadata");
   const { redirect_uris } = result.data;
@@ -72,7 +89,7 @@ export function registration(input: unknown) {
     token_endpoint_auth_method: result.data.token_endpoint_auth_method,
     response_types: ["code"],
     grant_types: [...grantTypes],
-    scope: scope(result.data.scope),
+    scope: scope(result.data.scope, scoped),
   };
 }
 

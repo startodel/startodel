@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import { mcpCapabilities, scopeIncludes, type McpScope } from "@startodel/core";
 import { connectionLabel, formatConnectionLabel } from "../../../shared/connection-label";
 /**
  * The decision an Owner makes when an OAuth Client asks for access: who asks, what it will be
  * able to do, where the browser returns, and two answers. The name is the app's own claim.
  * A known redirect host can prefix a friendly product name. The host stays visible either way.
  */
-const props = defineProps<{ name: string | null; host: string; request?: string }>();
+const props = defineProps<{
+  scope: McpScope;
+  name: string | null;
+  host: string;
+  request?: string;
+}>();
 const { t } = useI18n();
+const operations = computed(() =>
+  mcpCapabilities.filter((name) => scopeIncludes(props.scope, name)),
+);
 const titleName = computed(() => formatConnectionLabel(connectionLabel(props.name, props.host), t));
 </script>
 <template>
@@ -23,7 +32,16 @@ const titleName = computed(() => formatConnectionLabel(connectionLabel(props.nam
       </div>
       <div class="s-consent__fact">
         <dt class="s-label">{{ $t("oauth.permission") }}</dt>
-        <dd>{{ $t("oauth.canDo") }}</dd>
+        <dd v-if="scope === 'mcp'">{{ $t("oauth.canDo") }}</dd>
+        <dd v-else class="s-consent__scope">
+          <p v-for="name in operations" :key="name">
+            <strong>{{ t(`oauth.access.${name}`) }}</strong>
+            {{ t(`oauth.operation.${name}`) }}
+          </p>
+          <p v-if="operations.includes('learner') || operations.includes('author')">
+            {{ t("oauth.sharedReads") }}
+          </p>
+        </dd>
       </div>
     </dl>
     <form
@@ -62,6 +80,13 @@ const titleName = computed(() => formatConnectionLabel(connectionLabel(props.nam
   gap: var(--s-1);
   padding-block: var(--s-4);
   border-bottom: 1px solid var(--s-line);
+}
+.s-consent__scope {
+  display: grid;
+  gap: var(--s-2);
+}
+.s-consent__scope strong {
+  display: block;
 }
 .s-consent__host {
   font-size: var(--s-text-xl);

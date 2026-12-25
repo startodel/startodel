@@ -4,6 +4,7 @@ import ru from "../i18n/locales/ru.json";
 import { expect, test } from "vite-plus/test";
 import { russianPlural } from "../shared/locale";
 import { dashboardNext, type DashboardBoardStep } from "../app/ui-types/dashboard-next";
+import { needsLearnerAgent } from "../app/utils/connect-agents";
 import { openExerciseCount } from "../app/ui-types/track-finish";
 
 const web = createRequire(new URL("../package.json", import.meta.url));
@@ -18,6 +19,18 @@ function i18n(locale: "en" | "ru") {
   }).global;
 }
 
+test("the enrolled learner prompt trusts a scoped result even when the author status differs", () => {
+  const old = { tracks: [{ enrolled: true }], hasConnectedAgent: true };
+  expect(needsLearnerAgent(old)).toBe(false);
+  expect(needsLearnerAgent({ ...old, hasConnectedAgent: false })).toBe(true);
+  expect(needsLearnerAgent({ ...old, hasLearnerAgent: false })).toBe(true);
+  expect(needsLearnerAgent({ ...old, hasConnectedAgent: false, hasLearnerAgent: true })).toBe(
+    false,
+  );
+  expect(needsLearnerAgent({ ...old, tracks: [{ enrolled: false }], hasLearnerAgent: false })).toBe(
+    false,
+  );
+});
 const browseTo = "/u/lab";
 const practice = { slug: "queues", title: "Queues", unsolved: 2 };
 const blocked: DashboardBoardStep = { kind: "plan" };

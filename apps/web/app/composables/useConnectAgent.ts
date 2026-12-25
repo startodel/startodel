@@ -1,7 +1,7 @@
 import { unref, type MaybeRef } from "vue";
-import { activeConnections, pollsForAnotherAgent } from "../utils/connect-agents";
+import { activeConnections, pollsForAnotherAgent, readyAgent } from "../utils/connect-agents";
 
-export function useConnectAgent(options?: { includeExisting?: MaybeRef<boolean> }) {
+export function useConnectAgent(options?: { firstTrack?: MaybeRef<boolean> }) {
   const { t } = useI18n();
   const { data: tokens, refresh, status } = useFetch("/api/mcp-tokens");
   const endpoint = useMe().value?.mcpUrl;
@@ -11,8 +11,8 @@ export function useConnectAgent(options?: { includeExisting?: MaybeRef<boolean> 
   const { data: connections, refresh: refreshConnections } = useFetch("/api/connections");
   const adding = ref(false);
   const allAgents = computed(() =>
-    activeConnections(connections.value ?? [], tokens.value ?? []).filter(
-      (agent) => agent.via === "oauth" || agent.lastActiveAt,
+    activeConnections(connections.value ?? [], tokens.value ?? []).filter((agent) =>
+      readyAgent(agent, !!unref(options?.firstTrack)),
     ),
   );
   // Settings lists agents that were already connected and confirms only one made during
@@ -25,7 +25,7 @@ export function useConnectAgent(options?: { includeExisting?: MaybeRef<boolean> 
       existing.value = new Set(allAgents.value.map(key));
   });
   const agents = computed(() => {
-    if (unref(options?.includeExisting)) return allAgents.value;
+    if (unref(options?.firstTrack)) return allAgents.value;
     const before = existing.value;
     return before ? allAgents.value.filter((agent) => !before.has(key(agent))) : [];
   });

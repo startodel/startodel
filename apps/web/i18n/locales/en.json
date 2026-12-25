@@ -1816,6 +1816,20 @@
     "undeclared": "The app gave no name. Allow only if you started this connection.",
     "returnsTo": "After your answer you return to",
     "permission": "What the app can do",
+    "access": {
+      "full": "Full access",
+      "learner": "Learning",
+      "author": "Authoring",
+      "boards": "Boards",
+      "platform": "Platform reports"
+    },
+    "operation": {
+      "learner": "Update your Profile and progress, run Grills and Reviews, and submit and assess Exercises. You confirm any progress reset in Startodel.",
+      "author": "Create, edit and delete Tracks, Lessons and Exercises. Manage sharing, Invite Codes and audits, and view Track analytics.",
+      "boards": "Read, create, edit and review your private Boards.",
+      "platform": "Read aggregate reports while you are a Platform Owner."
+    },
+    "sharedReads": "Learning and authoring both allow the app to read your Profile, Tracks, Topics and Lessons. This includes drafts and Quiz answers in material you own.",
     "canDo": "Read and change your Tracks, Lessons, private Boards, Grills, Reviews and Profile. The app can issue and revoke Invite Codes, and preview a progress reset that you approve in Startodel.",
     "allow": "Allow",
     "deny": "Deny",
