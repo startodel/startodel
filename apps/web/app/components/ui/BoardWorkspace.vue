@@ -728,7 +728,7 @@ onBeforeUnmount(() => {
     <div class="s-work__bar">
       <UiBrandLink
         class="s-work__brand"
-        :compact-on-phone="!user"
+        compact-on-phone
         :to="user ? (samplePath ?? '/boards') : '/'"
         :label="user ? $t('boards.mine') : $t('brand')"
       />
@@ -1393,7 +1393,8 @@ onBeforeUnmount(() => {
   pointer-events: none;
   gap: 0;
 }
-.s-work__bar > * {
+.s-work__brand,
+.s-work__tools {
   pointer-events: auto;
   flex: none;
 }
@@ -1401,13 +1402,11 @@ onBeforeUnmount(() => {
    between the controls stay visible even when a card passes underneath. */
 .s-work__stage
   :deep(.s-board-scene:where(:not(.is-stepping, :has(.is-editing))) .vue-flow__viewport) {
-  mask-image:
-    linear-gradient(
-      to bottom,
-      transparent calc(var(--pad) + 35px + env(safe-area-inset-top)),
-      black calc(var(--pad) + 68px + env(safe-area-inset-top))
-    ),
-    linear-gradient(to right, transparent 44rem, black 51rem);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--pad) + 35px + env(safe-area-inset-top)),
+    black calc(var(--pad) + 68px + env(safe-area-inset-top))
+  );
 }
 .s-work .s-work__brand {
   /* Also centres the floating controls at the same height as the list header. */
@@ -1432,9 +1431,8 @@ onBeforeUnmount(() => {
   }
 }
 .s-work__title {
-  flex: 0 1 auto;
+  flex: 1;
   min-width: 0;
-  max-width: 30rem;
   padding-inline: var(--s-3);
 }
 .s-work__title::before {
@@ -1448,6 +1446,8 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .s-work__title h1 :is(button, span) {
+  /* Empty space after the name still belongs to the canvas. */
+  pointer-events: auto;
   display: block;
   max-width: 100%;
   white-space: nowrap;
@@ -1466,7 +1466,6 @@ onBeforeUnmount(() => {
   text-underline-offset: 4px;
 }
 .s-work__tools {
-  margin-left: auto;
   gap: var(--s-2);
 }
 .s-work__pill,
@@ -1874,6 +1873,7 @@ onBeforeUnmount(() => {
     margin-inline: 0;
   }
   .s-work__tools {
+    margin-left: auto;
     gap: 2px;
   }
   .s-work__bar {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
+import { checkPhoneHeader } from "./product-navigation-screenshots.mjs";
 
 export async function checkOAuth({
   page,
@@ -196,6 +197,8 @@ export async function checkOAuth({
       await page
         .getByRole("button", { name: locale === "en" ? "Allow" : "Разрешить", exact: true })
         .waitFor();
+      await page.setViewportSize({ width: 320, height: 700 });
+      await checkPhoneHeader(page, true);
       await screenshots("consent-" + locale);
       await visit(prefix + "/design/screens/consent?chrome=0");
       await page.getByRole("heading", { name: /Grok Bot/ }).waitFor();
