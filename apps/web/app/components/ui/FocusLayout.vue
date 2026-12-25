@@ -8,7 +8,7 @@ import type { LinkTarget } from "../../ui-types/nav";
 withDefaults(
   defineProps<{
     home?: LinkTarget;
-    width?: "sm" | "md";
+    width?: "sm" | "md" | "lg";
     user?: { login: string; name?: string | null; avatarUrl?: string | null };
   }>(),
   { home: "/", width: "sm" },
@@ -107,6 +107,9 @@ defineEmits<{ logout: [] }>();
 }
 .s-focus__main--md {
   max-width: 52rem;
+}
+.s-focus__main--lg {
+  max-width: 70rem;
 }
 .s-focus__foot {
   padding: var(--s-4) var(--s-5);

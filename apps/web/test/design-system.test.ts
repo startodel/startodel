@@ -697,6 +697,22 @@ test("homepage copy uses short punctuation in both languages", () => {
   }
 });
 
+test("the hub is a shared neutral screen with independent product destinations", () => {
+  const page = sourceOf("pages/app.vue");
+  const component = sourceOf("components/ui/ProductHub.vue");
+  const specimen = sourceOf("components/showcase/sections/Account.vue");
+  expect(page).toContain("<UiProductHub");
+  expect(specimen).toContain("<UiProductHub");
+  expect(component).toContain('learningTo: "/dashboard"');
+  expect(component).toContain('boardsTo: "/boards"');
+  expect(page).not.toContain("useDashboard(");
+  expect(page).not.toContain('"/api/dashboard"');
+  expect(page).toContain('"/api/dashboard/onboarding"');
+  expect(page).toContain('"/api/boards"');
+  expect(page).toContain('content: "noindex"');
+  expect(page).not.toContain("<style");
+});
+
 test("the Landing and its specimen render one screen whose copy comes from the catalogs", () => {
   for (const file of ["pages/index.vue", "components/showcase/screens/Landing.vue"]) {
     const view = sourceOf(file);
