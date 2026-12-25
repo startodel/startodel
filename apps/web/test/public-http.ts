@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
 import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
-import { expect, onTestFinished, test } from "vite-plus/test";
+import { expect, onTestFinished, test, vi } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 import { cookie as readCookie, cookieHeader } from "./cookies";
@@ -800,6 +800,110 @@ export function publicHttpTests(
     expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(
       group.files.map((file) => file.code),
     );
+  }, 30000);
+
+  test("Code Block experiments keep the Lesson readable and reveal comparisons only on request", async () => {
+    const { owner, lesson, track, b, app, fake } = await codeLesson();
+    const program = { type: "code", language: "js", runtime: "node-26", runnable: true };
+    const read = {
+      ...program,
+      id: "read",
+      mode: "edit-code",
+      entry: "main.mjs",
+      files: [
+        {
+          path: "main.mjs",
+          code: 'import * as fs from "node:fs";\nconst text = fs.readFile("note.txt", "utf8", (_, s) => console.log(s));\nconsole.log(text ?? "pending");',
+          notes: [{ line: 2, text: "The callback receives the text." }],
+        },
+        { path: "note.txt", code: "ready" },
+      ],
+      explanation: "Compare two ways to read a file.",
+      experiment: {
+        instructions: 'Replace the **call** on line 2 with `fs.readFileSync("note.txt", "utf8")`.',
+        interpretation:
+          "The synchronous call returns the text directly. <img src=x> " +
+          "The next line can use the value. ".repeat(26),
+      },
+    };
+    const timer = {
+      ...program,
+      id: "pause",
+      code: "const pause = 60;\nconst start = performance.now();\nsetTimeout(() => console.log(Math.round(performance.now() - start)), 10);\nwhile (performance.now() - start < pause) {}",
+      explanation: "Compare timer delays.",
+      experiment: {
+        instructions: "Run once, set `pause` to 0 and compare elapsed times.",
+        interpretation: "A shorter pause may let the callback start earlier.",
+      },
+    };
+    const next = { id: "next", type: "theory", markdown: "A timer sets a minimum delay." };
+    // Seed only the disposable fixture. Both HTTP servers retain the reader release defaults.
+    vi.stubEnv("TEST_CODE_EXPERIMENT_WRITES", "1");
+    try {
+      await owner.updateLesson(lesson.id, { blocks: [read, timer, next] });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true });
+    page.setDefaultTimeout(5000);
+    const url = app.origin + "/t/" + track.slug + "/lessons/" + lesson.id;
+    await page.goto(url);
+    const file = page.locator("#lesson-block-read");
+    const pause = page.locator("#lesson-block-pause");
+    expect(await file.innerText()).toContain(read.explanation);
+    expect(await pause.innerText()).toContain(timer.explanation);
+    expect(await page.locator("#lesson-block-next").innerText()).toContain(next.markdown);
+    expect((await page.locator(".s-program").allTextContents()).join(" ")).not.toMatch(
+      /Replace the|synchronous call|Run once|shorter pause/,
+    );
+    const panel = await openCode(file, en.run.inspect);
+    const toggle = panel.getByRole("button", { name: en.run.interpretation });
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(await panel.locator(".s-prose strong").innerText()).toBe("call");
+    expect(await panel.getByText(/synchronous call/).count()).toBe(0);
+    expect(await panel.locator(".s-program__run").count()).toBe(0);
+    await toggle.tap();
+    expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await panel.locator(".s-modal__body").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await panel.getByText(/synchronous call/).innerText()).toContain("<img src=x>");
+    expect(await panel.locator("img").count()).toBe(0);
+    await page.keyboard.press("Escape");
+    await file.getByRole("button", { name: en.run.inspect }).and(page.locator(":focus")).waitFor();
+    expect(fake.requests).toHaveLength(0);
+
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(url);
+    await openCode(pause);
+    expect(await panel.locator(".s-prose code").innerText()).toBe("pause");
+    const editor = panel.locator(".cm-content");
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    const edited = timer.code.replace("60", "0");
+    await page.keyboard.insertText(edited);
+    fake.result.stdout = "12\n";
+    await panel.locator(".s-program__run").tap();
+    await panel.locator(".s-output pre").waitFor();
+    expect(await panel.locator(".s-output pre").textContent()).toBe("12\n");
+    expect(fake.requests[0]!.files[0]!.content).toBe(edited);
+    expect(JSON.stringify(fake.requests[0])).not.toContain("shorter pause");
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(await panel.getByText(timer.experiment.interpretation).count()).toBe(0);
+    await toggle.press("Space");
+    await panel.getByText(timer.experiment.interpretation).waitFor();
+    await page.keyboard.press("Escape");
+    await openCode(file);
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    await page.keyboard.press("Escape");
+    await openCode(pause);
+    expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(await editor.locator(".cm-line").first().innerText()).toBe("const pause = 0;");
+    await toggle.press("Enter");
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(fake.requests).toHaveLength(1);
   }, 30000);
 
   test("Code Notes connect the authored lines and the selected file by keyboard, pointer and touch", async () => {
