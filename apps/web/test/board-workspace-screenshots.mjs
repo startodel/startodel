@@ -164,9 +164,9 @@ export async function checkBoardWorkspace({
         }
         return Math.abs(badge.width - badge.height) < 0.1 &&
           Math.abs(icon.width - icon.height) < 0.1 &&
-          Math.abs(icon.width - 20 * scale) < 0.1 &&
+          Math.abs(icon.width - 26 * scale) < 0.1 &&
           Math.abs(cx - box.left - box.width / 2) >= Math.min(20 * scale, box.width * 0.09) &&
-          badge.width <= 20 * scale + 0.1 &&
+          Math.abs(badge.width - 26 * scale) < 0.1 &&
           !card.matches(":has(~ .s-board-resize)") &&
           symbol.getAttribute("aria-hidden") === "true" &&
           getComputedStyle(symbol).pointerEvents === "none" &&
@@ -1799,7 +1799,7 @@ export async function checkBoardWorkspace({
     card("check", "decision", 984, 220, "Понимание или просто правильный ответ?", prose),
     card("result", "outcome", 656, 220, "Готовый учебный маршрут", prose),
   ];
-  const checkCards = async (cards) => {
+  const checkCards = async (cards, crowdedIds = []) => {
     await scene.locator(".as-outcome").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     await settled();
@@ -1838,7 +1838,13 @@ export async function checkBoardWorkspace({
         .map((item) => item.title),
     );
     assert.deepEqual(broken, []);
-    assert.equal(await nodes.locator(".s-board-node__symbol").count(), cards.length);
+    const marked = await nodes
+      .locator(".s-board-node__symbol")
+      .evaluateAll((symbols) => symbols.map((el) => el.parentElement.dataset.cardId));
+    assert.deepEqual(
+      marked,
+      cards.map((card) => card.id).filter((id) => !crowdedIds.includes(id)),
+    );
     await checkSymbols();
   };
   const path = "/" + lesson.id + "/changes";
@@ -2059,7 +2065,19 @@ export async function checkBoardWorkspace({
     ops: maxCards,
   });
   await visit(routePath);
-  await checkCards(maxCards);
+  // The 64-letter decision leaves less room than the lower half of the
+  // mark plus the stretched rule. Restore the uninterrupted top stroke.
+  await checkCards(maxCards, ["first"]);
+  const first = scene.locator('[data-card-id="first"].as-decision');
+  assert.equal(
+    await first.locator(".s-board-node__face path").getAttribute("stroke-dasharray"),
+    null,
+  );
+  assert(
+    await first.evaluate(
+      (el) => el.querySelector(".s-board-node__copy").offsetTop < el.offsetHeight / 132 + 13,
+    ),
+  );
   await page.keyboard.press("ArrowRight");
   await frame.locator(".s-work__detail.is-step").waitFor();
   assert.equal(
@@ -2165,6 +2183,7 @@ export async function checkBoardWorkspace({
     ops: [
       card("wide", "source", 320, 220, "Source", "Reference"),
       card("dense", "outcome", 320, 430, "Ш".repeat(64), "Reference"),
+      card("crowded", "step", 640, 430, "Ш".repeat(64), "Reference"),
       card("pages", "finding", 0, 920, "Pages", "Reference"),
       card("list", "step", 320, 920, "List", "Check the sources"),
       edge("next", "sequence", "pages", "list", "Next", "Check the sources"),
@@ -2195,7 +2214,7 @@ export async function checkBoardWorkspace({
     assert.equal(await wide.evaluate((el) => el.offsetWidth), 1024);
     const symbol = wide.locator(".s-board-node__symbol");
     assert.equal(await symbol.count(), 1);
-    assert(Math.abs((await symbol.evaluate((el) => el.offsetLeft)) - 1024 * 0.78) < 1);
+    assert(Math.abs((await symbol.evaluate((el) => el.offsetLeft)) - 1024 * 0.84) < 1);
     await checkSymbols();
   }
   // At 192×768 the top SVG rule drops nearly 6px. The copy takes
@@ -2212,6 +2231,20 @@ export async function checkBoardWorkspace({
       .evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
     assert.equal(lines, index === 0 ? 23 : 26);
   }
+  // A natural rectangular card can also fill its entire available height.
+  const crowded = scene.locator('[data-card-id="crowded"].as-plan');
+  assert.equal(await crowded.locator(".s-board-node__symbol").count(), 0);
+  assert(
+    await crowded.evaluate((el) => {
+      const title = el.querySelector("strong");
+      return (
+        el.querySelector(".s-board-node__copy").offsetTop <= 13 &&
+        title.scrollHeight - title.clientHeight <= 4 &&
+        el.querySelector(".s-board-node__sub").clientHeight > 0 &&
+        getComputedStyle(el, "::before").clipPath === "none"
+      );
+    }),
+  );
   const denseTitle = scene.locator('[data-card-id="dense"] strong');
   // At 171px, applying the curved footer inset twice loses the seventh line.
   assert.equal(

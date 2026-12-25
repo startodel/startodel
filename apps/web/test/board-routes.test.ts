@@ -1,5 +1,11 @@
 import { expect, test } from "vite-plus/test";
-import { attach, boardMark, pageOverhang } from "../app/ui-types/board-ports";
+import {
+  attach,
+  boardMark,
+  boardMarkSize,
+  markHalfGap,
+  pageOverhang,
+} from "../app/ui-types/board-ports";
 import {
   boardBounds,
   boardRoute,
@@ -336,32 +342,40 @@ test("short drag gaps never reverse the rails or pull the final curve out of sha
 });
 
 test("the top mark yields to the measured routes without changing any port", () => {
-  const target = box(30, 290, "plan");
+  const target = { ...box(30, 290, "plan"), width: 264 };
+  expect(boardMarkSize).toBe(26);
+  expect(markHalfGap).toBe(15);
   const clear = new Map<string, BoardRoute>();
   const right = boardMark(target, clear)!;
-  expect(right.x).toBeCloseTo(0.78 * target.width);
+  expect(right.x).toBeCloseTo(0.84 * target.width);
   expect(right.y).toBe(0);
   const wire = (x: number) => boardRoute(box(x - 107, 0), box(x - 107, 290), []);
   // A caption may sit just 8px above the card. Leave its text in place.
   const caption = { x: target.x + right.x - 30, y: target.y - 34, width: 60, height: 26 };
   expect(boardMark(target, clear, new Map([["label", caption]]))!.x).toBeCloseTo(
-    0.22 * target.width,
+    0.16 * target.width,
   );
+  // Even the outer 3px of the enlarged envelope must yield.
+  clear.set("outer", wire(target.x + right.x + 24));
+  expect(boardMark(target, clear)!.x).toBeCloseTo(0.16 * target.width);
+  clear.delete("outer");
   clear.set("right", wire(target.x + right.x + 21));
   const left = boardMark(target, clear)!;
-  expect(left.x).toBeCloseTo(0.22 * target.width);
+  expect(left.x).toBeCloseTo(0.16 * target.width);
   expect(clear.get("right")!.end.x).toBeCloseTo(target.x + right.x + 21);
   for (let x = 10; x < target.width; x += 20) clear.set(String(x), wire(target.x + x));
   expect(boardMark(target, clear)).toBeNull();
 });
 
 test("the mark gap stops before a decision corner and the curve of a compact result", () => {
-  for (const width of [192, 264, 1024]) {
+  for (const width of [192, 214, 264, 1024]) {
     const card = { x: 0, y: 0, width, height: 96 };
+    const straight = boardMark({ ...card, role: "plan" })!;
+    expect(straight.x).toBeCloseTo(Math.min(width * 0.84, width - 16 - markHalfGap - 6));
     const hex = boardMark({ ...card, role: "decision" }, new Map())!;
     const pill = boardMark({ ...card, role: "outcome" }, new Map())!;
-    expect(hex.x + 12).toBeLessThan((width * 175) / 206);
-    expect(pill.x + 12).toBeLessThan(width - 48);
+    expect(hex.x + markHalfGap).toBeLessThan((width * 175) / 206);
+    expect(pill.x + markHalfGap).toBeLessThan(width - 48);
     expect(pill.y).toBe(0);
     expect(Math.min(hex.x, pill.x)).toBeGreaterThan(width * 0.65);
   }

@@ -81,7 +81,7 @@ export function attach(points: BoardPoint[], a: Box, b: Box) {
   return points;
 }
 
-export const boardMarkSize = 20;
+export const boardMarkSize = 26;
 export const markHalfGap = boardMarkSize / 2 + 2;
 
 // Read the final routes, including fanned connections and drag previews. A
@@ -95,15 +95,19 @@ export function boardMark(
   const height = bottom(box) - box.y;
   const folder = box.role === "folder";
   const pill = ["goal", "repair", "outcome"].includes(box.role ?? "");
-  // Keep the whole gap on the straight rule, short of the rounded join.
-  // A tall pill has no straight top. Follow the crown in that case.
-  const margin = markHalfGap + 2;
+  // Aim at 84% of the width, leaving a short straight rule before the corner.
+  const shoulder = 0.34;
+  const margin = markHalfGap + 6;
+  // On tight bends keep the full gap on the flat top. Broader capsules
+  // can carry it into the shoulder. Tall ones follow the rounded crown.
+  const radius = height / 2;
+  const pillInset = radius < boardMarkSize * 2 ? markHalfGap + 1 : boardMarkSize / 3;
   const limit = pill
-    ? Math.max(24, (width - height) / 2 - margin)
+    ? Math.max(boardMarkSize / 2 + 12, width / 2 - radius - pillInset)
     : box.role === "decision"
       ? width * (0.5 - 31 / 206) - margin
-      : width * 0.28;
-  candidate: for (const fraction of [0.28, -0.28, 0.18, -0.18, 0.12, -0.12]) {
+      : width / 2 - 16 - margin;
+  candidate: for (const fraction of [shoulder, -shoulder, 0.18, -0.18, 0.12, -0.12]) {
     if (folder && fraction < 0) continue; // Leave the tab intact.
     const x = width / 2 + Math.max(-limit, Math.min(limit, width * fraction));
     const y = inset(box, true, false, x);

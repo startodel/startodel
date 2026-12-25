@@ -50,9 +50,8 @@ const mark = computed(() => {
   )
     return;
   const point = props.mark ?? boardMark({ x: 0, y: 0, ...shape });
-  // A stretched SVG can bring the rule into the first line. Yield the
-  // mark and restore the stroke, allowing for offsetTop's pixel rounding.
-  if (!point || point.y + boardMarkSize / 2 + 0.5 > copyTop.value) return;
+  // Give the first line priority on dense cards, including stretched SVGs.
+  if (!point || point.y + boardMarkSize / 2 >= copyTop.value) return;
   return point;
 });
 function gap(viewWidth: number, start: number) {
@@ -70,17 +69,12 @@ watchPostEffect((cleanup) => {
   const block = copy.value;
   copyTop.value = Infinity;
   const manual = !!props.item.size;
-  if (!block || (!manual && !["folder", "list", "decision"].includes(props.shape?.role ?? "")))
-    return;
+  if (!block) return;
   const card = block.parentElement!;
   const title = block.querySelector("strong")!;
   const captionRow = card.querySelector<HTMLElement>(".s-board-node__caption");
   const extra = block.querySelector<HTMLElement>(".s-board-node__sub, .s-board-node__action");
-  function fit() {
-    if (!manual) {
-      copyTop.value = block!.offsetTop;
-      return;
-    }
+  function fitLines() {
     const css = getComputedStyle(card);
     const padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
     const top = captionRow ? captionRow.offsetHeight + parseFloat(css.rowGap) : 0;
@@ -93,7 +87,14 @@ watchPostEffect((cleanup) => {
     const lines = Math.floor(space / parseFloat(getComputedStyle(extra).lineHeight));
     extra.style.webkitLineClamp = String(Math.max(1, lines));
     extra.style.display = lines < 1 ? "none" : "";
-    copyTop.value = block!.offsetTop;
+  }
+  function fit() {
+    if (manual) fitLines();
+    // offsetTop rounds away the clearance on a two-line 192×96 result.
+    // Read the fractional inset in card coordinates, independent of zoom.
+    const bounds = card.getBoundingClientRect();
+    const scale = bounds.width / card.offsetWidth;
+    copyTop.value = scale ? (block!.getBoundingClientRect().top - bounds.top) / scale : 0;
   }
   let frame = 0;
   const observer = new ResizeObserver(() => {
