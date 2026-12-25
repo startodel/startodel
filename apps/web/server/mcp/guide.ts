@@ -2,6 +2,7 @@ import { canonicalHash, type ProfileQuestionnaire } from "@startodel/core";
 import ru from "../../i18n/locales/ru.json";
 import { primaryReviewCount } from "../../shared/next-step";
 import { namesRepository, namesTechnology, nextStep } from "../lib/next-step";
+import { authorDecision, type AuthorPhase } from "./author-phases";
 import sections from "./guide.generated.json";
 import { resolveTrack, type ToolCatalog, type UserData } from "./register";
 export { sections };
@@ -17,7 +18,19 @@ function catalogEntry({ id, uri, title }: (typeof sections)[number]) {
 const names = sections.map((item) => catalogEntry(item).name);
 if (new Set(names).size !== names.length) throw new Error("Guide short names must be unique");
 
-export function readGuide(available: typeof sections, name?: string) {
+// Resolve excerpts only inside the chapter visible to this connection.
+function excerpts(body: string) {
+  return body
+    .split(/(?=^## )/m)
+    .filter((part) => part.startsWith("## "))
+    .map((part) => ({
+      heading: part.split("\n", 1)[0]!.slice(3),
+      body: part.trimEnd(),
+    }));
+}
+
+export function readGuide(available: typeof sections, name?: string, heading?: string) {
+  if (heading !== undefined && !name) throw new RangeError("Pass name with heading.");
   if (name === undefined) return available.map(catalogEntry);
   const match = available.find(
     (s) => s.id === name || s.uri === name || s.id === `references/${name}`,
@@ -27,7 +40,16 @@ export function readGuide(available: typeof sections, name?: string) {
       `Unknown guide name ${JSON.stringify(name)}. Valid names: ${available.map((s) => catalogEntry(s).name).join(", ")}.`,
     );
   }
-  return { ...catalogEntry(match), body: match.body };
+  if (heading === undefined) return { ...catalogEntry(match), body: match.body };
+  const parts = excerpts(match.body);
+  const part = parts.find((p) => p.heading === heading);
+  if (!part)
+    throw new RangeError(
+      parts.length
+        ? "Use an exact heading from this chapter: " + parts.map((p) => p.heading).join(", ")
+        : "This chapter has no headings. Omit heading to read it.",
+    );
+  return { ...catalogEntry(match), ...part };
 }
 
 function section(id: string) {
@@ -296,10 +318,28 @@ export async function guide(
   track: string | undefined,
   mode: "learn" | "author",
   canAuthor: boolean,
+  focus?: { phase: AuthorPhase; available: typeof sections },
 ) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
-  if (mode === "author") return authorGuide(data, contractVersion, selected);
+  if (mode === "author") {
+    if (!focus || selected?.enrolled) return authorGuide(data, contractVersion, selected);
+    const { phase, available } = focus;
+    const { reading, ...decision } = authorDecision(phase, selected?.id);
+    // A scoped chapter may expose only its introduction. Never suggest a hidden heading.
+    const guideSections = reading.flatMap(([id, heading]) => {
+      const chapter = available.find((s) => s.id === id);
+      if (!chapter || (heading && !excerpts(chapter.body).some((p) => p.heading === heading)))
+        return [];
+      return [{ id, uri: chapter.uri, heading }];
+    });
+    return {
+      contractVersion,
+      phase,
+      nextSteps: [{ id: phase, trackId: selected?.id, ...decision }],
+      guideSections,
+    };
+  }
   const [learning, authoring] = await Promise.all([
     data.getNextStepState(selected?.id),
     canAuthor && selected ? data.getTrackAuthoring(selected.id) : undefined,

@@ -48,6 +48,7 @@ import { registerProbeEvidence } from "./probe-evidence";
 import { registerPractice } from "./practice";
 import { deriveContractVersion, readGuide } from "./guide";
 import { toolProfile, type Capability } from "./capabilities";
+import { AuthorPhase } from "./author-phases";
 import { getGuide, guideFor } from "./capability-guide";
 
 // Cache only the version. Every Owner gets fresh handlers bound to their own data.
@@ -336,13 +337,14 @@ export function createToolServer(
   register(
     "get_guide",
     profile.full
-      ? 'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. In learn mode, this call creates any missing level-1 ReviewItems (due now) for owned Topics at Mastery 1 whose Lessons are all read and that have a Quiz. A study step with unread material includes topicId and lessonId. learnerContext describes the token Owner. Only for programming, it can include stack, experience, yearsOfExperience and a software levelHint. Confirm prior knowledge of the specific subject. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and current yellow or red findings. If the guide cannot verify all candidate hashes within its reading limit, it points to get_track_audit without giving partial counts. Use get_track_audit to review Topic and Track flow before check_track. Before drafting or editing, read teaching-plan via read_guide and use check_teaching_plan. Before grading, follow teaching-review and resume list_track_probes and get_probe_evidence even with green audits. The editorial readiness step points to get_track_scorecard for teaching.core and all editorial.issues and get_track_audit for current grades. The guide itself does not verify rubric freshness. For a full rebuild use read_guide with name rebuild-track even when all Topics have Lessons. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.'
+      ? 'For study call first and after learning steps. Default learn mode can create missing level-1 ReviewItems due now. For authoring set mode "author" and choose phase plan (roadmap), repository (pinned source), draft or edit (one Lesson), check (technical), review (teaching audit) or publish (readiness). Pass track by UUID or slug for an existing Track. Enrollments are read-only. Use read_guide with each needed guideSections id as name and its heading. Omit phase for full author status including empty Topics, Flags and audits. For Boards use read_guide with name "boards" directly. If contractVersion changes, list Tools again.'
       : instructions,
     z.strictObject({
       ...(profile.allows("get_track") ? { track: trackRef.optional() } : {}),
       mode: z.enum(profile.modes).optional(),
+      ...(profile.modes.includes("author") ? { phase: AuthorPhase.optional() } : {}),
     }),
-    ({ track, mode }) =>
+    ({ track, mode, phase }) =>
       getGuide(
         data,
         profile,
@@ -350,14 +352,18 @@ export function createToolServer(
         contractVersion,
         typeof track === "string" ? track : undefined,
         mode,
+        phase === undefined ? undefined : AuthorPhase.parse(phase),
       ),
     { readOnlyHint: true },
   );
   register(
     "read_guide",
-    "List guide chapters and worked references. Pass a short name, section id or full guide URI to read its Markdown.",
-    z.strictObject({ name: z.string().optional() }),
-    async ({ name }) => readGuide(sections, name),
+    "List guide chapters and worked references. Pass a short name, section id or full guide URI as name for the full Markdown. Add an exact level-two heading without ## for just that section.",
+    z.strictObject({
+      name: z.string().optional(),
+      heading: z.string().trim().min(1).max(160).optional(),
+    }),
+    async ({ name, heading }) => readGuide(sections, name, heading),
     { readOnlyHint: true },
   );
   const contractVersion = cachedVersion ?? deriveContractVersion(catalog, sections);
