@@ -42,6 +42,7 @@ import {
 } from "./register";
 import { registerBoardTools } from "./boards";
 import { registerCatalog } from "./catalog";
+import { registerFriction } from "./friction";
 import { registerPlatformTools, type PlatformStats } from "./platform";
 import { registerTeachingPlan } from "./teaching-plan";
 import { registerProbeValidity } from "./probe-validity";
@@ -63,7 +64,7 @@ export function createToolServer(
   capabilities?: readonly Capability[],
   record?: RecordMcpOutcome,
 ) {
-  const profile = toolProfile(capabilities, !!platform, !!record);
+  const profile = toolProfile(capabilities, !!platform, !!record, !!data.reportFriction);
   const { sections, instructions } = guideFor(profile);
   // initialize reads this object when the request is handled. The version is filled in
   // after registration, because the hash covers every Tool on this catalog.
@@ -332,6 +333,8 @@ export function createToolServer(
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },
   );
+  if (profile.allows("report_friction") && data.reportFriction)
+    registerFriction(register, profile, sections, data.reportFriction);
   registerBoardTools(register, data, origin, writableDetails);
   if (platform) registerPlatformTools(register, platform);
   registerCatalog(register, data, origin);

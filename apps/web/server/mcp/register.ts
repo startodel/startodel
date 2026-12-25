@@ -202,7 +202,9 @@ export function registerTools(
     // SDK 2.4.0 dispatches tools/call from the same registry as tools/list.
     if (!profile.allows(name)) return;
     const observer =
-      record && toolGroups[name] !== "platform" ? observeTool(name, record) : undefined;
+      record && toolGroups[name] !== "platform" && toolGroups[name] !== "feedback"
+        ? observeTool(name, record)
+        : undefined;
     const listedInput = advertise(inputSchema, observer?.input);
     const listedOutput = outputSchema && advertise(resultSchema(outputSchema), observer?.output);
     const config = {

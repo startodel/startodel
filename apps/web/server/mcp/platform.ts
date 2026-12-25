@@ -21,9 +21,12 @@ const active =
 export function registerPlatformTools(register: Register, stats: PlatformStats) {
   register(
     "get_mcp_diagnostics",
-    "Read best-effort counts and total durationMs of authenticated learning Tool calls by registered name and outcome for one UTC day. daysAgo defaults to today (0), up to 29. Includes Platform Owners. Excludes administrative calls, unknown Tools and transport failures. Each duration is capped at five minutes.",
-    z.strictObject({ daysAgo: z.int().min(0).max(29).default(0) }),
-    ({ daysAgo }) => stats.mcpDiagnostics(daysAgo),
+    "Read best-effort counts and total durationMs of authenticated learning Tool calls by registered name and outcome for one UTC day. daysAgo defaults to today (0), up to 29. Includes Platform Owners. Excludes administrative calls, unknown Tools and transport failures. Each duration is capped at five minutes. Pass kind friction for up to 100 most reported obstacle groups instead. Counts are voluntary, and a group can describe one account.",
+    z.strictObject({
+      daysAgo: z.int().min(0).max(29).default(0),
+      kind: z.enum(["outcomes", "friction"]).default("outcomes"),
+    }),
+    ({ daysAgo, kind }) => stats.mcpDiagnostics(daysAgo, kind),
     { readOnlyHint: true },
   );
   register(

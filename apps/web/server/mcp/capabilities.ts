@@ -2,13 +2,14 @@
 const capabilities = ["learner", "author", "boards", "platform"] as const;
 export type Capability = (typeof capabilities)[number];
 export type GuideMode = Exclude<Capability, "learner"> | "learn";
-type Group = Capability | "common" | "learning";
+type Group = Capability | "common" | "learning" | "feedback";
 
 // Each registration must use a literal from this manifest. Registration order stays
 // with the Tool definitions so the existing catalog keeps its wire order.
 export const toolGroups = {
   get_guide: "common",
   read_guide: "common",
+  report_friction: "feedback",
 
   get_profile: "learning",
   list_tracks: "learning",
@@ -125,6 +126,7 @@ export function toolProfile(
   requested: readonly Capability[] | undefined,
   platformOwner: boolean,
   diagnostics = false,
+  canReport = diagnostics,
 ) {
   if (requested?.some((name) => !capabilities.includes(name)))
     throw new RangeError("Unknown MCP capability");
@@ -139,12 +141,17 @@ export function toolProfile(
   const author = enabled.includes("author");
   const groups = new Set<Group>([...enabled, "common"]);
   if (learner || author) groups.add("learning");
+  if (diagnostics && canReport && enabled.some((name) => name !== "platform"))
+    groups.add("feedback");
   const full = learner && author && enabled.includes("boards");
   const modes: GuideMode[] = full
     ? ["learn", "author"]
     : enabled.map((name) => (name === "learner" ? "learn" : name));
   return {
-    key: enabled.join(",") + (report ? ":diagnostics" : ""),
+    key:
+      enabled.join(",") +
+      (report ? ":diagnostics" : "") +
+      (groups.has("feedback") ? ":feedback" : ""),
     full,
     modes,
     allows: (name: string | undefined): name is ToolName =>

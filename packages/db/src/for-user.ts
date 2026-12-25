@@ -45,6 +45,8 @@ import {
   exerciseAttempts,
   grillSessions,
   lessons as sourceLessons,
+  mcpFriction,
+  mcpFrictionLimits,
   mcpOutcomes,
   profiles,
   tracks,
@@ -187,7 +189,11 @@ export function forUser(
     recordMcpActivity: (credential: McpCredential, client?: AgentClient) =>
       recordMcpActivity(db, userId, credential, client),
     deleteMcpDiagnostics: async () => {
-      await db.delete(mcpOutcomes).where(eq(mcpOutcomes.userId, userId));
+      await db.transaction(async (tx) => {
+        await tx.delete(mcpFrictionLimits).where(eq(mcpFrictionLimits.userId, userId));
+        await tx.delete(mcpFriction).where(eq(mcpFriction.userId, userId));
+        await tx.delete(mcpOutcomes).where(eq(mcpOutcomes.userId, userId));
+      });
     },
     mcpTokens: tokensForUser(db, userId),
     connections: connectionsForUser(db, userId),
