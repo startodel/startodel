@@ -550,6 +550,7 @@ export function publicHttpTests(
 
     const drawer = await openCode(workers, en.run.inspect);
     await drawer.getByRole("heading", { name: en.block.code }).waitFor();
+    expect((await drawer.boundingBox())!.width).toBe(656);
     await drawer.getByRole("tab", { name: "worker.js" }).click();
     expect(await drawer.locator("pre").innerText()).toContain("console.log('original')");
     expect(await workers.locator("pre").innerText()).toContain("new Worker");
@@ -621,7 +622,7 @@ export function publicHttpTests(
                 : Math.abs(box.y + box.height - 844) < 1,
           };
         })
-        .toEqual({ width: Math.min(656, width), centered: true, fits: true, aligned: true });
+        .toEqual({ width: Math.min(1152, width), centered: true, fits: true, aligned: true });
       if (width === 390) {
         // A phone keyboard can shrink and offset the visual viewport but leave 100dvh unchanged.
         await forecast.focus();

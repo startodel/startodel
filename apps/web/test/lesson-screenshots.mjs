@@ -722,6 +722,178 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await page.locator(".lesson-end").getByRole("status").getByText(ruCopy.lesson.read).waitFor();
 }
 
+async function walkthrough(owner, ru) {
+  const topic = await owner.upsertTopic({
+    slug: ru ? "read-ru" : "read-en",
+    title: ru ? "Файлы" : "Files",
+  });
+  const title = ru ? "Как Node.js читает файл" : "How Node.js reads a file";
+  const code = [
+    "import { readFile } from 'node:fs/promises';",
+    "import { path } from './file.mjs';",
+    "",
+    "function lines(text) {",
+    "  return text.trim().split('\\n');",
+    "}",
+    "",
+    "function report(text) {",
+    "  const rows = lines(text);",
+    "  console.log(rows.length);",
+    "  console.log(rows[0]);",
+    "}",
+    "",
+    "const data = await readFile(path, 'utf8');",
+    "report(data);",
+    "",
+    ...Array.from({ length: 18 }, (_, i) => "console.log(lines(data)[" + (i + 1) + "]);"),
+    "console.log('" + "x".repeat(160) + "');",
+  ].join("\n");
+  const notes = [
+    {
+      line: 1,
+      text: ru
+        ? "Функция `readFile` из модуля `node:fs/promises` возвращает промис."
+        : "The `readFile` function from `node:fs/promises` returns a promise.",
+    },
+    {
+      from: 14,
+      to: 15,
+      text: ru
+        ? "Сначала `await` ждёт, пока Node.js прочитает файл. Затем `report` получает текст в кодировке UTF-8."
+        : "First, `await` waits for Node.js to read the file. Then `report` receives the text decoded as UTF-8.",
+    },
+    ...[24, 25, 26, 27, 28, 29].map((line) => ({
+      line,
+      text: ru
+        ? `Индексы начинаются с нуля. Под индексом ${line - 16} хранится строка ${line - 15} файла.`
+        : `Indexes start at zero. Index ${line - 16} selects line ${line - 15} of the file.`,
+    })),
+  ];
+  return owner.createLesson({
+    topicId: topic.id,
+    title,
+    blocks: [
+      {
+        id: "read",
+        type: "code",
+        language: "js",
+        runtime: "node-26",
+        runnable: true,
+        mode: "edit-code",
+        entry: "read.mjs",
+        files: [
+          { path: "read.mjs", code, notes },
+          {
+            path: "file.mjs",
+            code: "\n".repeat(24) + "export const path = new URL('./read.mjs', import.meta.url);",
+            notes: [{ line: 25, text: ru ? "Путь к файлу." : "The file path." }],
+          },
+        ],
+        explanation: ru
+          ? "Проследите, как текст файла попадает в функцию `report`."
+          : "Follow the file contents into `report`.",
+      },
+    ],
+  });
+}
+
+async function checkCodeNotes({ page, owner, visit, shot }, locale) {
+  const ru = locale === "ru";
+  const lesson = await walkthrough(owner, ru);
+  await visit((ru ? "/ru" : "") + "/lessons/" + lesson.id);
+  const trigger = page.locator("#lesson-block-read .s-program__intro button");
+  const panel = page.getByRole("dialog", { name: (ru ? ruCopy : en).block.code });
+  const pre = panel.locator(".s-code__pre");
+  const rail = panel.locator(".s-code__notes");
+  const notes = rail.locator("button");
+  const position = () =>
+    panel.evaluate((el) => [
+      scrollY,
+      ...[".s-modal__body", "pre", "ol"].map((s) => el.querySelector(s).scrollTop),
+    ]);
+  const inView = async (target) => {
+    assert.ok(
+      await target.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return [el.closest("ol,pre"), el.closest(".s-modal__body")].every((pane) => {
+          const rect = pane.getBoundingClientRect();
+          return box.top >= rect.top - 1 && box.bottom <= rect.bottom + 1;
+        });
+      }),
+      String(target) + " must be visible within its pane and the dialog",
+    );
+  };
+  const visible = (line) => inView(pre.locator(`[data-line="${line}"].is-active`));
+  // The viewer has 622 and 606 CSS pixels respectively at 704 and 688.
+  for (const [width, theme] of [
+    [1440, "light"],
+    [1440, "dark"],
+    [704, "light"],
+    [688, "dark"],
+    [390, "light"],
+    [390, "dark"],
+  ]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await trigger.click();
+    await pre.locator("span[style]").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const code = await pre.boundingBox();
+    const list = await rail.boundingBox();
+    const wide = width >= 704;
+    if (wide) {
+      assert.ok(Math.abs(code.y - list.y) < 1 && code.x + code.width <= list.x);
+      for (const pane of [pre, rail])
+        assert.ok(
+          await pane.evaluate(
+            (el) => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth,
+          ),
+        );
+    } else assert.ok(code.y + code.height <= list.y);
+    const initial = await position();
+    await notes.nth(1).hover();
+    assert.deepEqual(await position(), initial);
+    await notes.nth(1).click();
+    await page.mouse.move(0, 0);
+    await visible(14);
+    await visible(15);
+    if (width === 1440) assert.deepEqual(await position(), initial);
+    await shot(`lesson-read-${locale}-${theme}-${width}`, { fullPage: false });
+    await notes.nth(2).focus();
+    // Return to the top without moving focus. Enter must follow the anchor on its own.
+    await pre.evaluate((el) => (el.scrollTop = 0));
+    await page.keyboard.press("Enter");
+    await visible(24);
+    const marker = pre.locator('[data-line="24"] button');
+    if (wide) {
+      assert.deepEqual((await position()).slice(0, 2), initial.slice(0, 2));
+      await rail.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      const before = await position();
+      await marker.hover();
+      assert.deepEqual(await position(), before);
+      await marker.click();
+      const after = await position();
+      assert.deepEqual(after.slice(0, 3), before.slice(0, 3));
+      assert.ok(after[3] < before[3]);
+    } else {
+      await marker.and(page.locator(":focus")).waitFor();
+      await page.keyboard.press("Enter");
+      await notes.nth(2).and(page.locator(":focus")).waitFor();
+    }
+    await inView(notes.nth(2));
+    await panel.getByRole("tab", { name: "file.mjs" }).click();
+    await visible(25);
+    assert.equal(await notes.count(), 1);
+    await panel.getByRole("tab", { name: /read\.mjs/ }).click();
+    await visible(1);
+    assert.equal((await position())[0], initial[0]);
+    await page.keyboard.press("Escape");
+    await trigger.and(page.locator(":focus")).waitFor();
+  }
+  await page.emulateMedia({ colorScheme: null });
+}
+
 export async function checkCodePanel({ page, owner, visit, shot, runner }) {
   for (const locale of ["en", "ru"]) {
     const ru = locale === "ru";
@@ -817,7 +989,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
             Math.abs(rect.x * 2 + rect.width - innerWidth) < 1 &&
             (innerWidth === 390
               ? rect.width === innerWidth && Math.abs(rect.bottom - innerHeight) < 1
-              : rect.width === 656 && Math.abs(rect.y * 2 + rect.height - innerHeight) < 1) &&
+              : rect.width === 1152 && Math.abs(rect.y * 2 + rect.height - innerHeight) < 1) &&
             el.scrollWidth <= el.clientWidth
           );
         }),
@@ -865,6 +1037,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       assert.equal(await page.evaluate(() => scrollY), y);
       assert.equal((await next.boundingBox()).y, before.y);
     }
+    await checkCodeNotes({ page, owner, visit, shot }, locale);
   }
 }
 
