@@ -78,13 +78,11 @@ const label = computed(() => {
     />
     <text
       v-if="
-        destination === 'outcome' &&
-        route.start.y === route.end.y &&
-        Math.abs(route.end.x - route.start.x) > Math.max(142, edge.content.label.length * 11)
+        destination === 'outcome' && route.levelSpan > Math.max(142, edge.content.label.length * 11)
       "
       text-anchor="middle"
       :x="(route.start.x + route.end.x) / 2"
-      :y="route.start.y - 16"
+      :y="route.points[1]!.y + (route.points[1]!.y > route.start.y ? 24 : -16)"
       >{{ edge.content.label }}</text
     >
     <text

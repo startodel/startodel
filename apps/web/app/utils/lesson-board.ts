@@ -1,5 +1,5 @@
 import { BoardVersionId } from "@startodel/core";
-import { boardRoutes, boardShapes } from "../ui-types/board-scene";
+import { boardBounds, boardRoutes, boardShapes } from "../ui-types/board-scene";
 import { publishedScene } from "../ui-types/board-workspace";
 
 // Resolve only while the Block is on screen. Never put a snapshot in a cacheable Lesson
@@ -25,14 +25,11 @@ export async function loadLessonBoard(versionId: string, signal: AbortSignal) {
     return { id, ...position, width, height };
   });
   const routes = boardRoutes(edges, new Map(boxes.map((box) => [box.id, box])));
-  const x = Math.min(...boxes.map((b) => b.x)) - 40;
-  const y = Math.min(...boxes.map((b) => b.y)) - 40;
-  const width = Math.max(...boxes.map((b) => b.x + b.width)) + 40 - x;
-  const height = Math.max(...boxes.map((b) => b.y + b.height)) + 40 - y;
+  const { x, y, width, height } = boardBounds(boxes, routes.values());
   return {
     boxes,
     paths: Array.from(routes.values(), (route) => route.path),
-    viewBox: [x, y, width, height].join(" "),
+    viewBox: [x - 40, y - 40, width + 80, height + 80].join(" "),
     to: "/b/" + versionId,
   };
 }

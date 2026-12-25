@@ -20,9 +20,11 @@ import {
   boardExpandedFootprint,
   boardShapes,
   boardRoutes,
+  boardBounds,
   type BoardItem,
   type BoardCameraRequest,
   type BoardLink,
+  type BoardRoute,
   displayContent,
   type BoardPoint,
 } from "../../ui-types/board-scene";
@@ -154,11 +156,16 @@ const positions = computed(
       store.value?.nodes.value.map((n) => {
         const id = n.data.id as string;
         const box = props.workspace ? sizeOf(id) : undefined;
-        return [id, { x: n.position.x, y: n.position.y, ...box }] as const;
+        return [
+          id,
+          { x: n.position.x, y: n.position.y, ...box, role: shapes.value?.get(id)?.role },
+        ] as const;
       }),
     ),
 );
-const routes = computed(() => boardRoutes(props.edges, positions.value));
+const routes = computed<Map<string, BoardRoute>>((previous) =>
+  boardRoutes(props.edges, positions.value, previous),
+);
 
 let gesture:
   | {
@@ -292,10 +299,15 @@ function fit(initial = false) {
   const flow = store.value;
   const items = props.nodes;
   if (!flow || !items.length) return;
-  const left = Math.min(...items.map((n) => n.position.x));
-  const top = Math.min(...items.map((n) => n.position.y));
-  const w = Math.max(...items.map((n) => n.position.x + sizeOf(n.id).width)) - left;
-  const h = Math.max(...items.map((n) => n.position.y + sizeOf(n.id).height)) - top;
+  const {
+    x: left,
+    y: top,
+    width: w,
+    height: h,
+  } = boardBounds(
+    items.map((n) => ({ ...n.position, ...sizeOf(n.id) })),
+    initial ? [] : routes.value.values(),
+  );
   const room = flow.dimensions.value;
   const small = room.width < 700;
   const { pad, clear: inset } = props.workspace

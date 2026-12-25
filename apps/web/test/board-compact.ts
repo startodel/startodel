@@ -62,9 +62,36 @@ async function fit(tab: Page) {
       const matrix = line.getScreenCTM()!;
       for (let d = 0; d < line.getTotalLength(); d += 4) {
         const { x, y } = line.getPointAtLength(d).matrixTransform(matrix);
-        const j = boxes.findIndex(
-          (b) => x > b.left + 1 && x < b.right - 1 && y > b.top + 1 && y < b.bottom - 1,
-        );
+        const j = boxes.findIndex((b, index) => {
+          if (x <= b.left + 1 || x >= b.right - 1 || y <= b.top + 1 || y >= b.bottom - 1)
+            return false;
+          // A port on a sloping or rounded face passes through a transparent
+          // corner of the bounding box. Check the painted interior and require
+          // the endpoint itself to land on the outline in those cases.
+          const node = nodes[index]!;
+          const ports = [0, line.getTotalLength()].map((distance) =>
+            line.getPointAtLength(distance).matrixTransform(matrix),
+          );
+          if (node.matches(".as-outcome, .as-goal, .as-parallel, .as-repair")) {
+            const radius = Math.min(b.width, b.height) / 2;
+            const distance = ({ x, y }: DOMPoint) =>
+              Math.hypot(
+                Math.max(0, b.left + radius - x, x - b.right + radius),
+                Math.max(0, b.top + radius - y, y - b.bottom + radius),
+              ) - radius;
+            return (
+              distance(new DOMPoint(x, y)) < -1 || !ports.some((p) => Math.abs(distance(p)) < 1)
+            );
+          }
+          const face = node.querySelector<SVGPathElement>(".as-decision .s-board-node__face path");
+          if (!face) return true;
+          const local = face.getScreenCTM()!.inverse();
+          const point = new DOMPoint(x, y).matrixTransform(local);
+          return (
+            (face.isPointInFill(point) && !face.isPointInStroke(point)) ||
+            !ports.some((p) => face.isPointInStroke(p.matrixTransform(local)))
+          );
+        });
         if (j >= 0) return [[i, j]];
       }
       return [];
