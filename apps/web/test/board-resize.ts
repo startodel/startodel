@@ -252,7 +252,8 @@ export async function checkBoardResize(
       );
     });
     expect(ports[0]).toBeCloseTo(first.y + first.height, 0);
-    expect(ports[1]).toBeCloseTo(last.y, 0);
+    // The decision outline starts at y=1 in its stretched 206×132 viewBox.
+    expect(ports[1]).toBeCloseTo(last.y + last.height / 132, 0);
   };
   await checkPorts();
   await tall.click();
