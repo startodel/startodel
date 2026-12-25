@@ -99,8 +99,14 @@ Now the reader knows **which** age to try. The new decision is **which compariso
       "expectedOutput": "false\ntrue\n",
       "notes": [
         { "line": 1, "text": "Sam is exactly 12 today." },
-        { "line": 2, "text": "The booking page asks whether Sam is older than 12. At exactly 12, the check prints `false`." },
-        { "line": 3, "text": "The door also accepts an age equal to 12, so this check prints `true`." }
+        {
+          "line": 2,
+          "text": "The booking page asks whether Sam is older than 12. At exactly 12, the check prints `false`."
+        },
+        {
+          "line": 3,
+          "text": "The door also accepts an age equal to 12, so this check prints `true`."
+        }
       ]
     },
     {
