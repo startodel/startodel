@@ -1153,6 +1153,7 @@
     "blocked": "blocked"
   },
   "boards": {
+    "part": "part {part}/{total}",
     "links": "Public links",
     "review": "Review the public version",
     "audience": "Anyone with a link can view that version without signing in. Your draft stays private. Later edits won’t change shared versions.",

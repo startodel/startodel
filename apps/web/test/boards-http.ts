@@ -1278,21 +1278,56 @@ export function boardHttpTests(
       const update = revise(details);
       expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2 });
       expect(await agent("apply_board_ops", update)).toMatchObject({ revision: 2, replayed: true });
-      const checkDetails = async (target: typeof panel) => {
+      const checkDetails = async (tab: typeof page, mode: "step" | "manual") => {
+        const target = tab.locator(".s-work__detail.is-" + mode);
         const body = target.locator(".s-board-details");
-        await body.locator("pre code").waitFor();
-        expect(await body.locator("pre code").textContent()).toBe(code);
-        expect(await body.locator("p").allTextContents()).toEqual([literal, details[1]!.text]);
-        expect(await body.locator("ol li").allTextContents()).toEqual(["One", "Two"]);
-        expect(await body.locator("ul li").allTextContents()).toEqual(["Another"]);
-        expect(await body.locator("a,img,script,strong").count()).toBe(0);
-        expect(
-          await target.evaluate(
-            (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
-          ),
-        ).toBe(true);
+        const steps = tab.locator(".s-work__steps");
+        let parts = 1;
+        if (mode === "step") {
+          // The live revision adds a 900-character token that needs continuation.
+          const first = await steps.filter({ hasText: /part 1\/\d+/ }).innerText();
+          parts = Number(first.match(/part 1\/(\d+)/)?.[1]);
+          expect(parts).toBeGreaterThan(1);
+        }
+        const blocks: { kind: string; text: string }[] = [];
+        for (let part = 1; part <= parts; part++) {
+          if (part > 1) {
+            await tab.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
+            await steps.getByText("part " + part + "/" + parts).waitFor();
+          }
+          const size = await target.evaluate((el) => ({
+            width: el.scrollWidth - el.clientWidth,
+            height: el.scrollHeight - el.clientHeight,
+          }));
+          expect(size.width).toBeLessThanOrEqual(0);
+          if (mode === "step") expect(size.height).toBeLessThanOrEqual(1);
+          else expect(size.height).toBeGreaterThan(0);
+          expect(await body.locator("a,img,script,strong").count()).toBe(0);
+          expect(await target.innerHTML()).not.toMatch(privateData);
+          const fragments = await body
+            .locator("p:visible, li:visible, pre code:visible")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => ({
+                kind: node.localName === "li" ? node.parentElement!.localName : node.localName,
+                text: node.textContent ?? "",
+              })),
+            );
+          for (const fragment of fragments) {
+            const last = blocks.at(-1);
+            if (last?.kind === "code" && fragment.kind === "code") last.text += fragment.text;
+            else blocks.push(fragment);
+          }
+        }
+        expect(blocks).toEqual([
+          { kind: "p", text: literal },
+          { kind: "p", text: details[1]!.text },
+          { kind: "ol", text: "One" },
+          { kind: "ol", text: "Two" },
+          { kind: "ul", text: "Another" },
+          { kind: "code", text: code },
+        ]);
       };
-      await checkDetails(page.locator(".s-work__detail.is-step"));
+      await checkDetails(page, "step");
       expect(await page.locator(".s-board-scene .s-board-details").count()).toBe(0);
       const current = (await (await get("/publications")).json()).preview;
       const { versionId } = await (
@@ -1334,11 +1369,11 @@ export function boardHttpTests(
       await reader.goto(origin + "/b/" + versionId);
       await reader.locator(".s-board-scene").waitFor();
       await reader.getByRole("button", { name: en.boards.startExplanation, exact: true }).click();
-      await checkDetails(reader.locator(".s-work__detail.is-step"));
+      await checkDetails(reader, "step");
       await reader.close();
       await start.press("Enter");
       await panel.getByRole("heading", { name: "Start" }).waitFor();
-      await checkDetails(panel);
+      await checkDetails(page, "manual");
       expect(await page.locator(".s-work__steps").innerText()).toMatch(/1 \/ 1/);
       expect(await toggle.count()).toBe(0);
       expect(await panel.innerHTML()).not.toMatch(privateData);

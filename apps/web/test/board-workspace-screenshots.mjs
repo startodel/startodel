@@ -1,3 +1,4 @@
+import { checkBoardPresentation } from "./board-presentation-screenshots.mjs";
 import { checkBoardPublication } from "./board-publication-screenshots.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1933,4 +1934,5 @@ export async function checkBoardWorkspace({
   await visit("/boards/" + visitor.id);
   await account.getByText("BV", { exact: true }).waitFor();
   assert.equal(await photo.count(), 0);
+  await checkBoardPresentation({ page, origin, publicOrigin, directory });
 }
