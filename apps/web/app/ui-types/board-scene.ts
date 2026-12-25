@@ -1,5 +1,5 @@
 import { boardVisibleContent, type BoardSize, type BoardVisibleContent } from "@startodel/core";
-import { attach, right, bottom, type Box } from "./board-ports.ts";
+import { attach, right, bottom, pageOverhang, type Box } from "./board-ports.ts";
 import { intersects, separateLanes, type Lane } from "./board-lanes.ts";
 export {
   boardCardSize,
@@ -54,6 +54,40 @@ function levelSpan(points: BoardPoint[]) {
     b = points.at(-1)!;
   return a.y === b.y ? Math.abs(b.x - a.x) : 0;
 }
+const cornerFraction = (distance: number) => Math.min(0.48, 16 / distance);
+function roundedPath(points: BoardRoute["points"], end: BoardPoint) {
+  const xy = (p: BoardPoint) => p.x + " " + p.y;
+  function trim(a: BoardPoint, b: BoardPoint) {
+    const t = cornerFraction(length(a, b));
+    return xy({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+  }
+  let path = "M" + xy(points[0]!);
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i]!;
+    path += " L" + trim(p, points[i - 1]!) + " Q" + xy(p) + " " + trim(p, points[i + 1]!);
+  }
+  return path + " L" + xy(end);
+}
+
+// Only trim the paint. The canonical path still owns picking, captions and Fit.
+// Keep the last bend identical even when a drag leaves no room for a head.
+export function parallelArrow({ points, end }: BoardRoute, target?: Box) {
+  const prev = points.at(-2)!;
+  const outward = { x: Math.sign(prev.x - end.x), y: Math.sign(prev.y - end.y) };
+  const back = (d: number) => ({ x: end.x + outward.x * d, y: end.y + outward.y * d });
+  const run = length(prev, end);
+  const straight = points.length > 2 ? run - run * cornerFraction(run) : run;
+  const cover = target?.role === "pages" ? pageOverhang(target, end, outward) : 0;
+  // On a single run leave the source circle uncovered.
+  const room = straight - cover - (points.length === 2 ? 4.5 : 0);
+  const depth = room < 6 ? 0 : Math.min(12, room);
+  return {
+    tip: back(cover),
+    depth,
+    path: roundedPath(points, back(Math.min(straight, cover + depth))),
+  };
+}
+
 function rounded(points: BoardPoint[], hitWidth = 24, span = levelSpan(points)): BoardRoute {
   // A collapsed bend during drag has no tangent. Retain only real turns.
   points = points.filter((point, i) => !i || length(points[i - 1]!, point) > 0);
@@ -69,21 +103,11 @@ function rounded(points: BoardPoint[], hitWidth = 24, span = levelSpan(points)):
   const start = points[0]!,
     end = points.at(-1)!,
     prev = points.at(-2)!;
-  const xy = (p: BoardPoint) => p.x + " " + p.y;
-  function trim(a: BoardPoint, b: BoardPoint) {
-    const t = Math.min(0.48, 16 / length(a, b));
-    return xy({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
-  }
-  let path = "M" + xy(start);
-  for (let i = 1; i < points.length - 1; i++) {
-    const p = points[i]!;
-    path += " L" + trim(p, points[i - 1]!) + " Q" + xy(p) + " " + trim(p, points[i + 1]!);
-  }
   return {
     points: Object.freeze(points.map((point) => Object.freeze(point))),
     levelSpan: span,
     hitWidth,
-    path: path + " L" + xy(end),
+    path: roundedPath(points, end),
     start,
     end,
     angle: (Math.atan2(end.y - prev.y, end.x - prev.x) * 180) / Math.PI,

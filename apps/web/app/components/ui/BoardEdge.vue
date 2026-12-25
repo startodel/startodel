@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BoardCaption } from "../../ui-types/board-captions";
-import type { BoardRoute, BoardLink } from "../../ui-types/board-scene";
+import type { Box } from "../../ui-types/board-ports";
+import { parallelArrow, type BoardRoute, type BoardLink } from "../../ui-types/board-scene";
 const props = defineProps<{
   edge: BoardLink;
   route: BoardRoute;
@@ -9,10 +10,16 @@ const props = defineProps<{
   quiet?: boolean;
   caption?: BoardCaption;
   destination?: string;
+  target?: Box;
   selected?: boolean;
 }>();
 defineEmits<{ select: [] }>();
 const { t } = useI18n();
+const arrow = computed(() =>
+  props.edge.kind === "parallel" && props.destination !== "example"
+    ? parallelArrow(props.route, props.target)
+    : undefined,
+);
 const label = computed(() => {
   const { content, kind: relation } = props.edge;
   const kind = {
@@ -55,8 +62,12 @@ const label = computed(() => {
   >
     <title>{{ label }}</title>
     <path class="s-board-edge__hit" :d="route.path" :stroke-width="route.hitWidth" />
-    <path class="s-board-edge__line" :d="route.path" />
-    <path v-if="edge.kind === 'parallel'" class="s-board-edge__gap" :d="route.path" />
+    <path class="s-board-edge__line" :d="arrow?.path ?? route.path" />
+    <path
+      v-if="edge.kind === 'parallel'"
+      class="s-board-edge__gap"
+      :d="arrow?.path ?? route.path"
+    />
     <g :transform="`translate(${route.start.x} ${route.start.y})`">
       <rect
         v-if="!workspace && edge.content.evidence.kind === 'instruction'"
@@ -73,7 +84,13 @@ const label = computed(() => {
       <circle v-else r="3.5" />
     </g>
     <path
-      v-if="destination !== 'example'"
+      v-if="arrow?.depth"
+      class="s-board-edge__tip"
+      :transform="`translate(${arrow.tip.x} ${arrow.tip.y}) rotate(${route.angle})`"
+      :d="`M0 0L-${arrow.depth} -6V6Z`"
+    />
+    <path
+      v-else-if="!arrow && destination !== 'example'"
       :transform="`translate(${route.end.x} ${route.end.y}) rotate(${route.angle})`"
       d="M-10 -5L-2 0L-10 5"
     />
@@ -126,6 +143,14 @@ const label = computed(() => {
 }
 .is-parallel .s-board-edge__line {
   stroke-width: calc(var(--weight) + 3);
+}
+.is-parallel:not(.is-example) :is(.s-board-edge__line, .s-board-edge__gap) {
+  stroke-linecap: butt;
+}
+.s-board-edge__tip {
+  fill: currentColor;
+  stroke: none;
+  pointer-events: none;
 }
 .s-board-edge.is-conditional {
   color: var(--s-blue);

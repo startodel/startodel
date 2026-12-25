@@ -49,6 +49,25 @@ function inset(box: Box, vertical: boolean, far: boolean, along: number) {
   }
 }
 
+// BoardNode's .as-pages paints the backing papers diagonally up and right.
+// Intersect only papers crossed by this tangent, including their rounded corners.
+export function pageOverhang(box: Box, end: BoardPoint, outward: BoardPoint) {
+  const vertical = outward.x === 0;
+  const direction = vertical ? outward.y : outward.x;
+  const far = direction > 0;
+  const span = vertical ? right(box) - box.x : bottom(box) - box.y;
+  let distance = 0;
+  for (const offset of [0, 5, 6, 11, 12]) {
+    const along = vertical ? end.x - box.x - offset : end.y - box.y + offset;
+    if (along < 0 || along > span) continue;
+    const side = vertical
+      ? (far ? bottom(box) : box.y) - offset - end.y
+      : (far ? right(box) : box.x) + offset - end.x;
+    distance = Math.max(distance, direction * side - inset(box, vertical, far, along));
+  }
+  return distance;
+}
+
 export function attach(points: BoardPoint[], a: Box, b: Box) {
   function meet(p: BoardPoint, next: BoardPoint, box: Box) {
     const vertical = p.x === next.x;
