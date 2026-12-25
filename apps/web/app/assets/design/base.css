@@ -51,7 +51,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 3.5rem;
+  min-height: var(--s-chrome-height);
   gap: var(--s-2);
   padding-inline: var(--s-4);
   border-bottom: 1px solid var(--s-line);

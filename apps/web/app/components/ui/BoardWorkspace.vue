@@ -1411,7 +1411,7 @@ onBeforeUnmount(() => {
 }
 .s-work .s-work__brand {
   /* Also centres the floating controls at the same height as the list header. */
-  min-height: 3.5rem;
+  min-height: var(--s-chrome-height);
   margin-right: var(--s-2);
 }
 .s-work__dark {

@@ -63,7 +63,6 @@ withDefaults(
     display: none;
   }
   .s-topbar {
-    min-height: 3rem;
     padding-inline: var(--s-6);
   }
   /* The rail already has the account. Breadcrumb pages keep this bar. */

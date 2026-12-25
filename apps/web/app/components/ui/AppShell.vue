@@ -205,6 +205,11 @@ async function setCollapsed(value: boolean) {
   display: none;
 }
 @container s-shell (width > 52rem) {
+  /* The breadcrumb bar beside the rail is shorter. Sticky Lesson navigation
+     and scroll targets must use the same height as the bar above them. */
+  .s-shell__column {
+    --s-chrome-height: var(--s-12);
+  }
   .s-shell__main {
     transition: translate var(--s-dur-2) var(--s-ease);
   }
@@ -225,7 +230,7 @@ async function setCollapsed(value: boolean) {
   }
   .s-shell__main {
     padding: var(--s-5) var(--s-4) var(--s-10);
-    scroll-margin-top: var(--s-12);
+    scroll-margin-top: var(--s-chrome-height);
   }
   .s-shell__main--flush {
     padding: 0;
