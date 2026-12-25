@@ -91,3 +91,4 @@
 - [ADR 0082. Show structured details when a Board item is selected](adr/0082-board-details.md)
 - [ADR 0084. Select MCP Tools at registration](adr/0084-mcp-capabilities.md)
 - [ADR 0085. Count MCP Tool outcomes locally](adr/0085-mcp-diagnostics.md)
+- [ADR 0086. Bind optional MCP scopes to OAuth Connections](adr/0086-scoped-oauth-grants.md)

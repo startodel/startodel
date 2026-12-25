@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for the internal boundary. Optional grants remain a proposal. [ADR 0005](0005-mcp-transport-and-token-model.md), [ADR 0019](0019-mcp-oauth-authorization.md) and [ADR 0046](0046-platform-owner-tools.md) still govern every credential.
+Accepted for the internal boundary. See [ADR 0086](0086-scoped-oauth-grants.md) for optional OAuth grants. [ADR 0005](0005-mcp-transport-and-token-model.md), [ADR 0019](0019-mcp-oauth-authorization.md) and [ADR 0046](0046-platform-owner-tools.md) still govern every credential.
 
 ## Context
 

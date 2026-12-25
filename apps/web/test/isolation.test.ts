@@ -21,6 +21,7 @@ import { createDatabase, forUser } from "@startodel/db";
 import { quizAnswersMessage } from "@startodel/core";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
+import { scopedOAuthHttpTests } from "./scoped-oauth-http";
 import { oauthHttpTests } from "./oauth-http";
 import { emailHttpTests, type CapturedMail } from "./email-http";
 import { localGoogle } from "./google";
@@ -221,6 +222,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         ...process.env,
         DATABASE_URL: url,
         TRUST_PROXY_IP: undefined,
+        NUXT_MCP_SCOPED_GRANTS: undefined,
         TEST_FEATURED_TRACK: JSON.stringify(featured),
         // Exercise the release default unless simulating a reader-only rollback.
         TEST_BOARD_DETAILS_WRITES: phase === "readers" ? "0" : undefined,
@@ -257,6 +259,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     await stopped;
     await startApp(true, phase);
   }
+  scopedOAuthHttpTests(() => ({ origin, publicOrigin, db, sessionSecret }), signIn);
   oauthHttpTests(() => ({ db, origin, publicOrigin, mail }), signIn, rpc, restartBuiltApp);
   beforeAll(async () => {
     github = await localGitHub();

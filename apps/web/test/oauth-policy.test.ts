@@ -1,5 +1,5 @@
 import { test, expect, vi } from "vite-plus/test";
-import { registration, scope, resourceIndicator } from "../server/lib/oauth-policy";
+import { registration, scope, resourceIndicator, tokenScope } from "../server/lib/oauth-policy";
 
 test("DCR accepts secure redirects and native loopback, rejects other origins and fragments", () => {
   for (const url of [
@@ -32,6 +32,7 @@ test("access JWT verification pins the issuer, audience, signature, scope and ex
   const grant = {
     userId: crypto.randomUUID(),
     grantId: crypto.randomUUID(),
+    scope: "mcp" as const,
     clientId: crypto.randomUUID(),
     resource: issuer + "/mcp",
   };
@@ -53,5 +54,63 @@ test("access JWT verification pins the issuer, audience, signature, scope and ex
     expect(await verifyAccess(secret, issuer, token)).toBeUndefined();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+test("DCR and authorize normalize distinct scope tokens, only token requests inherit issued grants", () => {
+  const client = { redirect_uris: ["https://example.test/return"], scope: "mcp:boards mcp:author" };
+  expect(() => registration(client)).toThrow("invalid_scope");
+  const { scope: assigned } = registration(client, true);
+  expect(assigned).toBe("mcp:author mcp:boards");
+  expect(scope(undefined, true, assigned)).toBe(assigned);
+  expect(scope("mcp:boards", true, assigned)).toBe("mcp:boards");
+  expect(() => scope(undefined, false, assigned)).toThrow("invalid_scope");
+  expect(() => scope("mcp:author", true, "mcp")).toThrow("invalid_scope");
+  for (const value of ["", " ", "mcp", "mcp:learner", "mcp:boards mcp:boards", "mcp mcp:author"])
+    expect(() => scope(value, true, assigned)).toThrow("invalid_scope");
+  for (const value of ["", " ", " mcp "]) expect(tokenScope(value)).toBe("mcp");
+  expect(tokenScope(undefined)).toBeUndefined();
+  expect(tokenScope(assigned)).toBe(assigned);
+  expect(() => tokenScope(client.scope)).toThrow("invalid_scope");
+});
+
+test("a valid signature cannot rescue a missing, mixed or noncanonical scope claim", async () => {
+  const { verifyAccess, signAccess } = await import("../server/lib/oauth-jwt");
+  const { SignJWT } = await import("jose");
+  const { hkdfSync } = await import("node:crypto");
+  const secret = crypto.randomUUID(),
+    issuer = "https://startodel.example";
+  const key = new Uint8Array(hkdfSync("sha256", secret, "startodel", "mcp:oauth:access:v1", 32));
+  const grant = {
+    userId: crypto.randomUUID(),
+    clientId: crypto.randomUUID(),
+    grantId: crypto.randomUUID(),
+    resource: issuer + "/mcp",
+    scope: "mcp:author mcp:boards" as const,
+  };
+  expect(await verifyAccess(secret, issuer, await signAccess(secret, issuer, grant))).toEqual(
+    grant,
+  );
+  for (const scope of [
+    undefined,
+    null,
+    "",
+    "mcp:boards mcp:author",
+    "mcp mcp:learner",
+    ["mcp"],
+    grant.scope,
+  ]) {
+    const jwt = await new SignJWT({ client_id: grant.clientId, grant_id: grant.grantId, scope })
+      .setIssuer(issuer)
+      .setIssuedAt()
+      .setJti(crypto.randomUUID())
+      .setSubject(grant.userId)
+      .setAudience(grant.resource)
+      .setProtectedHeader({ alg: "HS256", typ: "at+jwt" })
+      .setExpirationTime("1h")
+      .sign(key);
+    expect(await verifyAccess(secret, issuer, jwt)).toEqual(
+      scope === grant.scope ? grant : undefined,
+    );
   }
 });

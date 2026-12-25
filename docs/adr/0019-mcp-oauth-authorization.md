@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0005](0005-mcp-transport-and-token-model.md).
+Accepted. Extends [ADR 0005](0005-mcp-transport-and-token-model.md). [ADR 0086](0086-scoped-oauth-grants.md) extends this flow for explicitly scoped registrations.
 
 ## Context
 

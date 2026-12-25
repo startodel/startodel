@@ -131,6 +131,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "board-finder-other",
       "board-sdk-2025-11-25",
       "board-sdk-2026-07-28",
+      "scoped-owner",
+      "scoped-peer",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

@@ -42,6 +42,54 @@ test.skipIf(!url)("polling for the first owned or enrolled Track is one read", a
     await hasTrack(learner!.id, false);
     await db.insert(schema.enrollments).values({ trackId: track.id, userId: learner!.id });
     await hasTrack(learner!.id, true);
+
+    // An enrolled learner needs learning Tools. A separate author grant
+    // can plan a new Track, but cannot complete the learning prompt.
+    const [client] = await db
+      .insert(schema.oauthClients)
+      .values({
+        authMethod: "none",
+        redirectUris: ["https://client.test/return"],
+        scope: "mcp:learner mcp:author mcp:boards",
+      })
+      .returning();
+    const data = forUser(db, learner!.id);
+    try {
+      for (const [scope, author, learning] of [
+        ["mcp:boards", false, false],
+        ["mcp:author", true, false],
+        ["mcp:learner", false, true],
+        ["mcp:learner mcp:author", true, true],
+      ] as const) {
+        const [connection] = await db
+          .insert(schema.oauthConnections)
+          .values({
+            userId: learner!.id,
+            clientId: client!.id,
+            redirectUri: client!.redirectUris[0]!,
+            resource: "https://startodel.example/mcp",
+            challenge: "pkce",
+            codeHash: crypto.randomUUID(),
+            scope,
+            exchangedAt: new Date(),
+          })
+          .returning();
+        expect(await data.getDashboard()).toMatchObject({
+          hasConnectedAgent: author,
+          hasLearnerAgent: learning,
+        });
+        expect(await data.getDashboardOnboarding()).toEqual({
+          hasTrack: true,
+          hasConnectedAgent: author,
+        });
+        await data.connections.revoke(connection!.id);
+      }
+    } finally {
+      await db
+        .delete(schema.oauthConnections)
+        .where(eq(schema.oauthConnections.clientId, client!.id));
+      await db.delete(schema.oauthClients).where(eq(schema.oauthClients.id, client!.id));
+    }
     await db
       .update(schema.tracks)
       .set({ visibility: "private" })

@@ -36,9 +36,48 @@ In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://sta
 
 Run `node scripts/oauth-smoke.mjs https://<domain>` to check the Bearer challenge, both discovery documents and dynamic registration. Each run registers a permanent public client. It needs no Session and creates no Connection.
 
+### Optional scoped MCP Connections
+
+The universal ChatGPT Connection remains the default. Keep `NUXT_MCP_SCOPED_GRANTS` unset or `off`. Only the exact value `enabled` permits scoped registration, authorization, consent and first code exchange. The switch never disables enforcement, refresh or revocation. Keep diagnostics unchanged. [ADR 0086](adr/0086-scoped-oauth-grants.md) describes the explicit client flow and the operations behind each scope.
+
+**Deploy enforcement first.** Applying the migration or merging the code does not authorize issuance.
+
+1. Check that every instance and restart template has issuance off. Apply additive migration `0075_mcp_scopes` before serving the new app. Existing registrations, requests and Connections get `mcp`. During this rollout verify zero rows with `scope <> 'mcp'` in each of `oauth_clients`, `oauth_requests` and `oauth_connections`. If any exist, stop routing to old binaries immediately.
+2. Deploy enforcement everywhere. Record exact serving image digests, migration state and flag values for every OAuth and MCP process and database consumer, including internal routes, jobs, autoscaling and failover templates. Drain old tasks. Confirm a tested enforcing rollback image. A single successful request or a source revision alone cannot establish fleet coverage.
+3. On an isolated deployment with synthetic Users, start with 0074 and exercise a pre-upgrade pending approval, unused code, active refresh family, signed access JWT and personal MCP Token after migration. Check the old image before issuing scoped data. With only enforcing images running, compare the legacy SDK catalogs, resources, instructions and version on 2025-11-25 and 2026-07-28. Check both Learning and Boards, and verify a scoped registration is rejected with issuance off. Test scoped registration and refresh across enforcing replicas in isolation, including one with issuance off. Verify a hidden Tool cannot run and role removal takes effect immediately on each updated replica.
+4. Only after separate operator approval, set `NUXT_MCP_SCOPED_GRANTS=enabled` on the enforcing fleet. Confirm scoped clients can complete consent and exchange. During propagation, requests to a disabled replica can fail closed. Both discovery documents still list only `mcp`. Existing clients need no action.
+
+**Rollback floor.** Once a scoped registration exists, use enforcing images only. To pause new issuance, switch it off everywhere and drain in-flight issuance. Existing scoped access and refresh continue with their exact restrictions. Revoke the Connection to end access.
+
+An exceptional return to pre-enforcement code requires a separately approved outage and irreversible invalidation. Block every ingress to OAuth, consent, MCP and all refresh paths, stop all writers and drain tasks. Disable issuance in all templates. Preserve the audit history and back up the database under the same access restrictions. With traffic stopped, perform these operations in one transaction.
+
+```sql
+BEGIN;
+DELETE FROM oauth_requests WHERE scope <> 'mcp';
+UPDATE oauth_connections
+SET revoked_at = COALESCE(revoked_at, now()), code_expires_at = LEAST(code_expires_at, now())
+WHERE scope <> 'mcp';
+DELETE FROM oauth_refresh_tokens t USING oauth_connections c
+WHERE (t.user_id, t.connection_id) = (c.user_id, c.id) AND c.scope <> 'mcp';
+UPDATE oauth_clients SET redirect_uris = ARRAY[]::text[] WHERE scope <> 'mcp';
+COMMIT;
+```
+
+Quarantining the exact redirect allowlist stops old authorization handlers from reusing scoped client IDs. Never relabel any record to `mcp` or remove scope columns. Keep ingress closed until every count below is zero, including on failover copies, and verify rejection of old scoped registration redirects, codes, access and refresh tokens with the target image in isolation. If proof is incomplete, roll forward on enforcing images. Apply the same restrictions to backup restores.
+
+```sql
+SELECT
+  (SELECT count(*) FROM oauth_clients WHERE scope <> 'mcp' AND cardinality(redirect_uris) <> 0) AS usable_clients,
+  (SELECT count(*) FROM oauth_requests WHERE scope <> 'mcp') AS pending,
+  (SELECT count(*) FROM oauth_connections WHERE scope <> 'mcp'
+     AND (revoked_at IS NULL OR code_expires_at > now())) AS grants_or_codes,
+  (SELECT count(*) FROM oauth_refresh_tokens t JOIN oauth_connections c
+     ON (t.user_id, t.connection_id) = (c.user_id, c.id) WHERE c.scope <> 'mcp') AS refresh_tokens;
+```
+
 ### Platform Owner reports
 
-Set `NUXT_PLATFORM_OWNER_IDS` to a comma-separated list of internal User UUIDs on every replica. An empty value grants nobody access. A signed-in User can find their UUID in `user.id` at `/api/me`. Redeploy after adding or removing a UUID. The User’s existing OAuth Connections and personal MCP Tokens receive the updated catalog on their next `tools/list` request to `/mcp`.
+Set `NUXT_PLATFORM_OWNER_IDS` to a comma-separated list of internal User UUIDs on every replica. An empty value grants nobody access. A signed-in User can find their UUID in `user.id` at `/api/me`. Redeploy after adding or removing a UUID. The User’s legacy OAuth Connections, Connections approved for `mcp:platform` and personal MCP Tokens receive the updated catalog on their next `tools/list` request to `/mcp`. Other scoped Connections never receive Platform Owner Tools.
 
 Account reports default to `excludeOwners: true`. They count other Users and their credentials, Enrollments and activity on all Tracks, including the operator’s. Overview and content health also filter out operators’ authored content, audits and Invite Codes. Pass false to include Platform Owners. Each report returns `ownersExcluded`. Page Visits carry no User, so `get_traffic`, overview traffic and acquisition visitor-days always include owner visits.
 
