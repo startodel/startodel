@@ -62,12 +62,13 @@ const decisions: Record<AuthorPhase, Decision> = {
   },
   edit: {
     title: "Which part of the selected Lesson needs to change?",
-    why: "Read the Lesson and its revision. For teaching changes, trace the first unsupported inference and its next use, then follow teaching-plan and run check_teaching_plan before revising. Preserve unrelated Blocks, ids and Terms. Preview the smallest edit with dryRun, save with the same expectedRevision and verify the saved reading. Check affected Translations.",
+    why: "Read the Lesson and its revision. For teaching changes, trace the first unsupported inference and its next use, then follow teaching-plan and run check_teaching_plan before revising. Preserve unrelated Blocks, ids and Terms. Preview the smallest edit with dryRun, save with the same expectedRevision and verify the saved reading. If a Translation changes too, preview and save both versions together with update_lesson.",
     tools: [
       "get_lesson",
       "check_teaching_plan",
       "update_lesson_block",
       "edit_lesson_blocks",
+      "update_lesson",
       "get_lesson_review_view",
       "get_translation_status",
     ],
@@ -75,6 +76,7 @@ const decisions: Record<AuthorPhase, Decision> = {
       ["lessons-and-blocks", "Edit one Block"],
       ["lessons-and-blocks", "Edit several Blocks"],
       ["lessons-and-blocks", "Lesson Terms"],
+      ["lessons-and-blocks", "Translations"],
       ["references/teaching-plan", "Write from the entry and check the saved result"],
     ],
   },
@@ -86,11 +88,13 @@ const decisions: Record<AuthorPhase, Decision> = {
   },
   review: {
     title: "Where does the reading first ask for a step it has not taught?",
-    why: "Read the saved sequence as the learner before grading. Follow teaching-review across Topic boundaries. Trace each objective to prior knowledge, visible evidence and a changed case. Resume all probe and evidence pages even with green audits. Challenge before dispatch, freeze before judging and retest repairs. Report limits on coverage.",
+    why: "Read the saved sequence as the learner before grading. Follow teaching-review across Topic boundaries. Trace each objective to prior knowledge, visible evidence and a changed case. Resume all probe and evidence pages even with green audits. For new probes check isolation and challenge before dispatch, freeze before judging and retest repairs. Report limits on coverage.",
     tools: ["get_track_content", "get_track_audit", "list_track_probes", "get_probe_evidence"],
     reading: [
       ["references/teaching-review", "Work backwards, then read forwards"],
       ["references/teaching-review", "Resume without selecting favorable evidence"],
+      ["references/teaching-review", "Check the dispatch path before using a case"],
+      ["references/teaching-review", "Test the vulnerable inference"],
       ["content-audit", "Verify and record the original"],
     ],
   },

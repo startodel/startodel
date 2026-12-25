@@ -264,6 +264,15 @@ test("author phases give one bounded decision and only reachable reading on the 
         if (heading) {
           expect(excerpt).toMatchObject({ heading });
           expect(excerpt.body.match(/^## .+$/gm)).toEqual(["## " + heading]);
+          if (heading === "Translations") {
+            for (const field of [
+              "update_lesson",
+              "translation.expectedHash",
+              "pair.changedQuestions",
+              "affectedAnswers",
+            ])
+              expect(excerpt.body).toContain(field);
+          }
         }
       }
     }
