@@ -303,6 +303,57 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     },
   );
 
+  test("the private product hub has owner-scoped state and locale-correct destinations", async () => {
+    const owner = await signIn("hub-owner");
+    const other = await signIn("hub-other");
+    async function render(path: string, session: string) {
+      const response = await fetch(origin + path, {
+        redirect: "manual",
+        headers: { cookie: session, accept: "text/html" },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      return response.text();
+    }
+    const empty = await render("/app", owner);
+    expect(empty).toContain(en.platformEntry.newLearning);
+    expect(empty).toContain(en.platformEntry.newBoards);
+    const title = "Hub-specific private Board";
+    const created = await fetch(origin + "/api/boards", {
+      method: "POST",
+      headers: { cookie: owner, origin: publicOrigin, "content-type": "application/json" },
+      body: JSON.stringify({ name: title, requestId: crypto.randomUUID() }),
+    });
+    expect(created.status).toBe(200);
+    const board = await created.json();
+    const track = await request("/api/tracks", owner, "POST", {
+      title: "Hub-specific Track",
+    });
+    expect(track.status).toBe(201);
+    const connected = await request("/api/mcp-tokens", owner, "POST", { name: "Hub fixture" });
+    expect(connected.status).toBe(201);
+    const { token } = await connected.json();
+    expect((await rpc("ping", {}, { authorization: "Bearer " + token })).status).toBe(200);
+    for (const [prefix, copy] of [
+      ["", en],
+      ["/ru", ru],
+    ] as const) {
+      const html = await render(prefix + "/app", owner);
+      expect(html).toContain(copy.platformEntry.returnLearning);
+      expect(html).toContain(copy.platformEntry.recentBoard);
+      expect(html).toContain(copy.agent.connected);
+      expect(html).toContain(title);
+      for (const path of ["/dashboard", "/boards", "/boards/" + board.id, "/settings"])
+        expect(html).toContain('href="' + prefix + path + '"');
+      expect(html).toContain('content="noindex"');
+      const foreign = await render(prefix + "/app", other);
+      expect(foreign).not.toContain(title);
+      expect(foreign).not.toContain(board.id);
+      expect(foreign).toContain(copy.platformEntry.newBoards);
+      expect(foreign).toContain(copy.platformEntry.newLearning);
+    }
+  });
+
   test("Google sign-in only resumes the validated intent bound to its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [
