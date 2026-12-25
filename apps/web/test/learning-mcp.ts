@@ -282,6 +282,8 @@ export function learningMcpTests(
       expect(preview.diagnostics).toEqual([
         { trackId, issues: expect.arrayContaining([untaught]) },
       ]);
+      expect(preview.diagnosticComparison.tracks[0].introduced).toContainEqual(untaught);
+      expect(preview).not.toHaveProperty("changedQuestions");
       expect(preview.diagnostics[0].issues).not.toContainEqual(
         expect.objectContaining({ code: "translation_stale" }),
       );
@@ -311,6 +313,18 @@ export function learningMcpTests(
           { id: "index", questions: [{ prompt: "Which tree uses ByteView?", correctIndex: 2 }] },
         ],
       });
+      const unchanged = await call("update_lesson", {
+        id,
+        expectedRevision: 2,
+        dryRun: true,
+        ...source,
+        translation: { ...translation, expectedHash: saved.pair.translationHash },
+      });
+      expect(unchanged.pair).toMatchObject({ revision: 2, changedQuestions: [] });
+      expect(unchanged.diagnostics).toEqual(preview.diagnostics);
+      expect(unchanged.diagnosticComparison.tracks).toMatchObject([
+        { trackId, introduced: [], resolved: [], preexisting: expect.arrayContaining([untaught]) },
+      ]);
       const replaced = await call("update_lesson", {
         id,
         expectedRevision: 2,
@@ -3725,6 +3739,9 @@ export function learningMcpTests(
       const args = { lessonId, expectedRevision: 1, blocks: original, translation };
       const preview = await call("update_lesson", { ...args, dryRun: true });
       expect(preview.pair).toMatchObject({ revision: 1, changedQuestions: [] });
+      expect(preview.diagnosticComparison.tracks[0].introduced).not.toContainEqual(
+        expect.objectContaining({ code: "translation_stale" }),
+      );
       const expectedHash = preview.pair.previousHash;
       const saved = await call("update_lesson", {
         ...args,
@@ -12212,6 +12229,143 @@ export function learningMcpTests(
       }
     });
 
+    test.each(["2025-11-25", "2026-07-28"] as const)(
+      "Lesson previews compare literal Term findings in one guarded call on MCP %s",
+      async (protocol) => {
+        const { call, client } = await connect(undefined, undefined, protocol);
+        expect(client.getNegotiatedProtocolVersion()).toBe(protocol);
+        await call("upsert_topics", {
+          topics: [{ slug: "timers", title: "Таймеры", language: "ru" }],
+        });
+        const stack = { id: "stack", term: "стек вызовов", definition: "Текущая цепочка вызовов." };
+        const lag = { id: "lag", term: "задержка event loop", definition: "Опоздание цикла." };
+        const clone = {
+          id: "clone",
+          term: "структурное клонирование",
+          definition: "Способ копирования.",
+        };
+        const terms = [stack, lag, clone];
+        const prose = (opening: string) => [
+          {
+            id: "idea",
+            type: "theory",
+            markdown:
+              opening +
+              " Поговорим о задержке event loop и о затратах, связанных со структурным клонированием.",
+          },
+        ];
+        const blocks = prose("Стек вызовов занят.");
+        const { id, revision } = await call("create_lesson", {
+          topic: "timers",
+          title: "Цикл",
+          blocks,
+          terms,
+        });
+        const before = await call("get_lesson", { id });
+        // Stack takes the old slot of another unused Term. Lag moves, while
+        // the alias makes the third Term clickable in exactly the same prose.
+        const patch = {
+          terms: [lag, stack, { ...clone, aliases: ["структурным клонированием"] }],
+          blocks: prose("Что происходит со стеком вызовов?"),
+        };
+        const preview = vi.fn((change: object) =>
+          call("update_lesson", { id, dryRun: true, ...change }),
+        );
+        const saved = await preview({ blocks, terms });
+        const proposed = await preview(patch);
+        expect(preview).toHaveBeenCalledTimes(2);
+        expect(saved).not.toHaveProperty("diagnosticComparison");
+        expect(proposed).not.toHaveProperty("changedQuestions");
+        preview.mockClear();
+        const result = await preview({ expectedRevision: revision, ...patch });
+        expect(preview).toHaveBeenCalledTimes(1);
+        const { diagnosticComparison, changedQuestions, ...legacy } = result;
+        expect(legacy).toEqual(proposed);
+        expect(changedQuestions).toEqual([]);
+        const warning = (termId: string, index: number) => ({
+          code: "lesson_term_unused",
+          severity: "warning",
+          termId,
+          patchPath: "terms[" + index + "]",
+        });
+        expect(diagnosticComparison.revision).toBe(revision);
+        expect(diagnosticComparison.termRule).toContain("word boundaries");
+        expect(diagnosticComparison.tracks).toEqual([
+          {
+            trackId: null,
+            preexisting: [warning("lag", 0)],
+            introduced: [warning("stack", 1)],
+            resolved: [warning("clone", 2)],
+            blocking: [],
+          },
+        ]);
+        const unused = (term: string) => ({ term, aliases: [], match: null });
+        expect(diagnosticComparison.termEvidence).toEqual([
+          { termId: "lag", before: unused(lag.term), after: unused(lag.term) },
+          {
+            termId: "stack",
+            before: { ...unused(stack.term), match: { blockId: "idea", spelling: "Стек вызовов" } },
+            after: unused(stack.term),
+          },
+          {
+            termId: "clone",
+            before: unused(clone.term),
+            after: {
+              term: clone.term,
+              aliases: ["структурным клонированием"],
+              match: { blockId: "idea", spelling: "структурным клонированием" },
+            },
+          },
+        ]);
+        for (const same of [blocks, prose("**Стек вызовов** занят.")]) {
+          const noChange = await preview({ blocks: same, terms, expectedRevision: revision });
+          expect(noChange.diagnostics).toEqual(saved.diagnostics);
+          expect(noChange.diagnosticComparison.tracks).toEqual([
+            {
+              trackId: null,
+              preexisting: [warning("lag", 1), warning("clone", 2)],
+              introduced: [],
+              resolved: [],
+              blocking: [],
+            },
+          ]);
+        }
+        expect(
+          await call(
+            "update_lesson",
+            { id, dryRun: true, ...patch, expectedRevision: revision + 1 },
+            true,
+          ),
+        ).toEqual({ error: `Lesson ${id} is at revision ${revision}, expected ${revision + 1}` });
+        expect(await call("get_lesson", { id })).toEqual(before);
+      },
+    );
+
+    test("Lesson previews require ownership even with an active Enrollment", async () => {
+      const { db } = environment();
+      const author = await connect();
+      const reader = await connect();
+      const source = await createFlagSource(db, author.user.id);
+      const { lessonId } = await startFlagTrack(
+        forUser(db, reader.user.id),
+        forUser(db, author.user.id),
+        source,
+      );
+      const { revision } = await reader.call("get_lesson", { lessonId });
+      expect(
+        await reader.call(
+          "update_lesson",
+          {
+            lessonId,
+            expectedRevision: revision,
+            dryRun: true,
+            title: "Edit",
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+    });
+
     test("Lesson previews diagnose the final Blocks in each Track before saving", async () => {
       const { call } = await connect();
       const other = await connect();
@@ -12302,8 +12456,21 @@ export function learningMcpTests(
         call("edit_lesson_blocks", { ...batch, dryRun: true }),
       ]);
       expect(await state()).toEqual(before);
+      expect(preview.diagnosticComparison).toEqual(edited.diagnosticComparison);
+      expect(preview.changedQuestions).toEqual(edited.changedQuestions);
+      expect(preview.changedQuestions).toMatchObject([
+        {
+          blockId: "quiz",
+          questionIndex: 0,
+          affectedAnswers: 1,
+          beforeHash: quizQuestionHash(before[0].blocks[1].questions[0]),
+          afterHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+        },
+      ]);
       const saved = await call("edit_lesson_blocks", batch);
       expect(saved).not.toHaveProperty("diagnostics");
+      expect(saved).not.toHaveProperty("diagnosticComparison");
+      expect(saved).not.toHaveProperty("changedQuestions");
       const expected = [];
       const tracks: string[] = [full.id, short.id];
       for (const trackId of tracks.sort((a, b) => a.localeCompare(b))) {
@@ -12348,7 +12515,22 @@ export function learningMcpTests(
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "draft", title: "Draft" }] });
       const { id } = await call("create_lesson", { topic: "draft", title: "Draft", blocks: [] });
-      const { diagnostics } = await call("update_lesson", { id, title: "Empty", dryRun: true });
+      const { diagnostics, diagnosticComparison } = await call("update_lesson", {
+        id,
+        title: "Empty",
+        expectedRevision: 1,
+        dryRun: true,
+      });
+      const error = { code: "lesson_without_blocks", severity: "error" };
+      expect(diagnosticComparison.tracks).toEqual([
+        {
+          trackId: null,
+          preexisting: [error],
+          introduced: [],
+          resolved: [],
+          blocking: [error],
+        },
+      ]);
       expect(diagnostics).toMatchObject([
         {
           trackId: null,
@@ -12404,6 +12586,20 @@ export function learningMcpTests(
       const ops = [{ op: "patch", blockId: "q", set: { "questions[0].prompt": prompt } }];
       const translation = { ...ref, ops };
       const preview = await call("edit_lesson_blocks", { ...translation, dryRun: true });
+      expect(preview.changedQuestions).toEqual([]);
+      const delta = preview.diagnosticComparison.tracks[0];
+      expect(delta.introduced).toContainEqual(
+        expect.objectContaining({
+          code: "quiz_option_position_reference",
+          language: "ru",
+          blockId: "q",
+        }),
+      );
+      expect(delta.resolved).toContainEqual({
+        code: "translation_missing",
+        severity: "warning",
+        language: "ru",
+      });
       expect(await check()).toEqual(original);
       await call("edit_lesson_blocks", translation);
       const issues = await check();
@@ -12416,6 +12612,8 @@ export function learningMcpTests(
       );
       expect(issues).not.toContainEqual(expect.objectContaining({ code: "quiz_term_not_taught" }));
       expect(preview.diagnostics).toEqual([{ trackId, issues }]);
+      const repeat = await call("edit_lesson_blocks", { ...translation, dryRun: true });
+      expect(repeat.diagnosticComparison.tracks[0]).toMatchObject({ introduced: [], resolved: [] });
       const edit = { id, expectedRevision: revision, title: "Revised" };
       const revised = await call("update_lesson", { ...edit, dryRun: true });
       expect(await check()).toEqual(issues);

@@ -429,6 +429,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     return {
       ...card,
       ...("diagnostics" in row && { diagnostics: row.diagnostics }),
+      ...("diagnosticComparison" in row && {
+        diagnosticComparison: row.diagnosticComparison,
+        ...(!("pair" in row) && {
+          changedQuestions: "changedQuestions" in row ? row.changedQuestions : [],
+        }),
+      }),
       ...("pair" in row && { pair: row.pair }),
       ...(options.results ? { results: results ?? [] } : {}),
       ...(options.dryRun ? { dryRun: true, codeBlockCount: metrics.codeBlocks } : {}),

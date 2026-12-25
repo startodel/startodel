@@ -289,7 +289,15 @@ test("only the first eligible spelling in Lesson reading order opens each defini
     { type: "code", id: "example", code: "queue", explanation: "Queue. queue. Колбэк." },
     { type: "callout", id: "again", markdown: "Callback. Queue." },
   ];
-  const plan = lessonTermOccurrences(blocks, terms);
+  const marked: { index: number; id: string; spelling: string }[] = [];
+  const plan = lessonTermOccurrences(blocks, terms, (index, id, spelling) => {
+    marked.push({ index, id, spelling });
+  });
+  expect(marked).toEqual([
+    { index: 1, id: "call", spelling: "КОЛБЭКА" },
+    { index: 1, id: "task", spelling: "TASK QUEUE" },
+    { index: 2, id: "queue", spelling: "Queue" },
+  ]);
   expect([...plan.byBlock.keys()]).toEqual(["first", "example"]);
   const html = (id: string) =>
     renderTermProse(plan.byBlock.get(id)!, "Image", "entry-", (s) => "Define " + s);

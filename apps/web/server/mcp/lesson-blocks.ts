@@ -43,7 +43,7 @@ export const quizWriting =
 export const exerciseWriting =
   "The Lesson stands alone. Keep optional practice in a fresh context separate. Use create_track_exercise with prerequisite Lesson ids in unlockedBy and reading in relatedLessons. Keep requirements, hints, Checks and solutions in that Track Exercise.";
 export const lessonDiagnostics =
-  "Dry runs include diagnostics grouped by trackId (null for an unattached Topic). Read issues for the proposed Lesson with the same codes and patch paths as check_track. Run check_track after saving for cross-Lesson and Track checks.";
+  "Dry runs include diagnostics grouped by trackId (null for an unattached Topic). Read issues for the proposed Lesson with the same codes and patch paths as check_track. With expectedRevision, diagnosticComparison compares the saved and proposed issues per Track in one preview. Check introduced and blocking first. termEvidence shows the exact name or alias marked in original prose, if any. Read changedQuestions (pair.changedQuestions for paired edits) for affectedAnswers. Run check_track after saving for cross-Lesson and Track checks.";
 export const lessonCodeFields =
   "Code Block source (including comments), Quiz questions[i].code.source and variant snippets, and Comparison before and after for recognized code languages";
 export const codeWriting =

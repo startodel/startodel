@@ -33,7 +33,7 @@ function termPatterns(terms: LessonTerms) {
 type Scan = {
   patterns: ReturnType<typeof termPatterns>;
   seen: Set<string>;
-  onFirstUse?: (id: string) => void;
+  onFirstUse?: (id: string, spelling: string) => void;
 };
 
 // These rules only measure literal syntax. None of their HTML or link tokens are rendered.
@@ -94,9 +94,9 @@ function markText(token: Token, scan: Scan, left = "", right = "", caption = fal
   for (const hit of hits.sort((a, b) => a.start - b.start)) {
     if (scan.seen.has(hit.id)) continue;
     scan.seen.add(hit.id);
-    scan.onFirstUse?.(hit.id);
     if (hit.start > start) result.push(textToken(content.slice(start, hit.start)));
     const term = textToken(content.slice(hit.start, hit.end), "lesson_term");
+    scan.onFirstUse?.(hit.id, term.content);
     term.attrSet("data-term-id", hit.id);
     result.push(term);
     start = hit.end;
@@ -193,7 +193,7 @@ export function lessonTermOccursIn(text: string, term: LessonTerms[number]) {
 export function lessonTermOccurrences(
   blocks: readonly unknown[],
   terms: LessonTerms,
-  onFirstUse?: (index: number, id: string) => void,
+  onFirstUse?: (index: number, id: string, spelling: string) => void,
 ) {
   const byBlock = new Map<string, Token[]>();
   const seen = new Set<string>();
@@ -206,7 +206,7 @@ export function lessonTermOccurrences(
       if (!field || typeof row.id !== "string") continue;
       const source = row[field];
       if (typeof source !== "string") continue;
-      if (onFirstUse) termScan.onFirstUse = (id) => onFirstUse(index, id);
+      if (onFirstUse) termScan.onFirstUse = (id, spelling) => onFirstUse(index, id, spelling);
       const before = seen.size;
       const tokens =
         field === "caption"
