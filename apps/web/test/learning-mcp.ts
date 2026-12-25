@@ -1,4 +1,9 @@
-import { experimentControls, experimentGuards, experimentServer } from "./experiment-http";
+import {
+  checkPanelActions,
+  experimentControls,
+  experimentGuards,
+  experimentServer,
+} from "./experiment-http";
 import { flagshipEvidence } from "./flagship-evidence-http";
 import { runTeachingReview } from "./teaching-review-http";
 import { exerciseAuditHasher } from "../../../packages/db/src/track-exercise-audits.ts";
@@ -927,6 +932,158 @@ export function learningMcpTests(
       });
       return { ref, id, topicId: output };
     }
+
+    test("Code Block experiment readers preserve a paired Lesson and enforce the release phase", async () => {
+      const fake = await fakeRunner();
+      onTestFinished(() => fake.close());
+      const writer = await startBuiltServer({
+        DATABASE_URL: process.env.DATABASE_URL_TEST,
+        NODE_ENV: "test",
+        TEST_CODE_EXPERIMENT_WRITES: "1",
+        NUXT_APP_SECRET: environment().sessionSecret,
+        ...fake.env,
+      });
+      onTestFinished(() => writer.close());
+      const { user, call } = await connect(undefined, writer.origin);
+      const reader = await connectAs(user, environment().origin);
+      const { tools } = await reader.client.listTools();
+      for (const name of [
+        "create_lesson",
+        "update_lesson",
+        "update_lesson_block",
+        "insert_lesson_block",
+        "edit_lesson_blocks",
+      ])
+        expect(tools.find((t) => t.name === name)?.description).toContain(
+          "experiment writes are disabled",
+        );
+      const { id, ref } = await outputLesson(call);
+      const trackId = ref.trackId;
+      await call("update_track", {
+        id: trackId,
+        availableLanguages: ["en", "ru"],
+        translation: { language: "ru", title: "Таймеры", description: "Изучите задержку." },
+      });
+      await call("update_topic", { slug: "output", language: "ru", title: "Таймеры" });
+      const owner = forUser(environment().db, user.id);
+      expect((await owner.markLessonRead(id, { trackId }))?.firstRead).toBe(true);
+      const experiment = {
+        instructions: "Change **pause** from 60 to 0.",
+        interpretation: "The timer still runs asynchronously.",
+      };
+      const ru = {
+        instructions: "Замените **60** на 0.",
+        interpretation: "Таймер всё равно срабатывает асинхронно.",
+      };
+      const original = {
+        ...example,
+        mode: "edit-code",
+        code: "const pause = 60; setTimeout(() => console.log(pause), pause);",
+        expectedOutput: "60\n",
+        explanation: "Watch the delay.",
+        experiment,
+      };
+      const en = () => reader.call("get_lesson", { id });
+      const translated = () => reader.call("get_lesson", { id, language: "ru" });
+      const before = await translated();
+      const block = {
+        id: "demo",
+        type: "code",
+        language: "ts",
+        runtime: "node-26",
+        mode: "edit-code",
+        runnable: true,
+        explanation: "Проследите за задержкой.",
+        experiment: ru,
+      };
+      const translation = {
+        language: "ru",
+        title: "Задержка",
+        blocks: [block],
+        expectedHash: before.translationHash,
+      };
+      const pair = { id, expectedRevision: 1, blocks: [original], translation };
+      const disabled = async (args: object) => {
+        const result = await reader.call("update_lesson", { ...args }, true);
+        expect(result.error).toMatch(/experiment writes are disabled/);
+      };
+      await disabled({ ...pair, dryRun: true });
+      await disabled(pair);
+      expect(await translated()).toEqual(before);
+      const preview = await call("update_lesson", { ...pair, dryRun: true });
+      expect(preview.pair).toMatchObject({
+        revision: 2,
+        previousHash: before.translationHash,
+        changedQuestions: [],
+      });
+      expect(await translated()).toEqual(before);
+      const saved = await call("update_lesson", pair);
+      expect(saved.pair).toEqual(preview.pair);
+      expect(await en()).toMatchObject({ blocks: [original] });
+      const text = await translated();
+      expect(text).toMatchObject({
+        revision: 2,
+        translation: "up_to_date",
+        translationHash: saved.pair.translationHash,
+        blocks: [{ ...block, code: original.code }],
+      });
+      expect(text.blocks[0]).not.toHaveProperty("expectedOutput");
+      expect((await owner.markLessonRead(id, { trackId }))?.firstRead).toBe(false);
+      await disabled({
+        id,
+        title: "Must roll back",
+        expectedRevision: 2,
+        translation: {
+          ...translation,
+          expectedHash: text.translationHash,
+          blocks: [{ ...block, experiment }],
+        },
+      });
+      expect(await en()).toMatchObject({ revision: 2, title: "Observe" });
+      expect(await translated()).toEqual(text);
+      expect((await call("update_lesson", pair, true)).error).toContain("at revision 2");
+      expect((await call("update_lesson", { ...pair, expectedRevision: 2 }, true)).error).toContain(
+        "expectedHash",
+      );
+      for (const format of ["json", "markdown"]) {
+        const read = async (exclude: string[]) =>
+          JSON.stringify(
+            (await reader.call("get_track_content", { trackId, language: "ru", format, exclude }))
+              .topics[0].lessons[0],
+          );
+        expect(await read([])).toContain(ru.interpretation);
+        const visible = await read(["solutions"]);
+        expect(visible).toContain(ru.instructions);
+        expect(visible).not.toContain(ru.interpretation);
+        expect(visible).not.toContain(experiment.interpretation);
+      }
+      const review = await reader.call("get_lesson_review_view", {
+        trackId,
+        lessonId: id,
+        language: "ru",
+        blockId: "demo",
+        side: "after",
+      });
+      expect(review.learner.lessons[0].blocks[0].fields["experiment.instructions"]).toBe(
+        "Замените 60 на 0.",
+      );
+      expect(JSON.stringify(review)).not.toContain(ru.interpretation);
+      const clear = {
+        id,
+        ops: [{ op: "patch", blockId: "demo", set: { experiment: null } }],
+      };
+      expect((await reader.call("edit_lesson_blocks", clear, true)).error).toContain(
+        "experiment writes are disabled",
+      );
+      expect(
+        (await call("update_lesson_block", { id, blockId: "demo", block: example }, true)).error,
+      ).toContain("Reread");
+      expect(await translated()).toEqual(text);
+      await checkPanelActions(call, trackId, id, fake);
+      await call("edit_lesson_blocks", clear);
+      expect((await en()).blocks[0]).not.toHaveProperty("experiment");
+      expect((await translated()).blocks[0]).not.toHaveProperty("experiment");
+    }, 30000);
 
     test.runIf(process.env.RUNNER_TEST_ENGINE)(
       "check_track runs experiment controls in the sandbox",

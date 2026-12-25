@@ -5,6 +5,7 @@ import {
   MAX_PREDICTION_LENGTH,
 } from "./lesson-limits.ts";
 import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
+import { effectiveCodeMode } from "./code-mode.ts";
 import { BoardVersionId } from "./board.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
@@ -273,6 +274,11 @@ const lineNumber = z.number().meta({ type: "integer", minimum: 1 });
 const noteText = NonemptyText.max(500);
 const codeBlockMode = z.enum(["predict-output", "run-only", "edit-code"]);
 export type CodeBlockMode = z.infer<typeof codeBlockMode>;
+export const CodeBlockExperiment = z.strictObject({
+  instructions: NonemptyText.max(1000).describe("Markdown steps for changing the editable copy."),
+  interpretation: NonemptyText.max(1000).describe("Markdown explanation to reveal on request."),
+});
+export type CodeBlockExperiment = z.infer<typeof CodeBlockExperiment>;
 const prediction = NonemptyText.max(MAX_PREDICTION_LENGTH)
   .optional()
   .describe("One plain-text question about the output before Run. Runnable Blocks only.");
@@ -824,6 +830,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .optional()
           .describe("Runnable Blocks only. Supply prediction for predict-output."),
         prediction,
+        experiment: CodeBlockExperiment.optional(),
         expectedOutput: z
           .string()
           .max(MAX_EXPECTED_OUTPUT_BYTES)
@@ -837,6 +844,15 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       })
       .check(noteErrors)
       .superRefine((block, ctx) => {
+        if (
+          block.experiment &&
+          (!block.runnable || effectiveCodeMode(block) !== "edit-code" || block.prediction)
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["experiment"],
+            message: "An experiment requires a runnable edit-code Block without a Prediction.",
+          });
         if (block.files && block.notes)
           ctx.addIssue({
             code: "custom",
@@ -984,6 +1000,7 @@ export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
 // Update Tools also accept translated Code Blocks with inherited source. The write
 // checks any supplied program fields against the proposed original and validates the merged Block.
 export const CodeTranslationFields = z.strictObject({
+  experiment: CodeBlockExperiment.optional(),
   notes: codeNotes,
   files: z
     .array(codeFile.partial({ code: true }).check(noteErrors).superRefine(validateNotes))

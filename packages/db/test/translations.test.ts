@@ -3,8 +3,13 @@ import { randomInt } from "node:crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@startodel/db/schema";
 import { inArray } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { createDatabase, publicReader, signInWithGitHub } from "@startodel/db";
+import { afterEach, beforeEach, describe, expect, test, vi, onTestFinished } from "vite-plus/test";
+import {
+  codeExperimentsWritable,
+  createDatabase,
+  publicReader,
+  signInWithGitHub,
+} from "@startodel/db";
 import { lessonTranslations, users } from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
@@ -228,6 +233,168 @@ describe.skipIf(!url)("translations", () => {
       position: 1,
     }))!;
     expect(explicit.language).toBe("en");
+  });
+
+  const experiment = {
+    instructions: "Change the delay from 60 to 0.",
+    interpretation: "A zero delay still schedules a callback.",
+  };
+  const localized = {
+    instructions: "Измените задержку с 60 на 0.",
+    interpretation: "При нулевой задержке обработчик всё равно выполнится позже.",
+  };
+  const timer = {
+    ...code,
+    code: 'setTimeout(() => console.log("done"), 60)',
+    expectedOutput: "done\n",
+    explanation: "Follow the callback.",
+    runnable: true,
+    runtime: "node-26",
+    mode: "edit-code",
+  };
+  const demo = { ...timer, experiment };
+  const translated = {
+    type: "code",
+    id: "sample",
+    language: "js",
+    title: "Таймер",
+    experiment: localized,
+  };
+  const setWrites = (value: boolean) =>
+    vi.stubEnv("TEST_CODE_EXPERIMENT_WRITES", value ? "1" : "0");
+
+  test("the reader release blocks experiment changes and cascading deletes under the content locks", async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    expect(codeExperimentsWritable()).toBe(false);
+    setWrites(true);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(codeExperimentsWritable()).toBe(false);
+    vi.stubEnv("NODE_ENV", "test");
+    setWrites(false);
+    const topic = await alice.upsertTopic({ slug: "delay", title: "Delay", language: "en" });
+    const input = { topicId: topic.id, title: "Timer", blocks: [demo] };
+    const disabled = /experiment writes are disabled/;
+    await expect(alice.createLesson(input)).rejects.toThrow(disabled);
+    const plain = (await alice.createLesson({ ...input, blocks: [timer] }))!;
+    for (const write of [
+      () => alice.updateLesson(plain.id, { blocks: [demo] }),
+      () => alice.updateLessonBlock(plain.id, timer.id, demo),
+      () => alice.insertLessonBlock(plain.id, { ...demo, id: "copy" }),
+      () =>
+        alice.editLessonBlocks(plain.id, [{ op: "patch", blockId: timer.id, set: { experiment } }]),
+    ])
+      await expect(write()).rejects.toThrow(disabled);
+    expect(await alice.getLesson(plain.id)).toEqual(plain);
+    setWrites(true);
+    const { id } = (await alice.createLesson({ ...input, blocks: [demo, quiz] }))!;
+    setWrites(false);
+    await expect(alice.updateLessonBlock(id, demo.id, translated, "ru")).rejects.toThrow(disabled);
+    setWrites(true);
+    await alice.updateLessonBlock(id, demo.id, translated, "ru");
+    setWrites(false);
+    const read = () => alice.getPresentedLesson(id, "ru");
+    const before = await read();
+    const original = await alice.getLesson(id);
+    const changed = { ...demo, experiment: { ...experiment, interpretation: "Different." } };
+    const change = {
+      op: "patch",
+      blockId: timer.id,
+      set: { "experiment.instructions": "Replace it." },
+    } as const;
+    for (const write of [
+      () => alice.updateLesson(id, { blocks: [timer, quiz] }),
+      () => alice.updateLessonBlock(id, timer.id, changed, "en"),
+      () => alice.updateLessonBlock(id, timer.id, { ...demo, code: "console.log(1)" }),
+      () => alice.deleteLessonBlock(id, timer.id),
+      () => alice.editLessonBlocks(id, [{ op: "delete", blockId: quiz.id }, change]),
+      () =>
+        alice.editLessonBlocks(id, [{ op: "patch", blockId: timer.id, set: { experiment: null } }]),
+      () => alice.editLessonBlocks(id, [change], "ru"),
+      () => alice.updateLesson(id, { blocks: [] }, "ru"),
+      () => alice.updateLessonBlock(id, timer.id, { ...translated, experiment }, "ru"),
+      () => alice.deleteLesson(id),
+      () => alice.deleteTopic(topic.id),
+    ])
+      await expect(write()).rejects.toThrow(disabled);
+    expect(await read()).toEqual(before);
+    expect(await alice.getLesson(id)).toEqual(original);
+    await alice.updateLesson(id, { title: "Delay" });
+    await alice.moveLessonBlock(id, demo.id, quiz.id);
+    await alice.editLessonBlocks(
+      id,
+      [{ op: "patch", blockId: demo.id, set: { title: "Задержка" } }],
+      "ru",
+    );
+    expect((await read())?.blocks[1]).toMatchObject({ title: "Задержка", experiment: localized });
+    expect((await alice.getLesson(id))?.blocks[1]).toEqual(demo);
+  });
+
+  test("public readings apply a signed experiment before stripping Expected Output and never bless stale fallback text", async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    setWrites(true);
+    const track = await alice.createTrack({
+      title: "Timer",
+      slug: fixtureIdentity("timer"),
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await alice.upsertTopic({ slug: "timers", title: "Timers", language: "en" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const { id } = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Timer",
+      blocks: [demo],
+    }))!;
+    await alice.updateLesson(id, { title: "Таймер", blocks: [translated] }, "ru");
+    await alice.setTrackVisibility(track.id, "public", true);
+    const preview = async () =>
+      (await publicReader(db).lesson(handle, track.slug, id, "ru"))!.blocks[0];
+    expect(await preview()).toMatchObject({ experiment: localized });
+    expect(await preview()).not.toHaveProperty("expectedOutput");
+    await expect(alice.updateLessonBlock(id, timer.id, timer)).rejects.toThrow(/Reread/);
+    await expect(alice.updateLesson(id, { blocks: [timer] })).rejects.toThrow(/Reread/);
+    await expect(
+      alice.updateLessonBlock(id, timer.id, { type: "code", title: "Таймер" }, "ru"),
+    ).rejects.toThrow(/Reread/);
+    const code = timer.code.replace("60", "30");
+    await expect(
+      alice.editLessonBlocks(id, [{ op: "patch", blockId: timer.id, set: { code } }]),
+    ).rejects.toThrow(/Revise/);
+    const updated = { ...experiment, instructions: "Change the delay from 30 to 0." };
+    await alice.editLessonBlocks(id, [
+      { op: "patch", blockId: timer.id, set: { code, experiment: updated } },
+    ]);
+    await alice.editLessonBlocks(
+      id,
+      [{ op: "patch", blockId: timer.id, set: { title: "Задержка" } }],
+      "ru",
+    );
+    expect(await preview()).toMatchObject({ experiment: updated, title: "Задержка" });
+    await expect(
+      alice.editLessonBlocks(
+        id,
+        [
+          {
+            op: "patch",
+            blockId: timer.id,
+            set: { "experiment.instructions": "Только действие." },
+          },
+        ],
+        "ru",
+      ),
+    ).rejects.toThrow(/Refresh/);
+    await alice.editLessonBlocks(id, [
+      { op: "patch", blockId: timer.id, set: { experiment: null } },
+    ]);
+    expect((await alice.getLesson(id))?.blocks[0]).not.toHaveProperty("experiment");
+    expect(await preview()).not.toHaveProperty("experiment");
+    setWrites(false);
+    // The Translation still holds the old pair even after an explicit original clear.
+    await expect(alice.deleteLesson(id)).rejects.toThrow(/experiment writes are disabled/);
   });
 
   test("an original Lesson write makes an earlier Translation stale, and a Block falls back", async () => {

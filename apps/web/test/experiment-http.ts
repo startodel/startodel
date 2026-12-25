@@ -341,6 +341,85 @@ console.log(size>limit ? "reject "+size : "accept")`,
   expect(limits[5]).toContain('text="Я", limit=2');
 }
 
+export async function checkPanelActions(call: Call, trackId: string, id: string, fake: Fake) {
+  async function verify(
+    language: string,
+    action: { quote: string; find: string; with: string; path?: string },
+    baseline: string,
+    expected: string,
+    unavailable: string[],
+  ) {
+    const ref = await target(call, trackId, id, language, "demo");
+    const check = async (quote: string) =>
+      (
+        await call("check_track", {
+          trackId,
+          experiment: {
+            ...ref,
+            baseline,
+            steps: [{ replace: { ...action, quote }, expect: expected }],
+          },
+        })
+      ).experimentCheck;
+    const count = fake.requests.length;
+    for (const quote of unavailable)
+      expect(await check(quote)).toMatchObject({ status: "invalid_action", runs: [] });
+    expect(fake.requests).toHaveLength(count);
+    fake.replies.push({ stdout: baseline }, { stdout: expected });
+    expect(await check(action.quote)).toMatchObject({
+      status: "verified",
+      causalityChecked: false,
+    });
+    expect(fake.requests[count + 1]!.files[0]!.content).toBe(
+      fake.requests[count]!.files[0]!.content.replace(action.find, action.with),
+    );
+    return () => check(action.quote);
+  }
+  const timer = await verify(
+    "ru",
+    { quote: "Замените 60 на 0.", find: "60", with: "0" },
+    "60\n",
+    "0\n",
+    [
+      "Проследите за задержкой.",
+      "Таймер всё равно срабатывает асинхронно.",
+      "Change pause from 60 to 0.",
+    ],
+  );
+  const read = 'fs.readFile("value.txt", "utf8", (_, text) => console.log(text))';
+  const sync = 'fs.readFileSync("value.txt", "utf8")';
+  const block = {
+    ...program,
+    entry: "main.mjs",
+    files: [
+      {
+        path: "main.mjs",
+        code: `import * as fs from "node:fs";\nconst value = ${read};\nconsole.log(value ?? "later");`,
+      },
+      { path: "value.txt", code: "done" },
+    ],
+    explanation: "Observe the two messages.",
+    experiment: {
+      instructions: `In main.mjs replace the **readFile** call and its callback with \`${sync}\`.`,
+      interpretation: "The synchronous call returns the text directly.",
+    },
+  };
+  await call("update_lesson_block", { id, blockId: "demo", block });
+  expect(await timer()).toMatchObject({ status: "stale", runs: [] });
+  await verify(
+    "en",
+    {
+      quote: `In main.mjs replace the readFile call and its callback with ${sync}.`,
+      find: read,
+      with: sync,
+      path: "main.mjs",
+    },
+    "later\ndone\n",
+    "done\n",
+    [block.explanation, block.experiment.interpretation],
+  );
+}
+
 export async function experimentGuards(
   call: Call,
   other: Call,

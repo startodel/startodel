@@ -251,7 +251,7 @@ async function execute(
 
 // Bind the recipe to a real, visible instruction in one reading language.
 // Reading a Translation never changes the program or grants edit permission.
-async function reading(data: UserData, trackId: string, plan: Experiment) {
+async function reading(data: UserData, trackId: string, plan: Experiment, block: Code) {
   const { lessonId, language, instructionBlockId: blockId } = plan;
   let view;
   try {
@@ -264,9 +264,13 @@ async function reading(data: UserData, trackId: string, plan: Experiment) {
   const source = view.admin.lessons.at(-1)!;
   const instruction = view.learner.lessons.at(-1)!.blocks.at(-1)!;
   if (source.revision !== plan.revision) return;
-  const field =
-    instruction.type === "code" && blockId === plan.blockId ? "explanation" : "markdown";
+  const field = block.experiment
+    ? "experiment.instructions"
+    : instruction.type === "code" && blockId === plan.blockId
+      ? "explanation"
+      : "markdown";
   if (
+    (block.experiment && blockId !== plan.blockId) ||
     !view.admin.visible ||
     view.admin.readingLanguage !== language ||
     !["original", "up_to_date"].includes(source.translation) ||
@@ -274,7 +278,12 @@ async function reading(data: UserData, trackId: string, plan: Experiment) {
   )
     return { reason: "instruction unavailable in this language" };
   const text = instruction.fields[field];
-  if (!text) return { reason: "expected a visible Theory, Callout or Code Block lead" };
+  if (!text)
+    return {
+      reason: block.experiment
+        ? "expected visible experiment instructions"
+        : "expected a visible Theory, Callout or Code Block lead",
+    };
   return { text };
 }
 
@@ -296,7 +305,7 @@ export async function checkExperiment(
       return stale;
     if (block.type !== "code" || !block.runnable || effectiveCodeMode(block) !== "edit-code")
       return { status: "uneditable", reason: "expected a runnable edit-code Block" };
-    const instruction = await reading(data, trackId, plan);
+    const instruction = await reading(data, trackId, plan, block);
     if (!instruction) return stale;
     if (!instruction.text) return { status: "inconclusive", reason: instruction.reason };
     const prepared = prepare(block, instruction.text, plan.steps);
@@ -304,7 +313,7 @@ export async function checkExperiment(
     const outcome = await execute(data.userId, block, plan, prepared.requests, runs, deadline);
     // No transaction spans the Runner calls. A change to either the Lesson
     // revision or this translated reading invalidates even a complete replay.
-    if (!(await reading(data, trackId, plan))?.text) return stale;
+    if (!(await reading(data, trackId, plan, block))?.text) return stale;
     if (deadline.aborted && outcome.status === "verified")
       return { status: "inconclusive", reason: "timeout" };
     return outcome;

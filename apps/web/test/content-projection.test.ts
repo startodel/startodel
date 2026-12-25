@@ -189,3 +189,33 @@ test("group source appears once per file in Markdown and respects code exclusion
     expect(prose).toContain("Start a worker.");
   }
 });
+
+test("an experiment keeps the action visible when solutions are excluded", () => {
+  const example: LessonBlocks = [
+    {
+      type: "code",
+      id: "delay",
+      language: "js",
+      runnable: true,
+      runtime: "node-26",
+      mode: "edit-code",
+      code: "console.log(60)",
+      expectedOutput: "60\n",
+      explanation: "Compare two runs.",
+      experiment: {
+        instructions: "Replace **60** with 0.",
+        interpretation: "The argument determines the value.",
+      },
+    },
+  ];
+  for (const format of ["json", "markdown"] as const) {
+    const full = JSON.stringify(projectLessonContent(lesson, example, { format }));
+    expect(full).toContain("The argument determines the value.");
+    const redacted = JSON.stringify(
+      projectLessonContent(lesson, example, { format, exclude: ["solutions"] }),
+    );
+    expect(redacted).toContain("Replace **60** with 0.");
+    expect(redacted).not.toMatch(/determines|interpretation|expectedOutput/i);
+    expect(redacted).toContain("console.log(60)");
+  }
+});
