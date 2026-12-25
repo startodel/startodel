@@ -111,22 +111,63 @@ export async function checkBoardWorkspace({
         };
         const contained = (rect) =>
           [rect.left, rect.right].every((x) => [rect.top, rect.bottom].every((y) => inside(x, y)));
-        const clear = [...card.querySelectorAll("strong,.s-board-node__sub")].every(
-          (el) => el.getBoundingClientRect().right < badge.left,
-        );
+        const copy = card.querySelector(".s-board-node__copy").getBoundingClientRect();
+        if (badge.bottom > copy.top + 0.1) return [card.title + " overlaps the copy"];
+        if (
+          !card.matches(".as-folder,.as-list") &&
+          Math.abs(copy.top - box.top - (box.bottom - copy.bottom)) > scale
+        )
+          return [card.title + " is off centre"];
+        const cx = (badge.left + badge.right) / 2;
+        const cy = (badge.top + badge.bottom) / 2;
+        // Straddle the real edge, including scaled SVGs and the curved top
+        // of a tall capsule. A keyboard focus stroke must stop at the gap.
+        if (face) {
+          const point = new DOMPoint(cx, cy).matrixTransform(face.getScreenCTM().inverse());
+          if (
+            face.isPointInStroke(point) ||
+            Math.abs(point.y - (card.matches(".as-folder") ? 12 : 1)) > 0.1
+          )
+            return [card.title + " SVG gap"];
+        } else if (
+          inside(cx, badge.top) ||
+          !inside(cx, badge.bottom) ||
+          getComputedStyle(card, "::before").clipPath === "none"
+        )
+          return [card.title + " outline"];
+        const ends = card
+          .closest(".s-board-scene")
+          .querySelectorAll(
+            ".s-board-edge circle,.s-board-edge > path[transform],.s-board-edge__caption rect",
+          );
+        for (const end of ends) {
+          const r = end.getBoundingClientRect();
+          if (
+            badge.left < r.right &&
+            badge.right > r.left &&
+            badge.top < r.bottom &&
+            badge.bottom > r.top
+          )
+            return [card.title + " connector"];
+        }
+        if (
+          card.matches(".as-plan,.as-assessment") &&
+          symbol.querySelector("path")?.getAttribute("d") !==
+            "M2.5 3.5h7v4h-7zM6.5 9.5h7v3.5h-7zM7 7.5v2"
+        )
+          return [card.title + " stage"];
         // Measure the actual lines against the curve, including long unbroken labels.
         if (card.matches(".is-expanded:is(.as-goal,.as-outcome,.as-repair)")) {
           const text = new Range();
           text.selectNodeContents(card.querySelector("strong"));
           if (![...text.getClientRects()].every(contained)) return [card.title];
         }
-        return clear &&
-          Math.abs(badge.width - badge.height) < 0.1 &&
+        return Math.abs(badge.width - badge.height) < 0.1 &&
           Math.abs(icon.width - icon.height) < 0.1 &&
-          Math.abs(badge.top + badge.bottom - box.top - box.bottom) < 0.1 &&
-          badge.width <= 22 * scale + 0.1 &&
-          icon.width >= 16 * scale - 0.1 &&
-          contained(badge) &&
+          Math.abs(icon.width - 14 * scale) < 0.1 &&
+          Math.abs(cx - box.left - box.width / 2) >= Math.min(20 * scale, box.width * 0.09) &&
+          badge.width <= 14 * scale + 0.1 &&
+          !card.matches(":has(~ .s-board-resize)") &&
           symbol.getAttribute("aria-hidden") === "true" &&
           getComputedStyle(symbol).pointerEvents === "none" &&
           symbol.tabIndex < 0 &&
@@ -2043,6 +2084,11 @@ export async function checkBoardWorkspace({
   await page.locator(".s-boards__link").first().waitFor();
 
   await checkSharedRoutes({ page, post, visit, screen });
+  // The north tip touches the back sheet. The mark belongs on the front one.
+  const stack = scene.locator(".as-pages .s-board-node__symbol");
+  assert.equal(await stack.count(), 1);
+  assert.equal(await stack.evaluate((el) => el.offsetTop), 0);
+  await checkSymbols();
   await checkBoardCaptions({ page, post, visit, screen });
 
   // At the minimum size the old badge row hid the entire preview.
@@ -2081,7 +2127,8 @@ export async function checkBoardWorkspace({
     }
     const ready = scene.locator('[data-card-id="ready"]');
     const icon = await ready.locator(".s-board-node__symbol").boundingBox();
-    await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+    // The lower half of the decorative mark is part of the button.
+    await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height * 0.75);
     const selected = scene.locator('[data-card-id="ready"].is-selected');
     await selected.waitFor();
     await page.keyboard.press("Escape");
@@ -2089,12 +2136,59 @@ export async function checkBoardWorkspace({
     await ready.press("Enter");
     await selected.waitFor();
     await settled();
+    assert.equal(await selected.locator(".s-board-node__symbol").count(), 0);
     await checkSymbols();
     await page.keyboard.press("Escape");
     const current = await read(results.id);
     assert.equal(current.revision, saved.revision);
     assert.deepEqual(current.document.nodes, saved.document.nodes);
   }
+
+  // SVG outlines stretch with the card, including their keyboard-focus stroke.
+  // The tall capsule beside them should keep its mark near the rounded end.
+  const currentRevision = (await read(results.id)).revision;
+  await post("/" + results.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: currentRevision,
+    ops: [
+      card("wide", "source", 320, 220, "Source", "Reference"),
+      card("dense", "outcome", 320, 430, "Ш".repeat(64), "Reference"),
+      card("pages", "finding", 0, 920, "Pages", "Reference"),
+      card("list", "step", 320, 920, "List", "Check the sources"),
+      edge("next", "sequence", "pages", "list", "Next", "Check the sources"),
+    ],
+  });
+  await post("/" + results.id + "/changes", {
+    requestId: randomUUID(),
+    baseRevision: currentRevision + 1,
+    ops: [
+      { op: "resizeNode", id: "wide", width: 1024, height: 96 },
+      { op: "resizeNode", id: "dense", width: 264, height: 171 },
+      { op: "resizeNode", id: "list", width: 1024, height: 768 },
+      { op: "resizeNode", id: "ready", width: 192, height: 768 },
+    ],
+  });
+  await visit("/boards/" + results.id);
+  await scene.locator(".as-list").waitFor();
+  await button(en.board.fit).press("Enter");
+  for (const role of [".as-folder", ".as-list"]) {
+    const wide = scene.locator(role);
+    await wide.focus();
+    await wide.and(page.locator(":focus-visible")).waitFor();
+    await settled();
+    assert.equal(await wide.evaluate((el) => el.offsetWidth), 1024);
+    await checkSymbols();
+  }
+  const denseTitle = scene.locator('[data-card-id="dense"] strong');
+  // At 171px, applying the curved footer inset twice loses the seventh line.
+  assert.equal(
+    await denseTitle.evaluate((el) =>
+      Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+    ),
+    7,
+  );
+  const mark = scene.locator('[data-card-id="ready"] .s-board-node__symbol');
+  assert(await mark.evaluate((el) => el.offsetTop < el.parentElement.offsetWidth / 2));
 
   // A second locally authenticated profile has a picture. A failed load
   // must expose the same native fallback as an account with no picture.

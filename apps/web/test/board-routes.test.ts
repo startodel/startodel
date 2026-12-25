@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { attach, pageOverhang } from "../app/ui-types/board-ports";
+import { attach, boardMark, pageOverhang } from "../app/ui-types/board-ports";
 import {
   boardBounds,
   boardRoute,
@@ -333,4 +333,19 @@ test("short drag gaps never reverse the rails or pull the final curve out of sha
     expect(railEnd).toBeCloseTo(Math.min(bendEnd, 226 + depth));
     expect(depth).toBeLessThanOrEqual(Math.max(0, bendEnd - 226) + 1e-8);
   }
+});
+
+test("the top mark yields to the measured routes without changing any port", () => {
+  const target = box(30, 290, "plan");
+  const clear = new Map<string, BoardRoute>();
+  const right = boardMark(target, clear)!;
+  expect(right.x).toBeCloseTo(0.65 * target.width);
+  expect(right.y).toBe(0);
+  const wire = (x: number) => boardRoute(box(x - 107, 0), box(x - 107, 290), []);
+  clear.set("right", wire(target.x + right.x));
+  const left = boardMark(target, clear)!;
+  expect(left.x).toBeCloseTo(0.35 * target.width);
+  expect(clear.get("right")!.end.x).toBeCloseTo(target.x + right.x);
+  for (let x = 10; x < target.width; x += 20) clear.set(String(x), wire(target.x + x));
+  expect(boardMark(target, clear)).toBeNull();
 });

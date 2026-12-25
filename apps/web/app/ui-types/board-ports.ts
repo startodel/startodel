@@ -1,5 +1,5 @@
 import { boardFootprint } from "@startodel/core";
-import type { BoardPoint } from "./board-scene.ts";
+import type { BoardPoint, BoardRoute } from "./board-scene.ts";
 
 export type Box = BoardPoint & { width?: number; height?: number; role?: string };
 export const right = (p: Box) => p.x + (p.width ?? boardFootprint.width);
@@ -79,4 +79,42 @@ export function attach(points: BoardPoint[], a: Box, b: Box) {
   meet(points[0]!, points[1]!, a);
   meet(points.at(-1)!, points.at(-2)!, b);
   return points;
+}
+
+// Read the final routes, including fanned connections and drag previews. A
+// decorative mark may move or yield its slot, but never displaces a port.
+export function boardMark(box: Box, routes: ReadonlyMap<string, BoardRoute>) {
+  const width = right(box) - box.x;
+  const height = bottom(box) - box.y;
+  const folder = box.role === "folder";
+  const pill = ["goal", "repair", "outcome"].includes(box.role ?? "");
+  // A tall pill can have no straight top at all. Stay near the crown.
+  const limit = pill ? Math.max(21, (width - height) / 2 + 10) : width / 4;
+  for (const fraction of [0.15, -0.15, 0.24, -0.24, 0.1, -0.1]) {
+    if (folder && fraction < 0) continue; // Leave the tab intact.
+    const x = width / 2 + Math.max(-limit, Math.min(limit, width * fraction));
+    const y = inset(box, true, false, x);
+    const cx = box.x + x,
+      cy = box.y + y;
+    // Allow for the gap, arrow wings and rounded bends, also on unrelated wires.
+    let clear = true;
+    for (const { points } of routes.values()) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1]!,
+          b = points[i]!;
+        if (
+          Math.min(a.x, b.x) < cx + 19 &&
+          Math.max(a.x, b.x) > cx - 19 &&
+          Math.min(a.y, b.y) < cy + 16 &&
+          Math.max(a.y, b.y) > cy - 16
+        ) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) break;
+    }
+    if (clear) return { x, y };
+  }
+  return null;
 }
