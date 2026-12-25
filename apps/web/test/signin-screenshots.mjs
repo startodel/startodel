@@ -104,7 +104,7 @@ export async function checkSignIn({
           assert.equal(await code.inputValue(), "");
           await code.fill(digits);
         }
-        await page.waitForURL(origin + prefix + "/dashboard");
+        await page.waitForURL(origin + prefix + "/app");
       }
     }
   } finally {

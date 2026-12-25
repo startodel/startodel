@@ -1,5 +1,5 @@
 import { requestVisitor } from "./visitor";
-import { trackReturnTo } from "../../shared/return-to";
+import { platformHome, signInReturnTo } from "../../shared/return-to";
 import { createError, defineHandler, getQuery, sendRedirect, type RequestEvent } from "nuxt/server";
 import { SignInConflict, type GitHubIdentity, type GoogleIdentity } from "@startodel/db";
 import { requireUser } from "../utils/require-user";
@@ -23,7 +23,7 @@ function linkOwner(
 function pendingReturn(event: RequestEvent, session: Awaited<ReturnType<typeof getUserSession>>) {
   const intent = session.secure?.providerReturn;
   if (intent && intent.state === getQuery(event).state && intent.expires > Date.now())
-    return trackReturnTo(intent.path);
+    return signInReturnTo(intent.path);
 }
 
 function redirectState(event: RequestEvent) {
@@ -47,7 +47,7 @@ export async function finishProviderSignIn(
       ? localized(event, "/settings")
       : pending
         ? localized(event, consentPath(pending.id))
-        : (returnTo ?? localized(event, "/dashboard"));
+        : (returnTo ?? localized(event, platformHome));
     return sendRedirect(event, destination);
   } catch (error) {
     const query = new URLSearchParams({
@@ -78,7 +78,7 @@ export function providerRoute(provider: Provider, oauth: AuthHandler) {
       const locale = !query.code && !query.state ? rememberSignInLocale(event) : undefined;
       if (query.error) return providerError(event, provider, locale);
       try {
-        const returnTo = !query.code && !query.state && trackReturnTo(query.returnTo);
+        const returnTo = !query.code && !query.state && signInReturnTo(query.returnTo);
         const redirect = await oauth(event);
         const state = returnTo && redirectState(event);
         if (state && returnTo)

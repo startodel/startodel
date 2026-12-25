@@ -1,4 +1,4 @@
-import { trackReturnTo } from "../../shared/return-to";
+import { platformHome, signInReturnTo } from "../../shared/return-to";
 export type EmailActions = {
   request: (email: string) => Promise<{ id: string }>;
   verify: (id: string, code: string) => Promise<unknown>;
@@ -7,7 +7,7 @@ export type EmailActions = {
 export function useEmailActions(change = false) {
   const route = useRoute();
   const path = useLocalePath();
-  const destination = ref(path("/dashboard"));
+  const destination = ref(path(platformHome));
   const { locale } = useI18n();
   return {
     destination,
@@ -17,7 +17,7 @@ export function useEmailActions(change = false) {
         body: {
           email,
           locale: locale.value,
-          returnTo: change ? undefined : trackReturnTo(route.query.returnTo),
+          returnTo: change ? undefined : signInReturnTo(route.query.returnTo),
         },
       }),
     verify: async (id: string, code: string) => {
@@ -28,7 +28,7 @@ export function useEmailActions(change = false) {
           body: { id, code },
         },
       );
-      destination.value = trackReturnTo(result.returnTo) ?? path(result.consent ?? "/dashboard");
+      destination.value = signInReturnTo(result.returnTo) ?? path(result.consent ?? platformHome);
     },
   };
 }

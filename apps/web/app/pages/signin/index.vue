@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { trackReturnTo } from "../../../shared/return-to";
+import { signInReturnTo } from "../../../shared/return-to";
 definePageMeta({ layout: "focus" });
 const { data: available } = await useFetch("/api/auth/methods");
 const actions = useEmailActions();
@@ -16,7 +16,7 @@ const message = computed(() =>
 </script>
 <template>
   <UiSignInPanel
-    :return-to="trackReturnTo(route.query.returnTo)"
+    :return-to="signInReturnTo(route.query.returnTo)"
     :providers="available"
     :actions="available?.email ? actions : undefined"
     :message="message"

@@ -1,3 +1,4 @@
+import { chromePath, chromium } from "./browser";
 import { cookie, cookieHeader } from "./cookies";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
@@ -54,6 +55,49 @@ export function emailHttpTests(
       [emails],
     );
   };
+
+  test.runIf(!!chromePath())(
+    "the Boards entry returns a new account to Boards through email code and magic link",
+    async () => {
+      const { origin, mail } = env();
+      const email = newAddress();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        for (const prefix of ["", "/ru"]) {
+          const context = await browser.newContext();
+          const page = await context.newPage();
+          const target = prefix + "/boards";
+          await page.goto(origin + target);
+          expect(new URL(page.url()).pathname).toBe(prefix + "/signin");
+          expect(new URL(page.url()).searchParams.get("returnTo")).toBe(target);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          await page.locator("input[type=email]").fill(email);
+          await page.getByRole("button", { name: (prefix ? ru : en).signin.send }).click();
+          const code = page.locator('[autocomplete="one-time-code"]');
+          await code.waitFor();
+          await expect.poll(() => mail.has(email)).toBe(true);
+          const message = mail.get(email)!;
+          mail.delete(email);
+          if (prefix) {
+            const link = new URL(message.text.match(/https?:\/\/\S+/)![0]);
+            await page.goto(origin + link.pathname + link.hash);
+          } else {
+            await code.fill(message.subject.match(/\b\d{6}\b/)![0]);
+          }
+          await page.waitForURL(origin + target);
+          expect(await (await page.request.get(origin + "/api/boards")).json()).toMatchObject({
+            items: [],
+          });
+          expect(await (await page.request.get(origin + "/api/tracks")).json()).toEqual([]);
+          await context.close();
+        }
+      } finally {
+        await browser.close();
+        await clear([email]);
+      }
+    },
+    45_000,
+  );
 
   async function withProductionServer(
     overrides: NodeJS.ProcessEnv,
@@ -305,7 +349,7 @@ export function emailHttpTests(
     const me = async (cookie: string) => (await (await request("/api/me", cookie)).json()).user;
     const methods = async (cookie: string) => (await request("/api/sign-in", cookie)).json();
     const created = await google("learner");
-    expect(created.headers.get("location")).toBe("/ru/dashboard");
+    expect(created.headers.get("location")).toBe("/ru/app");
     expect(await me(session(created))).toMatchObject({
       name: "Sam Rivera",
       avatarUrl: "https://example.test/sam.png",
