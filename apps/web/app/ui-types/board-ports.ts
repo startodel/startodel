@@ -81,40 +81,60 @@ export function attach(points: BoardPoint[], a: Box, b: Box) {
   return points;
 }
 
+export const boardMarkSize = 20;
+export const markHalfGap = boardMarkSize / 2 + 2;
+
 // Read the final routes, including fanned connections and drag previews. A
 // decorative mark may move or yield its slot, but never displaces a port.
-export function boardMark(box: Box, routes: ReadonlyMap<string, BoardRoute>) {
+export function boardMark(
+  box: Box,
+  routes: ReadonlyMap<string, BoardRoute> = new Map(),
+  captions: ReadonlyMap<string, Box> = new Map(),
+) {
   const width = right(box) - box.x;
   const height = bottom(box) - box.y;
   const folder = box.role === "folder";
   const pill = ["goal", "repair", "outcome"].includes(box.role ?? "");
-  // A tall pill can have no straight top at all. Stay near the crown.
-  const limit = pill ? Math.max(21, (width - height) / 2 + 10) : width / 4;
-  for (const fraction of [0.15, -0.15, 0.24, -0.24, 0.1, -0.1]) {
+  // Keep the whole gap on the straight rule, short of the rounded join.
+  // A tall pill has no straight top. Follow the crown in that case.
+  const margin = markHalfGap + 2;
+  const limit = pill
+    ? Math.max(24, (width - height) / 2 - margin)
+    : box.role === "decision"
+      ? width * (0.5 - 31 / 206) - margin
+      : width * 0.28;
+  candidate: for (const fraction of [0.28, -0.28, 0.18, -0.18, 0.12, -0.12]) {
     if (folder && fraction < 0) continue; // Leave the tab intact.
     const x = width / 2 + Math.max(-limit, Math.min(limit, width * fraction));
     const y = inset(box, true, false, x);
     const cx = box.x + x,
       cy = box.y + y;
+    for (const label of captions.values()) {
+      if (
+        label.x < cx + markHalfGap &&
+        right(label) > cx - markHalfGap &&
+        label.y < cy + markHalfGap &&
+        bottom(label) > cy - markHalfGap
+      )
+        continue candidate;
+    }
     // Allow for the gap, arrow wings and rounded bends, also on unrelated wires.
-    let clear = true;
+    const dx = markHalfGap + 10,
+      dy = boardMarkSize / 2 + 9;
     for (const { points } of routes.values()) {
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1]!,
           b = points[i]!;
         if (
-          Math.min(a.x, b.x) < cx + 19 &&
-          Math.max(a.x, b.x) > cx - 19 &&
-          Math.min(a.y, b.y) < cy + 16 &&
-          Math.max(a.y, b.y) > cy - 16
-        ) {
-          clear = false;
-          break;
-        }
+          Math.min(a.x, b.x) < cx + dx &&
+          Math.max(a.x, b.x) > cx - dx &&
+          Math.min(a.y, b.y) < cy + dy &&
+          Math.max(a.y, b.y) > cy - dy
+        )
+          continue candidate;
       }
-      if (!clear) break;
     }
-    if (clear) return { x, y };
+    return { x, y };
   }
   return null;
 }

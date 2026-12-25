@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boardMark, boardMarkSize, markHalfGap } from "../../ui-types/board-ports";
 import type { IconName } from "../../ui-types/icons";
 import type { BoardItem, BoardPoint, BoardShape } from "../../ui-types/board-scene";
 const props = defineProps<{
@@ -48,19 +49,18 @@ const mark = computed(() => {
     shape.role === "example"
   )
     return;
-  const point = props.mark ?? {
-    x: shape.width * 0.65,
-    y: shape.role === "folder" ? (shape.height * 12) / 126 : 0,
-  };
+  const point = props.mark ?? boardMark({ x: 0, y: 0, ...shape });
   // A stretched SVG can bring the rule into the first line. Yield the
   // mark and restore the stroke, allowing for offsetTop's pixel rounding.
-  if (props.item.size && point.y + 7.5 > copyTop.value) return;
+  if (!point || point.y + boardMarkSize / 2 + 0.5 > copyTop.value) return;
   return point;
 });
 function gap(viewWidth: number, start: number) {
   if (!mark.value) return;
   const scale = viewWidth / props.shape!.width;
-  return [(mark.value.x - 10) * scale - start, 20 * scale, 10000, 0].join(" ");
+  return [(mark.value.x - markHalfGap) * scale - start, 2 * markHalfGap * scale, 10000, 0].join(
+    " ",
+  );
 }
 
 // A manual box can be shorter than its contents. Count only complete lines
@@ -68,12 +68,19 @@ function gap(viewWidth: number, start: number) {
 const copy = useTemplateRef("copy");
 watchPostEffect((cleanup) => {
   const block = copy.value;
-  if (!props.item.size || !block) return;
+  copyTop.value = Infinity;
+  const manual = !!props.item.size;
+  if (!block || (!manual && !["folder", "list", "decision"].includes(props.shape?.role ?? "")))
+    return;
   const card = block.parentElement!;
   const title = block.querySelector("strong")!;
   const captionRow = card.querySelector<HTMLElement>(".s-board-node__caption");
   const extra = block.querySelector<HTMLElement>(".s-board-node__sub, .s-board-node__action");
   function fit() {
+    if (!manual) {
+      copyTop.value = block!.offsetTop;
+      return;
+    }
     const css = getComputedStyle(card);
     const padding = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
     const top = captionRow ? captionRow.offsetHeight + parseFloat(css.rowGap) : 0;
@@ -101,6 +108,7 @@ watchPostEffect((cleanup) => {
   cleanup(() => {
     observer.disconnect();
     cancelAnimationFrame(frame);
+    if (!manual) return;
     title.style.webkitLineClamp = "";
     extra?.style.removeProperty("display");
     extra?.style.removeProperty("-webkit-line-clamp");
@@ -127,7 +135,7 @@ watchPostEffect((cleanup) => {
       },
     ]"
     :style="[
-      mark && { '--mark-x': mark.x + 'px' },
+      mark && { '--mark-x': mark.x + 'px', '--mark-half-gap': markHalfGap + 'px' },
       item.size
         ? {
             '--card-height': item.size.height + 'px',
@@ -209,7 +217,7 @@ watchPostEffect((cleanup) => {
           :style="{ top: mark.y + 'px' }"
           aria-hidden="true"
         >
-          <UiIcon :name="symbols[shape.role]!" :size="14" />
+          <UiIcon :name="symbols[shape.role]!" :size="boardMarkSize" />
         </span>
         <span ref="copy" class="s-board-node__copy">
           <strong>{{ item.content.label }}</strong>
@@ -730,8 +738,8 @@ watchPostEffect((cleanup) => {
    shadow sit behind it. On a stack the outer sheet stays continuous. */
 .is-workspace:not(.as-folder, .as-list, .as-decision):has(> .s-board-node__symbol) {
   &::before {
-    --left: calc(var(--mark-x) - 10px);
-    --right: calc(var(--mark-x) + 10px);
+    --left: calc(var(--mark-x) - var(--mark-half-gap));
+    --right: calc(var(--mark-x) + var(--mark-half-gap));
     clip-path: polygon(
       -16px -16px,
       var(--left) -16px,

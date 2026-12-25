@@ -339,13 +339,30 @@ test("the top mark yields to the measured routes without changing any port", () 
   const target = box(30, 290, "plan");
   const clear = new Map<string, BoardRoute>();
   const right = boardMark(target, clear)!;
-  expect(right.x).toBeCloseTo(0.65 * target.width);
+  expect(right.x).toBeCloseTo(0.78 * target.width);
   expect(right.y).toBe(0);
   const wire = (x: number) => boardRoute(box(x - 107, 0), box(x - 107, 290), []);
-  clear.set("right", wire(target.x + right.x));
+  // A caption may sit just 8px above the card. Leave its text in place.
+  const caption = { x: target.x + right.x - 30, y: target.y - 34, width: 60, height: 26 };
+  expect(boardMark(target, clear, new Map([["label", caption]]))!.x).toBeCloseTo(
+    0.22 * target.width,
+  );
+  clear.set("right", wire(target.x + right.x + 21));
   const left = boardMark(target, clear)!;
-  expect(left.x).toBeCloseTo(0.35 * target.width);
-  expect(clear.get("right")!.end.x).toBeCloseTo(target.x + right.x);
+  expect(left.x).toBeCloseTo(0.22 * target.width);
+  expect(clear.get("right")!.end.x).toBeCloseTo(target.x + right.x + 21);
   for (let x = 10; x < target.width; x += 20) clear.set(String(x), wire(target.x + x));
   expect(boardMark(target, clear)).toBeNull();
+});
+
+test("the mark gap stops before a decision corner and the curve of a compact result", () => {
+  for (const width of [192, 264, 1024]) {
+    const card = { x: 0, y: 0, width, height: 96 };
+    const hex = boardMark({ ...card, role: "decision" }, new Map())!;
+    const pill = boardMark({ ...card, role: "outcome" }, new Map())!;
+    expect(hex.x + 12).toBeLessThan((width * 175) / 206);
+    expect(pill.x + 12).toBeLessThan(width - 48);
+    expect(pill.y).toBe(0);
+    expect(Math.min(hex.x, pill.x)).toBeGreaterThan(width * 0.65);
+  }
 });

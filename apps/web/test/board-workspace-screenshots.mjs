@@ -164,9 +164,9 @@ export async function checkBoardWorkspace({
         }
         return Math.abs(badge.width - badge.height) < 0.1 &&
           Math.abs(icon.width - icon.height) < 0.1 &&
-          Math.abs(icon.width - 14 * scale) < 0.1 &&
+          Math.abs(icon.width - 20 * scale) < 0.1 &&
           Math.abs(cx - box.left - box.width / 2) >= Math.min(20 * scale, box.width * 0.09) &&
-          badge.width <= 14 * scale + 0.1 &&
+          badge.width <= 20 * scale + 0.1 &&
           !card.matches(":has(~ .s-board-resize)") &&
           symbol.getAttribute("aria-hidden") === "true" &&
           getComputedStyle(symbol).pointerEvents === "none" &&
@@ -2126,6 +2126,13 @@ export async function checkBoardWorkspace({
       assert(await preview.evaluate((el) => el.scrollHeight - el.clientHeight <= 4));
     }
     const ready = scene.locator('[data-card-id="ready"]');
+    const copyPosition = () =>
+      ready
+        .locator("strong,.s-board-node__sub")
+        .evaluateAll((lines) =>
+          lines.map((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]),
+        );
+    const beforeSelection = await copyPosition();
     const icon = await ready.locator(".s-board-node__symbol").boundingBox();
     // The lower half of the decorative mark is part of the button.
     await page.mouse.click(icon.x + icon.width / 2, icon.y + icon.height * 0.75);
@@ -2137,6 +2144,7 @@ export async function checkBoardWorkspace({
     await selected.waitFor();
     await settled();
     assert.equal(await selected.locator(".s-board-node__symbol").count(), 0);
+    assert.deepEqual(await copyPosition(), beforeSelection);
     await checkSymbols();
     await page.keyboard.press("Escape");
     const current = await read(results.id);
@@ -2185,7 +2193,9 @@ export async function checkBoardWorkspace({
     await wide.and(page.locator(":focus-visible")).waitFor();
     await settled();
     assert.equal(await wide.evaluate((el) => el.offsetWidth), 1024);
-    assert.equal(await wide.locator(".s-board-node__symbol").count(), 1);
+    const symbol = wide.locator(".s-board-node__symbol");
+    assert.equal(await symbol.count(), 1);
+    assert(Math.abs((await symbol.evaluate((el) => el.offsetLeft)) - 1024 * 0.78) < 1);
     await checkSymbols();
   }
   // At 192×768 the top SVG rule drops nearly 6px. The copy takes

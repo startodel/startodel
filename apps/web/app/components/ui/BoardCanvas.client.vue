@@ -169,18 +169,6 @@ const routes = computed<Map<string, BoardRoute>>((previous) =>
   boardRoutes(props.edges, positions.value, previous),
 );
 
-const marks = computed<Map<string, BoardPoint | null>>((previous) => {
-  const result = new Map<string, BoardPoint | null>();
-  if (props.workspace) {
-    for (const [id, box] of positions.value) {
-      const mark = boardMark(box, routes.value);
-      const old = previous?.get(id);
-      result.set(id, mark && old && old.x === mark.x && old.y === mark.y ? old : mark);
-    }
-  }
-  return result;
-});
-
 // Use the same 13px mono face as BoardEdge. One detached context measures
 // unique labels, and a completed font load invalidates fallback widths.
 const metrics = shallowRef<ReturnType<typeof captionMetrics>>();
@@ -211,6 +199,18 @@ const captions = computed<Map<string, BoardCaption>>((previous) =>
     ? boardCaptions(props.edges, positions.value, routes.value, metrics.value, previous)
     : new Map(),
 );
+
+const marks = computed<Map<string, BoardPoint | null>>((previous) => {
+  const result = new Map<string, BoardPoint | null>();
+  if (props.workspace) {
+    for (const [id, box] of positions.value) {
+      const mark = boardMark(box, routes.value, captions.value);
+      const old = previous?.get(id);
+      result.set(id, mark && old && old.x === mark.x && old.y === mark.y ? old : mark);
+    }
+  }
+  return result;
+});
 
 let gesture:
   | {
