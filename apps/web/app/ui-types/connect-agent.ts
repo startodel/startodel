@@ -11,8 +11,8 @@ export type AgentConnection = {
 } & (
   | {
       via: "oauth";
-      scope: McpScope;
-      exchangedAt: string | null;
+      scope?: McpScope;
+      exchangedAt?: string | null;
       label: string | null;
       host: string;
     }
