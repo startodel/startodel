@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ruCopy from "../i18n/locales/ru.json" with { type: "json" };
+import { checkAccountLanguage } from "./product-navigation-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
 import { publishTrack } from "./lab/seed.mjs";
 import { tracks as contourTracks } from "./lab/tracks.mjs";
@@ -535,18 +536,8 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
     ]) {
       await visit(prefix + path);
       if (locale === "en" && kind === "lesson") {
-        const visible = await page.locator(".s-lang__trigger").evaluateAll(
-          (els) =>
-            els.filter((el) => {
-              const style = getComputedStyle(el);
-              return (
-                style.display !== "none" &&
-                style.visibility !== "hidden" &&
-                el.getBoundingClientRect().width > 0
-              );
-            }).length,
-        );
-        assert.equal(visible, 1);
+        assert.equal(await page.locator(".s-lang__trigger:visible").count(), 0);
+        await checkAccountLanguage(page, en);
         assert.ok(await page.locator(".s-crumbs").count());
       }
       await checkQuizTurns({ page, questions, locale, kind, shot });
