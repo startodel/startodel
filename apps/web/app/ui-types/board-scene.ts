@@ -1,9 +1,6 @@
-import {
-  boardFootprint,
-  boardVisibleContent,
-  type BoardSize,
-  type BoardVisibleContent,
-} from "@startodel/core";
+import { boardVisibleContent, type BoardSize, type BoardVisibleContent } from "@startodel/core";
+import { attach, right, bottom, type Box } from "./board-ports.ts";
+import { intersects, separateLanes, type Lane } from "./board-lanes.ts";
 export {
   boardCardSize,
   boardExpandedFootprint,
@@ -40,6 +37,7 @@ export function displayContent(content: BoardContent): BoardContent {
 }
 
 export type BoardRoute = {
+  readonly points: readonly Readonly<BoardPoint>[];
   path: string;
   start: BoardPoint;
   end: BoardPoint;
@@ -47,19 +45,19 @@ export type BoardRoute = {
   hitWidth: number;
 };
 
-type Box = BoardPoint & { width?: number; height?: number };
-const right = (p: Box) => p.x + (p.width ?? boardFootprint.width);
-const bottom = (p: Box) => p.y + (p.height ?? boardFootprint.height);
 const length = (a: BoardPoint, b: BoardPoint) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-function intersects(a: BoardPoint, b: BoardPoint, p: Box, pad: number) {
-  return (
-    Math.max(a.x, b.x) > p.x - pad &&
-    Math.min(a.x, b.x) < right(p) + pad &&
-    Math.max(a.y, b.y) > p.y - pad &&
-    Math.min(a.y, b.y) < bottom(p) + pad
-  );
-}
 function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
+  // A collapsed bend during drag has no tangent. Retain only real turns.
+  points = points.filter((point, i) => !i || length(points[i - 1]!, point) > 0);
+  points = points.filter((point, i) => {
+    const prev = points[i - 1],
+      next = points[i + 1];
+    return (
+      !prev ||
+      !next ||
+      !((prev.x === point.x && point.x === next.x) || (prev.y === point.y && point.y === next.y))
+    );
+  });
   const start = points[0]!,
     end = points.at(-1)!,
     prev = points.at(-2)!;
@@ -74,6 +72,7 @@ function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
     path += " L" + trim(p, points[i - 1]!) + " Q" + xy(p) + " " + trim(p, points[i + 1]!);
   }
   return {
+    points: Object.freeze(points.map((point) => Object.freeze(point))),
     hitWidth,
     path: path + " L" + xy(end),
     start,
@@ -100,6 +99,19 @@ function routePoints(
     ay = (a.y + bottom(a)) / 2,
     bx = (b.x + right(b)) / 2,
     by = (b.y + bottom(b)) / 2;
+  // During drag the two centres can coincide. Keep a visible turn outside
+  // both papers instead of drawing a line out and back on itself.
+  if (ax === bx && ay === by) {
+    const x = Math.max(right(a), right(b)) + outside;
+    const y = Math.min(a.y, b.y) - outside;
+    return [
+      { x: right(a), y: ay },
+      { x, y: ay },
+      { x, y },
+      { x: bx, y },
+      { x: bx, y: b.y },
+    ];
+  }
   const sideA = (x: number) => (x < ax ? a.x : right(a));
   const sideB = (x: number) => (x < bx ? b.x : right(b));
   const inputX = branch && b.width && ax !== bx ? bx + Math.sign(ax - bx) * b.width * 0.32 : bx;
@@ -135,6 +147,7 @@ function routePoints(
     score = cost;
   }
   function horizontal(x: number) {
+    if (ay === by) return; // A same-row U-turn would retrace itself.
     const start = sideA(x),
       end = sideB(x);
     if (Math.abs(x - ax) < ax - a.x + 8 || Math.abs(x - bx) < bx - b.x + 8) return;
@@ -146,6 +159,7 @@ function routePoints(
     ]);
   }
   function vertical(y: number) {
+    if (ax === inputX) return;
     const start = y < ay ? a.y : bottom(a),
       end = y < by ? b.y : bottom(b);
     if ((y > a.y - 8 && y < bottom(a) + 8) || (y > b.y - 8 && y < bottom(b) + 8)) return;
@@ -320,7 +334,7 @@ export function boardRoutes(
   links: readonly (Pick<BoardLink, "id" | "from" | "to"> & Partial<Pick<BoardLink, "kind">>)[],
   positions: ReadonlyMap<string, Box>,
 ) {
-  const routes = new Map<string, BoardRoute>();
+  const lanes: Lane[] = [];
   const boxes = [...positions.values()];
   const horizontalPorts = new Set<Box>();
   for (const link of links) {
@@ -339,34 +353,46 @@ export function boardRoutes(
     const a = positions.get(first.from),
       b = positions.get(first.to);
     if (!a || !b) continue;
+    function plan(id: string, start: Box, end: Box, points: BoardPoint[], hitWidth = 24) {
+      lanes.push({
+        id,
+        pair: first.id,
+        bundled: group.length > 1,
+        a: start,
+        b: end,
+        points: attach(points, start, end),
+        hitWidth,
+      });
+    }
     if (group.length === 1) {
       const branch =
         !!b.width &&
         first.kind === "conditional" &&
         links.some((e) => e.to === first.to && e.kind === "sequence");
-      routes.set(
+      plan(
         first.id,
-        rounded(
-          routePoints(
-            a,
-            b,
-            boxes,
-            0,
-            branch,
-            first.kind === "repair" ? horizontalPorts : undefined,
-          ),
-        ),
+        a,
+        b,
+        routePoints(a, b, boxes, 0, branch, first.kind === "repair" ? horizontalPorts : undefined),
       );
       continue;
     }
     const gaps = group.length - 1;
-    const spacing = Math.min(30, 72 / gaps);
+    const span = Math.min(
+      72,
+      (right(a) - a.x) * (2 / 3),
+      (right(b) - b.x) * (2 / 3),
+      (bottom(a) - a.y) * (2 / 3),
+      (bottom(b) - b.y) * (2 / 3),
+    );
+    const spacing = Math.min(30, span / gaps);
     const points = routePoints(a, b, boxes, (spacing * gaps) / 2);
     // In a narrow gap, compress only the bends. Leave room for the arrow at each end.
     const start = points[0]!,
       turn = points[1]!;
     const room = Math.min(length(start, turn), length(points.at(-2)!, points.at(-1)!));
-    const bend = points.length === 2 ? spacing : Math.min(spacing, (2 * (room - 6)) / gaps);
+    const bend =
+      points.length === 2 ? spacing : Math.max(0, Math.min(spacing, (2 * (room - 6)) / gaps));
     group.forEach((edge, i) => {
       const slot = i - gaps / 2;
       const row = lane(
@@ -374,9 +400,28 @@ export function boardRoutes(
         slot * (start.x === turn.x ? spacing : bend),
         slot * (start.y === turn.y ? spacing : bend),
       );
-      if (edge.from !== first.from) row.reverse();
-      routes.set(edge.id, rounded(row, Math.min(24, bend)));
+      const hitWidth = Math.max(1, Math.min(24, bend));
+      if (edge.from === first.from) plan(edge.id, a, b, row, hitWidth);
+      else plan(edge.id, b, a, row.reverse(), hitWidth);
     });
   }
-  return routes;
+  separateLanes(lanes, boxes);
+  return new Map(lanes.map(({ id, points, hitWidth }) => [id, rounded(points, hitWidth)]));
+}
+
+// Rounded corners never leave the envelope of their orthogonal waypoints.
+// Include outside turns in both explicit Fit and the Lesson miniature.
+export function boardBounds(boxes: readonly Box[], routes: Iterable<BoardRoute>) {
+  let x = Math.min(...boxes.map((p) => p.x)),
+    y = Math.min(...boxes.map((p) => p.y));
+  let maxX = Math.max(...boxes.map(right)),
+    maxY = Math.max(...boxes.map(bottom));
+  for (const { points } of routes)
+    for (const p of points) {
+      x = Math.min(x, p.x);
+      y = Math.min(y, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+  return { x, y, width: maxX - x, height: maxY - y };
 }
