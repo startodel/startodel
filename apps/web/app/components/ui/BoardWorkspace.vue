@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BoardChangeSummary, BoardSize } from "@startodel/core";
+import { fitFocusPaper, focusPageLength, type FocusPage } from "../../ui-types/board-focus-pages";
 import type { NavUser } from "../../ui-types/nav";
 import { resizeCard, type BoardResize } from "../../ui-types/board-resize";
 import { boardShapes, type BoardPoint, type BoardCameraRequest } from "../../ui-types/board-scene";
@@ -157,6 +158,72 @@ const currentStep = computed(() => {
     : undefined;
 });
 const west = ref(false);
+const focusPages = shallowRef<FocusPage[]>([]);
+const focusPart = ref(0);
+const compactFocus = ref(false);
+const denseFocus = ref(false);
+const roomyFocus = ref(false);
+const focusPage = computed(() => focusPages.value[focusPart.value]);
+let goToLast = false;
+let layoutVersion = 0;
+let frameAfterLayout = false;
+let observer: ResizeObserver | undefined;
+async function layoutFocus(preserve = false) {
+  const version = ++layoutVersion;
+  const offset = preserve
+    ? focusPages.value.slice(0, focusPart.value).reduce((n, page) => n + focusPageLength(page), 0)
+    : 0;
+  focusPages.value = [];
+  focusPart.value = 0;
+  compactFocus.value = false;
+  denseFocus.value = false;
+  roomyFocus.value = false;
+  await nextTick();
+  if (version !== layoutVersion || !currentStep.value || !selected.value || !explanation.value)
+    return;
+  const content = selected.value.content;
+  let fit = fitFocusPaper(explanation.value, content.explanation, content.details ?? []);
+  if (fit.needsRoom) {
+    roomyFocus.value = true;
+    await nextTick();
+    if (version !== layoutVersion || !currentStep.value || !explanation.value) return;
+    fit = fitFocusPaper(explanation.value, content.explanation, content.details ?? []);
+  }
+  compactFocus.value = fit.compact;
+  denseFocus.value = !!fit.dense;
+  focusPages.value = fit.pages;
+  if (goToLast) focusPart.value = Math.max(0, fit.pages.length - 1);
+  else if (offset > 0) {
+    let end = 0;
+    for (const [index, page] of fit.pages.entries()) {
+      focusPart.value = index;
+      end += focusPageLength(page);
+      if (end > offset) break;
+    }
+  }
+  goToLast = false;
+  if (frameAfterLayout) {
+    frameAfterLayout = false;
+    void frameStep();
+  }
+}
+watch(
+  () => currentStep.value && [currentStep.value.id, JSON.stringify(selected.value?.content)],
+  (next, previous) => {
+    if (!next) {
+      ++layoutVersion;
+      focusPages.value = [];
+      focusPart.value = 0;
+      compactFocus.value = false;
+      denseFocus.value = false;
+      roomyFocus.value = false;
+      goToLast = false;
+      frameAfterLayout = false;
+    } else if (next[0] !== previous?.[0] || next[1] !== previous?.[1])
+      void layoutFocus(next[0] === previous?.[0]);
+  },
+  { flush: "post" },
+);
 const sheet = useTemplateRef("sheet");
 // The wrapper has a layout box only when the inspector docks below the map.
 const bottomSheet = () => sheet.value?.getClientRects()[0];
@@ -236,27 +303,43 @@ async function frameStep() {
   const stageBox = stage.value.getBoundingClientRect();
   const card = explanation.value.getBoundingClientRect();
   const dock = bottomSheet();
+  const overlay = card.width >= stageBox.width * 0.8;
   cameraRequest.value = {
     targetId: connection.value?.frameBoth ? connection.value.edge.id : target.targetId,
     // Centre a card and its explanation as a pair, with equal outer margins.
-    left: dock || connection.value?.frameBoth ? 0 : stageBox.right - card.right,
-    right: dock ? 0 : stageBox.right - card.left,
-    bottom: dock ? stageBox.bottom - card.top + 20 : 88,
+    left: dock || overlay || connection.value?.frameBoth ? 0 : stageBox.right - card.right,
+    right: dock || overlay ? 0 : stageBox.right - card.left,
+    bottom: dock && !roomyFocus.value ? stageBox.bottom - card.top + 20 : 88,
   };
 }
-function focusStep(index: number) {
+function focusStep(index: number, last = false) {
   const next = props.scene.steps[index];
   if (!next || draft.value || locked.value) return;
   const sameTarget = currentStep.value?.targetId === next.targetId;
+  if (currentStep.value?.id === next.id) {
+    focusPart.value = last ? Math.max(0, focusPages.value.length - 1) : 0;
+    return;
+  }
+  goToLast = last;
+  frameAfterLayout = !sameTarget;
   const overview = view.value.focus ? view.value.focus.overview : view.value.viewport;
   view.value.focus = { stepId: next.id, overview: overview && { ...overview } };
   view.value.selected = next.targetId;
   outline.value = false;
-  if (!sameTarget) void frameStep();
 }
 function advance(delta: number) {
   const count = props.scene.steps.length;
-  focusStep(step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count);
+  if (currentStep.value && focusPages.value.length > 1) {
+    const next = focusPart.value + delta;
+    if (next >= 0 && next < focusPages.value.length) {
+      focusPart.value = next;
+      return;
+    }
+  }
+  focusStep(
+    step.value < 0 && delta < 0 ? count - 1 : (step.value + count + delta) % count,
+    delta < 0,
+  );
 }
 function overview() {
   if (view.value.focus) {
@@ -599,9 +682,34 @@ onMounted(() => {
   syncFull();
   document.addEventListener("fullscreenchange", syncFull);
   document.addEventListener("keydown", navigateSteps);
+  if (stage.value) {
+    let width = stage.value.clientWidth,
+      height = stage.value.clientHeight;
+    observer = new ResizeObserver(() => {
+      if (!stage.value) return;
+      const w = stage.value.clientWidth,
+        h = stage.value.clientHeight;
+      if (w === width && h === height) return;
+      width = w;
+      height = h;
+      if (currentStep.value) {
+        frameAfterLayout = true;
+        void layoutFocus(true);
+      }
+    });
+    observer.observe(stage.value);
+  }
+  void document.fonts.ready.then(() => {
+    if (currentStep.value) {
+      frameAfterLayout = true;
+      void layoutFocus(true);
+    }
+  });
 });
 onBeforeUnmount(() => {
   clearTimeout(savedTimer);
+  observer?.disconnect();
+  ++layoutVersion;
   document.removeEventListener("fullscreenchange", syncFull);
   document.removeEventListener("keydown", navigateSteps);
 });
@@ -974,6 +1082,10 @@ onBeforeUnmount(() => {
           class="s-work__paper s-work__detail"
           :class="{
             'is-step': currentStep,
+            'is-compact': currentStep && compactFocus,
+            'is-dense': currentStep && denseFocus,
+            'is-roomy': currentStep && roomyFocus,
+            'is-paged': currentStep && focusPages.length > 1,
             'is-manual': manual,
             'is-west': west && manual,
           }"
@@ -990,6 +1102,7 @@ onBeforeUnmount(() => {
             :editable="manual && !!user && !locked && !('from' in selected)"
             @edit="editElement('node', selected.id)"
             :step="currentStep"
+            :focus-page="currentStep ? focusPage : undefined"
             :allow-note="!!user && !view.focus && !!selected.hasNote"
             :details="details"
             :details-failed="detailsFailed"
@@ -1047,14 +1160,23 @@ onBeforeUnmount(() => {
           :aria-description="
             step < 0
               ? $t('boards.stepCount', { count: scene.steps.length })
-              : step + 1 + ' / ' + scene.steps.length
+              : step +
+                1 +
+                ' / ' +
+                scene.steps.length +
+                (focusPages.length > 1
+                  ? ' · ' + $t('boards.part', { part: focusPart + 1, total: focusPages.length })
+                  : '')
           "
           :disabled="!!draft || locked"
           @click="step < 0 ? advance(1) : overview()"
         >
           <template v-if="step < 0">{{ $t("boards.startExplanation") }}</template>
           <template v-else
-            >{{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length }}</template
+            >{{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length
+            }}<template v-if="focusPages.length > 1">
+              · {{ $t("boards.part", { part: focusPart + 1, total: focusPages.length }) }}</template
+            ></template
           >
         </UiButton>
         <UiButton
@@ -1538,6 +1660,46 @@ onBeforeUnmount(() => {
     padding: clamp(24px, 2.5vw, 48px);
   }
 }
+.s-work__detail.is-step {
+  overflow: clip;
+}
+.s-work__detail.is-step.is-compact {
+  --focus-title-size: 24px;
+  --focus-body-size: 17px;
+  --focus-detail-size: 17px;
+  --focus-code-size: 14px;
+  --focus-copy-margin: 8px;
+  --focus-detail-margin: 8px;
+  --focus-copy-leading: 1.36;
+  --focus-detail-leading: 1.48;
+  --focus-block-gap: 0.65em;
+  --focus-code-leading: 1.45;
+  --focus-code-padding: 12px;
+  padding: clamp(14px, 1.6vw, 24px);
+}
+@media (width > 49rem) and (height > 32rem) {
+  /* Use more of the available reading area before introducing a second frame.
+     A short explanation keeps the original 40% paper unchanged. */
+  .s-work__detail.is-step.is-compact {
+    width: 48%;
+    right: 8.5%;
+  }
+  /* A single frame at the readable minimum is preferable to a gratuitous
+     continuation, but most explanations never use this last density. */
+  .s-work__detail.is-step.is-compact.is-dense {
+    --focus-title-size: 22px;
+    --focus-body-size: 16px;
+    --focus-detail-size: 16px;
+    --focus-copy-margin: 6px;
+    --focus-detail-margin: 6px;
+    --focus-block-gap: 0.5em;
+    --focus-code-padding: 10px;
+    padding: clamp(14px, 1.3vw, 20px);
+  }
+}
+.s-work__detail.is-paged {
+  height: calc(100% - 185px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
 .s-work__detail.is-west {
   left: var(--pad);
   right: auto;
@@ -1647,6 +1809,36 @@ onBeforeUnmount(() => {
     left: max(50%, 22rem);
   }
 }
+@media (40rem <= width <= 49rem) and (height <= 32rem) {
+  .s-work__steps {
+    left: max(50%, 24rem);
+    width: max-content;
+  }
+}
+@media (width >= 35rem) and (height <= 32rem) {
+  /* Side-by-side leaves too little room for a relationship's heading,
+     endpoint labels and its explanation. Give the same paper the space
+     between the persistent header and navigation in short windows. */
+  .s-work__detail.is-step {
+    --focus-landscape-height: calc(
+      100% - 124px - var(--pad) - var(--pad) - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
+    );
+    top: calc(var(--pad) + 62px + env(safe-area-inset-top));
+    left: max(var(--pad), env(safe-area-inset-left));
+    right: max(var(--pad), env(safe-area-inset-right));
+    width: calc(
+      100% - max(var(--pad), env(safe-area-inset-left)) -
+        max(var(--pad), env(safe-area-inset-right))
+    );
+    max-height: var(--focus-landscape-height);
+    translate: none;
+    padding: var(--s-4);
+  }
+  .s-work__detail.is-step.is-paged {
+    height: var(--focus-landscape-height);
+  }
+}
 @media (width < 35rem), (width <= 49rem) and (height > 32rem) {
   /* Let the actual step controls size their own row. No steps means
      the row collapses. The lower toolbar remains available in either case. */
@@ -1666,6 +1858,17 @@ onBeforeUnmount(() => {
       max(var(--s-2), env(safe-area-inset-left));
     pointer-events: none;
   }
+  /* If even one line cannot fit under the title and relation endpoints,
+     use the space between the persistent controls instead of shrinking
+     the teaching text or leaving an unreadable clipped frame. */
+  .s-work__sheet:has(> .s-work__detail.is-roomy) {
+    position: absolute;
+    grid-area: auto;
+    inset: calc(108px + env(safe-area-inset-top)) max(var(--s-2), env(safe-area-inset-right))
+      calc(140px + env(safe-area-inset-bottom)) max(var(--s-2), env(safe-area-inset-left));
+    margin: 0;
+    z-index: 1;
+  }
   .s-work__sheet .s-work__detail {
     position: relative;
     inset: auto;
@@ -1676,6 +1879,15 @@ onBeforeUnmount(() => {
     padding: var(--s-5);
     pointer-events: auto;
   }
+  .s-work__sheet .s-work__detail.is-compact {
+    --focus-title-size: 21px;
+    --focus-body-size: 16px;
+    --focus-detail-size: 16px;
+    padding: 14px;
+  }
+  .s-work__sheet .s-work__detail.is-paged {
+    height: 100%;
+  }
   .s-work__steps {
     position: static;
     grid-area: 3/1;
@@ -1683,6 +1895,8 @@ onBeforeUnmount(() => {
     z-index: 1;
     justify-self: center;
     width: max-content;
+    max-width: calc(100% - var(--pad) - var(--pad));
+    min-width: 0;
   }
 }
 @media (width <= 34rem) {

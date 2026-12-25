@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import type { FocusPage } from "../../ui-types/board-focus-pages";
 import type { BoardScene, BoardDetails } from "../../ui-types/board-workspace";
 
 const props = defineProps<{
   scene: BoardScene;
   editable?: boolean;
   step?: BoardScene["steps"][number];
+  focusPage?: FocusPage;
   allowNote?: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
@@ -36,6 +38,7 @@ const type = computed(
 // A caption on the zoomable canvas can be tiny or entirely out of view.
 // Keep the complete explanation here, independent of camera and selection.
 const copy = computed(() => {
+  if (props.focusPage) return props.focusPage;
   const lines = props.item.content.explanation.split(/\r?\n/);
   return { lead: lines[0], body: lines.slice(1).join("\n") };
 });
@@ -66,9 +69,13 @@ const copy = computed(() => {
     <p v-if="edge" class="s-inspector__subtitle">
       {{ step ? label(edge.from) + " → " + label(edge.to) : item.content.label }}
     </p>
-    <p class="s-inspector__lead">{{ copy.lead }}</p>
+    <p v-if="copy.lead !== undefined" class="s-inspector__lead">{{ copy.lead }}</p>
     <p v-if="copy.body" class="s-inspector__body">{{ copy.body }}</p>
-    <UiBoardDetails v-if="item.content.details" :blocks="item.content.details" :focused="!!step" />
+    <UiBoardDetails
+      v-if="(focusPage ? focusPage.details : item.content.details)?.length"
+      :blocks="focusPage ? focusPage.details : item.content.details!"
+      :focused="!!step"
+    />
     <template v-if="!step">
       <div v-if="edge" class="s-inspector__links">
         <button
@@ -165,7 +172,7 @@ const copy = computed(() => {
   border-left: 3px solid var(--s-copper);
   padding-left: 14px;
   font: 500 17px/1.5 var(--s-font-read);
-  margin: var(--s-4) 0;
+  margin: var(--focus-copy-margin, var(--s-4)) 0;
 }
 .s-inspector__body {
   white-space: pre-wrap;
@@ -222,23 +229,23 @@ const copy = computed(() => {
 }
 @media (width > 49rem) {
   .s-inspector.is-step h2 {
-    font-size: clamp(28px, 2.5vw, 44px);
+    font-size: var(--focus-title-size, clamp(28px, 2.5vw, 44px));
     line-height: 1.18;
   }
   .s-inspector.is-step :is(.s-inspector__lead, .s-inspector__body) {
-    font-size: clamp(19px, 1.7vw, 28px);
-    line-height: 1.42;
+    font-size: var(--focus-body-size, clamp(19px, 1.7vw, 28px));
+    line-height: var(--focus-copy-leading, 1.42);
   }
 }
 @media (width <= 49rem) {
   .s-inspector h2 {
-    font-size: 21px;
+    font-size: var(--focus-title-size, 21px);
   }
   .s-inspector__lead,
   .s-inspector__body {
-    font-size: 16px;
-    line-height: 1.45;
-    margin-block: 10px;
+    font-size: var(--focus-body-size, 16px);
+    line-height: var(--focus-copy-leading, 1.45);
+    margin-block: var(--focus-copy-margin, 10px);
   }
 }
 </style>
