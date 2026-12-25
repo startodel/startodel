@@ -338,6 +338,160 @@ export function learningMcpTests(
       ]);
     });
 
+    test("a paired Code Block Translation can repeat metadata without sending either program", async () => {
+      const { call, client } = await connect();
+      await call("upsert_topics", {
+        topics: [{ slug: "values", title: "Значения", language: "ru" }],
+      });
+      const meta = {
+        type: "code",
+        language: "js",
+        runnable: true,
+        runtime: "node-26",
+        mode: "run-only",
+      };
+      const single = {
+        ...meta,
+        id: "one",
+        title: "Число",
+        code: "const n = 42;\r\nconsole.log(n);\r\n",
+        notes: [{ line: 2, text: "Вывод" }],
+        explanation: "Напечатаем число.",
+      };
+      const group = {
+        ...meta,
+        id: "two",
+        title: "Модули",
+        entry: "main.js",
+        files: [
+          { path: "value.js", code: "export default 42;\n" },
+          {
+            path: "main.js",
+            code: "import n from './value.js';\nconsole.log(n);\n",
+            notes: [{ from: 1, to: 2, text: "Импорт и вывод" }],
+          },
+        ],
+      };
+      const quiz = {
+        type: "quiz",
+        id: "check",
+        questions: [{ prompt: "Что напечатает программа?", options: ["42", "0"], correctIndex: 0 }],
+      };
+      const blocks = [single, group, quiz];
+      const { id } = await call("create_lesson", { topic: "values", title: "Числа", blocks });
+      const read = (language: string) => call("get_lesson", { id, language });
+      const original = await read("ru");
+      const before = await read("en");
+      const one = {
+        ...meta,
+        id: "one",
+        title: "Number",
+        notes: [{ line: 2, text: "Print" }],
+        explanation: "Print a number.",
+      };
+      const two = {
+        ...meta,
+        id: "two",
+        title: "Modules",
+        entry: "main.js",
+        files: [
+          { path: "value.js" },
+          { path: "main.js", notes: [{ from: 1, to: 2, text: "Import and print" }] },
+        ],
+      };
+      const check = {
+        ...quiz,
+        questions: [{ ...quiz.questions[0], prompt: "What does the program print?" }],
+      };
+      const translation = {
+        language: "en",
+        title: "Values",
+        expectedHash: before.translationHash,
+        blocks: [one, two, check],
+      };
+      const pair = {
+        id,
+        expectedRevision: original.revision,
+        title: "Значения",
+        blocks,
+        translation,
+      };
+      const preview = await call("update_lesson", { ...pair, dryRun: true });
+      expect(preview.pair).toMatchObject({
+        previousHash: before.translationHash,
+        revision: 2,
+        status: "up_to_date",
+        changedQuestions: [],
+      });
+      // Copying source produces the same overlay. Compare it to the proposed original,
+      // even if the stored program still matches the supplied copy.
+      const withCode = { ...translation, blocks: [{ ...one, code: single.code }, two, check] };
+      const copy = { ...pair, translation: withCode };
+      expect((await call("update_lesson", { ...copy, dryRun: true })).pair).toEqual(preview.pair);
+      const next = { ...single, code: single.code.replace("42", "43") };
+      const changed = { ...copy, blocks: [next, group, quiz] };
+      expect((await call("update_lesson", changed, true)).error).toContain("cannot change code");
+      for (const [invalid, field] of [
+        [[{ ...one, language: "ts" }, two, check], "language"],
+        [[{ ...one, runnable: false }, two, check], "runnable"],
+        [[{ ...one, runtime: "python-3.15" }, two, check], "runtime"],
+        [[{ ...one, mode: "edit-code" }, two, check], "mode"],
+        [[{ ...one, notes: [{ line: 1, text: "Print" }] }, two, check], "anchor"],
+        [[{ ...one, code: single.code, expectedOutput: "42\n" }, two, check], "expectedOutput"],
+        [[one, { ...two, entry: "value.js" }, check], "entry"],
+        [[one, { ...two, files: [two.files[1], two.files[0]] }, check], "files[0]"],
+        [[one, { ...two, files: [{ path: "other.js" }, two.files[1]] }, check], "files[0]"],
+        [
+          [one, { ...two, files: [two.files[0], { ...two.files[1], code: "1\n2" }] }, check],
+          "files[1]",
+        ],
+        [
+          [one, two, { ...check, questions: [{ ...check.questions[0], correctIndex: 1 }] }],
+          "correctIndex",
+        ],
+      ] as const) {
+        const input = { ...pair, translation: { ...translation, blocks: invalid } };
+        expect((await call("update_lesson", input, true)).error).toContain(field);
+      }
+      // The same payloads used as originals still need source on every write path.
+      for (const [name, args] of [
+        ["create_lesson", { topic: "values", title: "No source", blocks: [one] }],
+        ["update_lesson", { id, blocks: [one] }],
+        ["update_lesson_block", { id, blockId: two.id, block: two }],
+        ["insert_lesson_block", { id, block: { ...one, id: "new" } }],
+        ["edit_lesson_blocks", { id, ops: [{ op: "update", blockId: one.id, block: one }] }],
+      ] as const) {
+        expect(await client.callTool({ name, arguments: args }), name).toMatchObject({
+          isError: true,
+          content: [{ text: expect.stringMatching(/code|files/) }],
+        });
+      }
+      expect(await read("ru")).toEqual(original);
+      expect(await read("en")).toEqual(before);
+      const saved = await call("update_lesson", pair);
+      expect(saved.pair).toEqual(preview.pair);
+      expect((await read("ru")).blocks).toEqual(original.blocks);
+      const english = await read("en");
+      expect(english).toMatchObject({
+        revision: 2,
+        translation: "up_to_date",
+        translationHash: saved.pair.translationHash,
+      });
+      expect(english.blocks).toEqual([
+        { ...single, ...one },
+        { ...group, ...two, files: [group.files[0], { ...group.files[1], ...two.files[1] }] },
+        {
+          ...original.blocks[2],
+          questions: [{ ...original.blocks[2].questions[0], prompt: check.questions[0]!.prompt }],
+        },
+      ]);
+      expect((await call("update_lesson", pair, true)).error).toContain("at revision 2");
+      expect((await call("update_lesson", { ...pair, expectedRevision: 2 }, true)).error).toContain(
+        "expectedHash",
+      );
+      expect(await read("en")).toEqual(english);
+    });
+
     function queuedWriters(gate: Pick<Database["$client"], "query">, count: number) {
       return vi.waitFor(
         async () => {
