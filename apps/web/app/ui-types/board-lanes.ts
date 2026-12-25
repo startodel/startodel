@@ -18,6 +18,7 @@ export type Lane = {
   b: Box;
   points: BoardPoint[];
   hitWidth: number;
+  levelSpan: number;
 };
 
 // A segment reserves just its run, not the rectangle containing the route.

@@ -38,6 +38,7 @@ export function displayContent(content: BoardContent): BoardContent {
 
 export type BoardRoute = {
   readonly points: readonly Readonly<BoardPoint>[];
+  readonly levelSpan: number;
   path: string;
   start: BoardPoint;
   end: BoardPoint;
@@ -46,7 +47,14 @@ export type BoardRoute = {
 };
 
 const length = (a: BoardPoint, b: BoardPoint) => Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
-function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
+// Preserve the original same-row span used for outcome captions. Projecting a
+// port onto a sloping face can change its y even on perfectly aligned cards.
+function levelSpan(points: BoardPoint[]) {
+  const a = points[0]!,
+    b = points.at(-1)!;
+  return a.y === b.y ? Math.abs(b.x - a.x) : 0;
+}
+function rounded(points: BoardPoint[], hitWidth = 24, span = levelSpan(points)): BoardRoute {
   // A collapsed bend during drag has no tangent. Retain only real turns.
   points = points.filter((point, i) => !i || length(points[i - 1]!, point) > 0);
   points = points.filter((point, i) => {
@@ -73,6 +81,7 @@ function rounded(points: BoardPoint[], hitWidth = 24): BoardRoute {
   }
   return {
     points: Object.freeze(points.map((point) => Object.freeze(point))),
+    levelSpan: span,
     hitWidth,
     path: path + " L" + xy(end),
     start,
@@ -360,6 +369,7 @@ export function boardRoutes(
         bundled: group.length > 1,
         a: start,
         b: end,
+        levelSpan: levelSpan(points),
         points: attach(points, start, end),
         hitWidth,
       });
@@ -406,7 +416,9 @@ export function boardRoutes(
     });
   }
   separateLanes(lanes, boxes);
-  return new Map(lanes.map(({ id, points, hitWidth }) => [id, rounded(points, hitWidth)]));
+  return new Map(
+    lanes.map(({ id, points, hitWidth, levelSpan }) => [id, rounded(points, hitWidth, levelSpan)]),
+  );
 }
 
 // Rounded corners never leave the envelope of their orthogonal waypoints.

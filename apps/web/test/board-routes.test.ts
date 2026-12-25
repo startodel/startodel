@@ -138,6 +138,23 @@ test("off-centre ports follow the stretched card outline on both ends", () => {
   }
 });
 
+test("projected ports and lower detours preserve the original aligned outcome spans", () => {
+  const positions = new Map([
+    ["a", box(0, 0, "decision")],
+    ["b", box(280, 0)],
+    ["c", box(560, 0, "outcome")],
+    ["d", box(840, 0, "outcome")],
+  ]);
+  const paths = boardRoutes(
+    ["c", "d"].map((to) => ({ from: "a", to, id: to, kind: "conditional" })),
+    positions,
+  );
+  expect(paths.get("c")!.levelSpan).toBe(560);
+  expect(paths.get("d")!.levelSpan).toBe(840);
+  expect(paths.get("c")!.start.y).not.toBe(paths.get("c")!.end.y);
+  expect(paths.get("d")!.points[1]!.y).toBeGreaterThan(116);
+});
+
 test("Fit and the Lesson preview include outside turns", () => {
   const positions = new Map([
     ["a", box(0, 0)],
