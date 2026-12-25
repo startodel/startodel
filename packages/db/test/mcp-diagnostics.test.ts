@@ -85,15 +85,6 @@ test.skipIf(!url)(
         effect: "retried_once",
       } as const;
       const send = services[0]!.frictionForUser(id);
-      for (let i = 0; i < 50; i++) a!("get_profile", "invalid_input", 1);
-      expect(await send(obstacle)).toBe("unavailable");
-      await expect
-        .poll(
-          async () =>
-            (await db.$client.query("select calls from mcp_outcomes where outcome='invalid_input'"))
-              .rows,
-        )
-        .toEqual([{ calls: 16 }]);
       // Two independent pools race on one Owner. Exactly ten claims can commit.
       const concurrent = await Promise.all(
         services.flatMap((s) => Array.from({ length: 6 }, () => s.frictionForUser(id)(obstacle))),
@@ -123,6 +114,22 @@ test.skipIf(!url)(
       expect(burst.slice(0, 8)).toEqual(Array(8).fill("saved"));
       expect(burst.slice(8)).toEqual(Array(8).fill("unavailable"));
       expect(await submit(obstacle)).toBe("saved");
+
+      // The capped upserts can still occupy slots after their shared total is visible.
+      // Measure the full queue on a fresh service, with no outstanding writes.
+      const fresh = mcpDiagnostics(isolated.href);
+      services.push(fresh);
+      const record = fresh.forUser(id);
+      for (let i = 0; i < 50; i++) record("get_profile", "invalid_input", 1);
+      expect(await fresh.frictionForUser(id)(obstacle)).toBe("unavailable");
+      await expect
+        .poll(
+          async () =>
+            (await db.$client.query("select calls from mcp_outcomes where outcome='invalid_input'"))
+              .rows,
+        )
+        .toEqual([{ calls: 16 }]);
+
       const stats = platformStats(db, { ownerIds: [], siteHosts: [] });
       expect(await stats.mcpDiagnostics(29, "friction")).toEqual([
         {
