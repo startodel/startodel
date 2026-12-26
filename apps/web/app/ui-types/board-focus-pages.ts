@@ -1,6 +1,9 @@
 import type { BoardDetail } from "@startodel/core";
 
-export type FocusDetail = BoardDetail & { start?: number };
+export type FocusDetail = BoardDetail & {
+  start?: number;
+  codeRange?: { source: string; offset: number };
+};
 export type FocusPage = { lead?: string; body?: string; details: FocusDetail[] };
 type TextDetail = Extract<FocusDetail, { type: "paragraph" | "code" }>;
 type Part = { role: "lead" | "body"; text: string } | { role: "detail"; block: FocusDetail };
@@ -91,10 +94,18 @@ export function focusPages(explanation: string, details: BoardDetail[], fits: Fi
         }
       } else {
         const text = part.role === "detail" ? (part.block as TextDetail).text : part.text;
-        const make = (value: string): Part =>
-          part.role === "detail"
-            ? { role: "detail", block: { ...(part.block as TextDetail), text: value } }
-            : { ...part, text: value };
+        const make = (value: string, offset = 0): Part => {
+          if (part.role !== "detail") return { ...part, text: value };
+          const block = { ...(part.block as TextDetail), text: value };
+          // A continuation can start inside a string or comment. Keep grammar context
+          // for the renderer only. Measurement and navigation still use the slice.
+          if (block.type === "code" && block.language)
+            block.codeRange = {
+              source: block.codeRange?.source ?? text,
+              offset: (block.codeRange?.offset ?? 0) + offset,
+            };
+          return { role: "detail", block };
+        };
         const end = splitText(
           text,
           (prefix) => fits(add(page, make(prefix))),
@@ -104,7 +115,7 @@ export function focusPages(explanation: string, details: BoardDetail[], fits: Fi
         page = add(page, make(text.slice(0, end)));
         flush();
         if (end === text.length) break;
-        part = make(text.slice(end));
+        part = make(text.slice(end), end);
       }
     }
   }

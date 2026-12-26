@@ -46,7 +46,8 @@ let highlighter: ReturnType<typeof createHighlighterCore> | undefined;
 
 export function codeLanguage(language: string) {
   const name = language.trim().toLowerCase();
-  return name in grammars ? (name as keyof typeof grammars) : aliases[name];
+  if (Object.hasOwn(grammars, name)) return name as keyof typeof grammars;
+  return Object.hasOwn(aliases, name) ? aliases[name] : undefined;
 }
 
 export interface CodeToken {
@@ -71,4 +72,33 @@ export async function codeTokens(code: string, language: string): Promise<CodeTo
     .tokens.map((line) =>
       line.map((t) => ({ content: t.content, color: t.color, italic: t.fontStyle === 1 })),
     );
+}
+
+/** Inline spans for a wrapping pre. Keep the literal source if tokenization changed any text. */
+export async function inlineCodeTokens(
+  code: string,
+  language: string,
+  range?: { source: string; offset: number },
+) {
+  if (!codeLanguage(language)) return;
+  const source = range?.source ?? code;
+  const lines = await codeTokens(source, language);
+  const tokens = lines.flatMap((line, i) =>
+    i ? [{ content: "\n", italic: false }, ...line] : line,
+  );
+  if (tokens.map((token) => token.content).join("") !== source) return;
+  if (!range) return tokens;
+
+  const end = range.offset + code.length;
+  if (source.slice(range.offset, end) !== code) return;
+  let cursor = 0;
+  return tokens.flatMap((token) => {
+    const start = cursor;
+    cursor += token.content.length;
+    if (cursor <= range.offset || start >= end) return [];
+    return {
+      ...token,
+      content: token.content.slice(Math.max(0, range.offset - start), end - start),
+    };
+  });
 }
