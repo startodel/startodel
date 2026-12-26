@@ -59,6 +59,8 @@ export function focusPages(
     page = blank();
   };
   for (let part of parts) {
+    const diagram =
+      part.role === "detail" && (part.block.type === "sequence" || part.block.type === "relation");
     while (true) {
       const candidate = add(page, part);
       if (fits(candidate)) {
@@ -126,12 +128,18 @@ export function focusPages(
             };
           return { role: "detail", block };
         };
-        const end = splitText(
+        let end = splitText(
           text,
           (prefix) => fits(add(page, make(prefix))),
           part.role === "detail" && part.block.type === "code",
         );
         if (!end) throw new FocusRoomError("No room for focus text");
+        // Prefer whole labelled rows when a diagram becomes plain text.
+        // A row taller than the paper still uses the measured word/grapheme cut.
+        if (diagram && end < text.length) {
+          const row = text.lastIndexOf("\n", end - 1);
+          if (row > 0) end = row + 1;
+        }
         page = add(page, make(text.slice(0, end)));
         flush();
         if (end === text.length) break;

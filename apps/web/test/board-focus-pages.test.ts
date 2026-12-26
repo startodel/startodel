@@ -133,3 +133,20 @@ test("timeline and group readings retain their offsets across narrow continuatio
   expect(focusPageLength({ details }, read)).toBe(text.length);
   for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(10);
 });
+
+test("a diagram fallback keeps branch labels with the outcomes that fit on the next page", () => {
+  const decision: BoardVisual = {
+    type: "relation",
+    variant: "decision",
+    question: "Stock?",
+    branches: [
+      { label: "Yes", text: "Reserve." },
+      { label: "No", text: "Offer a restock alert." },
+    ],
+  };
+  const pages = focusPages("Order", [decision], (page) => focusPageLength(page) <= 35);
+  expect(pages.flatMap((page) => page.details)).toEqual([
+    { type: "paragraph", text: "Stock?\nYes — Reserve.\n" },
+    { type: "paragraph", text: "No — Offer a restock alert." },
+  ]);
+});

@@ -441,6 +441,8 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
       );
       for (const block of blocks) {
         actual += block.text;
+        if (pattern === locations && actual !== expected && block.text)
+          assert(actual.endsWith("\n"), tag + " interrupted a short branch");
         if (block.variant) {
           native.push(block.variant);
           assert.equal(block.aligned, true, tag + " overflow " + name);
