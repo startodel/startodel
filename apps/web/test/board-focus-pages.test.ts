@@ -134,6 +134,39 @@ test("timeline and group readings retain their offsets across narrow continuatio
   for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(10);
 });
 
+test("localized shares and conditions keep identical offsets through read-only text continuations", () => {
+  const details: BoardVisual[] = [
+    {
+      type: "measure",
+      variant: "share",
+      unit: "м",
+      total: 2.5,
+      items: [
+        { label: "А", value: 2.5 },
+        { label: "Б", value: 0 },
+      ],
+    },
+    {
+      type: "accent",
+      variant: "checklist",
+      items: [
+        { label: "Проверено", status: "met" },
+        { label: "Согласовано", status: "met" },
+      ],
+    },
+  ];
+  const read = (block: BoardVisual) =>
+    boardVisualText(block, "ru", (key) => (key === "total" ? "Всего" : "Да"));
+  const narrow = focusPages("", details, (page) => focusPageLength(page, read) <= 17, read);
+  const text = narrow
+    .flatMap((page) => page.details)
+    .map((b) => (b.type === "paragraph" ? b.text : ""))
+    .join("");
+  expect(text).toBe("Всего — 2,5 м\nА — 2,5 м\nБ — 0 мПроверено — Да\nСогласовано — Да");
+  for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(17);
+  expect(focusPageLength({ details }, read)).toBe(text.length);
+});
+
 test("a diagram fallback keeps branch labels with the outcomes that fit on the next page", () => {
   const decision: BoardVisual = {
     type: "relation",

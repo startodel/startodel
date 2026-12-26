@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { BoardDetail } from "./board.ts";
 
 // Visuals carry public, literal content only. The display and text equivalent
-// must never round a measurement away or let the author set a chart scale.
+// preserve exact measurements. Only the renderer determines chart geometry.
 const caption = (length: number) =>
   z
     .string()
@@ -19,6 +19,10 @@ const value = z
   .max(999_999_999)
   .refine((n) => Number(n.toFixed(6)) === n, "Use at most six decimal places")
   .overwrite((n) => (n === 0 ? 0 : n));
+// Five terms at the measurement limit still fit within Number.MAX_SAFE_INTEGER.
+// Sum decimal millionths so 0.1 and 0.2 account for exactly 0.3.
+const millionths = (n: number) => Math.round(n * 1_000_000);
+const interval = { min: value, max: value };
 const metric = z.strictObject({ label, value, unit, context });
 const distinct = (items: { label: string }[]) =>
   new Set(items.map((item) => item.label.normalize())).size === items.length;
@@ -32,6 +36,7 @@ const column = z.strictObject({ label, unit: unit.optional() });
 const columnLabel = ({ label, unit }: z.infer<typeof column>) =>
   unit ? label + " (" + unit + ")" : label;
 const type = z.literal("measure");
+const accent = z.literal("accent");
 const compare = z.literal("compare");
 const tabular = z.literal("tabular");
 const sequence = z.literal("sequence");
@@ -95,6 +100,54 @@ export const BoardVisual = z.discriminatedUnion("variant", [
     .refine(
       ({ parent, children }) => !children.some((child) => child.normalize() === parent.normalize()),
       "A parent cannot be its own child",
+    ),
+  z.strictObject({
+    type: accent,
+    variant: z.literal("callout"),
+    intent: z.enum(["takeaway", "caution"]).optional(),
+    text: description,
+  }),
+  z.strictObject({
+    type: accent,
+    variant: z.literal("checklist"),
+    items: z
+      .array(z.strictObject({ label, status: z.enum(["met", "unmet", "unknown"]) }))
+      .min(1)
+      .max(4)
+      .refine(distinct, "Use distinct conditions"),
+  }),
+  z
+    .strictObject({
+      type,
+      variant: z.literal("share"),
+      total: value.positive(),
+      unit,
+      items: z
+        .array(z.strictObject({ label, value: value.nonnegative() }))
+        .min(2)
+        .max(5)
+        .refine(distinct, "Use distinct parts"),
+    })
+    .refine(
+      ({ total, items }) =>
+        items.reduce((sum, item) => sum + millionths(item.value), 0) === millionths(total),
+      "Parts must sum to the stated total",
+    ),
+  z
+    .strictObject({
+      type,
+      variant: z.literal("range"),
+      ...interval,
+      unit,
+      band: z.strictObject(interval).optional(),
+      marker: value.optional(),
+    })
+    .refine(
+      ({ min, max, band, marker }) =>
+        min < max &&
+        (!band || (min <= band.min && band.min < band.max && band.max <= max)) &&
+        (marker === undefined || (min <= marker && marker <= max)),
+      "Use increasing bounds and keep the band and marker inside the scale",
     ),
   z.strictObject({ type, variant: z.literal("fact"), ...metric.shape }),
   z.strictObject({
@@ -216,7 +269,7 @@ const formatted = (n: number, locale?: string) =>
 // Keep rank, ties, values and units in the same order for every reader.
 // The layout estimate uses language-independent figures.
 export function boardMeasureRows(block: BoardVisual, locale?: string) {
-  if (block.type !== "measure") return [];
+  if (block.type !== "measure" || block.variant === "share" || block.variant === "range") return [];
   if (block.variant === "bars") {
     const max = Math.max(...block.items.map((item) => item.value));
     return block.items
@@ -243,6 +296,16 @@ export function boardMeasureRows(block: BoardVisual, locale?: string) {
 export type BoardCompareRole = "before" | "after" | "benefit" | "limitation";
 export type BoardVisualRole =
   | BoardCompareRole
+  | "total"
+  | "minimum"
+  | "maximum"
+  | "band"
+  | "marker"
+  | "takeaway"
+  | "caution"
+  | "met"
+  | "unmet"
+  | "unknown"
   | "ordinal"
   | "input"
   | "change"
@@ -290,12 +353,70 @@ export function boardGrid(
   return { columns, rows };
 }
 
+export type BoardScale = Extract<BoardVisual, { variant: "range" | "share" }>;
+
+// Derive intervals in [0, 1] from the same exact units as the total check.
+// Subtract first, then divide, even for a tiny domain far from zero.
+export function boardScaleGeometry(block: BoardScale) {
+  if (block.variant === "share") {
+    const total = millionths(block.total);
+    let end = 0;
+    const spans = block.items.map(({ value }) => {
+      const start = end;
+      end += millionths(value);
+      return { start: start / total, end: end / total };
+    });
+    return { spans };
+  }
+  const min = millionths(block.min),
+    span = millionths(block.max) - min;
+  const at = (n: number) => (millionths(n) - min) / span;
+  return {
+    spans: block.band ? [{ start: at(block.band.min), end: at(block.band.max) }] : [],
+    marker: block.marker === undefined ? undefined : at(block.marker),
+  };
+}
+
+export function boardScaleRows(block: BoardScale, locale?: string, role: RoleLabel = (key) => key) {
+  const row = (label: string, n: number) => ({
+    label,
+    text: formatted(n, locale) + " " + block.unit,
+  });
+  if (block.variant === "share")
+    return [
+      row(role("total"), block.total),
+      ...block.items.map(({ label, value }) => row(label, value)),
+    ];
+  const rows = [row(role("minimum"), block.min), row(role("maximum"), block.max)];
+  if (block.band)
+    rows.push({
+      label: role("band"),
+      text:
+        formatted(block.band.min, locale) +
+        " … " +
+        formatted(block.band.max, locale) +
+        " " +
+        block.unit,
+    });
+  if (block.marker !== undefined) rows.push(row(role("marker"), block.marker));
+  return rows;
+}
+
 export function boardVisualText(
   block: BoardVisual,
   locale?: string,
   role: RoleLabel = (key) => key,
 ) {
   switch (block.variant) {
+    case "share":
+    case "range":
+      return boardScaleRows(block, locale, role)
+        .map(({ label, text }) => label + " — " + text)
+        .join("\n");
+    case "callout":
+      return role(block.intent ?? "takeaway") + " — " + block.text;
+    case "checklist":
+      return block.items.map(({ label, status }) => label + " — " + role(status)).join("\n");
     case "steps":
       return block.items
         .map(({ label, text }, i) => i + 1 + ". " + label + (text ? " — " + text : ""))

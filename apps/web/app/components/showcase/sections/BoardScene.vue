@@ -31,6 +31,46 @@ const measures: BoardVisual[] = [
   },
 ];
 
+const scales: BoardVisual[] = [
+  {
+    type: "measure",
+    variant: "share",
+    total: 100,
+    unit: "min",
+    items: [
+      { label: "Writing", value: 60 },
+      { label: "Research", value: 25 },
+      { label: "Break", value: 15 },
+    ],
+  },
+  {
+    type: "measure",
+    variant: "range",
+    min: 14,
+    max: 34,
+    band: { min: 18, max: 30 },
+    marker: 22,
+    unit: "°C",
+  },
+];
+const accents: BoardVisual[] = [
+  {
+    type: "accent",
+    variant: "callout",
+    intent: "takeaway",
+    text: "A correct answer can be a lucky guess.",
+  },
+  {
+    type: "accent",
+    variant: "checklist",
+    items: [
+      { label: "Facts checked", status: "met" },
+      { label: "Copy proofread", status: "met" },
+      { label: "Illustration ready", status: "unmet" },
+      { label: "Caption reviewed", status: "unknown" },
+    ],
+  },
+];
 const comparisons: BoardVisual[] = [
   {
     type: "compare",
@@ -380,6 +420,32 @@ function add() {
     >
       <UiBoardDetails
         v-for="example in measures"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-scales"
+      label="UiBoardScale · share and range"
+      note="Two examples. A writing session split by activity and a sensor reading on a temperature scale."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in scales"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-accents"
+      label="UiBoardVisual · callout and checklist"
+      note="A teaching takeaway and an editorial status snapshot."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in accents"
         :key="example.variant"
         focused
         :blocks="[example]"

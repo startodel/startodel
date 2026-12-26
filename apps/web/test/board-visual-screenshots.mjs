@@ -200,6 +200,100 @@ const diagrams = [
   { label: "Dense fork", explanation: "Keep all outcomes.", details: [denseFork] },
 ];
 
+const share = {
+  type: "measure",
+  variant: "share",
+  total: 100,
+  unit: "мин",
+  items: [
+    { label: "Работа над текстом", value: 60 },
+    { label: "Поиск источников", value: 25 },
+    { label: "Перерыв", value: 15 },
+  ],
+};
+const fullShare = {
+  ...share,
+  total: 2,
+  unit: "кг",
+  items: [
+    { label: "Книги", value: 1.25 },
+    { label: "Папки", value: 0 },
+    { label: "Бумага", value: 0.5 },
+    { label: "Пенал", value: 0.15 },
+    { label: "Прочее", value: 0.1 },
+  ],
+};
+const range = {
+  type: "measure",
+  variant: "range",
+  min: 14,
+  max: 34,
+  band: { min: 18, max: 30 },
+  marker: 22,
+  unit: "°C",
+};
+const callout = {
+  type: "accent",
+  variant: "callout",
+  text: "Один верный ответ ещё не доказывает понимания.",
+};
+const checklist = {
+  type: "accent",
+  variant: "checklist",
+  items: [
+    { label: "Факты проверены", status: "met" },
+    { label: "Текст вычитан", status: "met" },
+    { label: "Иллюстрация готова", status: "unmet" },
+    { label: "Подпись согласована", status: "unknown" },
+  ],
+};
+const denseShare = {
+  ...fullShare,
+  items: fullShare.items.map(({ label, value }) => ({ label: label.padEnd(48, "Ш"), value })),
+};
+const boundaries = [
+  { ...range, min: -15, max: 5, marker: -15, band: { min: -15, max: 0 } },
+  { ...range, min: -15, max: 5, marker: 5, band: { min: 0, max: 5 } },
+];
+const scales = [
+  { label: "Куда ушли 100 минут?", explanation: "Пример одного сеанса.", details: [share] },
+  {
+    label: "Рабочая температура",
+    explanation: "Пример показания датчика и рабочей зоны.",
+    details: [range],
+  },
+  { label: "Что показал тест?", explanation: "Ученик решил знакомую задачу.", details: [callout] },
+  {
+    label: "Статья готова к выпуску?",
+    explanation: "Пример редакторской проверки.",
+    details: [checklist],
+  },
+  {
+    label: "В пределах нормы?",
+    explanation: "Пример заданных границ.",
+    details: [
+      range,
+      { ...callout, intent: "caution", text: "Один замер не гарантирует стабильной температуры." },
+    ],
+  },
+  { label: "Что в рюкзаке?", explanation: "Пример для пяти категорий.", details: [fullShare] },
+  { label: "Два замера", explanation: "Показания на границах шкалы.", details: boundaries },
+  {
+    label: "Dense amounts",
+    explanation: "Keep every item.",
+    details: [
+      denseShare,
+      {
+        ...checklist,
+        items: checklist.items.map(({ label, status }) => ({
+          label: ("<img>" + label).padEnd(48, "Ж"),
+          status,
+        })),
+      },
+    ],
+  },
+];
+
 const contrasts = [
   {
     label: "Одна версия документа",
@@ -273,19 +367,48 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
         parent: "Parent",
         children: "Children",
       };
+  const scaleRoles = owner
+    ? {
+        total: "Всего",
+        minimum: "Минимум",
+        maximum: "Максимум",
+        band: "Интервал",
+        marker: "Отметка",
+        takeaway: "Главное",
+        caution: "Важно",
+        met: "Да",
+        unmet: "Нет",
+        unknown: "Неизвестно",
+      }
+    : {
+        total: "Total",
+        minimum: "Minimum",
+        maximum: "Maximum",
+        band: "Band",
+        marker: "Marker",
+        takeaway: "Key point",
+        caution: "Caution",
+        met: "Yes",
+        unmet: "No",
+        unknown: "Unknown",
+      };
   let stepStart;
-  for (const { label, details } of [...contrasts, ...diagrams]) {
+  for (const { label, details } of [...contrasts, ...diagrams, ...scales]) {
     const heading = panel.getByRole("heading", { name: label, exact: true });
     await heading.waitFor();
     const expected = details
       .map((block) =>
-        boardVisualText(block, owner ? "ru" : "en", (key) => roles[key] ?? diagramRoles[key]),
+        boardVisualText(
+          block,
+          owner ? "ru" : "en",
+          (key) => roles[key] ?? diagramRoles[key] ?? scaleRoles[key],
+        ),
       )
       .join("");
     const variants = details.map((d) => d.variant);
     const pattern = details[0];
     const name =
-      pattern === crowded || pattern === denseFork
+      pattern === crowded || pattern === denseFork || pattern === denseShare
         ? "dense"
         : pattern === lookup
           ? "lookup"
@@ -410,7 +533,20 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
             };
           }
           const grid = el.querySelector("table");
-          const target = el.querySelector(".s-board-visual__compare > div") ?? el.firstElementChild;
+          const track = el.querySelector(".s-board-scale__track");
+          const target =
+            track ?? el.querySelector(".s-board-visual__compare > div") ?? el.firstElementChild;
+          const bounds = track?.getBoundingClientRect();
+          const pin = track?.querySelector(".s-board-scale__pin")?.getBoundingClientRect();
+          const geometry = track && {
+            width: bounds.width,
+            spans: [...track.querySelectorAll(".s-board-scale__span")].map((span) => {
+              const box = span.getBoundingClientRect();
+              return [box.left - bounds.left, box.right - bounds.left];
+            }),
+            marker: pin && (pin.left + pin.right) / 2 - bounds.left,
+            decorative: track.ariaHidden === "true",
+          };
           const animation = getComputedStyle(target).animationName;
           const aligned = [...el.querySelectorAll("table,th,td,dt,dd")].every(
             (cell) =>
@@ -422,6 +558,7 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               variant,
               animation,
               aligned,
+              geometry,
               text: [...el.querySelectorAll("dt")]
                 .map((dt) => dt.textContent + " — " + dt.nextElementSibling.textContent)
                 .join("\n"),
@@ -444,6 +581,33 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
         if (pattern === locations && actual !== expected && block.text)
           assert(actual.endsWith("\n"), tag + " interrupted a short branch");
         if (block.variant) {
+          if (block.variant === "share" || block.variant === "range") {
+            assert(block.geometry, tag + " missing scale " + name);
+            // Compare actual pixels to the source, independent of the renderer.
+            const scale = details[native.length];
+            const { width: axis, spans, marker, decorative } = block.geometry;
+            assert(axis > 0 && decorative);
+            const close = (actual, fraction) =>
+              assert(
+                Math.abs(actual - fraction * axis) < 0.1,
+                tag + " " + name + " got " + actual + " at " + fraction,
+              );
+            if (block.variant === "share") {
+              assert.equal(spans.length, scale.items.length);
+              let sum = 0;
+              for (const [i, [start, end]] of spans.entries()) {
+                close(start, sum / scale.total);
+                sum += scale.items[i].value;
+                close(end, sum / scale.total);
+                if (!scale.items[i].value) assert.equal(start, end);
+              }
+            } else {
+              const at = (n) => (n - scale.min) / (scale.max - scale.min);
+              close(spans[0][0], at(scale.band.min));
+              close(spans[0][1], at(scale.band.max));
+              close(marker, at(scale.marker));
+            }
+          }
           native.push(block.variant);
           assert.equal(block.aligned, true, tag + " overflow " + name);
           if (block.wires !== undefined) {
@@ -522,7 +686,7 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
             "/" +
             tag +
             "-" +
-            ([fullSchedule, locations, folders].includes(pattern) ? "max-" : "") +
+            ([fullSchedule, locations, folders, fullShare].includes(pattern) ? "max-" : "") +
             name +
             "-" +
             part +
@@ -569,6 +733,7 @@ const items = [
   })),
   ...contrasts,
   ...diagrams,
+  ...scales,
   {
     label: "Limits",
     explanation: "All labels must survive.",

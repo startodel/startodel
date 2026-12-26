@@ -16,7 +16,33 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
 
 <template>
   <div class="s-board-visual" :class="{ 'is-focused': focused }" :data-variant="block.variant">
-    <UiBoardDiagram v-if="block.type === 'sequence' || block.type === 'relation'" :block="block" />
+    <UiBoardScale v-if="block.variant === 'share' || block.variant === 'range'" :block="block" />
+    <dl
+      v-else-if="block.variant === 'callout'"
+      class="s-board-visual__callout"
+      :class="{ 'is-caution': block.intent === 'caution' }"
+    >
+      <dt class="s-eyebrow">
+        <UiIcon :name="block.intent === 'caution' ? 'alert' : 'info'" />{{
+          role(block.intent ?? "takeaway")
+        }}
+      </dt>
+      <dd>{{ block.text }}</dd>
+    </dl>
+    <dl v-else-if="block.variant === 'checklist'" class="s-board-visual__conditions">
+      <div v-for="item in block.items" :key="item.label" :data-status="item.status">
+        <dt>{{ item.label }}</dt>
+        <dd>
+          <UiIcon
+            :name="item.status === 'met' ? 'check' : item.status === 'unmet' ? 'x' : 'help'"
+          />{{ role(item.status) }}
+        </dd>
+      </div>
+    </dl>
+    <UiBoardDiagram
+      v-else-if="block.type === 'sequence' || block.type === 'relation'"
+      :block="block"
+    />
     <dl
       v-else-if="block.type === 'compare'"
       class="s-board-visual__compare"
@@ -305,7 +331,69 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
   color: var(--s-ochre);
   background: var(--s-warning);
 }
+.s-board-visual__callout {
+  padding: var(--s-4);
+  background: var(--s-selected);
+  border-left: 3px solid var(--s-copper);
+  border-radius: 0 var(--s-radius-sm) var(--s-radius-sm) 0;
+}
+.s-board-visual__callout.is-caution {
+  background: var(--s-warning);
+  border-color: var(--s-ochre);
+}
+.s-board-visual__callout dt,
+.s-board-visual__conditions dd {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.s-board-visual__callout dt {
+  color: var(--s-copper);
+}
+.s-board-visual__callout.is-caution dt {
+  color: var(--s-ochre);
+}
+.s-board-visual__callout dd {
+  margin-top: var(--s-2);
+  font-size: clamp(var(--s-text-lg), 5cqi, var(--s-text-2xl));
+  font-weight: 620;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+.s-board-visual__conditions > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding-block: var(--s-2);
+  line-height: 1.35;
+}
+.s-board-visual__conditions > div + div {
+  border-top: 1px solid var(--s-line);
+}
+.s-board-visual__conditions dt {
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.s-board-visual__conditions dd {
+  flex: none;
+  font: 560 var(--s-text-md)/1.4 var(--s-font-mono);
+  color: var(--s-muted);
+}
+.s-board-visual__conditions [data-status="met"] dd {
+  color: var(--s-sage);
+}
+.s-board-visual__conditions [data-status="unmet"] dd {
+  color: var(--s-oxide);
+}
 @media (prefers-reduced-motion: no-preference) {
+  .s-board-visual.is-focused :deep(.s-board-scale__track) {
+    animation: board-emphasize var(--s-motion-emphasis) var(--s-ease) both;
+  }
+  .s-board-visual.is-focused .s-board-visual__callout {
+    animation: board-accent var(--s-motion-standard) var(--s-ease) both;
+  }
+  .s-board-visual.is-focused .s-board-visual__conditions,
   .s-board-visual.is-focused :deep(.s-board-diagram__copy),
   .s-board-visual.is-focused .s-board-visual__compare > div,
   .s-board-visual.is-focused .s-board-visual__grid,

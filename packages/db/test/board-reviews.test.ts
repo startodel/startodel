@@ -368,6 +368,51 @@ describe.skipIf(!url)("private Board review receipts", () => {
     expect(before.geometry!.token).toBe(result.geometry!.token);
   });
 
+  test("marker, intent, share and status changes independently obsolete a review", async () => {
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    const range = { type: "measure", variant: "range", min: -1, max: 1, unit: "m", marker: 0 };
+    const note = { type: "accent", variant: "callout", intent: "takeaway", text: "One sample." };
+    const share = (part: number) => ({
+      type: "measure",
+      variant: "share",
+      total: 3,
+      unit: "cm",
+      items: [
+        { label: "A", value: part },
+        { label: "B", value: 3 - part },
+      ],
+    });
+    const status = (value: string) => ({
+      type: "accent",
+      variant: "checklist",
+      items: [{ label: "Measured", status: value }],
+    });
+    let rev = 3;
+    for (const details of [
+      [range, note],
+      [{ ...range, marker: 1 }, note],
+      [
+        { ...range, marker: 1 },
+        { ...note, intent: "caution" },
+      ],
+      [share(1), status("met")],
+      [share(2), status("met")],
+      [share(2), status("unknown")],
+    ]) {
+      const before = await state();
+      const old = await scale();
+      await apply(rev++, { op: "editEdge", id: "scale", content: { details } });
+      const after = await state();
+      for (const key of ["scale", "show-geometry"])
+        expect(after[key]!.token).not.toBe(before[key]!.token);
+      expect(after.geometry!.token).toBe(before.geometry!.token);
+      await expect(reviews.record(id, old)).rejects.toMatchObject({
+        code: "STALE",
+        field: "scale",
+      });
+    }
+  });
+
   test("rich edits preserve exact legacy and rich Lesson pins across replay, human edits, clear and undo", async () => {
     vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
     vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
@@ -396,7 +441,38 @@ describe.skipIf(!url)("private Board review receipts", () => {
         children: ["Triangles", "Circles"],
       },
     ];
-    const rich = batch(3, edit, { op: "editNode", id: "geometry", content: { details: diagram } });
+    const readings = [
+      {
+        type: "measure",
+        variant: "range",
+        min: 0,
+        max: 10,
+        unit: "cm",
+        marker: 0,
+        band: { min: 3, max: 6 },
+      },
+      { type: "accent", variant: "callout", text: "Lengths are in centimetres." },
+    ];
+    const parts = [
+      {
+        type: "measure",
+        variant: "share",
+        total: 3,
+        unit: "cm",
+        items: [
+          { label: "AB", value: 2 },
+          { label: "BC", value: 1 },
+        ],
+      },
+      { type: "accent", variant: "checklist", items: [{ label: "Length checked", status: "met" }] },
+    ];
+    const rich = batch(
+      3,
+      edit,
+      { op: "editNode", id: "geometry", content: { details: diagram } },
+      { op: "editNode", id: "fractions", content: { details: parts } },
+      { op: "editNode", id: "data", content: { details: readings } },
+    );
     const agent = boards.forCredential(credential);
     await agent.apply(id, rich);
     expect(await agent.apply(id, rich)).toMatchObject({ replayed: true, revision: 4 });
@@ -406,6 +482,8 @@ describe.skipIf(!url)("private Board review receipts", () => {
     const snapshot = (await boards.publications(id))!.preview!;
     expect(snapshot.snapshot.edges[4]!.content.details).toEqual(details);
     expect(snapshot.snapshot.nodes[5]!).toMatchObject({ id: "n5", content: { details: diagram } });
+    expect(snapshot.snapshot.nodes[2]!.content.details).toEqual(parts);
+    expect(snapshot.snapshot.nodes[6]!.content.details).toEqual(readings);
     expect(snapshot.review).not.toEqual(beforeDetails.review);
     expect(await publicReader(db).boardVersion(legacy.versionId)).toEqual(beforeDetails.snapshot);
     expect(beforeDetails.snapshot.edges[4]!.content).not.toHaveProperty("details");

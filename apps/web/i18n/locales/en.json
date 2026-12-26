@@ -1151,6 +1151,18 @@
     "blocked": "blocked"
   },
   "boards": {
+    "visual": {
+      "total": "Total",
+      "minimum": "Minimum",
+      "maximum": "Maximum",
+      "band": "Band",
+      "marker": "Marker",
+      "takeaway": "Key point",
+      "caution": "Caution",
+      "met": "Yes",
+      "unmet": "No",
+      "unknown": "Unknown"
+    },
     "diagram": {
       "ordinal": "Event order · not to scale",
       "input": "Input",
