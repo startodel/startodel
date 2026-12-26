@@ -215,7 +215,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     45000,
   );
 
-  async function startApp(built: boolean, phase?: "readers") {
+  async function startApp(built: boolean, phase?: "readers" | "visual-readers") {
     app = fork(new URL("./serve.mjs", import.meta.url), built ? ["--built"] : [], {
       execArgv: [],
       env: {
@@ -226,6 +226,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         TEST_FEATURED_TRACK: JSON.stringify(featured),
         // Exercise the release default unless simulating a reader-only rollback.
         TEST_BOARD_DETAILS_WRITES: phase === "readers" ? "0" : undefined,
+        TEST_BOARD_VISUAL_WRITES: phase === "visual-readers" ? "0" : undefined,
         MAIL_TRANSPORT: "capture",
         NODE_ENV: "test",
         SMTP_HOST: "",
@@ -253,7 +254,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ]);
     origin = `http://127.0.0.1:${port}`;
   }
-  async function restartBuiltApp(phase?: "readers") {
+  async function restartBuiltApp(phase?: "readers" | "visual-readers") {
     const stopped = once(app, "exit");
     app.disconnect();
     await stopped;
