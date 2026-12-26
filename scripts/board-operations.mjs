@@ -16,7 +16,7 @@ function boardOperationSignatures() {
     if (value.const !== undefined) return JSON.stringify(value.const);
     if (value.enum) return value.enum.map((v) => JSON.stringify(v)).join(" | ");
     if (value.oneOf) return value.oneOf.map(type).join(" | ");
-    if (value.anyOf) return value.anyOf.map(type).join(" | ");
+    if (value.anyOf) return [...new Set(value.anyOf.map(type))].join(" | ");
     if (value.type === "array") return "Array<" + type(value.items) + ">";
     if (value.type === "null") return "null";
     if (value.type === "object") return fields(value);

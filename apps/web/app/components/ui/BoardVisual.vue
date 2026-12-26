@@ -16,8 +16,9 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
 
 <template>
   <div class="s-board-visual" :class="{ 'is-focused': focused }" :data-variant="block.variant">
+    <UiBoardDiagram v-if="block.type === 'sequence' || block.type === 'relation'" :block="block" />
     <dl
-      v-if="block.type === 'compare'"
+      v-else-if="block.type === 'compare'"
       class="s-board-visual__compare"
       :class="'is-' + block.variant"
     >
@@ -305,13 +306,21 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
   background: var(--s-warning);
 }
 @media (prefers-reduced-motion: no-preference) {
+  .s-board-visual.is-focused :deep(.s-board-diagram__copy),
   .s-board-visual.is-focused .s-board-visual__compare > div,
   .s-board-visual.is-focused .s-board-visual__grid,
   .s-board-visual.is-focused .s-board-visual__keys {
     animation: board-settle var(--s-motion-standard) var(--s-ease) both;
   }
+  .s-board-visual.is-focused :deep(.s-board-diagram__copy),
   .s-board-visual.is-focused .s-board-visual__compare > div {
     animation-delay: calc(var(--s-motion-stagger) * min(var(--row), 2));
+  }
+  .s-board-visual.is-focused :deep(.s-board-diagram__wire) {
+    animation: board-emphasize var(--s-motion-standard) var(--s-ease) both;
+  }
+  .s-board-visual.is-focused :deep(.s-board-diagram__group) {
+    animation: board-accent var(--s-motion-standard) var(--s-ease) both;
   }
   .s-board-visual.is-focused .s-stat {
     animation:

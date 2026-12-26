@@ -108,3 +108,45 @@ test("localized comparisons and grids keep the same offset after fallback and re
   expect(focusPageLength({ details }, read)).toBe(text.length);
   for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(limit);
 });
+
+test("timeline and group readings retain their offsets across narrow continuations", () => {
+  const details: BoardVisual[] = [
+    {
+      type: "sequence",
+      variant: "timeline",
+      spacing: "ordinal",
+      events: [
+        { at: "11:00", label: "Вход" },
+        { at: "12:30", label: "Начало" },
+      ],
+    },
+    { type: "relation", variant: "group", category: "Залы", members: ["А", "Б"] },
+  ];
+  const read = (block: BoardVisual) =>
+    boardVisualText(block, "ru", (key) => (key === "ordinal" ? "Порядок" : "Группа"));
+  const narrow = focusPages("", details, (page) => focusPageLength(page, read) <= 10, read);
+  const text = narrow
+    .flatMap((page) => page.details)
+    .map((b) => (b.type === "paragraph" ? b.text : ""))
+    .join("");
+  expect(text).toBe("Порядок\n11:00 — Вход\n12:30 — НачалоГруппа — Залы\nА · Б");
+  expect(focusPageLength({ details }, read)).toBe(text.length);
+  for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(10);
+});
+
+test("a diagram fallback keeps branch labels with the outcomes that fit on the next page", () => {
+  const decision: BoardVisual = {
+    type: "relation",
+    variant: "decision",
+    question: "Stock?",
+    branches: [
+      { label: "Yes", text: "Reserve." },
+      { label: "No", text: "Offer a restock alert." },
+    ],
+  };
+  const pages = focusPages("Order", [decision], (page) => focusPageLength(page) <= 35);
+  expect(pages.flatMap((page) => page.details)).toEqual([
+    { type: "paragraph", text: "Stock?\nYes — Reserve.\n" },
+    { type: "paragraph", text: "No — Offer a restock alert." },
+  ]);
+});

@@ -155,6 +155,13 @@ async function checkNarrowShowcase(page, visit) {
       path + " clips table columns",
     );
     if (path.endsWith("/components")) {
+      // The gallery also loads the Lesson diagram's skeleton connector styles.
+      const arrows = page.locator("#specimen-board-relation .s-board-diagram__path svg");
+      assert.deepEqual(
+        await arrows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)),
+        [20, 20],
+        path,
+      );
       const titles = page.locator("#specimen-topic-part .s-part__title");
       assert.ok(
         await titles.evaluateAll((els) => els.length && els.every((el) => el.clientHeight > 0)),

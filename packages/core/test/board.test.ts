@@ -582,8 +582,148 @@ test("the UTF-8 Board budget counts all 36 steps and normalized rich details in 
   }
 });
 
-test("comparison roles and tabular headers survive public projection in reading order", () => {
+test("sequences and relations carry a bounded topology without layout or action fields", () => {
+  const steps = {
+    type: "sequence",
+    variant: "steps",
+    items: [{ label: "Open" }, { label: "Read" }],
+  };
+  const timeline = {
+    type: "sequence",
+    variant: "timeline",
+    spacing: "ordinal",
+    events: [
+      { at: "09:00", label: "Open" },
+      { at: "19:30", label: "Close" },
+    ],
+  };
+  const decision = {
+    type: "relation",
+    variant: "decision",
+    question: "Available?",
+    branches: [
+      { label: "Yes", text: "Reserve" },
+      { label: "No", text: "Wait" },
+    ],
+  };
+  const pipeline = {
+    type: "relation",
+    variant: "pipeline",
+    input: "Raw",
+    change: "Filter",
+    output: "Clean",
+  };
+  const group = { type: "relation", variant: "group", category: "Kit", members: ["Pen", "Paper"] };
+  const tree = { type: "relation", variant: "hierarchy", parent: "Root", children: ["A", "B"] };
+  const parse = (...details: unknown[]) =>
+    BoardAgentBatch.safeParse({
+      requestId: randomUUID(),
+      baseRevision: 0,
+      ops: [{ op: "editNode", id: "a", content: { details } }],
+    }).success;
+  expect(parse(steps, decision)).toBe(true);
+  expect(parse(group, tree, pipeline)).toBe(false);
+  expect(
+    parse(steps, pipeline, {
+      type: "measure",
+      variant: "fact",
+      value: 1,
+      unit: "s",
+      label: "Time",
+    }),
+  ).toBe(false);
+  const dates = (...times: string[]) => ({
+    ...timeline,
+    events: times.map((at) => ({ at, label: "Read" })),
+  });
+  expect(parse(dates("2024-02-29", "2025-01-01"))).toBe(true);
+  expect(parse(dates("00:00", "10:00", "11:15", "23:59"))).toBe(true);
+  for (const invalid of [
+    { ...steps, items: [{ label: "Read" }] },
+    { ...steps, items: Array(5).fill({ label: "Read" }) },
+    { ...steps, items: [{ label: "Read", x: 2 }, { label: "Write" }] },
+    { ...steps, items: [{ label: "Read", text: "a\nb" }, { label: "Write" }] },
+    { ...timeline, spacing: "elapsed" },
+    { ...timeline, spacing: undefined },
+    dates("10:00"),
+    dates("10:00", "10:00"),
+    dates("12:00", "10:00"),
+    dates("09:00", "24:00"),
+    dates("2025-02-29", "2025-03-01"),
+    dates("10:00", "2025-05-05"),
+    dates("01:00", "02:00", "03:00", "04:00", "05:00"),
+    { ...decision, question: " " },
+    { ...decision, branches: decision.branches.slice(1) },
+    {
+      ...decision,
+      branches: [
+        { label: "A", text: "B" },
+        { label: " A ", text: "D" },
+      ],
+    },
+    { ...decision, branches: [{ label: "No", action: "save" }, decision.branches[0]] },
+    { ...decision, branches: "ABCD".split("").map((label) => ({ label, text: "No" })) },
+    { ...pipeline, output: undefined },
+    { ...pipeline, change: " " },
+    { ...pipeline, arrow: "left" },
+    { ...group, members: ["Å", "A\u030a"] },
+    { ...group, members: ["A"] },
+    { ...group, members: ["A", "B", "C", "D", "E"] },
+    { ...tree, children: ["Root", "B"] },
+    { ...tree, children: ["A", "A"] },
+    { ...tree, children: [tree, "B"] },
+    { ...tree, parent: "Z".repeat(49) },
+    { ...tree, children: ["A", "B", "C", "D", "E"] },
+  ])
+    expect(parse(invalid), JSON.stringify(invalid)).toBe(false);
+});
+
+test("visual roles and headers survive public projection in reading order", () => {
   const examples = [
+    [
+      {
+        type: "sequence",
+        variant: "steps",
+        items: [{ label: "Open" }, { label: "Read", text: "Stop at EOF." }],
+      },
+      "1. Open\n2. Read — Stop at EOF.",
+    ],
+    [
+      {
+        type: "sequence",
+        variant: "timeline",
+        spacing: "ordinal",
+        events: [
+          { at: "09:00", label: "Open" },
+          { at: "19:30", label: "Close" },
+        ],
+      },
+      "ordinal\n09:00 — Open\n19:30 — Close",
+    ],
+    [
+      {
+        type: "relation",
+        variant: "decision",
+        question: "Available?",
+        branches: [
+          { label: "Yes", text: "Reserve" },
+          { label: "No", text: "Wait" },
+        ],
+      },
+      "Available?\nYes — Reserve\nNo — Wait",
+    ],
+    [
+      { type: "relation", variant: "pipeline", input: "Raw", change: "Filter", output: "Clean" },
+      "input — Raw\nchange — Filter\noutput — Clean",
+    ],
+    [
+      { type: "relation", variant: "group", category: "Kit", members: ["Pen", "Paper"] },
+      "group — Kit\nPen · Paper",
+    ],
+    [
+      { type: "relation", variant: "hierarchy", parent: "Root", children: ["A", "B"] },
+      "parent — Root\nchildren — A · B",
+    ],
     [
       { type: "compare", variant: "before-after", before: "File", after: "Link" },
       "before — File\nafter — Link",

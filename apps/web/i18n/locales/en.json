@@ -1151,6 +1151,15 @@
     "blocked": "blocked"
   },
   "boards": {
+    "diagram": {
+      "ordinal": "Event order · not to scale",
+      "input": "Input",
+      "change": "Change",
+      "output": "Output",
+      "group": "Group",
+      "parent": "Parent",
+      "children": "Children"
+    },
     "contrast": {
       "before": "Before",
       "after": "After",

@@ -34,7 +34,68 @@ const columnLabel = ({ label, unit }: z.infer<typeof column>) =>
 const type = z.literal("measure");
 const compare = z.literal("compare");
 const tabular = z.literal("tabular");
+const sequence = z.literal("sequence");
+const relation = z.literal("relation");
+const members = z
+  .array(label)
+  .min(2)
+  .max(4)
+  .refine(
+    (items) => new Set(items.map((item) => item.normalize())).size === items.length,
+    "Use distinct names",
+  );
+const at = z.union([z.iso.date(), z.iso.time({ precision: -1 })]);
 export const BoardVisual = z.discriminatedUnion("variant", [
+  z.strictObject({
+    type: sequence,
+    variant: z.literal("steps"),
+    items: z
+      .array(z.strictObject({ label, text: description.optional() }))
+      .min(2)
+      .max(4),
+  }),
+  z.strictObject({
+    type: sequence,
+    variant: z.literal("timeline"),
+    spacing: z.literal("ordinal"),
+    events: z
+      .array(z.strictObject({ at, label }))
+      .min(2)
+      .max(4)
+      // ISO dates and same-day minute times each have one sortable, fixed-width form.
+      .refine(
+        (events) =>
+          events.every(
+            ({ at }, i) => !i || (events[i - 1]!.at.length === at.length && events[i - 1]!.at < at),
+          ),
+        "Use increasing dates or increasing times on one day",
+      ),
+  }),
+  z.strictObject({
+    type: relation,
+    variant: z.literal("decision"),
+    question: description,
+    branches: z.array(entry).min(2).max(3).refine(distinct, "Label each branch distinctly"),
+  }),
+  z.strictObject({
+    type: relation,
+    variant: z.literal("pipeline"),
+    input: description,
+    change: description,
+    output: description,
+  }),
+  z.strictObject({ type: relation, variant: z.literal("group"), category: label, members }),
+  z
+    .strictObject({
+      type: relation,
+      variant: z.literal("hierarchy"),
+      parent: label,
+      children: members,
+    })
+    .refine(
+      ({ parent, children }) => !children.some((child) => child.normalize() === parent.normalize()),
+      "A parent cannot be its own child",
+    ),
   z.strictObject({ type, variant: z.literal("fact"), ...metric.shape }),
   z.strictObject({
     type,
@@ -142,7 +203,7 @@ export const BoardVisual = z.discriminatedUnion("variant", [
 export type BoardVisual = z.infer<typeof BoardVisual>;
 
 export function isBoardVisual(block: BoardDetail): block is BoardVisual {
-  return block.type === "measure" || block.type === "compare" || block.type === "tabular";
+  return "variant" in block;
 }
 
 const reading = (locale: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
@@ -180,10 +241,20 @@ export function boardMeasureRows(block: BoardVisual, locale?: string) {
 }
 
 export type BoardCompareRole = "before" | "after" | "benefit" | "limitation";
-type RoleLabel = (role: BoardCompareRole) => string;
+export type BoardVisualRole =
+  | BoardCompareRole
+  | "ordinal"
+  | "input"
+  | "change"
+  | "output"
+  | "group"
+  | "parent"
+  | "children";
+type RoleLabel = (role: BoardVisualRole) => string;
+export const boardPipelineRoles = ["input", "change", "output"] as const;
 export function boardCompareRows(
   block: Extract<BoardVisual, { type: "compare" }>,
-  role: RoleLabel = (key) => key,
+  role: (key: BoardCompareRole) => string = (key) => key,
 ) {
   if (block.variant === "options") return block.items;
   if (block.variant === "tradeoff")
@@ -219,7 +290,40 @@ export function boardGrid(
   return { columns, rows };
 }
 
-export function boardVisualText(block: BoardVisual, locale?: string, role?: RoleLabel) {
+export function boardVisualText(
+  block: BoardVisual,
+  locale?: string,
+  role: RoleLabel = (key) => key,
+) {
+  switch (block.variant) {
+    case "steps":
+      return block.items
+        .map(({ label, text }, i) => i + 1 + ". " + label + (text ? " — " + text : ""))
+        .join("\n");
+    case "timeline":
+      return [role("ordinal"), ...block.events.map(({ at, label }) => at + " — " + label)].join(
+        "\n",
+      );
+    case "decision":
+      return [
+        block.question,
+        ...block.branches.map(({ label, text }) => label + " — " + text),
+      ].join("\n");
+    case "pipeline":
+      return boardPipelineRoles.map((key) => role(key) + " — " + block[key]).join("\n");
+    case "group":
+      return role("group") + " — " + block.category + "\n" + block.members.join(" · ");
+    case "hierarchy":
+      return (
+        role("parent") +
+        " — " +
+        block.parent +
+        "\n" +
+        role("children") +
+        " — " +
+        block.children.join(" · ")
+      );
+  }
   if (block.type === "compare" || block.variant === "key-value") {
     const rows = block.type === "compare" ? boardCompareRows(block, role) : block.items;
     return rows.map(({ label, text }) => label + " — " + text).join("\n");

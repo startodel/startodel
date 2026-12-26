@@ -90,6 +90,53 @@ const grids: BoardVisual[] = [
   },
 ];
 
+const sequences: BoardVisual[] = [
+  {
+    type: "sequence",
+    variant: "steps",
+    items: [
+      { label: "Draft", text: "Write the text." },
+      { label: "Review", text: "Check the facts." },
+      { label: "Publish", text: "Share the link." },
+    ],
+  },
+  {
+    type: "sequence",
+    variant: "timeline",
+    spacing: "ordinal",
+    events: [
+      { at: "10:00", label: "Doors open" },
+      { at: "12:00", label: "Guided tour" },
+      { at: "18:00", label: "Closing time" },
+    ],
+  },
+];
+const relations: BoardVisual[] = [
+  {
+    type: "relation",
+    variant: "decision",
+    question: "Is it in stock?",
+    branches: [
+      { label: "Yes", text: "Reserve the item." },
+      { label: "No", text: "Offer a restock alert." },
+    ],
+  },
+  {
+    type: "relation",
+    variant: "pipeline",
+    input: "8 MB photo",
+    change: "Compress",
+    output: "2 MB file",
+  },
+  {
+    type: "relation",
+    variant: "group",
+    category: "Drawing kit",
+    members: ["Paper", "Brush", "Paint"],
+  },
+  { type: "relation", variant: "hierarchy", parent: "Project", children: ["Documents", "Media"] },
+];
+
 const screens = [
   {
     screen: "board-list",
@@ -358,6 +405,32 @@ function add() {
       layout="stack"
     >
       <UiBoardDetails v-for="example in grids" :key="example.variant" focused :blocks="[example]" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-sequence"
+      label="UiBoardVisual · steps and timeline"
+      note="A publishing sequence and an example schedule. The timeline shows event order only."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in sequences"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-relation"
+      label="UiBoardVisual · decision, pipeline, group and hierarchy"
+      note="A stock check, one illustrative compression result, a set of peers and a folder tree."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in relations"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

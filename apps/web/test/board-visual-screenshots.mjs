@@ -90,6 +90,116 @@ const crowded = {
     cells: [0, 1, 2].map((j) => ({ text: i + ":" + j + "<img src=x>".padEnd(45, "Ж") })),
   })),
 };
+const steps = {
+  type: "sequence",
+  variant: "steps",
+  items: [{ label: "План" }, { label: "Текст" }, { label: "Правки" }, { label: "Выпуск" }],
+};
+const schedule = {
+  type: "sequence",
+  variant: "timeline",
+  spacing: "ordinal",
+  events: [
+    { at: "10:00", label: "Открытие" },
+    { at: "12:00", label: "Экскурсия" },
+    { at: "18:00", label: "Закрытие" },
+  ],
+};
+const decision = {
+  type: "relation",
+  variant: "decision",
+  question: "Товар есть на складе?",
+  branches: [
+    { label: "Да", text: "Отложить товар." },
+    { label: "Нет", text: "Предложить подписку на уведомления." },
+  ],
+};
+const pipeline = {
+  type: "relation",
+  variant: "pipeline",
+  input: "Фото 8 МБ",
+  change: "Сжатие",
+  output: "Файл 2 МБ",
+};
+const group = {
+  type: "relation",
+  variant: "group",
+  category: "Для рисования",
+  members: ["Бумага", "Кисть", "Краски"],
+};
+const hierarchy = {
+  type: "relation",
+  variant: "hierarchy",
+  parent: "Проект",
+  children: ["Документы", "Медиа"],
+};
+const denseFork = {
+  ...decision,
+  question: "<script>".padEnd(100, "Ш"),
+  branches: ["A", "B", "C"].map((label) => ({
+    label: label.repeat(48),
+    text: "<img src=x>".padEnd(100, label),
+  })),
+};
+const fullSchedule = {
+  ...schedule,
+  events: [
+    { at: "2026-02-03", label: "Приём заявок" },
+    { at: "2026-03-12", label: "Проверка работ" },
+    { at: "2026-03-15", label: "Выбор финалистов" },
+    { at: "2026-04-04", label: "Награждение" },
+  ],
+};
+const locations = {
+  ...decision,
+  question: "Где есть товар?",
+  branches: [
+    { label: "В магазине", text: "Отложить до вечера." },
+    { label: "Только на складе", text: "Предложить доставку." },
+    { label: "Нет в наличии", text: "Сообщить о поступлении." },
+  ],
+};
+const folders = {
+  ...hierarchy,
+  children: ["Исходные фото", "Эскизы", "Макеты для печати", "Отчёт о работе"],
+};
+const diagrams = [
+  { label: "Работа над статьёй", explanation: "Четыре этапа выпуска.", details: [steps] },
+  { label: "Подготовка следующей статьи", explanation: "Этапы те же.", details: [steps] },
+  { label: "День выставки", explanation: "Пример расписания.", details: [schedule] },
+  {
+    label: "Что ответить покупателю?",
+    explanation: "Сначала проверим остаток.",
+    details: [decision],
+  },
+  { label: "Как меняется файл?", explanation: "Пример сжатия фотографии.", details: [pipeline] },
+  { label: "Что взять на занятие?", explanation: "Материалы одного набора.", details: [group] },
+  {
+    label: "Где хранить материалы?",
+    explanation: "Две папки внутри проекта.",
+    details: [hierarchy],
+  },
+  {
+    label: "Что осталось после сжатия?",
+    explanation: "Пример для одного файла.",
+    details: [
+      pipeline,
+      {
+        type: "tabular",
+        variant: "key-value",
+        items: [
+          { label: "Формат", text: "JPEG" },
+          { label: "Размер", text: "1600 × 900" },
+        ],
+      },
+    ],
+  },
+  { label: "Конкурс иллюстраций", explanation: "Пример расписания.", details: [fullSchedule] },
+  { label: "Варианты получения", explanation: "Сначала проверим остаток.", details: [locations] },
+  { label: "Материалы проекта", explanation: "Четыре папки внутри проекта.", details: [folders] },
+  { label: "Dense fork", explanation: "Keep all outcomes.", details: [denseFork] },
+];
+
 const contrasts = [
   {
     label: "Одна версия документа",
@@ -130,21 +240,58 @@ const contrasts = [
   { label: "Dense grid", explanation: "Every cell counts.", details: [crowded] },
 ];
 
+// The browser can expose an animation before the timeline assigns its start.
+async function animationStart(el) {
+  const [entry] = el.getAnimations();
+  if (!entry) return null;
+  await entry.ready;
+  return entry.startTime;
+}
+
 // Read native headers back with the cells they label. Paginated plain text
 // must convey the same information in the same order, even for two blocks.
 async function checkContrasts({ tab, panel, owner, width, tag, settle, directory }) {
   const roles = owner
     ? { before: "До", after: "После", benefit: "Преимущество", limitation: "Ограничение" }
     : { before: "Before", after: "After", benefit: "Benefit", limitation: "Limitation" };
-  for (const { label, details } of contrasts) {
+  const diagramRoles = owner
+    ? {
+        ordinal: "Порядок событий · без масштаба",
+        input: "Вход",
+        change: "Изменение",
+        output: "Выход",
+        group: "Группа",
+        parent: "Родитель",
+        children: "Потомки",
+      }
+    : {
+        ordinal: "Event order · not to scale",
+        input: "Input",
+        change: "Change",
+        output: "Output",
+        group: "Group",
+        parent: "Parent",
+        children: "Children",
+      };
+  let stepStart;
+  for (const { label, details } of [...contrasts, ...diagrams]) {
     const heading = panel.getByRole("heading", { name: label, exact: true });
     await heading.waitFor();
     const expected = details
-      .map((block) => boardVisualText(block, owner ? "ru" : "en", (key) => roles[key]))
+      .map((block) =>
+        boardVisualText(block, owner ? "ru" : "en", (key) => roles[key] ?? diagramRoles[key]),
+      )
       .join("");
     const variants = details.map((d) => d.variant);
     const pattern = details[0];
-    const name = pattern === crowded ? "dense" : pattern === lookup ? "lookup" : variants.join("-");
+    const name =
+      pattern === crowded || pattern === denseFork
+        ? "dense"
+        : pattern === lookup
+          ? "lookup"
+          : label === diagrams[1].label
+            ? "steps-repeat"
+            : variants.join("-");
     const native = [];
     let actual = "";
     for (let part = 0; part < 40 && (await heading.count()); part++) {
@@ -158,6 +305,110 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
         elements.map((el) => {
           const variant = el.dataset.variant;
           if (!variant) return { text: el.textContent };
+          const diagram = el.querySelector(".s-board-diagram");
+          if (diagram) {
+            const target = diagram.querySelector(
+              ".s-board-diagram__copy, .s-board-diagram__wire, .s-board-diagram__group",
+            );
+            const copies = [...diagram.querySelectorAll(".s-board-diagram__copy")];
+            const wires = [
+              ...diagram.querySelectorAll(".s-board-diagram__wire,.s-board-diagram__rail"),
+            ];
+            const textNodes = document.createTreeWalker(diagram, NodeFilter.SHOW_TEXT);
+            const range = document.createRange();
+            const boxes = [];
+            while (textNodes.nextNode()) {
+              if (!textNodes.currentNode.textContent.trim()) continue;
+              range.selectNodeContents(textNodes.currentNode);
+              boxes.push(...range.getClientRects());
+            }
+            const tiles = diagram.querySelectorAll(
+              ".s-board-diagram__fork strong, .s-board-diagram__fork :is(dt, dd), .s-board-diagram__path > div",
+            );
+            const contained = [...tiles].every(
+              (tile) => getComputedStyle(tile).backgroundColor !== "rgba(0, 0, 0, 0)",
+            );
+            const connected =
+              variant !== "hierarchy" ||
+              wires.every((wire, i) => {
+                if (!i) return true;
+                const a = wires[i - 1].getBoundingClientRect(),
+                  b = wire.getBoundingClientRect();
+                return (
+                  (Math.abs(a.top - b.top) < 1 && Math.abs(a.right - b.left) < 1) ||
+                  (Math.abs(a.left - b.left) < 1 && Math.abs(a.bottom - b.top) < 1)
+                );
+              });
+            const aligned =
+              contained &&
+              connected &&
+              wires.every((w) => {
+                const b = w.getBoundingClientRect();
+                return (
+                  w.getAttribute("aria-hidden") === "true" &&
+                  b.width > 0 &&
+                  b.height > 0 &&
+                  boxes.every(
+                    (t) =>
+                      t.left >= b.right - 1 ||
+                      t.right <= b.left + 1 ||
+                      t.top >= b.bottom - 1 ||
+                      t.bottom <= b.top + 1,
+                  )
+                );
+              });
+            const read = (selector) => diagram.querySelector(selector).textContent;
+            const names = () =>
+              [...diagram.querySelectorAll("li")].map((l) => l.textContent).join(" · ");
+            let text;
+            if (variant === "timeline")
+              text = [
+                read(".s-board-diagram__ordinal"),
+                ...copies.map(
+                  (c) =>
+                    c.querySelector("time").dateTime +
+                    " — " +
+                    c.querySelector("strong").textContent,
+                ),
+              ].join("\n");
+            if (variant === "steps")
+              text = copies
+                .map(
+                  (c) =>
+                    c.previousElementSibling.textContent +
+                    ". " +
+                    c.querySelector("strong").textContent +
+                    (c.querySelector("div") ? " — " + c.querySelector("div").textContent : ""),
+                )
+                .join("\n");
+            if (variant === "pipeline" || variant === "decision")
+              text =
+                (variant === "decision" ? read("strong") + "\n" : "") +
+                [...diagram.querySelectorAll("dt")]
+                  .map((dt) => dt.textContent + " — " + dt.nextElementSibling.textContent)
+                  .join("\n");
+            if (variant === "group" || variant === "hierarchy")
+              text =
+                read(".s-eyebrow") +
+                " — " +
+                read("strong") +
+                "\n" +
+                (variant === "hierarchy"
+                  ? diagram.querySelector("ul").getAttribute("aria-label") + " — "
+                  : "") +
+                names();
+            return {
+              variant,
+              aligned,
+              text,
+              animation: getComputedStyle(target).animationName,
+              wires: wires.length,
+              rows: new Set(
+                [...diagram.querySelectorAll("li")].map((item) => item.getBoundingClientRect().top),
+              ).size,
+              delays: copies.map((c) => getComputedStyle(c).animationDelay),
+            };
+          }
           const grid = el.querySelector("table");
           const target = el.querySelector(".s-board-visual__compare > div") ?? el.firstElementChild;
           const animation = getComputedStyle(target).animationName;
@@ -190,9 +441,43 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
       );
       for (const block of blocks) {
         actual += block.text;
+        if (pattern === locations && actual !== expected && block.text)
+          assert(actual.endsWith("\n"), tag + " interrupted a short branch");
         if (block.variant) {
           native.push(block.variant);
           assert.equal(block.aligned, true, tag + " overflow " + name);
+          if (block.wires !== undefined) {
+            assert.equal(
+              block.wires,
+              {
+                steps: 3,
+                timeline: pattern.events?.length - 1,
+                pipeline: 2,
+                group: 0,
+                hierarchy: pattern.children?.length,
+                decision: pattern.branches?.length,
+              }[block.variant],
+              name,
+            );
+            if (pattern === fullSchedule || pattern === folders)
+              assert.equal(block.rows, 4, tag + " narrow columns " + name);
+            if (block.delays.length)
+              assert.deepEqual(
+                block.delays,
+                block.delays.map((_, i) => (owner ? ["0s", "0.035s", "0.07s", "0.07s"][i] : "0s")),
+              );
+            if (block.variant === "steps") {
+              const start = await panel
+                .locator(".s-board-diagram__copy")
+                .first()
+                .evaluate(animationStart);
+              if (owner) {
+                assert.equal(typeof start, "number");
+                if (stepStart !== undefined) assert(start > stepStart, tag + " step motion reused");
+                stepStart = start;
+              } else assert.equal(start, null);
+            }
+          }
           assert.equal(block.animation === "none", !owner, tag + " motion " + name);
         }
       }
@@ -232,7 +517,16 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
         (width === 1280 || width === 390 || (width === 320 && name === "matrix-tradeoff"))
       )
         await tab.screenshot({
-          path: directory + "/" + tag + "-" + name + "-" + part + ".png",
+          path:
+            directory +
+            "/" +
+            tag +
+            "-" +
+            ([fullSchedule, locations, folders].includes(pattern) ? "max-" : "") +
+            name +
+            "-" +
+            part +
+            ".png",
           animations: "disabled",
         });
       await tab.keyboard.press("ArrowRight");
@@ -274,6 +568,7 @@ const items = [
     ],
   })),
   ...contrasts,
+  ...diagrams,
   {
     label: "Limits",
     explanation: "All labels must survive.",
@@ -354,28 +649,27 @@ export async function checkBoardVisuals({ page, origin, publicOrigin, directory 
     assert(!result.isError, result.content[0].text);
     return result.structuredContent;
   };
-  const batch = {
-    baseRevision: 0,
-    requestId: randomUUID(),
-    ops: items.flatMap((content, i) => [
-      {
-        op: "addNode",
-        id: "n" + i,
-        kind: "finding",
-        content: { ...content, evidence: { kind: "editorial" } },
-      },
-      { op: "addFocusStep", id: "s" + i, targetId: "n" + i, label: content.label },
-    ]),
-  };
-  const rehearsal = await call("apply_board_ops", { ...batch, dryRun: true });
-  assert.equal(rehearsal.writeBlocked, null);
-  assert.equal((await call("get_board")).revision, 0);
-  assert.equal((await call("apply_board_ops", batch)).revision, 1);
+  const ops = items.flatMap((content, i) => [
+    {
+      op: "addNode",
+      id: "n" + i,
+      kind: "finding",
+      content: { ...content, evidence: { kind: "editorial" } },
+    },
+    { op: "addFocusStep", id: "s" + i, targetId: "n" + i, label: content.label },
+  ]);
+  let totalBodyChars = 0;
+  for (let start = 0; start < ops.length; start += 32) {
+    const baseRevision = start / 32;
+    const batch = { requestId: randomUUID(), baseRevision, ops: ops.slice(start, start + 32) };
+    const rehearsal = await call("apply_board_ops", { ...batch, dryRun: true });
+    assert.equal(rehearsal.writeBlocked, null);
+    assert.equal((await call("get_board")).revision, baseRevision);
+    assert.equal((await call("apply_board_ops", batch)).revision, baseRevision + 1);
+    totalBodyChars += rehearsal.items.reduce((sum, item) => sum + item.bodyChars, 0);
+  }
   const { layout } = await call("get_board_review", { layout: { width: 1280, height: 720 } });
-  assert.equal(
-    layout.focus.totalBodyChars,
-    rehearsal.items.reduce((sum, item) => sum + item.bodyChars, 0),
-  );
+  assert.equal(layout.focus.totalBodyChars, totalBodyChars);
   const { preview } = await (
     await request.get(origin + "/api/boards/" + id + "/publications")
   ).json();
@@ -454,12 +748,7 @@ export async function checkBoardVisuals({ page, origin, publicOrigin, directory 
                   assert.equal(metrics[1].delay, owner ? "0.035s" : "0s");
                 }
                 if (variant === "bars") {
-                  const start = await target.evaluate(async (el) => {
-                    const [entry] = el.getAnimations();
-                    if (!entry) return null;
-                    await entry.ready;
-                    return entry.startTime;
-                  });
+                  const start = await target.evaluate(animationStart);
                   if (owner) {
                     assert.equal(typeof start, "number");
                     if (chartStart !== undefined)
