@@ -5,6 +5,8 @@ import {
   BoardConflict,
   BoardDocument,
   BoardReviewBatch,
+  type BoardSize,
+  boardLayoutReview,
   boardReviewIdentity,
   boardReviewSubjects,
   canonicalHash,
@@ -51,7 +53,7 @@ export function reviewsForCredential(
   }
 
   return {
-    async read(id: string) {
+    async read(id: string, layout?: BoardSize) {
       return db.transaction(async (tx) => {
         const head = await lock(tx, id, "share");
         if (!head) return;
@@ -87,6 +89,7 @@ export function reviewsForCredential(
         return {
           revision: head.revision,
           policy: BOARD_REVIEW_POLICY,
+          ...(layout && { layout: boardLayoutReview(head.document, layout) }),
           items: Array.from(live, ([id, { subject, identity, token }]) => {
             const row = latest.get(id);
             return {

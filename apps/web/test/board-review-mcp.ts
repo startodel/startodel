@@ -112,8 +112,23 @@ export async function checkBoardReview(
     agentAssessment: "revise",
     sourceReading: "unattested",
   });
+  const viewport = { width: 1280, height: 720 };
+  const { layout, ...same } = await call("get_board_review", { layout: viewport });
+  expect(same).toEqual(reviewed);
+  expect(layout).toMatchObject({
+    viewport,
+    cardOverlaps: { count: 0 },
+    focus: {
+      stepIds: ["show"],
+      largestFrameJumps: [],
+      totalBodyChars: claim.length + details[0]!.text.length,
+    },
+  });
   expect(await call("get_board")).toEqual(graph);
   await arrange();
+  const resized = await call("get_board_review", { layout: viewport });
+  expect(resized.layout.overview.bounds).not.toEqual(layout.overview.bounds);
+  expect(resized).toEqual({ ...reviewed, revision: 2, layout: resized.layout });
   expect(await read()).toEqual({ ...reviewed, revision: 2 });
 
   // Editing only the destination invalidates its incoming claim and the step targeting that edge.

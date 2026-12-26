@@ -14,6 +14,7 @@ export * from "./content.ts";
 export * from "./answer.ts";
 export * from "./board.ts";
 export * from "./board-geometry.ts";
+export * from "./board-layout-review.ts";
 export * from "./board-compact.ts";
 export * from "./board-review.ts";
 export * from "./board-placement.ts";

@@ -66,11 +66,15 @@ export function registerBoardTools(
     },
     { readOnlyHint: false, destructiveHint: true },
   );
+  const pixels = z.int().min(240).max(8192);
   register(
     "get_board_review",
-    "Read the private review policy, current item tokens and latest Agent assessments for one Board. Match IDs with get_board at the same revision to inspect claims including details, evidence kinds, endpoints and focus order. Recheck missing or stale findings. Source reading is unattested. See read_guide with name boards.",
-    z.strictObject({ boardId }),
-    ({ boardId }) => data.boardReviews.read(boardId),
+    "Read the private review policy, current item tokens and latest Agent assessments for one Board. Match IDs with get_board at the same revision to inspect claims including details, evidence kinds, endpoints and focus order. Recheck missing or stale findings. Source reading is unattested. For rehearsal, optionally pass layout with viewport width and height in CSS pixels to estimate card Fit, overlaps and focus jumps. Routes, captions and pagination need rendering. See read_guide with name boards.",
+    z.strictObject({
+      boardId,
+      layout: z.strictObject({ width: pixels, height: pixels }).optional(),
+    }),
+    ({ boardId, layout }) => data.boardReviews.read(boardId, layout),
     { readOnlyHint: true },
   );
   register(

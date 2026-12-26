@@ -180,27 +180,42 @@ export function boardHttpTests(
     ).toEqual({ revision: 3 });
   }, 30000);
 
-  test.each(["2025-11-25", "2026-07-28"] as const)(
-    "existing learner Board tools on MCP %s",
+  const boardProtocolVersions = ["2025-11-25", "2026-07-28"] as const;
+  async function withBoardClient(
+    revision: (typeof boardProtocolVersions)[number],
+    origin: string,
+    post: Awaited<ReturnType<typeof session>>["post"],
+    run: (client: Client) => Promise<void>,
+  ) {
+    const { token } = await (await post("/api/mcp-tokens", { name: "Board protocol" })).json();
+    const client = new Client(
+      { name: "Board protocol", version: revision },
+      {
+        supportedProtocolVersions: [revision],
+        versionNegotiation: { mode: revision === "2025-11-25" ? "legacy" : { pin: revision } },
+      },
+    );
+
+    try {
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+          requestInit: { headers: { authorization: "Bearer " + token } },
+        }),
+      );
+      expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+      await run(client);
+    } finally {
+      await client.close();
+    }
+  }
+
+  test.each(boardProtocolVersions)(
+    "existing learner Board tools on MCP %s preserve review tokens across layout reads",
     async (revision) => {
       const { post, input, origin, cookie } = await session("board-sdk-" + revision);
       const title = "Learning C++";
       const { id: boardId } = await (await post(root, { ...input, name: title })).json();
-      const { token } = await (await post("/api/mcp-tokens", { name: "Board protocol" })).json();
-      const client = new Client(
-        { name: "Board protocol", version: revision },
-        {
-          supportedProtocolVersions: [revision],
-          versionNegotiation: { mode: revision === "2025-11-25" ? "legacy" : { pin: revision } },
-        },
-      );
-      try {
-        await client.connect(
-          new StreamableHTTPClientTransport(new URL("/mcp", origin), {
-            requestInit: { headers: { authorization: "Bearer " + token } },
-          }),
-        );
-        expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+      await withBoardClient(revision, origin, post, async (client) => {
         const tools = (await client.listTools()).tools.map((tool) => tool.name);
         expect(tools).toEqual(
           expect.arrayContaining([
@@ -299,9 +314,85 @@ export function boardHttpTests(
           );
           expect(await response.json()).toEqual({ revision: 2 });
         });
-      } finally {
-        await client.close();
-      }
+      });
+    },
+  );
+
+  test.each(boardProtocolVersions)(
+    "rehearse a wide Board without changing the graph or claim review on MCP %s",
+    async (revision) => {
+      const { post, origin } = await session("board-sdk-" + revision);
+      await withBoardClient(revision, origin, post, async (client) => {
+        // A wide year in review, with a deliberate overlap and an opening jump.
+        const year = await (await post(root, { name: "Year", requestId: randomUUID() })).json();
+        const ops = [
+          ...Array.from({ length: 36 }, (_, i) => ({
+            ...node("n" + i, i === 1 ? -2380 : -2624 + Math.round(((i % 12) * 3936) / 11)),
+            y: -440 + Math.floor(i / 12) * 440,
+            ...(i === 35 && {
+              content: { ...content("Я".repeat(64)), explanation: "Э".repeat(400) },
+            }),
+          })),
+          ...Array.from({ length: 35 }, (_, i) => edge("n" + i, "n" + (i + 1))),
+          ...Array.from({ length: 32 }, (_, i) => ({
+            op: "addFocusStep",
+            id: "s" + i,
+            label: "Chapter " + i,
+            targetId: "n" + (i === 1 ? 35 : i),
+          })),
+        ];
+        for (let i = 0; i < ops.length; i += 32) {
+          const saved = await post(
+            root + "/" + year.id + "/changes",
+            batch(i / 32, ops.slice(i, i + 32)),
+          );
+          expect(await saved.json()).toEqual({ revision: i / 32 + 1 });
+        }
+        const readYear = async (name: string, extra = {}) => {
+          const result = await client.callTool({ name, arguments: { boardId: year.id, ...extra } });
+          expect(result.isError).toBeFalsy();
+          return result.structuredContent as Record<string, unknown>;
+        };
+        const before = await readYear("get_board");
+        const claims = await readYear("get_board_review");
+        const wide = await readYear("get_board_review", { layout: { width: 1280, height: 720 } });
+        expect(wide).toEqual({ ...claims, layout: expect.any(Object) });
+        expect(wide).toMatchObject({
+          revision: 4,
+          layout: {
+            cardCount: 36,
+            overview: {
+              bounds: { x: -2624, y: -440, width: 4200, height: 1036 },
+              fitZoom: 0.279,
+              reference16pxAtFit: 4.46,
+              exceedsPaddedWidth: false,
+            },
+            cardOverlaps: { count: 1, largest: [{ a: "n0", b: "n1", width: 12, height: 130 }] },
+            longestCardTitles: expect.arrayContaining([{ id: "n35", chars: 64 }]),
+            focus: {
+              stepCount: 32,
+              largestFrameJumps: expect.arrayContaining([
+                { fromStep: 1, toStep: 2, distance: 4039.9 },
+              ]),
+              longestBodies: expect.arrayContaining([
+                { step: 2, targetId: "n35", titleChars: 64, bodyChars: 400, detailBlocks: 0 },
+              ]),
+            },
+          },
+        });
+        expect(JSON.stringify(wide)).not.toMatch(/Private note|ЯЯ|ЭЭ|presenterNote/);
+        expect(
+          await readYear("get_board_review", { layout: { width: 1920, height: 1080 } }),
+        ).toMatchObject({
+          layout: { overview: { fitZoom: 0.4314, reference16pxAtFit: 6.9 } },
+        });
+        const phone = await readYear("get_board_review", { layout: { width: 390, height: 844 } });
+        expect(phone).toMatchObject({
+          layout: { overview: { fitZoom: 0.15, exceedsPaddedWidth: true } },
+        });
+        expect(await readYear("get_board")).toEqual(before);
+        expect(await readYear("get_board_review")).toEqual(claims);
+      });
     },
   );
 
@@ -679,7 +770,8 @@ export function boardHttpTests(
     expect(JSON.stringify(read)).not.toMatch(
       /private-canary|secret locator|Private note|presenterNote|userId/,
     );
-    const review = await call(first.token, "get_board_review", { boardId });
+    const viewport = { width: 1920, height: 1080 };
+    const review = await call(first.token, "get_board_review", { boardId, layout: viewport });
     expect(JSON.stringify(review)).not.toMatch(
       /private-canary|secret locator|Private note|presenterNote|userId|identity|credential/,
     );
@@ -699,6 +791,7 @@ export function boardHttpTests(
         ["get_board", { boardId: denied }],
         ["apply_board_ops", { ...change, boardId: denied }],
         ["get_board_review", { boardId: denied }],
+        ["get_board_review", { boardId: denied, layout: viewport }],
         ["record_board_review", { ...report, boardId: denied }],
         ["compact_board", { ...layout, boardId: denied }],
       ] as const)
@@ -799,6 +892,7 @@ export function boardHttpTests(
       ["apply_board_ops", change],
       ["get_board", { boardId }],
       ["get_board_review", { boardId }],
+      ["get_board_review", { boardId, layout: viewport }],
       ["record_board_review", report],
       ["compact_board", layout],
     ] as const)
