@@ -152,6 +152,18 @@ Keep an optional Track Exercise independent. Give it its own context and one obs
 
 ## Proofread in context
 
-1. Read the Lesson aloud, first skipping optional examples and then including them where they appear. Can the reader follow the argument both ways without scrolling back? Check how each Lesson builds on what the Track has already taught. Look for missing transitions, repeated introductions and a change of name for the same object.
+1. Read the Lesson aloud in order, first skipping optional examples and then including them. Check what the Track has already taught and keep names consistent. Try removing a passage that repeats a point. Can the reader still explain why the next step follows on both passes? Keep a restatement that bridges a gap, a contrasting example that exposes a mistake or a question that asks the reader to recall and apply the idea. Merge or cut passages that do the same work. Preserve the natural rhythm of the explanation.
 2. Read the prompt, example, trace, answers and ending side by side. Does the conclusion follow from the evidence? For code, do conditions, outputs and failure cases agree? Check the sources before changing a claim. A prose edit should preserve code, answer keys, test expectations and practice requirements. Report technical corrections separately.
 3. Reread the saved passage with its neighbors. For a Content Audit, identify the exact phrase, the likely misunderstanding and a concrete correction. Use `clarity` for ambiguous wording, `fluff` for empty prose, `gaps` for a missing essential step and `facts` or `code` for errors. Judge each explanation by what the learner can now explain. For example, if a trace skips the meaning of a `false` return from `write()`, ask the author to show which chunk entered the queue. Avoid requests to add words. Report which examples you ran and which you traced. A clean `check_track` result alone cannot establish clarity. Read without the options. “The total printed 8” reports the run. “Add the next price to the total so far” tells the reader how to total another receipt.
+
+**A worked edit**
+
+**Before.** “The shuttle seats eight, so a group of eight fits.” After the Code Block, “As you saw in the output, the shuttle can take eight people.”
+
+**After.** Give each part a different job.
+
+- **Theory.** “An empty shuttle has eight seats. Eight people fit exactly, so the booking test `group <= 8` includes equality.”
+- **Optional experiment.** Use `experiment.instructions` for the test. “Run the example with `group` set to `8`. Change `<=` to `<`, run it again and compare the two booking decisions.” In `experiment.interpretation`, explain the difference. “The stricter test turns away a group that fits exactly. A group of seven would pass both tests and hide the mistake.”
+- **Next paragraph.** “Suppose two seats are already booked. Now we need to count the seats left. Can a group of seven still travel together?”
+
+Ask a reader who has not seen your plan to skip the example and explain how the next decision follows. If they had to scroll back, find the missing connection. Then include the example and ask which passages, if any, did the same work. Compare the exact lines before revising.
