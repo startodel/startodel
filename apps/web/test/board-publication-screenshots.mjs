@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
-import { checkBoardHeader } from "./product-navigation-screenshots.mjs";
+import { checkBoardContents, checkBoardHeader } from "./product-navigation-screenshots.mjs";
 import { signInFixture } from "./screenshot-server.mjs";
 
 export async function checkBoardPublication({
@@ -214,7 +214,9 @@ export async function checkBoardPublication({
       const zoomed = await camera();
       await drag(tab, 8, 150, 57, 35);
       assert.notEqual(await camera(), zoomed);
+      const panned = await camera();
       await button(tab, copy.boards.outline).click();
+      await checkBoardContents(tab);
       await tab.locator(".s-work__picker").getByText(copy.boards.cards, { exact: true }).waitFor();
       for (const label of [
         copy.boards.history,
@@ -227,6 +229,8 @@ export async function checkBoardPublication({
       ])
         assert.equal(await button(tab, label).count(), 0);
       await tab.keyboard.press("Escape");
+      await tab.locator(".s-work__outline:focus").waitFor();
+      assert.equal(await camera(), panned);
     }
     const back = await reader.newPage();
     await localRequests(back);

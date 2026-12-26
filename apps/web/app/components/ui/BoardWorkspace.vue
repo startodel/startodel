@@ -766,6 +766,140 @@ onBeforeUnmount(() => {
             <UiIcon class="s-work__dark" name="sun" :size="18" />
           </UiButton>
           <UiLanguageSwitcher v-if="!user" />
+          <UiPopover
+            v-if="scene.nodes.length || scene.revision"
+            v-model:open="outline"
+            align="end"
+            :title="showingHistory ? $t('boards.history') : $t('boards.outline')"
+          >
+            <template #trigger
+              ><UiButton
+                size="sm"
+                class="s-work__outline"
+                variant="ghost"
+                :disabled="!!editing"
+                :icon="scene.nodes.length ? 'list' : 'clock'"
+                :label="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
+                :title="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
+            /></template>
+            <UiButton
+              v-if="user && sharing && !recent"
+              size="sm"
+              variant="ghost"
+              icon="share"
+              :disabled="locked || !!draft"
+              @click="openLinks"
+              >{{ $t("boards.links") }}</UiButton
+            >
+            <UiButton
+              v-if="user && !samplePath && scene.nodes.length"
+              size="sm"
+              variant="ghost"
+              :icon="recent ? 'arrow-left' : 'clock'"
+              @click="recent = !recent"
+            >
+              {{ recent ? $t("boards.outline") : $t("boards.history") }}
+            </UiButton>
+            <div v-if="showingHistory" class="s-work__history">
+              <UiSkeletonList v-if="!history" />
+              <UiButton v-else-if="history === 'failed'" @click="$emit('history')">{{
+                $t("common.retry")
+              }}</UiButton>
+              <template v-else>
+                <p class="s-label">{{ $t("boards.historyHint") }}</p>
+                <div v-for="item in history" :key="item.revision" class="s-work__change">
+                  <strong
+                    >{{ $t("boards.revision", { revision: item.revision }) }}
+                    <template v-if="item.kind === 'graph' && changeLabel(item.firstId)">
+                      · {{ changeLabel(item.firstId) }}</template
+                    >
+                  </strong>
+                  <span v-if="item.actor === 'mcp'" class="s-label">{{
+                    $t("boards.agentChange")
+                  }}</span>
+                  <template v-if="item.kind === 'graph'">
+                    <span class="s-label">{{ describeChange(item) }}</span>
+                    <UiButton
+                      v-if="item.status === 'available'"
+                      size="sm"
+                      :label="$t('boards.undoRevision', { revision: item.revision })"
+                      :disabled="locked || !!draft"
+                      @click="undo(item.revision)"
+                      >{{ $t("boards.undo") }}</UiButton
+                    >
+                    <span v-else class="s-label">{{
+                      item.status === "undone"
+                        ? $t("boards.undone")
+                        : item.status === "changed"
+                          ? $t("boards.changed")
+                          : $t("boards.dependent")
+                    }}</span>
+                  </template>
+                  <span v-else class="s-label">{{
+                    item.kind === "undo"
+                      ? $t("boards.reverted", { revision: item.targetRevision })
+                      : item.kind === "rename"
+                        ? $t("boards.renamed")
+                        : $t("boards.legacy")
+                  }}</span>
+                </div>
+              </template>
+            </div>
+            <div v-else class="s-work__picker">
+              <template v-if="user && !samplePath">
+                <button
+                  v-if="scene.nodes.length > 1"
+                  type="button"
+                  :disabled="!!draft || locked"
+                  @click="editElement('edge')"
+                >
+                  <UiIcon name="link" />{{ $t("boards.addEdge") }}
+                </button>
+                <button
+                  v-if="scene.steps.length < 32"
+                  type="button"
+                  :disabled="!!draft || locked"
+                  @click="editElement('step')"
+                >
+                  <UiIcon name="plus" />{{ $t("boards.addStep") }}
+                </button>
+              </template>
+              <template v-if="scene.steps.length">
+                <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
+                <div v-for="(s, index) in scene.steps" :key="s.id" class="s-work__row">
+                  <button type="button" :disabled="!!draft || locked" @click="focusStep(index)">
+                    {{ s.label }}
+                  </button>
+                  <UiButton
+                    v-if="user && !samplePath"
+                    variant="ghost"
+                    size="sm"
+                    icon="exercise"
+                    :label="$t('boards.editItem', { label: s.label })"
+                    :disabled="!!draft || locked"
+                    @click="editElement('step', s.id)"
+                  />
+                </div>
+              </template>
+              <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
+              <div v-for="item in rows" :key="item.id" class="s-work__row">
+                <button type="button" :disabled="!!draft || locked" @click="select(item.id)">
+                  <UiIcon v-if="item.kind === 'edge'" name="arrow-right" /><span>{{
+                    item.text
+                  }}</span>
+                </button>
+                <UiButton
+                  v-if="user && !samplePath"
+                  variant="ghost"
+                  size="sm"
+                  icon="exercise"
+                  :label="$t('boards.editItem', { label: item.label })"
+                  :disabled="!!draft || locked"
+                  @click="editElement(item.kind, item.id)"
+                />
+              </div>
+            </div>
+          </UiPopover>
           <UiButton
             v-if="supported"
             size="sm"
@@ -1178,140 +1312,6 @@ onBeforeUnmount(() => {
           <UiIcon :name="status === 'saving' ? 'clock' : 'check'" :size="14" />
           {{ status === "saving" ? $t("boards.saving") : $t("boards.saved") }}
         </span>
-        <UiPopover
-          v-if="scene.nodes.length || scene.revision"
-          v-model:open="outline"
-          side="top"
-          align="end"
-          :title="showingHistory ? $t('boards.history') : $t('boards.outline')"
-        >
-          <template #trigger
-            ><UiButton
-              size="sm"
-              class="s-work__outline"
-              :disabled="!!editing"
-              :icon="scene.nodes.length ? 'list' : 'clock'"
-              :label="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
-              :title="scene.nodes.length ? $t('boards.outline') : $t('boards.history')"
-          /></template>
-          <UiButton
-            v-if="user && sharing && !recent"
-            size="sm"
-            variant="ghost"
-            icon="share"
-            :disabled="locked || !!draft"
-            @click="openLinks"
-            >{{ $t("boards.links") }}</UiButton
-          >
-          <UiButton
-            v-if="user && !samplePath && scene.nodes.length"
-            size="sm"
-            variant="ghost"
-            :icon="recent ? 'arrow-left' : 'clock'"
-            @click="recent = !recent"
-          >
-            {{ recent ? $t("boards.outline") : $t("boards.history") }}
-          </UiButton>
-          <div v-if="showingHistory" class="s-work__history">
-            <UiSkeletonList v-if="!history" />
-            <UiButton v-else-if="history === 'failed'" @click="$emit('history')">{{
-              $t("common.retry")
-            }}</UiButton>
-            <template v-else>
-              <p class="s-label">{{ $t("boards.historyHint") }}</p>
-              <div v-for="item in history" :key="item.revision" class="s-work__change">
-                <strong
-                  >{{ $t("boards.revision", { revision: item.revision }) }}
-                  <template v-if="item.kind === 'graph' && changeLabel(item.firstId)">
-                    · {{ changeLabel(item.firstId) }}</template
-                  >
-                </strong>
-                <span v-if="item.actor === 'mcp'" class="s-label">{{
-                  $t("boards.agentChange")
-                }}</span>
-                <template v-if="item.kind === 'graph'">
-                  <span class="s-label">{{ describeChange(item) }}</span>
-                  <UiButton
-                    v-if="item.status === 'available'"
-                    size="sm"
-                    :label="$t('boards.undoRevision', { revision: item.revision })"
-                    :disabled="locked || !!draft"
-                    @click="undo(item.revision)"
-                    >{{ $t("boards.undo") }}</UiButton
-                  >
-                  <span v-else class="s-label">{{
-                    item.status === "undone"
-                      ? $t("boards.undone")
-                      : item.status === "changed"
-                        ? $t("boards.changed")
-                        : $t("boards.dependent")
-                  }}</span>
-                </template>
-                <span v-else class="s-label">{{
-                  item.kind === "undo"
-                    ? $t("boards.reverted", { revision: item.targetRevision })
-                    : item.kind === "rename"
-                      ? $t("boards.renamed")
-                      : $t("boards.legacy")
-                }}</span>
-              </div>
-            </template>
-          </div>
-          <div v-else class="s-work__picker">
-            <template v-if="user && !samplePath">
-              <button
-                v-if="scene.nodes.length > 1"
-                type="button"
-                :disabled="!!draft || locked"
-                @click="editElement('edge')"
-              >
-                <UiIcon name="link" />{{ $t("boards.addEdge") }}
-              </button>
-              <button
-                v-if="scene.steps.length < 32"
-                type="button"
-                :disabled="!!draft || locked"
-                @click="editElement('step')"
-              >
-                <UiIcon name="plus" />{{ $t("boards.addStep") }}
-              </button>
-            </template>
-            <template v-if="scene.steps.length">
-              <p class="s-eyebrow">{{ $t("boards.steps") }}</p>
-              <div v-for="(s, index) in scene.steps" :key="s.id" class="s-work__row">
-                <button type="button" :disabled="!!draft || locked" @click="focusStep(index)">
-                  {{ s.label }}
-                </button>
-                <UiButton
-                  v-if="user && !samplePath"
-                  variant="ghost"
-                  size="sm"
-                  icon="exercise"
-                  :label="$t('boards.editItem', { label: s.label })"
-                  :disabled="!!draft || locked"
-                  @click="editElement('step', s.id)"
-                />
-              </div>
-            </template>
-            <p class="s-eyebrow">{{ $t("boards.cards") }}</p>
-            <div v-for="item in rows" :key="item.id" class="s-work__row">
-              <button type="button" :disabled="!!draft || locked" @click="select(item.id)">
-                <UiIcon v-if="item.kind === 'edge'" name="arrow-right" /><span>{{
-                  item.text
-                }}</span>
-              </button>
-              <UiButton
-                v-if="user && !samplePath"
-                variant="ghost"
-                size="sm"
-                icon="exercise"
-                :label="$t('boards.editItem', { label: item.label })"
-                :disabled="!!draft || locked"
-                @click="editElement(item.kind, item.id)"
-              />
-            </div>
-          </div>
-        </UiPopover>
       </div>
     </section>
     <UiBoardPublications
@@ -1370,8 +1370,8 @@ onBeforeUnmount(() => {
 }
 .s-work__bar {
   position: absolute;
-  inset: env(safe-area-inset-top) calc(var(--s-4) + env(safe-area-inset-right)) auto
-    calc(var(--s-4) + env(safe-area-inset-left));
+  inset: calc(var(--pad) + env(safe-area-inset-top)) calc(var(--pad) + env(safe-area-inset-right))
+    auto calc(var(--pad) + env(safe-area-inset-left));
   z-index: 2;
   pointer-events: none;
   gap: 0;
@@ -1381,20 +1381,11 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   flex: none;
 }
-/* Let the graph fade behind the text. The canvas grid and the spaces
-   between the controls stay visible even when a card passes underneath. */
-.s-work__stage
-  :deep(.s-board-scene:where(:not(.is-stepping, :has(.is-editing))) .vue-flow__viewport) {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent calc(var(--pad) + 35px + env(safe-area-inset-top)),
-    black calc(var(--pad) + 68px + env(safe-area-inset-top))
-  );
-}
+/* Keep only the lockup and the actual name opaque. Cards in the open
+   space between the name and the controls retain their full contrast. */
 .s-work .s-work__brand {
-  /* Also centres the floating controls at the same height as the list header. */
-  min-height: var(--s-chrome-height);
-  margin-right: var(--s-2);
+  background: var(--s-surface);
+  border-radius: var(--s-radius-xs) 0 0 var(--s-radius-xs);
 }
 .s-work__dark {
   display: none;
@@ -1416,17 +1407,23 @@ onBeforeUnmount(() => {
 .s-work__title {
   flex: 1;
   min-width: 0;
-  padding-inline: var(--s-3);
-}
-.s-work__title::before {
-  content: "";
-  height: 18px;
-  margin-right: var(--s-2);
-  border-left: 1px solid var(--s-divider);
+  padding-right: var(--s-3);
 }
 .s-work__title h1 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--s-4) var(--s-3);
+  background: var(--s-surface);
+  border-radius: 0 var(--s-radius-sm) var(--s-radius-sm) 0;
   font: 490 13px/1.45 var(--s-font-mono);
   min-width: 0;
+}
+.s-work__title h1::before {
+  content: "";
+  height: 18px;
+  margin-right: var(--s-3);
+  border-left: 1px solid var(--s-divider);
 }
 .s-work__title h1 :is(button, span) {
   /* Empty space after the name still belongs to the canvas. */
@@ -1452,8 +1449,7 @@ onBeforeUnmount(() => {
   gap: var(--s-2);
 }
 .s-work__pill,
-.s-work__stage :deep(.s-zoom-controls),
-.s-work__outline {
+.s-work__stage :deep(.s-zoom-controls) {
   padding: 4px;
   border: 1px solid var(--s-line);
   box-shadow: var(--s-shadow-lift);
@@ -1461,7 +1457,7 @@ onBeforeUnmount(() => {
   background: var(--s-raised);
   gap: 1px;
 }
-.s-work__tools .s-work__pill :deep(.s-icon) {
+.s-work__tools .s-work__pill :deep(.s-button .s-icon) {
   width: 18px;
   height: 18px;
 }
@@ -1485,7 +1481,7 @@ onBeforeUnmount(() => {
 .s-work__stage :deep(.vue-flow__panel.bottom.left) {
   margin: 0;
   bottom: calc(var(--pad) + env(safe-area-inset-bottom));
-  left: var(--pad);
+  left: calc(var(--pad) + env(safe-area-inset-left));
 }
 .s-work__stage :deep(.s-zoom-controls button) {
   border-radius: var(--s-radius-pill);
@@ -1503,14 +1499,17 @@ onBeforeUnmount(() => {
   translate: -50% 0;
 }
 .s-work__foot {
-  right: var(--pad);
-  gap: var(--s-3);
+  right: calc(var(--pad) + env(safe-area-inset-right));
 }
 .s-work__foot span {
   background: var(--s-surface);
 }
-.s-work__outline {
-  --_h: 46px;
+/* The contents panel is portalled outside the workspace. Let its list
+   shrink to the room below the trigger, including in short landscapes. */
+:global(.s-root .s-popover:has(.s-work__picker, .s-work__history)) {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--reka-popover-content-available-height);
 }
 .s-work__routes {
   display: grid;
@@ -1737,7 +1736,7 @@ onBeforeUnmount(() => {
     --pad: 10px;
   }
   .s-work__title {
-    padding-inline: var(--s-2);
+    padding-right: var(--s-2);
   }
   .s-work__feedback {
     top: calc(var(--pad) + 105px + env(safe-area-inset-top));
@@ -1754,7 +1753,7 @@ onBeforeUnmount(() => {
     padding: var(--pad);
   }
   .s-work__steps {
-    /* Clear the zoom controls when all three groups share the bottom row. */
+    /* Clear the zoom controls when both groups share the bottom row. */
     left: max(50%, 22rem);
   }
 }
@@ -1853,7 +1852,7 @@ onBeforeUnmount(() => {
     --pad: 6px;
   }
   .s-work .s-work__brand {
-    margin-inline: 0;
+    border-radius: var(--s-radius-xs);
   }
   .s-work__tools {
     margin-left: auto;
@@ -1867,15 +1866,23 @@ onBeforeUnmount(() => {
     order: 2;
     padding-inline: 0;
   }
-  .s-work__title::before {
+  .s-work__title h1 {
+    padding-inline: var(--s-2);
+    border-radius: var(--s-radius-sm);
+  }
+  .s-work__title h1::before {
     display: none;
   }
-  .s-work__stage :deep(.s-board-scene:not(:has(.is-editing)) .vue-flow__viewport) {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent calc(86px + env(safe-area-inset-top)),
-      black calc(110px + env(safe-area-inset-top))
-    );
+  /* On phones the name occupies a second row below the trigger. */
+  :global(.s-root .s-popover:has(.s-work__picker, .s-work__history)) {
+    margin-top: 44px;
+    max-height: calc(var(--reka-popover-content-available-height) - 44px);
+  }
+  :global(.s-root .s-popover:has(.s-work__picker, .s-work__history) .s-popup__arrow) {
+    display: none;
+  }
+  .s-work__tools :deep(.s-lang__trigger) {
+    padding-inline: 0;
   }
   .s-work__place {
     top: calc(102px + env(safe-area-inset-top));
