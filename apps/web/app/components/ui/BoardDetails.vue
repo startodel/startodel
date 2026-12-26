@@ -50,8 +50,8 @@ onMounted(() =>
 </template>
 <style scoped>
 .s-board-details {
-  --s-read-size: var(--focus-detail-size, 1rem);
-  margin-block: var(--focus-detail-margin, var(--s-3));
+  --s-read-size: 1rem;
+  margin-block: var(--s-3);
 }
 .s-board-details > :deep(p),
 .s-board-details li {
@@ -67,23 +67,35 @@ onMounted(() =>
   tab-size: 2;
 }
 .s-root .s-board-details.is-focused {
-  line-height: var(--focus-detail-leading, 1.65);
+  line-height: 1.65;
+}
+/* A wider paper for long headings must not enlarge container-scaled metrics. */
+.s-board-details.is-focused > :deep(.s-board-visual) {
+  max-width: var(--focus-visual-width, none);
 }
 .s-root .s-board-details.is-focused > * + * {
-  margin-top: var(--focus-block-gap, 1.05em);
+  margin-top: 1.05em;
 }
 .s-root .s-board-details.is-focused pre {
-  font-size: var(--focus-code-size, 14px);
-  line-height: var(--focus-code-leading, 1.65);
-  padding: var(--focus-code-padding, var(--s-4));
+  font-size: 14px;
+  line-height: 1.65;
+  padding: var(--s-4);
   overflow: clip;
 }
-@media (width > 49rem) {
+@media (width > 49rem) and (height > 32rem) {
   .s-board-details.is-focused {
-    --s-read-size: var(--focus-detail-size, clamp(18px, 1.4vw, 24px));
+    --s-read-size: clamp(18px, 1.4vw, 24px);
   }
   .s-root .s-board-details.is-focused pre {
-    font-size: var(--focus-code-size, clamp(14px, 1.1vw, 18px));
+    font-size: clamp(14px, 1.1vw, 18px);
+  }
+}
+@media (height <= 36rem) {
+  .s-root .s-board-details.is-focused {
+    margin-block: var(--s-2);
+  }
+  .s-root .s-board-details.is-focused pre {
+    padding: var(--s-2);
   }
 }
 </style>

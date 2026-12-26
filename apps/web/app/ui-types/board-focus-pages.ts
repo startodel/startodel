@@ -9,12 +9,14 @@ export type FocusDetail = BoardDetail & {
   start?: number;
   codeRange?: { source: string; offset: number };
 };
-export type FocusPage = { lead?: string; body?: string; details: FocusDetail[] };
+export type FocusPage = { subtitle?: string; lead?: string; body?: string; details: FocusDetail[] };
 type TextDetail = Extract<FocusDetail, { type: "paragraph" | "code" }>;
-type Part = { role: "lead" | "body"; text: string } | { role: "detail"; block: FocusDetail };
+type Part =
+  | { role: "subtitle" | "lead" | "body"; text: string }
+  | { role: "detail"; block: FocusDetail };
 type Fits = (page: FocusPage) => boolean;
 class FocusRoomError extends RangeError {}
-const blank = (): FocusPage => ({ details: [] });
+const hasCopy = (page: FocusPage) => page.subtitle || page.lead || page.body || page.details.length;
 function add(page: FocusPage, part: Part): FocusPage {
   return part.role === "detail"
     ? { ...page, details: [...page.details, part.block] }
@@ -47,10 +49,15 @@ export function focusPages(
   details: BoardDetail[],
   fits: Fits,
   readVisual: (block: BoardVisual) => string = boardVisualText,
+  subtitle?: string,
 ): FocusPage[] {
+  const blank = (): FocusPage => (subtitle ? { subtitle: "", details: [] } : { details: [] });
   const [lead, ...body] = explanation.split(/\r?\n/);
-  const parts: Part[] = [{ role: "lead", text: lead! }];
-  if (body.length) parts.push({ role: "body", text: body.join("\n") });
+  const parts: Part[] = [];
+  if (subtitle) parts.push({ role: "subtitle", text: subtitle });
+  if (lead) parts.push({ role: "lead", text: lead });
+  const rest = body.join("\n");
+  if (rest) parts.push({ role: "body", text: rest });
   for (const block of details) parts.push({ role: "detail", block });
   const result: FocusPage[] = [];
   let page = blank();
@@ -73,7 +80,7 @@ export function focusPages(
         page = candidate;
         break;
       }
-      if (page.lead !== undefined || page.body !== undefined || page.details.length) {
+      if (hasCopy(page)) {
         flush();
         continue;
       }
@@ -153,10 +160,11 @@ export function focusPages(
       }
     }
   }
-  if (page.lead !== undefined || page.body !== undefined || page.details.length) flush();
+  if (hasCopy(page)) flush();
   return result;
 }
 
+// Count the explanation and details only. Relationship headers can repeat or flow once.
 export function focusPageLength(
   page: FocusPage,
   readVisual: (block: BoardVisual) => string = boardVisualText,
@@ -188,9 +196,7 @@ function fitsElement(el: HTMLElement) {
 // is changed on the cloned ruler; author text is never interpreted as HTML.
 // The ruler is hidden and removed synchronously, before the next browser paint.
 type FocusFit = {
-  compact: boolean;
-  dense?: true;
-  needsRoom?: true;
+  expandFrom?: string;
   pages: FocusPage[];
 };
 export function fitFocusPaper(
@@ -199,9 +205,9 @@ export function fitFocusPaper(
   details: BoardDetail[],
   readVisual: (block: BoardVisual) => string = boardVisualText,
 ): FocusFit {
-  if (fitsElement(paper)) return { compact: false, pages: [] as FocusPage[] };
+  if (fitsElement(paper)) return { pages: [] };
   const ruler = paper.cloneNode(true) as HTMLElement;
-  ruler.classList.add("is-compact");
+  const size = getComputedStyle(paper);
   ruler.setAttribute("aria-hidden", "true");
   ruler.inert = true;
   Object.assign(ruler.style, {
@@ -213,23 +219,15 @@ export function fitFocusPaper(
     top: "0",
     bottom: "auto",
     translate: "none",
-    // A docked mobile sheet fills its grid cell. Else let the compact
-    // presentation's width resolve against the same stage as the real paper.
-    width: getComputedStyle(paper).position === "relative" ? paper.offsetWidth + "px" : "",
-    maxHeight: paper.offsetHeight + "px",
+    // Preserve fractional dimensions, including a docked grid cell on phones.
+    width: size.width,
+    maxHeight: size.height,
     height: "auto",
   });
   paper.parentElement!.append(ruler);
   try {
-    if (fitsElement(ruler)) return { compact: true, pages: [] as FocusPage[] };
-    // Only try the final readable density if it avoids a continuation entirely.
-    // Large cards still paginate at the more generous compact type size.
-    if (matchMedia("(width > 49rem) and (height > 32rem)").matches) {
-      ruler.classList.add("is-dense");
-      if (fitsElement(ruler)) return { compact: true, dense: true, pages: [] };
-      ruler.classList.remove("is-dense");
-    }
-    const source = ruler.querySelector(".s-inspector")!;
+    const source = ruler.querySelector(".s-inspector__copy")!;
+    const subtitle = ruler.querySelector<HTMLElement>(".s-inspector__subtitle");
     const lead = source.querySelector(".s-inspector__lead")!;
     const body = source.querySelector(".s-inspector__body");
     const rich = source.querySelector(".s-board-details");
@@ -246,12 +244,12 @@ export function fitFocusPaper(
       rich?.querySelector(":scope > figure:has(figcaption)") ??
       rich?.querySelector(":scope > figure");
     const clone = (element: Element) => element.cloneNode(true) as HTMLElement;
-    lead.remove();
-    body?.remove();
-    rich?.remove();
-    const fixed = Array.from(source.children);
     const fits: Fits = (page) => {
-      source.replaceChildren(...fixed);
+      if (subtitle && page.subtitle !== undefined) {
+        subtitle.hidden = !page.subtitle;
+        subtitle.textContent = page.subtitle;
+      }
+      source.replaceChildren();
       for (const [value, template] of [
         [page.lead, lead],
         [page.body, body],
@@ -297,17 +295,15 @@ export function fitFocusPaper(
       return fitsElement(ruler);
     };
     try {
-      return { compact: true, pages: focusPages(explanation, details, fits, readVisual) };
+      return { pages: focusPages(explanation, details, fits, readVisual) };
     } catch (error) {
-      // A tall relationship heading can use every line of the docked paper.
-      // Let the caller reserve the reading area before measuring once more.
-      if (
-        error instanceof FocusRoomError &&
-        getComputedStyle(paper).position === "relative" &&
-        !paper.classList.contains("is-roomy")
-      )
-        return { compact: true, needsRoom: true, pages: [] };
-      throw error;
+      if (!(error instanceof FocusRoomError)) throw error;
+      if (!paper.classList.contains("is-roomy"))
+        return { expandFrom: getComputedStyle(source).width, pages: [] };
+      // If repeating both endpoint labels leaves no room for even one line,
+      // read them once in order. The relationship title stays fixed.
+      if (!subtitle?.textContent) throw error;
+      return { pages: focusPages(explanation, details, fits, readVisual, subtitle.textContent) };
     }
   } finally {
     ruler.remove();

@@ -162,9 +162,8 @@ const currentStep = computed(() => {
 const west = ref(false);
 const focusPages = shallowRef<FocusPage[]>([]);
 const focusPart = ref(0);
-const compactFocus = ref(false);
-const denseFocus = ref(false);
-const roomyFocus = ref(false);
+const turn = ref(0);
+const expandedFrom = ref<string>();
 const focusPage = computed(() => focusPages.value[focusPart.value]);
 let goToLast = false;
 let layoutVersion = 0;
@@ -172,16 +171,17 @@ let frameAfterLayout = false;
 let observer: ResizeObserver | undefined;
 async function layoutFocus(preserve = false) {
   const version = ++layoutVersion;
-  const offset = preserve
-    ? focusPages.value
-        .slice(0, focusPart.value)
-        .reduce((n, page) => n + focusPageLength(page, readVisual), 0)
-    : 0;
+  // Endpoint-only pages precede offset zero in the explanation.
+  const offset =
+    preserve && focusPart.value > 0
+      ? focusPages.value
+          .slice(0, focusPart.value)
+          .reduce((n, page) => n + focusPageLength(page, readVisual), 0)
+      : undefined;
   focusPages.value = [];
   focusPart.value = 0;
-  compactFocus.value = false;
-  denseFocus.value = false;
-  roomyFocus.value = false;
+  turn.value = 0;
+  expandedFrom.value = undefined;
   await nextTick();
   if (version !== layoutVersion || !currentStep.value || !selected.value || !explanation.value)
     return;
@@ -192,17 +192,15 @@ async function layoutFocus(preserve = false) {
     content.details ?? [],
     readVisual,
   );
-  if (fit.needsRoom) {
-    roomyFocus.value = true;
+  if (fit.expandFrom) {
+    expandedFrom.value = fit.expandFrom;
     await nextTick();
     if (version !== layoutVersion || !currentStep.value || !explanation.value) return;
     fit = fitFocusPaper(explanation.value, content.explanation, content.details ?? [], readVisual);
   }
-  compactFocus.value = fit.compact;
-  denseFocus.value = !!fit.dense;
   focusPages.value = fit.pages;
   if (goToLast) focusPart.value = Math.max(0, fit.pages.length - 1);
-  else if (offset > 0) {
+  else if (offset !== undefined) {
     let end = 0;
     for (const [index, page] of fit.pages.entries()) {
       focusPart.value = index;
@@ -223,9 +221,8 @@ watch(
       ++layoutVersion;
       focusPages.value = [];
       focusPart.value = 0;
-      compactFocus.value = false;
-      denseFocus.value = false;
-      roomyFocus.value = false;
+      turn.value = 0;
+      expandedFrom.value = undefined;
       goToLast = false;
       frameAfterLayout = false;
     } else if (next[0] !== previous?.[0] || next[1] !== previous?.[1])
@@ -301,7 +298,7 @@ async function frameStep() {
     // Centre a card and its explanation as a pair, with equal outer margins.
     left: dock || overlay || connection.value?.frameBoth ? 0 : stageBox.right - card.right,
     right: dock || overlay ? 0 : stageBox.right - card.left,
-    bottom: dock && !roomyFocus.value ? stageBox.bottom - card.top + 20 : 88,
+    bottom: dock && !expandedFrom.value ? stageBox.bottom - card.top + 20 : 88,
   };
 }
 function focusStep(index: number, last = false) {
@@ -309,6 +306,8 @@ function focusStep(index: number, last = false) {
   if (!next || draft.value || locked.value) return;
   const sameTarget = currentStep.value?.targetId === next.targetId;
   if (currentStep.value?.id === next.id) {
+    outline.value = false;
+    turn.value = 0;
     focusPart.value = last ? Math.max(0, focusPages.value.length - 1) : 0;
     return;
   }
@@ -324,6 +323,7 @@ function advance(delta: number) {
   if (currentStep.value && focusPages.value.length > 1) {
     const next = focusPart.value + delta;
     if (next >= 0 && next < focusPages.value.length) {
+      turn.value = delta;
       focusPart.value = next;
       return;
     }
@@ -1192,11 +1192,10 @@ onBeforeUnmount(() => {
           ref="explanation"
           :tabindex="selected.content.details ? 0 : -1"
           class="s-work__paper s-work__detail"
+          :style="{ '--focus-visual-width': expandedFrom }"
           :class="{
             'is-step': currentStep,
-            'is-compact': currentStep && compactFocus,
-            'is-dense': currentStep && denseFocus,
-            'is-roomy': currentStep && roomyFocus,
+            'is-roomy': currentStep && expandedFrom,
             'is-paged': currentStep && focusPages.length > 1,
             'is-manual': manual,
             'is-west': west && manual,
@@ -1214,6 +1213,8 @@ onBeforeUnmount(() => {
             :editable="manual && !!user && !locked && !('from' in selected)"
             @edit="editElement('node', selected.id)"
             :step="currentStep"
+            :part="focusPart"
+            :turn="turn"
             :focus-page="currentStep ? focusPage : undefined"
             :allow-note="!!user && !view.focus && !!selected.hasNote"
             :details="details"
@@ -1284,12 +1285,12 @@ onBeforeUnmount(() => {
           @click="step < 0 ? advance(1) : overview()"
         >
           <template v-if="step < 0">{{ $t("boards.startExplanation") }}</template>
-          <template v-else
-            >{{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length
-            }}<template v-if="focusPages.length > 1">
-              · {{ $t("boards.part", { part: focusPart + 1, total: focusPages.length }) }}</template
-            ></template
-          >
+          <template v-else>
+            {{ $t("boards.overview") }} · {{ step + 1 }} / {{ scene.steps.length }}
+            <span v-if="focusPages.length > 1" class="s-work__part" aria-live="polite">
+              · {{ $t("boards.part", { part: focusPart + 1, total: focusPages.length }) }}
+            </span>
+          </template>
         </UiButton>
         <UiButton
           v-if="step >= 0"
@@ -1614,49 +1615,29 @@ onBeforeUnmount(() => {
   .s-work__detail.is-step {
     top: 50%;
     translate: 0 -50%;
-    width: 40%;
+    width: 44%;
     right: 12.5%;
-    padding: clamp(24px, 2.5vw, 48px);
+    padding: clamp(24px, 2vw, 40px);
+  }
+  @media (height > 32rem) {
+    .s-work__detail.is-step.is-roomy {
+      width: 80%;
+      right: 10%;
+    }
   }
 }
 .s-work__detail.is-step {
   overflow: clip;
 }
-.s-work__detail.is-step.is-compact {
-  --focus-title-size: 24px;
-  --focus-body-size: 17px;
-  --focus-detail-size: 17px;
-  --focus-code-size: 14px;
-  --focus-copy-margin: 8px;
-  --focus-detail-margin: 8px;
-  --focus-copy-leading: 1.36;
-  --focus-detail-leading: 1.48;
-  --focus-block-gap: 0.65em;
-  --focus-code-leading: 1.45;
-  --focus-code-padding: 12px;
-  padding: clamp(14px, 1.6vw, 24px);
-}
-@media (width > 49rem) and (height > 32rem) {
-  /* Use more of the available reading area before introducing a second frame.
-     A short explanation keeps the original 40% paper unchanged. */
-  .s-work__detail.is-step.is-compact {
-    width: 48%;
-    right: 8.5%;
-  }
-  /* A single frame at the readable minimum is preferable to a gratuitous
-     continuation, but most explanations never use this last density. */
-  .s-work__detail.is-step.is-compact.is-dense {
-    --focus-title-size: 22px;
-    --focus-body-size: 16px;
-    --focus-detail-size: 16px;
-    --focus-copy-margin: 6px;
-    --focus-detail-margin: 6px;
-    --focus-block-gap: 0.5em;
-    --focus-code-padding: 10px;
-    padding: clamp(14px, 1.3vw, 20px);
-  }
+.s-work__part {
+  color: var(--s-copper);
+  font-variant-numeric: tabular-nums;
 }
 .s-work__detail.is-paged {
+  box-shadow:
+    0 5px 0 -2px var(--s-surface),
+    0 5px 0 -1px var(--s-line),
+    var(--s-shadow-float);
   height: calc(100% - 185px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 }
 .s-work__detail.is-west {
@@ -1830,10 +1811,7 @@ onBeforeUnmount(() => {
     padding: var(--s-5);
     pointer-events: auto;
   }
-  .s-work__sheet .s-work__detail.is-compact {
-    --focus-title-size: 21px;
-    --focus-body-size: 16px;
-    --focus-detail-size: 16px;
+  .s-work__sheet .s-work__detail.is-step {
     padding: 14px;
   }
   .s-work__sheet .s-work__detail.is-paged {
