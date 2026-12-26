@@ -1,7 +1,32 @@
 <script setup lang="ts">
 import type { FocusDetail } from "../../ui-types/board-focus-pages";
+import type { CodeToken } from "../../utils/code-tokens";
 
-defineProps<{ blocks: FocusDetail[]; focused?: boolean }>();
+const props = defineProps<{ blocks: FocusDetail[]; focused?: boolean }>();
+const tokens = shallowRef<(CodeToken[] | undefined)[]>([]);
+
+async function highlight(block: FocusDetail) {
+  if (block.type !== "code" || !block.language) return;
+  const { text, language, codeRange } = block;
+  try {
+    const { inlineCodeTokens } = await import("../../utils/code-tokens");
+    return await inlineCodeTokens(text, language, codeRange);
+  } catch {
+    // A missing grammar must never interrupt a presentation.
+    return undefined;
+  }
+}
+
+onMounted(() =>
+  watchEffect(async (onCleanup) => {
+    // A step or continuation can change while its grammar is loading.
+    let current = true;
+    onCleanup(() => (current = false));
+    tokens.value = [];
+    const result = await Promise.all(props.blocks.map(highlight));
+    if (current) tokens.value = result;
+  }),
+);
 </script>
 <template>
   <div class="s-board-details s-prose" :class="{ 'is-focused': focused }">
@@ -16,7 +41,7 @@ defineProps<{ blocks: FocusDetail[]; focused?: boolean }>();
       </component>
       <figure v-else>
         <figcaption v-if="block.language" class="s-label">{{ block.language }}</figcaption>
-        <pre><code>{{ block.text }}</code></pre>
+        <pre><code><template v-if="tokens[index]"><span v-for="(token, i) in tokens[index]" :key="i" :style="{ color: token.color }">{{ token.content }}</span></template><template v-else>{{ block.text }}</template></code></pre>
       </figure>
     </template>
   </div>

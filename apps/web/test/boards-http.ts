@@ -1301,6 +1301,9 @@ export function boardHttpTests(
             await tab.getByRole("button", { name: en.boards.nextStep, exact: true }).click();
             await steps.getByText("part " + part + "/" + parts).waitFor();
           }
+          // Check the actual highlighted HTML sample after the lazy grammar loads.
+          if (await body.locator("pre code").count())
+            await body.locator("pre code span").first().waitFor({ state: "attached" });
           const size = await target.evaluate((el) => ({
             width: el.scrollWidth - el.clientWidth,
             height: el.scrollHeight - el.clientHeight,

@@ -120,8 +120,7 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
         block.type === "list" ? block.items : [block.text],
       ),
     ].join("");
-  const inspect = async (tab, panel) => {
-    await settled(tab);
+  const inspect = async (panel) => {
     return panel.evaluate((el) => {
       const bounds = el.getBoundingClientRect();
       const parts = Array.from(
@@ -164,7 +163,37 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
     });
   };
   const checkFrame = async (tab, panel) => {
-    const actual = await inspect(tab, panel);
+    // Wait for the same lazy grammar as the Lesson reader before checking fit.
+    await settled(tab);
+    const rust = panel.locator('figure:has(figcaption:text-is("rust")) pre code');
+    for (const code of await rust.all()) {
+      await code.locator("span").first().waitFor({ state: "attached" });
+      const colors = await code.evaluate((el) => {
+        const plain = getComputedStyle(el);
+        const metrics = ["font", "lineHeight", "tabSize", "whiteSpace", "overflowWrap"];
+        const colors = new Set();
+        for (const span of el.children) {
+          const style = getComputedStyle(span);
+          if (metrics.some((key) => style[key] !== plain[key])) return null;
+          colors.add(style.color);
+        }
+        return colors.size;
+      });
+      assert(colors, "Tokens preserve the plain source metrics used to fit the paper");
+      if ((await code.textContent()).includes("fn main"))
+        assert(colors >= 3, "Rust keywords, functions and plain text are distinct");
+    }
+    assert(
+      await panel
+        .locator("pre")
+        .evaluateAll((blocks) =>
+          blocks.every(
+            (el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1,
+          ),
+        ),
+      "Highlighted code still wraps without an inner scroller",
+    );
+    const actual = await inspect(panel);
     assert(actual.inside, JSON.stringify(actual));
     assert(
       actual.scrollHeight <= actual.height + 1 && actual.scrollWidth <= actual.width + 1,
@@ -493,6 +522,7 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
           await tab.locator('.s-board-node[title="' + ownership.label + '"]').tap();
           const manual = tab.locator(".s-work__detail.is-manual");
           await manual.getByRole("heading", { name: ownership.label }).waitFor();
+          await manual.locator('pre code span[style*="--shiki-token-keyword"]').first().waitFor();
           assert.equal(await manual.locator("pre code").textContent(), ownership.details[1].text);
           assert.equal(await manual.locator(".s-board-details > p").count(), 2);
           assert.equal(await manual.evaluate((el) => getComputedStyle(el).overflowY), "auto");
