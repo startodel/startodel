@@ -44,6 +44,14 @@ For exact operation fields, evidence shapes and a connected copyable request, re
 6. Remove only elements the Owner wants removed. Use `removeFocusStep`, `removeEdge` and `removeNode` by ID. Reconnect, retarget or explicitly remove every dependent in the same batch. A dangling dependency rejects the entire batch. Edit each existing element at most once per batch. A drag or resize can coexist with a label correction. A removal must account for both. Refresh the Board if content or step order changed.
 7. On a lost response retry the exact request with the same credential. A replay returns the original revision, which may be older than the current Board. Read again before continuing. On a conflict, check `error`, `currentRevision` and any `field`, reread and reconsider before submitting a fresh request. Never reuse a removed ID.
 
+## Rehearse a Board through MCP
+
+Use the same Connection or MCP Token for the whole rehearsal. Call `get_board`, then `get_board_review` with the same `boardId` and optional `"layout":{"width":1280,"height":720}`. Give the workspace size in CSS pixels (240–8192 per side). Repeat for another viewport such as 1920×1080 or 390×844 if needed. Match revisions before interpreting the numbers. Omit `layout` for the usual claim review.
+
+- `layout.overview` estimates **Fit the board** from saved top-left positions, native minimum card sizes and Owner-set sizes. It is null on an empty Board. Bounds and overlap dimensions use Board units. Aspect is width divided by height. At a `fitZoom` of 0.25 a 16 px reference scales to 4 CSS pixels. Check the two overflow flags for a Board too wide or tall even at minimum zoom. Inspect the largest overlapping rectangle pairs and the longest card titles by ID.
+- Follow `focus.stepIds` in order. Check handoffs across the largest frame jumps (one-based steps, straight-line distances between estimated frame centres in Board units). Rehearse the longest bodies aloud. Counts cover the target explanation, paragraphs, list items and code in Unicode code points, counted again on repeated steps. Titles are separate. Each ranked list shows up to three examples, even on a good layout.
+- Report estimates as estimates. The opening camera, actual wrapping, arrow and caption conflicts, readable size, focus pages and speaking time remain unmeasured. A step can span several pages. A rehearsal gives no permission to rearrange cards. Keep the Owner’s browser out of this workflow.
+
 ## Compact the existing layout
 
 Only when the Owner explicitly asks to rearrange the Board, make it more compact or fit its layout on a screen, read `get_board` and call `compact_board` on that same private Board. For a camera-only request, use the workspace’s **Fit the board** control. Never remove and recreate cards to move them.

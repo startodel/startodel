@@ -102,3 +102,42 @@ export type BoardShape = {
   caption?: string;
   returning?: boolean;
 };
+
+export function boardBoxBounds(boxes: readonly (BoardSize & { x: number; y: number })[]) {
+  if (!boxes.length) return { x: 0, y: 0, width: 0, height: 0 };
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((b) => b.x + b.width)) - x,
+    height: Math.max(...boxes.map((b) => b.y + b.height)) - y,
+  };
+}
+
+// Follow only an explicit connection between consecutive targets. An edge
+// step always frames its own two endpoints, including reverse and repair edges.
+export function boardFocusConnection(
+  steps: readonly { targetId: string }[],
+  edges: readonly Pick<Link, "id" | "from" | "to">[],
+  step: number,
+) {
+  const id = steps[step]?.targetId;
+  if (!id) return;
+  const edge = edges.find((e) => e.id === id);
+  if (edge) return { edge, frameBoth: true };
+  // Repeated steps on one target share the same frame and related edge.
+  for (const direction of [-1, 1]) {
+    let index = step + direction;
+    while (steps[index]?.targetId === id) index += direction;
+    const other = steps[index]?.targetId;
+    const adjacent = edges.find(
+      (e) =>
+        (e.from === id && (e.id === other || e.to === other)) ||
+        (e.to === id && (e.id === other || e.from === other)),
+    );
+    // A neighbouring connection step shares this frame so both endpoints
+    // stay reachable. Two card steps each centre their own card.
+    if (adjacent) return { edge: adjacent, frameBoth: adjacent.id === other };
+  }
+}

@@ -382,14 +382,26 @@ export function scopedOAuthHttpTests(
             (await sdk.callTool({ name: "get_board", arguments: { boardId: foreignBoard.id } }))
               .structuredContent,
           ).toEqual({ error: "Not found" });
-          expect(
+          const created = await sdk.callTool({
+            name: "create_board",
+            arguments: { requestId: crypto.randomUUID(), title: "My board" },
+          });
+          expect(created.structuredContent).toMatchObject({ revision: 0 });
+          const review = async (boardId: string) =>
             (
               await sdk.callTool({
-                name: "create_board",
-                arguments: { requestId: crypto.randomUUID(), title: "My board" },
+                name: "get_board_review",
+                arguments: { boardId, layout: { width: 1920, height: 1080 } },
               })
-            ).structuredContent,
-          ).toMatchObject({ revision: 0 });
+            ).structuredContent;
+          expect(await review(foreignBoard.id)).toEqual({ error: "Not found" });
+          expect(
+            await review((created.structuredContent as { boardId: string }).boardId),
+          ).toMatchObject({
+            revision: 0,
+            items: [],
+            layout: { cardCount: 0, overview: null },
+          });
         });
       }
       // Neither denied calls nor the Boards guide can create Learning data.

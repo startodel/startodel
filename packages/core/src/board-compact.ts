@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { boardFitScale, boardShapes, boardExpandedFootprint } from "./board-geometry.ts";
+import {
+  boardBoxBounds as bounds,
+  boardFitScale,
+  boardShapes,
+  boardExpandedFootprint,
+} from "./board-geometry.ts";
 import {
   BoardAgentBatch,
   BoardConflict,
@@ -72,18 +77,6 @@ const origin = (center: number, size: number) =>
     -boardCoordinateLimit,
     Math.min(boardCoordinateLimit - size, Math.round(center - size / 2)),
   );
-
-function bounds(boxes: Box[]) {
-  if (!boxes.length) return { x: 0, y: 0, width: 0, height: 0 };
-  const x = Math.min(...boxes.map((b) => b.x));
-  const y = Math.min(...boxes.map((b) => b.y));
-  return {
-    x,
-    y,
-    width: Math.max(...boxes.map((b) => b.x + b.width)) - x,
-    height: Math.max(...boxes.map((b) => b.y + b.height)) - y,
-  };
-}
 
 function blocked(a: Box, b: Box) {
   return (

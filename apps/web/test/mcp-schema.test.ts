@@ -359,7 +359,19 @@ test("Board Tools advertise bounded graph changes in both catalogs", async () =>
       );
       expect(tools[5]).toMatchObject({
         annotations: { readOnlyHint: true },
-        inputSchema: { required: ["boardId"] },
+        inputSchema: {
+          required: ["boardId"],
+          properties: {
+            layout: {
+              required: ["width", "height"],
+              additionalProperties: false,
+              properties: {
+                width: { minimum: 240, maximum: 8192 },
+                height: { minimum: 240, maximum: 8192 },
+              },
+            },
+          },
+        },
       });
       expect(tools[6]).toMatchObject({
         annotations: { readOnlyHint: false, destructiveHint: false },
@@ -472,6 +484,16 @@ test("Board review Tools reject supplied authority, attestations and invalid bat
       await toolText(client, "get_board_review", { boardId, ...extra });
       await toolText(client, "record_board_review", { ...batch, ...extra });
     }
+    for (const layout of [
+      true,
+      {},
+      { width: 1280 },
+      { width: 390.5, height: 844 },
+      { width: 239, height: 720 },
+      { width: 720, height: 8193 },
+      { width: 1280, height: 720, ownerId: boardId },
+    ])
+      await toolText(client, "get_board_review", { boardId, layout });
     const many = Array.from({ length: 33 }, (_, i) => ({ ...finding, id: "link" + i }));
     for (const findings of [
       [],

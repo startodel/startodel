@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BoardChangeSummary, BoardSize } from "@startodel/core";
+import { boardFocusConnection, type BoardChangeSummary, type BoardSize } from "@startodel/core";
 import { fitFocusPaper, focusPageLength, type FocusPage } from "../../ui-types/board-focus-pages";
 import type { NavUser } from "../../ui-types/nav";
 import { settingsDestination } from "../../ui-types/product-space";
@@ -258,28 +258,11 @@ async function placeInspector() {
   if (dx || dy)
     cameraRequest.value = { restore: { x: camera.x + dx, y: camera.y + dy, zoom: camera.zoom } };
 }
-// Follow only an explicit connection between consecutive targets. An edge
-// step always frames its own two endpoints, including reverse and repair edges.
-const connection = computed(() => {
-  const id = currentStep.value?.targetId;
-  if (!id) return;
-  const edge = props.scene.edges.find((e) => e.id === id);
-  if (edge) return { edge, frameBoth: true };
-  // Repeated steps on one target share the same frame and related edge.
-  for (const direction of [-1, 1]) {
-    let index = step.value + direction;
-    while (props.scene.steps[index]?.targetId === id) index += direction;
-    const other = props.scene.steps[index]?.targetId;
-    const adjacent = props.scene.edges.find(
-      (e) =>
-        (e.from === id && (e.id === other || e.to === other)) ||
-        (e.to === id && (e.id === other || e.from === other)),
-    );
-    // A neighbouring connection step shares this frame so both endpoints
-    // stay reachable. Two card steps each centre their own card.
-    if (adjacent) return { edge: adjacent, frameBoth: adjacent.id === other };
-  }
-});
+const connection = computed(() =>
+  currentStep.value
+    ? boardFocusConnection(props.scene.steps, props.scene.edges, step.value)
+    : undefined,
+);
 const activePath = computed(() => {
   if (currentStep.value) return connection.value ? [connection.value.edge.id] : [];
   const target = selected.value;
