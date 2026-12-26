@@ -215,6 +215,14 @@ const contrasts = [
   { label: "Dense grid", explanation: "Every cell counts.", details: [crowded] },
 ];
 
+// The browser can expose an animation before the timeline assigns its start.
+async function animationStart(el) {
+  const [entry] = el.getAnimations();
+  if (!entry) return null;
+  await entry.ready;
+  return entry.startTime;
+}
+
 // Read native headers back with the cells they label. Paginated plain text
 // must convey the same information in the same order, even for two blocks.
 async function checkContrasts({ tab, panel, owner, width, tag, settle, directory }) {
@@ -364,7 +372,6 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               animation: getComputedStyle(target).animationName,
               wires: wires.length,
               delays: copies.map((c) => getComputedStyle(c).animationDelay),
-              start: target.getAnimations()[0]?.startTime,
             };
           }
           const grid = el.querySelector("table");
@@ -420,11 +427,16 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
                 block.delays,
                 block.delays.map((_, i) => (owner ? ["0s", "0.035s", "0.07s", "0.07s"][i] : "0s")),
               );
-            if (block.variant === "steps" && owner) {
-              assert.equal(typeof block.start, "number");
-              if (stepStart !== undefined)
-                assert(block.start > stepStart, tag + " step motion reused");
-              stepStart = block.start;
+            if (block.variant === "steps") {
+              const start = await panel
+                .locator(".s-board-diagram__copy")
+                .first()
+                .evaluate(animationStart);
+              if (owner) {
+                assert.equal(typeof start, "number");
+                if (stepStart !== undefined) assert(start > stepStart, tag + " step motion reused");
+                stepStart = start;
+              } else assert.equal(start, null);
             }
           }
           assert.equal(block.animation === "none", !owner, tag + " motion " + name);
@@ -688,12 +700,7 @@ export async function checkBoardVisuals({ page, origin, publicOrigin, directory 
                   assert.equal(metrics[1].delay, owner ? "0.035s" : "0s");
                 }
                 if (variant === "bars") {
-                  const start = await target.evaluate(async (el) => {
-                    const [entry] = el.getAnimations();
-                    if (!entry) return null;
-                    await entry.ready;
-                    return entry.startTime;
-                  });
+                  const start = await target.evaluate(animationStart);
                   if (owner) {
                     assert.equal(typeof start, "number");
                     if (chartStart !== undefined)
