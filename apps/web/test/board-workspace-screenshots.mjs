@@ -1,7 +1,11 @@
 import { checkBoardCaptions } from "./board-caption-screenshots.mjs";
 import { checkSharedRoutes } from "./board-route-screenshots.mjs";
 import { checkBoardPresentation } from "./board-presentation-screenshots.mjs";
-import { checkBoardHeader, checkProductHeader } from "./product-navigation-screenshots.mjs";
+import {
+  checkBoardContents,
+  checkBoardHeader,
+  checkProductHeader,
+} from "./product-navigation-screenshots.mjs";
 import { checkBoardPublication } from "./board-publication-screenshots.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1133,8 +1137,13 @@ export async function checkBoardWorkspace({
       assert.equal(await button(copy.boards.addCard).count(), 1);
       assert.equal(
         await frame.locator(".s-work__tools .s-work__pill button").count(),
-        await page.evaluate(() => (document.fullscreenEnabled ? 2 : 1)),
+        await page.evaluate(() => (document.fullscreenEnabled ? 3 : 2)),
       );
+      const toolbar = frame.locator(".s-work__tools .s-work__pill button");
+      assert.equal(await toolbar.nth(0).getAttribute("aria-label"), copy.boards.addCard);
+      assert.equal(await toolbar.nth(1).getAttribute("aria-label"), copy.boards.outline);
+      if (await page.evaluate(() => document.fullscreenEnabled))
+        assert.equal(await toolbar.nth(2).getAttribute("aria-label"), copy.boards.full);
       assert.equal(await button(copy.boards.nextStep).count(), 0);
       assert.equal(
         await button(copy.boards.startExplanation).getAttribute("aria-description"),
@@ -1161,6 +1170,14 @@ export async function checkBoardWorkspace({
         const box = await scene.locator(".as-folder").boundingBox();
         assert(box.x + box.width <= (await manual.boundingBox()).x);
         await screen("clicked-card-" + version);
+        const inspected = await settled();
+        await button(copy.boards.outline).press("Enter");
+        await checkBoardContents(page);
+        await page.keyboard.press("ArrowRight");
+        await page.keyboard.press("Escape");
+        await frame.locator(".s-work__outline:focus").waitFor();
+        assert.equal(await manual.locator("h2").innerText(), "Источники");
+        assert.equal(await settled(), inspected);
         await manual.getByText(/Связи на доске/).press("Enter");
         await manual
           .locator(".s-inspector__links button")
@@ -1265,6 +1282,7 @@ export async function checkBoardWorkspace({
       if (width === 360 || (width === 1404 && theme === "light")) {
         const before = await settled();
         await button(copy.boards.outline).click();
+        await checkBoardContents(page);
         await button(copy.boards.history).click();
         const history = page.locator(".s-work__history");
         const undo = button(copy.boards.undoRevision.replace("{revision}", "2"));
@@ -1382,6 +1400,11 @@ export async function checkBoardWorkspace({
           await button(copy.boards.window).waitFor();
           assert(await page.evaluate(() => !!document.fullscreenElement));
           assert(![fit, expand].includes(await glyph(copy.boards.window)));
+          await button(copy.boards.outline).press("Space");
+          await checkBoardContents(page);
+          await page.keyboard.press("Escape");
+          await frame.locator(".s-work__outline:focus").waitFor();
+          assert(await page.evaluate(() => !!document.fullscreenElement));
           await button(copy.board.zoomIn).click();
           const zoomed = await camera();
           await button(copy.board.fit).press("Space");
@@ -1994,7 +2017,7 @@ export async function checkBoardWorkspace({
       );
       await checkBoardHeader(page, "/ru");
       assert(
-        await frame.locator(".s-work__brand,.s-work__title").evaluateAll(
+        await frame.locator(".s-work__bar,.s-work__title").evaluateAll(
           (els) =>
             els.length === 2 &&
             els.every((el) => {
@@ -2022,6 +2045,11 @@ export async function checkBoardWorkspace({
       const prior = await settled();
       const behind = await goal.boundingBox();
       assert(behind.y < 60 && behind.y + behind.height > 30);
+      assert.equal(
+        await scene.locator(".vue-flow__viewport").evaluate((el) => getComputedStyle(el).maskImage),
+        "none",
+        "Panning under the header must leave exposed cards and role marks visible",
+      );
       await screen("overlap-" + version);
       await button(ru.boards.startExplanation).click();
       const detail = frame.locator(".s-work__detail.is-step");

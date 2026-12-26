@@ -15,7 +15,7 @@ export async function checkAccountLanguage(page, copy) {
 const closeTo = (actual, expected) =>
   assert(Math.abs(actual - expected) <= 1, `Expected ${actual} to be within 1px of ${expected}`);
 
-async function checkBrand(brand, compact = false, hitHeight = 44) {
+async function checkBrand(brand, compact = false, inset = 16, center = 28) {
   assert.equal(await brand.count(), 1);
   const mark = brand.locator(".s-logo--tile svg:visible");
   const text = brand.locator(".s-brand-link__wordmark img:visible");
@@ -31,12 +31,12 @@ async function checkBrand(brand, compact = false, hitHeight = 44) {
         [...link.children].every((child) => child.getAttribute("aria-hidden") === "true"),
     ),
   );
-  closeTo(hit.height, hitHeight);
+  closeTo(hit.height, 44);
   closeTo(hit.width, compact ? 44 : 147.75);
   closeTo(tile.height, 30);
   closeTo(tile.width, 30);
   closeTo(tile.y + tile.height / 2, hit.y + hit.height / 2);
-  if (!(await brand.evaluate((el) => !!el.closest(".s-rail")))) closeTo(tile.y, 13);
+  if (!(await brand.evaluate((el) => !!el.closest(".s-rail")))) closeTo(tile.y, center - 15);
   assert.equal(await text.count(), compact ? 0 : 1);
   if (compact) {
     closeTo(tile.x + tile.width / 2, hit.x + hit.width / 2);
@@ -51,9 +51,9 @@ async function checkBrand(brand, compact = false, hitHeight = 44) {
   assert.equal(image.path, image.dark ? "/brand/wordmark-dark.svg" : "/brand/wordmark.svg");
   assert.equal(image.alt, "");
   const word = await text.boundingBox();
-  closeTo(tile.x, 16);
+  closeTo(tile.x, inset);
   closeTo(word.x - tile.x - tile.width, 6);
-  closeTo(word.y, 16);
+  closeTo(word.y, center - 12);
   closeTo(word.width, 111.75);
   closeTo(word.height, 24);
   closeTo(word.x + word.width, hit.x + hit.width);
@@ -72,14 +72,14 @@ export async function checkPhoneHeader(page, compact) {
   );
 }
 
-async function checkAccount(bar, width) {
+async function checkAccount(bar, width, inset = 16, center = 28) {
   const account = bar.locator(".s-account");
   const hit = await account.boundingBox();
   const avatar = await account.locator(".s-avatar").boundingBox();
   closeTo(hit.width, 44);
   closeTo(hit.height, 44);
-  closeTo(hit.x, width - 60);
-  closeTo(hit.y, 6);
+  closeTo(hit.x, width - inset - 44);
+  closeTo(hit.y, center - 22);
   closeTo(avatar.width, 40);
   closeTo(avatar.height, 40);
   closeTo(avatar.x, hit.x + 2);
@@ -108,12 +108,23 @@ export async function checkBoardHeader(page, prefix, guest = false) {
   assert.equal(await brand.getAttribute("href"), guest ? prefix || "/" : prefix + "/boards");
   assert.equal(await bar.locator(".s-work__links").count(), 0);
   await page.evaluate(() => document.fonts.ready);
-  await checkBrand(brand, width < 360, 56);
-  if (!guest) await checkAccount(bar, width);
+  const inset = width <= 544 ? 6 : width <= 784 ? 10 : 22;
+  const zoom = await page.locator(".s-zoom-controls").boundingBox();
+  const pill = await bar.locator(".s-work__pill").boundingBox();
+  const center = pill.y + pill.height / 2;
+  closeTo(zoom.x, inset);
+  closeTo(page.viewportSize().height - zoom.y - zoom.height, inset);
+  closeTo(pill.y, inset);
+  await checkBrand(brand, width < 360, inset, center);
+  if (!guest) await checkAccount(bar, width, inset, center);
+  assert.equal(await bar.locator(".s-work__pill .s-work__outline").count(), 1);
+  assert.equal(await page.locator(".s-work__foot button").count(), 0);
   const logo = await brand.boundingBox();
   const tools = await bar.locator(".s-work__tools").boundingBox();
   const title = await bar.locator(".s-work__title").boundingBox();
-  assert(logo.x + logo.width <= tools.x && tools.x + tools.width <= width);
+  closeTo(logo.x, inset);
+  closeTo(tools.x + tools.width, width - inset);
+  assert(logo.x + logo.width <= tools.x);
   closeTo(tools.y + tools.height / 2, logo.y + logo.height / 2);
   assert(title.width > 100 && title.x + title.width <= width);
   if (width <= 416) {
@@ -126,9 +137,9 @@ export async function checkBoardHeader(page, prefix, guest = false) {
   }
   if (width <= 544) {
     assert(tools.x - (logo.x + logo.width) >= 8);
-    closeTo(title.y, logo.y + logo.height);
-    closeTo(title.width, width - 32);
-    if (!guest) closeTo((await bar.boundingBox()).height, 100);
+    closeTo(title.y, tools.y + tools.height);
+    closeTo(title.width, width - 2 * inset);
+    closeTo(title.height, 44);
   } else {
     assert(title.x >= logo.x + logo.width);
     closeTo(title.x + title.width, tools.x);
@@ -141,7 +152,9 @@ export async function checkBoardHeader(page, prefix, guest = false) {
     range.selectNodeContents(el);
     const slot = el.closest(".s-work__title");
     const end =
-      slot.getBoundingClientRect().right - parseFloat(getComputedStyle(slot).paddingRight);
+      slot.getBoundingClientRect().right -
+      parseFloat(getComputedStyle(slot).paddingRight) -
+      parseFloat(getComputedStyle(el.parentElement).paddingRight);
     return {
       natural: range.getBoundingClientRect().width,
       available: end - el.getBoundingClientRect().left,
@@ -155,4 +168,15 @@ export async function checkBoardHeader(page, prefix, guest = false) {
     assert(scroll > client);
     assert.equal(overflow, "ellipsis");
   } else assert(scroll <= client + 1);
+}
+
+export async function checkBoardContents(page) {
+  const popup = page.locator(".s-popover:has(.s-work__picker)");
+  await popup.waitFor();
+  const panel = await popup.boundingBox();
+  const bar = await page.locator(".s-work__bar").boundingBox();
+  const { width, height } = page.viewportSize();
+  if (width <= 544) assert.equal(await popup.locator(".s-popup__arrow").isVisible(), false);
+  assert(panel.y >= bar.y + bar.height, "Contents clears the title and controls");
+  assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
 }
