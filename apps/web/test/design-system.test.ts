@@ -362,6 +362,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackTrace: "UiTrackMap",
     UiBoardInspector: "UiBoardWorkspace",
     UiBoardVisual: "UiBoardDetails",
+    UiBoardDiagram: "UiBoardVisual",
     UiBoardCardEditor: "UiBoardWorkspace",
     UiBoardPublications: "UiBoardWorkspace",
     UiBoardNode: "UiBoardCanvas",

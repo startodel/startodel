@@ -1151,6 +1151,15 @@
     "blocked": "закрыта"
   },
   "boards": {
+    "diagram": {
+      "ordinal": "Порядок событий · без масштаба",
+      "input": "Вход",
+      "change": "Изменение",
+      "output": "Выход",
+      "group": "Группа",
+      "parent": "Родитель",
+      "children": "Потомки"
+    },
     "contrast": {
       "before": "До",
       "after": "После",

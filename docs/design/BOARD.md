@@ -51,6 +51,8 @@ See [the native specimens](/design/components#specimen-board-measures). `UiBoard
 
 [Comparisons](/design/components#specimen-board-compare) highlight the changed state in copper, align alternatives with equal visual weight and distinguish a benefit from a limitation with a word and a tone. [Tabular examples](/design/components#specimen-board-tabular) use table headers for both axes and place the unit in the column heading. Matrix cell text stands on its own. One object's fields form a definition list. Keep each grid aligned as it settles. All six patterns use the same measurement and continuation path.
 
+[Steps and timelines](/design/components#specimen-board-sequence) keep a visible ordered list. Time labels give exact dates or times. Spacing is ordinal and the card says so. Stagger the copy by at most two increments while keeping the connecting rail fixed. [Relationships](/design/components#specimen-board-relation) show a labelled fork, a transformation with named stages, enclosed peers or a single level of children. Lines sit in reserved gaps and remain decorative. Never route Board edges through these diagrams or add focus targets. At narrow widths switch axes before falling back to the same localized reading order. Reduced motion leaves all marks and text in place.
+
 A visual occupies one block inside the existing paper. Try a clean continuation before switching an oversized block to ordered text. Paginate that text at grapheme boundaries and use the same reading order to restore position on resize. Inspectors retain their existing scrolling. The graphic adds no scroller or focus target. The canvas card and ports stay unchanged.
 
 ## Sharing a version

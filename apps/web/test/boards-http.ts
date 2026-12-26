@@ -172,7 +172,42 @@ export function boardHttpTests(
     expect(await agent("apply_board_ops", compound, true)).toMatchObject({
       error: "VISUALS_DISABLED",
     });
+    const events = [
+      { at: "10:00", label: "Start" },
+      { at: "11:00", label: "Finish" },
+    ];
+    const timeline = { type: "sequence", variant: "timeline", spacing: "ordinal", events };
+    const fork = {
+      type: "relation",
+      variant: "decision",
+      question: "Is it ready?",
+      branches: [
+        { label: "Yes", text: "Serve" },
+        { label: "No", text: "Wait" },
+      ],
+    };
+    const mixed = {
+      boardId,
+      ...batch(0, [
+        { ...add, content: { ...add.content, details: [{ type: "paragraph", text: "Ordinary" }] } },
+        { ...add, id: "diagram", content: { ...add.content, details: [timeline, fork] } },
+      ]),
+    };
+    expect(await agent("apply_board_ops", { ...mixed, dryRun: true })).toMatchObject({
+      revision: 0,
+      writeBlocked: "VISUALS_DISABLED",
+      items: [
+        { id: "example", detailBlocks: 1 },
+        { id: "diagram", detailBlocks: 2 },
+      ],
+    });
+    expect(await agent("apply_board_ops", mixed, true)).toMatchObject({
+      error: "VISUALS_DISABLED",
+    });
+    expect(await agent("get_board", { boardId })).toEqual(before);
     for (const invalid of [
+      { ...timeline, events: [...events].reverse() },
+      { ...fork, branches: [{ ...fork.branches[0], action: "skip" }, fork.branches[1]] },
       { ...grid, rows: [{ label: "Load", values: ["25 ms"] }] },
       { ...trade, action: "run" },
       { ...detail, style: "bad" },

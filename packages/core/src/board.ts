@@ -309,10 +309,49 @@ export type BoardVisibleContent = z.infer<typeof publicContent>;
 function visibleDetail(block: BoardDetail): BoardDetail {
   const { type } = block;
   switch (type) {
+    case "sequence":
+    case "relation":
     case "compare":
     case "tabular": {
       const { variant } = block;
       switch (variant) {
+        case "steps":
+          return {
+            type: block.type,
+            variant,
+            items: block.items.map(({ label, text }) => ({ label, ...(text && { text }) })),
+          };
+        case "timeline":
+          return {
+            type: block.type,
+            variant,
+            spacing: block.spacing,
+            events: block.events.map(({ at, label }) => ({ at, label })),
+          };
+        case "decision":
+          return {
+            type: block.type,
+            variant,
+            question: block.question,
+            branches: block.branches.map(({ label, text }) => ({ label, text })),
+          };
+        case "pipeline":
+          return {
+            type: block.type,
+            variant,
+            input: block.input,
+            change: block.change,
+            output: block.output,
+          };
+        case "group":
+          return {
+            type: block.type,
+            variant,
+            category: block.category,
+            members: [...block.members],
+          };
+        case "hierarchy":
+          return { type: block.type, variant, parent: block.parent, children: [...block.children] };
         case "before-after":
           return { type: block.type, variant, before: block.before, after: block.after };
         case "tradeoff":

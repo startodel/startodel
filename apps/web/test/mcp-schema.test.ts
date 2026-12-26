@@ -476,7 +476,9 @@ test("a client can discover and execute the Board reference without repository a
     }
     // Execute the compact inline examples from the generated operation reference too.
     const patterns = [];
-    for (const [, json] of ref.matchAll(/`(\{"type":"(?:compare|tabular)"[^`]+\})`/g)) {
+    for (const [, json] of ref.matchAll(
+      /`(\{"type":"(?:compare|tabular|sequence|relation)"[^`]+\})`/g,
+    )) {
       const example = JSON.parse(json!);
       patterns.push(example.variant);
       const result = await client.callTool({
@@ -499,6 +501,12 @@ test("a client can discover and execute the Board reference without repository a
       "matrix",
       "table",
       "key-value",
+      "steps",
+      "timeline",
+      "decision",
+      "pipeline",
+      "group",
+      "hierarchy",
     ]);
     expect(ids.size).toBe(4);
     expect(revision).toBe(3);
