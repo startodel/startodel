@@ -32,6 +32,21 @@ test("focus continuation preserves every grapheme and code line, including an un
   for (const page of pages) expect(focusPageLength(page)).toBeLessThanOrEqual(23);
 });
 
+test("if the relationship labels cannot repeat, each character still appears before the lead", () => {
+  const subtitle = "Source → Long destination";
+  const pages = focusPages(
+    "Explanation",
+    [],
+    (page) => (page.subtitle?.length ?? 0) + focusPageLength(page) <= 10,
+    undefined,
+    subtitle,
+  );
+  expect(pages.map((page) => (page.subtitle ?? "") + (page.lead ?? "")).join("")).toBe(
+    subtitle + "Explanation",
+  );
+  expect(pages.at(-1)?.subtitle).toBe("");
+});
+
 test("a continuation inside a Rust string keeps the colors of the complete example", async () => {
   const source = 'let s = "' + "x".repeat(120) + '"; println!("{s}");';
   const pages = focusPages(
@@ -125,6 +140,7 @@ test("timeline and group readings retain their offsets across narrow continuatio
   const read = (block: BoardVisual) =>
     boardVisualText(block, "ru", (key) => (key === "ordinal" ? "Порядок" : "Группа"));
   const narrow = focusPages("", details, (page) => focusPageLength(page, read) <= 10, read);
+  expect(narrow.every((page) => focusPageLength(page, read) > 0)).toBe(true);
   const text = narrow
     .flatMap((page) => page.details)
     .map((b) => (b.type === "paragraph" ? b.text : ""))

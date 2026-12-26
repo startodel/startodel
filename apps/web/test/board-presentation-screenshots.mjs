@@ -63,6 +63,14 @@ long.details.at(-1).text += "x".repeat(6144 - Buffer.byteLength(JSON.stringify(l
 assert.equal(Buffer.byteLength(JSON.stringify(long.details)), 6144);
 const short = { label: "Start here", explanation: "One readable thought." };
 const done = { label: "Finished", explanation: "Now you can move on." };
+const sample = {
+  label: "Результат",
+  explanation: "Один замер.",
+  details: [
+    { type: "paragraph", text: "Показание датчика." },
+    { type: "code", language: "rust", text: "let value = 42;" },
+  ],
+};
 const borderline = structuredClone(ownership);
 borderline.label = "Владение строкой без копирования";
 borderline.details.at(-1).text += " Перенос владения не копирует буфер строки.";
@@ -146,7 +154,14 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
           )
         );
       });
+      const fonts = {};
+      for (const selector of ["h2", ".s-inspector__lead", ".s-board-details > p", "pre code"]) {
+        const node = el.querySelector(selector);
+        if (node) fonts[selector] = getComputedStyle(node).font;
+      }
       return {
+        fonts,
+        heading: el.querySelector("h2").getBoundingClientRect().toJSON(),
         text,
         inside,
         width: el.clientWidth,
@@ -205,6 +220,8 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
   const readStep = async (tab, content, next, name) => {
     const panel = tab.locator(".s-work__detail.is-step");
     await panel.getByRole("heading", { name: content.label, exact: true }).waitFor();
+    let heading;
+    const fonts = {};
     let text = "",
       pages = 0,
       ordered = 1;
@@ -214,6 +231,12 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
       seen = [];
     while (await panel.getByRole("heading", { name: content.label, exact: true }).count()) {
       const actual = await checkFrame(tab, panel);
+      heading ??= actual.heading;
+      assert.deepEqual(actual.heading, heading, "Only the body moves on a page turn");
+      for (const [role, font] of Object.entries(actual.fonts)) {
+        fonts[role] ??= font;
+        assert.equal(font, fonts[role]);
+      }
       text += actual.text;
       for (const list of actual.lists) {
         assert.equal(list.start, ordered);
@@ -247,13 +270,13 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
     }
     assert.equal(text, fragments(content), "All original text must appear exactly and in order");
     if (pages > 1) assert.equal(total, pages);
-    return { pages, last: seen.at(-1), first: seen[0] };
+    return { fonts, pages, last: seen.at(-1), first: seen[0] };
   };
   const typography = await post("", { name: "One more line", requestId: randomUUID() });
   await post("/" + typography.id + "/changes", {
     requestId: randomUUID(),
     baseRevision: 0,
-    ops: [borderline, done].flatMap((content, i) => [
+    ops: [borderline, sample].flatMap((content, i) => [
       {
         op: "addNode",
         id: "type" + i,
@@ -269,6 +292,8 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
     [1280, 720, "light"],
     [1280, 720, "dark"],
     [1440, 900, "light"],
+    [1920, 1080, "dark"],
+    [390, 844, "light"],
   ]) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
@@ -279,7 +304,6 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
     const panel = page.locator(".s-work__detail.is-step");
     await panel.getByRole("heading", { name: borderline.label, exact: true }).waitFor();
     await settled(page);
-    const dense = await panel.evaluate((el) => el.classList.contains("is-dense"));
     const next = () => page.keyboard.press("ArrowRight");
     const result = await readStep(
       page,
@@ -287,9 +311,32 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
       next,
       "borderline-" + width + "x" + height + "-" + theme,
     );
-    console.log("borderline", width, height, theme, result.pages, "pages, dense", dense);
-    assert.equal(result.pages, 1, "Fit a borderline desktop card as a single readable card");
-    assert.equal(dense, width === 1280, "Only use the final density when it is needed");
+    await panel.getByRole("heading", { name: sample.label, exact: true }).waitFor();
+    const brief = await checkFrame(page, panel);
+    assert.equal(Object.keys(brief.fonts).length, 4);
+    assert.deepEqual(
+      result.fonts,
+      brief.fonts,
+      "The amount of copy never sets the size of the type",
+    );
+    assert(result.pages > 1, "A long card continues at the same scale");
+    if (width === 1280 && theme === "light") {
+      const copy = panel.locator(".s-inspector__copy");
+      const motion = () => copy.evaluate((el) => getComputedStyle(el).animationName);
+      await page.keyboard.press("ArrowLeft");
+      assert.equal((await checkFrame(page, panel)).text, result.last);
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await motion(), "none", "Reduced motion turns instantly");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await next();
+      assert.notEqual(await motion(), "none");
+      await page.keyboard.press("ArrowLeft");
+      await next();
+      await copy.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      assert.equal((await checkFrame(page, panel)).text, result.last, "No queued or stale page");
+      await next();
+      assert.equal(await motion(), "none", "No page turn across steps");
+    }
   }
   const edgeBoard = await post("", {
     name: "Landscape edge presentation",
@@ -467,16 +514,11 @@ export async function checkBoardPresentation({ page, origin, publicOrigin, direc
         await panel.getByRole("heading", { name: short.label }).waitFor();
         const brief = await checkFrame(tab, panel);
         assert.equal(brief.text, short.explanation);
-        assert.equal(
-          await panel.evaluate((el) => el.classList.contains("is-compact")),
-          false,
-          "Short cards retain the original layout",
-        );
+        assert.equal(await tab.locator(".s-work__part").count(), 0);
         await next();
         const tag = width + "x" + height + "-" + theme;
         const own = await readStep(tab, ownership, next, "ownership-" + tag);
-        if (width > 784)
-          assert.equal(own.pages, 1, "Realistic Rust content fits one normal desktop card");
+        assert(own.pages > 1, "Keep reading type for prose and code across continuations");
         const many = await readStep(tab, long, next, "long-" + tag);
         assert(many.pages > 1, "An oversized card needs continuation frames");
         await panel.getByRole("heading", { name: done.label }).waitFor();

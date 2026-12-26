@@ -7,6 +7,8 @@ const props = defineProps<{
   editable?: boolean;
   step?: BoardScene["steps"][number];
   focusPage?: FocusPage;
+  part?: number;
+  turn?: number;
   allowNote?: boolean;
   details?: BoardDetails;
   detailsFailed?: boolean;
@@ -66,16 +68,25 @@ const copy = computed(() => {
     />
     <h2 v-if="edge && !step">{{ label(edge.from) }} → {{ label(edge.to) }}</h2>
     <h2 v-else>{{ item.content.label }}</h2>
-    <p v-if="edge" class="s-inspector__subtitle">
-      {{ step ? label(edge.from) + " → " + label(edge.to) : item.content.label }}
+    <p v-if="edge && focusPage?.subtitle !== ''" class="s-inspector__subtitle">
+      {{
+        focusPage?.subtitle ??
+        (step ? label(edge.from) + " → " + label(edge.to) : item.content.label)
+      }}
     </p>
-    <p v-if="copy.lead !== undefined" class="s-inspector__lead">{{ copy.lead }}</p>
-    <p v-if="copy.body" class="s-inspector__body">{{ copy.body }}</p>
-    <UiBoardDetails
-      v-if="(focusPage ? focusPage.details : item.content.details)?.length"
-      :blocks="focusPage ? focusPage.details : item.content.details!"
-      :focused="!!step"
-    />
+    <div
+      :key="part"
+      class="s-inspector__copy"
+      :class="{ 'is-forward': turn === 1, 'is-backward': turn === -1 }"
+    >
+      <p v-if="copy.lead !== undefined" class="s-inspector__lead">{{ copy.lead }}</p>
+      <p v-if="copy.body" class="s-inspector__body">{{ copy.body }}</p>
+      <UiBoardDetails
+        v-if="(focusPage ? focusPage.details : item.content.details)?.length"
+        :blocks="focusPage ? focusPage.details : item.content.details!"
+        :focused="!!step"
+      />
+    </div>
     <template v-if="!step">
       <div v-if="edge" class="s-inspector__links">
         <button
@@ -165,6 +176,7 @@ const copy = computed(() => {
   padding-right: 6px;
 }
 .s-inspector.is-step h2 {
+  line-height: 1.18;
   padding-right: calc(var(--s-control-sm) - 6px);
 }
 .s-inspector__lead {
@@ -172,7 +184,7 @@ const copy = computed(() => {
   border-left: 3px solid var(--s-copper);
   padding-left: 14px;
   font: 500 17px/1.5 var(--s-font-read);
-  margin: var(--focus-copy-margin, var(--s-4)) 0;
+  margin: var(--s-4) 0;
 }
 .s-inspector__body {
   white-space: pre-wrap;
@@ -224,28 +236,56 @@ const copy = computed(() => {
   color: var(--s-copper);
   text-decoration: underline;
 }
-.s-inspector p:last-child {
+.s-inspector:not(.is-step) .s-inspector__copy {
+  display: contents;
+}
+/* Replace only the page body. Rapid turns never leave a second copy in the live region. */
+@media (prefers-reduced-motion: no-preference) {
+  .s-inspector__copy:is(.is-forward, .is-backward) {
+    animation: focus-turn var(--s-motion-standard) var(--s-ease);
+  }
+  .s-inspector__copy.is-backward {
+    --turn-direction: -1;
+  }
+}
+@keyframes focus-turn {
+  from {
+    transform: translateX(calc(var(--turn-direction, 1) * min(4%, var(--s-6))));
+    opacity: 0.55;
+  }
+}
+.s-inspector > p:last-child,
+.s-inspector__copy:last-child > p:last-child {
   margin-bottom: 0;
 }
-@media (width > 49rem) {
+@media (width > 49rem) and (height > 32rem) {
   .s-inspector.is-step h2 {
-    font-size: var(--focus-title-size, clamp(28px, 2.5vw, 44px));
-    line-height: 1.18;
+    font-size: clamp(28px, 2.5vw, 44px);
   }
   .s-inspector.is-step :is(.s-inspector__lead, .s-inspector__body) {
-    font-size: var(--focus-body-size, clamp(19px, 1.7vw, 28px));
-    line-height: var(--focus-copy-leading, 1.42);
+    font-size: clamp(19px, 1.7vw, 28px);
+    line-height: 1.42;
   }
 }
 @media (width <= 49rem) {
   .s-inspector h2 {
-    font-size: var(--focus-title-size, 21px);
+    font-size: 21px;
   }
   .s-inspector__lead,
   .s-inspector__body {
-    font-size: var(--focus-body-size, 16px);
-    line-height: var(--focus-copy-leading, 1.45);
-    margin-block: var(--focus-copy-margin, 10px);
+    font-size: 16px;
+    line-height: 1.45;
+    margin-block: 10px;
+  }
+}
+@media (width > 49rem) and (height <= 32rem) {
+  .s-inspector.is-step h2 {
+    font-size: 21px;
+  }
+  .s-inspector.is-step :is(.s-inspector__lead, .s-inspector__body) {
+    font-size: 16px;
+    line-height: 1.45;
+    margin-block: 10px;
   }
 }
 </style>
