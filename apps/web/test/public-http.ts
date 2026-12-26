@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
 import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
-import { expect, onTestFinished, test, vi } from "vite-plus/test";
+import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 import { cookie as readCookie, cookieHeader } from "./cookies";
@@ -837,13 +837,7 @@ export function publicHttpTests(
       },
     };
     const next = { id: "next", type: "theory", markdown: "A timer sets a minimum delay." };
-    // Seed only the disposable fixture. Both HTTP servers retain the reader release defaults.
-    vi.stubEnv("TEST_CODE_EXPERIMENT_WRITES", "1");
-    try {
-      await owner.updateLesson(lesson.id, { blocks: [read, timer, next] });
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    await owner.updateLesson(lesson.id, { blocks: [read, timer, next] });
     const browser = await chromium.launch({ executablePath: chromePath() });
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 360, height: 720 }, hasTouch: true });

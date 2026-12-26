@@ -267,12 +267,12 @@ describe.skipIf(!url)("translations", () => {
     onTestFinished(() => {
       vi.unstubAllEnvs();
     });
-    expect(codeExperimentsWritable()).toBe(false);
-    setWrites(true);
-    vi.stubEnv("NODE_ENV", "production");
-    expect(codeExperimentsWritable()).toBe(false);
-    vi.stubEnv("NODE_ENV", "test");
+    expect(codeExperimentsWritable()).toBe(true);
     setWrites(false);
+    vi.stubEnv("NODE_ENV", "production");
+    expect(codeExperimentsWritable()).toBe(true);
+    vi.stubEnv("NODE_ENV", "test");
+    expect(codeExperimentsWritable()).toBe(false);
     const topic = await alice.upsertTopic({ slug: "delay", title: "Delay", language: "en" });
     const input = { topicId: topic.id, title: "Timer", blocks: [demo] };
     const disabled = /experiment writes are disabled/;

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. This release stages the readers. The panel and writer enablement require separate reviews.
+Accepted. [Readers](https://github.com/startodel/startodel/pull/718) and [panel](https://github.com/startodel/startodel/pull/719) precede the separate writer release.
 
 ## Context
 
