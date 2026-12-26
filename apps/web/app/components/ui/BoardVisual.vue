@@ -28,7 +28,7 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
             name="arrow-right"
             :size="18"
           />
-          {{ item.label }}
+          <span>{{ item.label }}</span>
         </dt>
         <dd>{{ item.text }}</dd>
       </div>
@@ -227,41 +227,19 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
 .s-board-visual__compare.is-tradeoff > div + div dt {
   color: var(--s-ochre);
 }
-.s-board-visual__compare.is-options {
-  gap: var(--s-3) 0;
-}
-.s-board-visual__compare.is-options > div {
-  border: none;
-  background: none;
-  border-radius: 0;
-  padding: 0;
-}
-.s-board-visual__compare.is-options > div + div {
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--s-divider);
-}
 @container (width < 22rem) {
   .s-board-visual__compare.is-before-after .s-icon {
     rotate: 90deg;
   }
 }
 @container (min-width:22rem) {
-  .s-board-visual__compare:not(.is-options) {
+  .s-board-visual__compare:has(> div:nth-child(2):last-child) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container (min-width:30rem) {
-  .s-board-visual__compare.is-options {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .s-board-visual__compare.is-options > div {
-    padding-inline-end: var(--s-3);
-  }
-  .s-board-visual__compare.is-options > div + div {
-    padding: 0 var(--s-3);
-    border: 0;
-    border-left: 1px solid var(--s-divider);
+@container (min-width:26rem) {
+  .s-board-visual__compare.is-options:has(> div:nth-child(3)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .s-board-visual__keys > div {

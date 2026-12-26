@@ -42,6 +42,7 @@ const options = {
     { label: "Set", text: "Проверить наличие." },
   ],
 };
+const lookup = { ...options, items: options.items.slice(1) };
 const tradeoff = {
   type: "compare",
   variant: "tradeoff",
@@ -101,6 +102,11 @@ const contrasts = [
     details: [options],
   },
   {
+    label: "Как организовать поиск?",
+    explanation: "Нужно значение или сам факт наличия?",
+    details: [lookup],
+  },
+  {
     label: "Стоит ли выбрать ПВЗ?",
     explanation: "Пункт выдачи рядом с метро.",
     details: [tradeoff],
@@ -137,7 +143,8 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
       .map((block) => boardVisualText(block, owner ? "ru" : "en", (key) => roles[key]))
       .join("");
     const variants = details.map((d) => d.variant);
-    const name = details[0] === crowded ? "dense" : variants.join("-");
+    const pattern = details[0];
+    const name = pattern === crowded ? "dense" : pattern === lookup ? "lookup" : variants.join("-");
     const native = [];
     let actual = "";
     for (let part = 0; part < 40 && (await heading.count()); part++) {
@@ -165,7 +172,7 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               animation,
               aligned,
               text: [...el.querySelectorAll("dt")]
-                .map((dt) => dt.textContent.trim() + " — " + dt.nextElementSibling.textContent)
+                .map((dt) => dt.textContent + " — " + dt.nextElementSibling.textContent)
                 .join("\n"),
             };
           const headings = [...grid.querySelectorAll("thead th[scope=col]")].map(
@@ -187,6 +194,36 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
           native.push(block.variant);
           assert.equal(block.aligned, true, tag + " overflow " + name);
           assert.equal(block.animation === "none", !owner, tag + " motion " + name);
+        }
+      }
+      if (pattern.variant === "options" && blocks.some((block) => block.variant)) {
+        const tiles = await panel.locator(".s-board-visual__compare > div").evaluateAll((items) =>
+          items.map((el) => {
+            const style = getComputedStyle(el);
+            return {
+              top: el.offsetTop,
+              left: el.offsetLeft,
+              width: el.offsetWidth,
+              height: el.offsetHeight,
+              border: style.borderWidth,
+              surface: style.backgroundColor,
+            };
+          }),
+        );
+        assert.equal(tiles.length, pattern.items.length);
+        for (const [i, tile] of tiles.entries()) {
+          assert.equal(tile.border, "1px");
+          assert.notEqual(tile.surface, "rgba(0, 0, 0, 0)");
+          if (i === 0) continue;
+          const prev = tiles[i - 1];
+          assert(Math.abs(tile.width - prev.width) <= 1);
+          if (width >= 1280) {
+            assert.equal(tile.top, prev.top);
+            assert(tile.left > prev.left + prev.width);
+          } else if (width <= 390) {
+            assert.equal(tile.left, prev.left);
+            assert(tile.top > prev.top + prev.height);
+          }
         }
       }
       if (
