@@ -591,6 +591,72 @@ describe.skipIf(!url)("private Board review receipts", () => {
         ],
       }),
     ).toMatchObject({ revision: 2 });
+
+    // A full ordered list per step would now exceed the PostgreSQL check.
+    // Fill the remaining document with the same worst-case escaped labels.
+    const before = (await boards.read(board.id))!.document;
+    const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+    const left = 128 * 1024 - bytes(before);
+    const extra = Math.floor(left / (bytes(before.focusSteps[0]) + 1));
+    const more = Array.from({ length: extra }, (_, i) => ({ ...steps[0]!, id: key(35 + i) }));
+    for (let i = 0; i < extra; i += 32)
+      await agent.apply(board.id, batch(2 + i / 32, ...more.slice(i, i + 32)));
+    const full = (await boards.read(board.id))!;
+    expect(full.document.focusSteps.length).toBeGreaterThan(150);
+    expect(bytes(full.document)).toBeGreaterThan(127 * 1024);
+    await expect(
+      agent.apply(
+        board.id,
+        batch(
+          full.revision,
+          { op: "editFocusStep", id: step.id, index: 0 },
+          { ...steps[0], id: key(35 + extra) },
+        ),
+      ),
+    ).rejects.toThrow("INVALID_GRAPH_OR_LIMIT");
+    expect(await boards.read(board.id)).toEqual(full);
+
+    const { items } = (await reviews.read(board.id))!;
+    expect(items.find((item) => item.id === step.id)?.latest?.stale).toBe(true);
+    const findings = items
+      .slice(-32)
+      .map(({ id, token }) => ({ id, token, assessment: "uncertain", reason: "Synthetic" }));
+    await reviews.record(board.id, { requestId: randomUUID(), findings });
+    expect(
+      (await reviews.read(board.id))!.items
+        .slice(-32)
+        .every((item) => item.latest?.stale === false),
+    ).toBe(true);
+    const { preview } = (await boards.publications(board.id))!;
+    const { versionId } = (await boards.publish(board.id, {
+      review: preview!.review,
+      confirm: true,
+      acceptTerms: true,
+    }))!;
+    const author = account(visitor);
+    const topic = await author.upsertTopic({ slug: "routes", title: "Routes" });
+    const blocks = [
+      {
+        type: "board" as const,
+        id: "path",
+        title: "Route",
+        caption: "Follow the steps",
+        versionId,
+      },
+    ];
+    const lesson = (await author.createLesson({ topicId: topic.id, title: "Read", blocks }))!;
+    await boards.apply(
+      board.id,
+      batch(full.revision, { op: "undo", targetRevision: full.revision }),
+      "session",
+    );
+    expect((await boards.read(board.id))!.document.focusSteps.length).toBeLessThan(
+      full.document.focusSteps.length,
+    );
+    expect((await publicReader(db).boardVersion(versionId))!.steps).toHaveLength(
+      full.document.focusSteps.length,
+    );
+    expect((await author.getLesson(lesson.id))!.blocks).toEqual(blocks);
   });
 
   test("PostgreSQL enforces composite ownership, limits and append-only receipts until cascade", async () => {

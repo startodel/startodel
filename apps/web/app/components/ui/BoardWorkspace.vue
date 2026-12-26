@@ -855,12 +855,7 @@ onBeforeUnmount(() => {
                 >
                   <UiIcon name="link" />{{ $t("boards.addEdge") }}
                 </button>
-                <button
-                  v-if="scene.steps.length < 32"
-                  type="button"
-                  :disabled="!!draft || locked"
-                  @click="editElement('step')"
-                >
+                <button type="button" :disabled="!!draft || locked" @click="editElement('step')">
                   <UiIcon name="plus" />{{ $t("boards.addStep") }}
                 </button>
               </template>

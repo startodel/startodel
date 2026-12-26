@@ -61,17 +61,21 @@ export function boardLayoutReview(
     return { id, x, y, width, height };
   });
   const byId = new Map(boxes.map((box) => [box.id, box]));
-  const targets = new Map([...nodes, ...edges].map(({ id, content }) => [id, content]));
+  const targets = new Map([...nodes, ...edges].map(({ id, content }) => [id, textSize(content)]));
+  // Consecutive visits share a frame. Scan past each repeated run only once.
+  let frame: BoardSize & { x: number; y: number };
   const steps = focusSteps.map(({ id, targetId }, index) => {
-    const connection = boardFocusConnection(focusSteps, edges, index);
-    const frame = connection?.frameBoth
-      ? boardBoxBounds([byId.get(connection.edge.from)!, byId.get(connection.edge.to)!])
-      : byId.get(targetId)!;
+    if (focusSteps[index - 1]?.targetId !== targetId) {
+      const connection = boardFocusConnection(focusSteps, edges, index);
+      frame = connection?.frameBoth
+        ? boardBoxBounds([byId.get(connection.edge.from)!, byId.get(connection.edge.to)!])
+        : byId.get(targetId)!;
+    }
     return {
       id,
       x: frame.x + frame.width / 2,
       y: frame.y + frame.height / 2,
-      text: { step: index + 1, targetId, ...textSize(targets.get(targetId)!) },
+      text: { step: index + 1, targetId, ...targets.get(targetId)! },
     };
   });
   const jumps = steps.slice(1).map((to, i) => {

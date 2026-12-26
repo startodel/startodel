@@ -193,6 +193,12 @@ For [Board undo](adr/0072-selective-board-undo.md), apply both 0064 and 0065 bef
 4. **Approve enablement separately.** This release [enables writes by default](../packages/db/src/code-experiments.ts). Attach the inventory and rehearsal results before approving it. No production environment change is needed. During this rollout a reader-only task may still reject edits. Refresh tool discovery and check each instance’s `update_lesson` says `A runnable edit-code Block can include experiment` before authoring real content.
 5. **Keep the verified writer-disabled image at `fd75560d` as the rollback floor.** If you need to stop experiment writes, restore the pinned image from step 1. Never roll back to an older build, strip fields, rewrite Translation hashes or rewind the database to roll back this feature.
 
+### Rolling out longer Board presentations
+
+Earlier images reject drafts and public snapshots with more than 32 steps, including Lesson pins. No migration is required. Before deploying, block and drain `/mcp` and Session Board writes at every ingress, including edits, undo and publication. Replace all replicas sharing the database, including internal callers, public readers and pin validators. Verify the deployed digests and drain old requests before reopening writes. Reload open workspaces and refresh the MCP tool list for the expanded step index range.
+
+Rehearse a longer route, review, publication and Lesson pin on an isolated database first. Once longer paths may have been written, roll forward with compatible readers and undo handling. A short current draft does not rule out a longer immutable snapshot or a restorable path in history.
+
 ### Rolling out Board details
 
 [Structured Board content](adr/0082-board-details.md) extends strict v1 JSON without a SQL migration. An older reader can reject a draft or fail to resolve a Lesson pin. This release [enables writes by default](../packages/db/src/board-details.ts). A push to `main` may deploy the image automatically. **Complete the reader checks before merging the enablement PR.**
