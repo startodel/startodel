@@ -136,6 +136,13 @@
   --s-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --s-ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
 
+  /* One-shot presentation motion. Keep the final data visible throughout. */
+  --s-motion-fast: var(--s-dur-1);
+  --s-motion-standard: var(--s-dur-3);
+  --s-motion-emphasis: 400ms;
+  --s-motion-stagger: 35ms;
+  --s-motion-distance: 4px;
+
   --s-z-nav: 20;
   --s-z-overlay: 40;
   --s-z-toast: 50;
@@ -158,6 +165,9 @@
     --s-dur-1: 0ms;
     --s-dur-2: 0ms;
     --s-dur-3: 0ms;
+    --s-motion-emphasis: 0ms;
+    --s-motion-stagger: 0ms;
+    --s-motion-distance: 0px;
   }
 }
 

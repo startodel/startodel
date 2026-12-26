@@ -13,6 +13,7 @@ export * from "./mcp-scope.ts";
 export * from "./content.ts";
 export * from "./answer.ts";
 export * from "./board.ts";
+export * from "./board-visual.ts";
 export * from "./board-geometry.ts";
 export * from "./board-layout-review.ts";
 export * from "./board-compact.ts";

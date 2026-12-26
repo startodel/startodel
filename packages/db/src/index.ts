@@ -28,7 +28,7 @@ export {
 export { platformStats } from "./platform-stats.ts";
 export { boardListener } from "./board-listener.ts";
 export { codeExperimentsWritable } from "./code-experiments.ts";
-export { boardDetailsWritable } from "./board-details.ts";
+export { boardDetailsWritable, boardVisualsWritable } from "./board-details.ts";
 export { forUser } from "./for-user.ts";
 export { isTrackResetBusy, trackResetBusy } from "./track-reset.ts";
 export type { McpCredential } from "./mcp-activity.ts";

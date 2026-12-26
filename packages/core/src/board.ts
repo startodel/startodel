@@ -1,3 +1,4 @@
+import { BoardVisual, isBoardVisual } from "./board-visual.ts";
 import { z } from "zod";
 
 const text = (max: number) =>
@@ -77,12 +78,14 @@ const detail = z.discriminatedUnion("type", [
       .refine((s) => !!s.trim() && !s.includes("\0") && s.isWellFormed())
       .refine((s) => s.split(/[\n\u2028\u2029]/u, 25).length <= 24),
   }),
+  BoardVisual,
 ]);
 export type BoardDetail = z.infer<typeof detail>;
 const details = z
   .array(detail)
   .min(1)
   .max(8)
+  .refine((blocks) => blocks.filter(isBoardVisual).length <= 2, "Use at most two visuals per item")
   .refine((blocks) => new TextEncoder().encode(JSON.stringify(blocks)).length <= 6 * 1024);
 const content = z.strictObject({
   label: text(64),
@@ -166,6 +169,7 @@ const sharedGraphOps = [
 const agentContent = content.omit({ presenterNote: true });
 export const BoardAgentBatch = z
   .strictObject({
+    dryRun: z.boolean().optional(),
     requestId,
     baseRevision: revision,
     ops: z
@@ -305,6 +309,30 @@ export type BoardVisibleContent = z.infer<typeof publicContent>;
 function visibleDetail(block: BoardDetail): BoardDetail {
   const { type } = block;
   switch (type) {
+    case "measure": {
+      const { variant } = block;
+      if (variant === "bars")
+        return {
+          type,
+          variant,
+          unit: block.unit,
+          items: block.items.map(({ label, value }) => ({ label, value })),
+        };
+      const visible = ({
+        label,
+        value,
+        unit,
+        context,
+      }: Extract<BoardVisual, { variant: "pair" }>["items"][number]) => ({
+        label,
+        value,
+        unit,
+        ...(context && { context }),
+      });
+      return variant === "fact"
+        ? { type, variant, ...visible(block) }
+        : { type, variant, items: block.items.map(visible) };
+    }
     case "paragraph":
       return { type, text: block.text };
     case "list":
@@ -397,6 +425,7 @@ export const BoardVersionId = z.uuidv4().toLowerCase();
 export const BoardRevoke = z.strictObject({ versionId: BoardVersionId });
 
 type ConflictCode =
+  | "VISUALS_DISABLED"
   | "DETAILS_DISABLED"
   | "TERMS_REQUIRED"
   | "FUTURE_BASE"

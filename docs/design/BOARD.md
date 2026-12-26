@@ -45,6 +45,12 @@ A pending write owns its Board ID, request ID, base revision and operation until
 
 For the private product journey, run `pnpm shots --board-workspace --deterministic` after a production build. It uses a local Session and exercises failures after the real handler commits. The list and workspace specimens are at `/design/screens/board-list` and `/design/screens/board-workspace`.
 
+## Measurements in a detail
+
+See [the native specimens](/design/components#specimen-board-measures). `UiBoardDetails` uses `UiBoardVisual` for a fact, two related metrics or a ranked bar chart. The first two use `UiStat`. A pair places each metric on its own warm surface with the first value in copper. The bar lengths come from raw values on a common zero baseline. Labels, exact values, units and context remain readable without color or motion. Use the shared `--s-motion-*` roles for one entry gesture. The accent takes 120 ms and the metrics settle by 4 px in 320 ms. Bars keep their true length throughout the 400 ms emphasis. Stagger entries by 35 ms, with at most two delays. Reduced motion and the hidden measuring paper stay still.
+
+A visual occupies one block inside the existing paper. Try a clean continuation before switching an oversized block to ordered text. Paginate that text at grapheme boundaries and use the same reading order to restore position on resize. Inspectors retain their existing scrolling. The graphic adds no scroller or focus target. The canvas card and ports stay unchanged.
+
 ## Sharing a version
 
 In **Board outline → Public links**, choose the revision to preview. Inspect the read-only canvas and scroll through the full title, cards, connections and ordered steps. The list includes text outside the current viewport. Check it for private information. Source metadata and presenter notes stay private. Confirm the review and accept the current terms if prompted, then choose **Publish this version**. A concurrent change requires a fresh review.

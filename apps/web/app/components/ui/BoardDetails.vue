@@ -39,6 +39,7 @@ onMounted(() =>
       >
         <li v-for="(item, i) in block.items" :key="i">{{ item }}</li>
       </component>
+      <UiBoardVisual v-else-if="block.type === 'measure'" :block="block" :focused="focused" />
       <figure v-else>
         <figcaption v-if="block.language" class="s-label">{{ block.language }}</figcaption>
         <pre><code><template v-if="tokens[index]"><span v-for="(token, i) in tokens[index]" :key="i" :style="{ color: token.color }">{{ token.content }}</span></template><template v-else>{{ block.text }}</template></code></pre>
@@ -51,7 +52,8 @@ onMounted(() =>
   --s-read-size: var(--focus-detail-size, 1rem);
   margin-block: var(--focus-detail-margin, var(--s-3));
 }
-.s-board-details :is(p, li) {
+.s-board-details > :deep(p),
+.s-board-details li {
   white-space: pre-wrap;
 }
 .s-board-details figcaption {

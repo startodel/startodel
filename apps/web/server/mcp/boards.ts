@@ -16,6 +16,7 @@ export function registerBoardTools(
   data: UserData,
   origin: string,
   writableDetails: boolean,
+  writableVisuals: boolean,
 ) {
   register(
     "create_board",
@@ -39,9 +40,12 @@ export function registerBoardTools(
   const details = writableDetails
     ? "content.details writes enabled. Use paragraphs, lists or inert code in focus. On edit omit to keep, replace the array or use null to clear."
     : "content.details writes disabled. Omit details on additions and edits. Existing blocks remain readable. DETAILS_DISABLED rejects the entire batch.";
+  const visuals = writableVisuals
+    ? "Visual writes enabled for measure (fact, pair, bars)."
+    : "Visual writes disabled (VISUALS_DISABLED).";
   register(
     "apply_board_ops",
-    `Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. ${details} Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. For the workflow, read_guide with name boards. For exact operation fields and request examples, use name board-operations.`,
+    `Apply 1–32 ordered graph operations to one private Board identified by its exact boardId. Add, edit, reconnect or remove elements by stable ID. Retarget or explicitly remove dependents together. Use the confirmed baseRevision and a fresh requestId UUID. Add nodes before links and steps. Optional near refers to an existing or earlier node for placement. ${details} ${visuals} Set dryRun:true to check graph changes without saving or reserving IDs. Inspect writeBlocked and text sizes. Pagination needs rendering. Keep references inert. Retry an uncertain result with the same request unchanged. On conflict read get_board and reconsider. For the workflow, read_guide with name boards. For exact operation fields and request examples, use name board-operations.`,
     BoardAgentBatch.safeExtend({ boardId }),
     async ({ boardId, ...batch }) => {
       const receipt = await data.boards.apply(boardId, batch);

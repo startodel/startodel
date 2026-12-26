@@ -410,7 +410,20 @@ test("a client can discover and execute the Board reference without repository a
         expect(batch.baseRevision).toBe(revision);
         for (const op of batch.ops) calls.add(op.op);
         const ops = resolveBoardPlacement(document, revision, batch);
-        document = applyBoardBatch(document, revision, { ...batch, ops }).document;
+        const next = applyBoardBatch(document, revision, {
+          requestId: batch.requestId,
+          baseRevision: batch.baseRevision,
+          ops,
+        }).document;
+        if (batch.dryRun)
+          return {
+            revision,
+            dryRun: true,
+            writeBlocked: null,
+            items: [],
+            pagination: "notMeasured",
+          };
+        document = next;
         return { revision: ++revision, replayed: false };
       },
     },
@@ -458,8 +471,12 @@ test("a client can discover and execute the Board reference without repository a
       const result = await client.callTool({ name: "apply_board_ops", arguments: args });
       expect(result.isError).not.toBe(true);
       expect(result.structuredContent).toMatchObject({ revision });
+      if (args.dryRun)
+        expect(result.structuredContent).toMatchObject({ dryRun: true, pagination: "notMeasured" });
     }
+    expect(ids.size).toBe(4);
     expect(revision).toBe(3);
+    expect(document.nodes[0]!.content.details).toBeUndefined();
     expect([...calls].sort()).toEqual(items.oneOf.map((item) => item.properties.op.const).sort());
     expect(document.nodes.map(({ id }) => id)).toEqual(["whole"]);
     expect(document.edges).toHaveLength(0);

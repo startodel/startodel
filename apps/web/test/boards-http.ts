@@ -121,6 +121,67 @@ export function boardHttpTests(
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
 
+  test("apply_board_ops previews a visual without writing, and allows ordinary blocks during rollout", async () => {
+    const viewer = await session();
+    const { id: boardId } = await (await viewer.post(root, viewer.input)).json();
+    const agent = await mcp(viewer);
+    const detail = { type: "measure", variant: "fact", label: "Latency", value: 25, unit: "ms" };
+    const add = {
+      op: "addNode",
+      kind: "step",
+      id: "example",
+      content: {
+        label: "Example",
+        explanation: "Lead",
+        details: [detail],
+        evidence: { kind: "editorial" },
+      },
+    };
+    const input = { boardId, ...batch(0, [add]) };
+    const before = await agent("get_board", { boardId });
+    expect(await agent("apply_board_ops", { ...input, dryRun: true })).toEqual({
+      boardId,
+      dryRun: true,
+      revision: 0,
+      writeBlocked: "VISUALS_DISABLED",
+      pagination: "notMeasured",
+      items: [{ id: "example", titleChars: 7, bodyChars: 19, detailBlocks: 1 }],
+    });
+    for (const invalid of [
+      { ...detail, style: "bad" },
+      { ...detail, variant: "iframe" },
+    ]) {
+      await agent(
+        "apply_board_ops",
+        {
+          ...input,
+          dryRun: true,
+          ops: [{ ...add, content: { ...add.content, details: [invalid] } }],
+        },
+        true,
+      );
+    }
+    expect(await agent("apply_board_ops", input, true)).toMatchObject({
+      error: "VISUALS_DISABLED",
+    });
+    expect(await agent("get_board", { boardId })).toEqual(before);
+    const plain = {
+      ...input,
+      ops: [
+        {
+          ...add,
+          content: { ...add.content, details: [{ type: "paragraph", text: "Latency — 25 ms" }] },
+        },
+      ],
+    };
+    expect(await agent("apply_board_ops", { ...plain, dryRun: true })).toMatchObject({
+      writeBlocked: null,
+      revision: 0,
+    });
+    expect(await agent("apply_board_ops", plain)).toMatchObject({ replayed: false, revision: 1 });
+    expect(await agent("apply_board_ops", plain)).toMatchObject({ replayed: true, revision: 1 });
+  });
+
   test("Board readers advertise disabled writes and reject rich batches from both transports", async () => {
     const viewer = await session();
     const { id: boardId } = await (await viewer.post(root, viewer.input)).json();
@@ -258,6 +319,30 @@ export function boardHttpTests(
           },
         });
         expect(added.structuredContent).toEqual({ boardId, revision: 1, replayed: false });
+        const preview = await client.callTool({
+          name: "apply_board_ops",
+          arguments: {
+            boardId,
+            dryRun: true,
+            ...batch(1, [
+              {
+                op: "editNode",
+                id: "entry",
+                content: {
+                  details: [
+                    { type: "measure", variant: "fact", label: "Latency", value: 2.5, unit: "ms" },
+                  ],
+                },
+              },
+            ]),
+          },
+        });
+        expect(preview.structuredContent).toMatchObject({
+          boardId,
+          revision: 1,
+          dryRun: true,
+          writeBlocked: "VISUALS_DISABLED",
+        });
         const result = await client.callTool({ name: "get_board", arguments: { boardId } });
         if (!result.structuredContent || typeof result.structuredContent !== "object")
           throw new Error("Expected a Board document");

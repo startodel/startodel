@@ -223,9 +223,84 @@ describe.skipIf(!url)("private Board review receipts", () => {
     expect((await last()).details).toEqual(details);
   });
 
+  test("visual previews validate without receipts and readers protect new data only", async () => {
+    const agent = boards.forCredential(credential);
+    const details = [{ type: "measure", variant: "fact", label: "Scale", value: 2, unit: "×" }];
+    const edit = { op: "editEdge", id: "scale", content: { details } };
+    const write = batch(3, edit);
+    const preview = { ...write, dryRun: true };
+    const initial = await agent.read(id);
+    const history = await boards.history(id);
+    const other = account(visitor);
+    const token = await other.mcpTokens.create("Visitor");
+    expect(
+      await other.boards.forCredential({ kind: "token", id: token.id }).apply(id, preview),
+    ).toBeUndefined();
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
+    const disabled = { code: "VISUALS_DISABLED", field: "content.details" };
+    expect(await agent.apply(id, preview)).toMatchObject({
+      dryRun: true,
+      revision: 3,
+      writeBlocked: disabled.code,
+      items: [{ id: "scale", detailBlocks: 1 }],
+    });
+    await expect(agent.apply(id, write)).rejects.toMatchObject(disabled);
+    await expect(apply(3, edit)).rejects.toMatchObject(disabled);
+    expect(await agent.read(id)).toEqual(initial);
+    expect(await boards.history(id)).toEqual(history);
+    const before = await state();
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    expect(await agent.apply(id, preview)).toMatchObject({
+      dryRun: true,
+      revision: 3,
+      writeBlocked: null,
+    });
+    expect(await agent.apply(id, write)).toEqual({ revision: 4, replayed: false });
+    await expect(agent.apply(id, preview)).rejects.toThrow("REQUEST_REUSED");
+    const after = await state();
+    expect(after.scale!.token).not.toBe(before.scale!.token);
+    expect(after["show-geometry"]!.token).not.toBe(before["show-geometry"]!.token);
+    expect(after.geometry!.token).toBe(before.geometry!.token);
+    const publish = {
+      review: (await boards.publications(id))!.preview!.review,
+      confirm: true,
+      acceptTerms: true,
+    };
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
+    expect(await agent.apply(id, write)).toEqual({ revision: 4, replayed: true });
+    await expect(boards.publish(id, publish)).rejects.toMatchObject(disabled);
+    await expect(apply(4, { op: "undo", targetRevision: 4 })).rejects.toMatchObject(disabled);
+    await expect(apply(4, { ...edit, content: { details: null } })).rejects.toMatchObject(disabled);
+    const remove = batch(
+      4,
+      { op: "removeFocusStep", id: "show-geometry" },
+      { op: "removeEdge", id: "scale" },
+    );
+    await expect(agent.apply(id, remove)).rejects.toMatchObject(disabled);
+    expect(await agent.apply(id, { ...remove, dryRun: true })).toMatchObject({
+      writeBlocked: disabled.code,
+    });
+    expect(await apply(4, { ...edit, content: { label: "Compare" } })).toEqual({ revision: 5 });
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    const proposal = (await boards.publications(id))!.preview!;
+    const issue = { ...publish, review: proposal.review };
+    const version = (await boards.publish(id, issue))!;
+    await apply(5, { ...edit, content: { details: null } });
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
+    await expect(apply(6, { op: "undo", targetRevision: 6 })).rejects.toMatchObject(disabled);
+    expect(await boards.publish(id, issue)).toEqual(version);
+    expect(
+      (await publicReader(db).boardVersion(version.versionId))!.edges[4]!.content.details,
+    ).toEqual(details);
+  });
+
   test("rich edits preserve exact legacy and rich Lesson pins across replay, human edits, clear and undo", async () => {
     vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
-    const details = [{ type: "list", ordered: false, items: ["Draw two similar triangles."] }];
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    const details = [
+      { type: "list", ordered: false, items: ["Draw two similar triangles."] },
+      { type: "measure", variant: "fact", label: "Scale", value: 2, unit: "×" },
+    ];
     const beforeDetails = (await boards.publications(id))!.preview!;
     const legacy = (await boards.publish(id, {
       review: beforeDetails.review,
@@ -273,6 +348,11 @@ describe.skipIf(!url)("private Board review receipts", () => {
     expect((await author.getLesson(lesson.id))!.blocks).toEqual(blocks);
     await apply(6, { op: "undo", targetRevision: 6 });
     expect((await read()).details).toEqual(details);
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
+    await boards.revoke(id, { versionId });
+    expect(await publicReader(db).boardVersion(versionId)).toBeUndefined();
+    expect(await publicReader(db).boardVersion(legacy.versionId)).toEqual(beforeDetails.snapshot);
+    expect((await author.getLesson(lesson.id))!.blocks).toEqual(blocks);
   });
 
   test("reflow keeps review identities current through selective undo", async () => {

@@ -9,7 +9,7 @@ The optional `details` field is available for writing only when the current `app
 ```text
 Source = { kind: "git", repository: string, commit: string, path: string, line: integer } | { kind: "web", url: string, date: string, locator?: string }
 Evidence = { kind: "observation" | "instruction", source: Source } | { kind: "editorial" }
-Detail = { type: "paragraph", text: string } | { type: "list", ordered: boolean, items: Array<string> } | { type: "code", language?: string, text: string }
+Detail = { type: "paragraph", text: string } | { type: "list", ordered: boolean, items: Array<string> } | { type: "code", language?: string, text: string } | { type: "measure", variant: "fact", label: string, value: number, unit: string, context?: string } | { type: "measure", variant: "pair", items: Array<{ label: string, value: number, unit: string, context?: string }> } | { type: "measure", variant: "bars", unit: string, items: Array<{ label: string, value: number }> }
 Content = { label: string, explanation: string, details?: Array<Detail>, evidence: Evidence }
 ContentPatch = { label?: string, explanation?: string, details?: Array<Detail> | null, evidence?: Evidence }
 
@@ -37,9 +37,21 @@ Give each node and edge a `label` (up to 64 characters) and an `explanation` (up
 
 When enabled, a folding example could add `"details": [{"type":"list","ordered":true,"items":["Open the strip.","Compare the two parts."]},{"type":"paragraph","text":"If one part sticks out when you fold it back, move the crease and try again."}]` to the card’s content.
 
+## Measurements
+
+Use up to two visual blocks within the same array and byte limit. All use `"type":"measure"`. The reader chooses typography, geometry and motion. Use short literal labels and units in the viewer’s language. Supply raw numbers. The viewer formats them for the interface locale.
+
+- A `fact` highlights one quantity with its condition, for example `{"type":"measure","variant":"fact","label":"Battery life","value":60,"unit":"days","context":"One reading per hour."}`.
+- A `pair` has exactly two `items`, each with a label, value, unit and optional context. Explain what connects them. The fourth call below compares lengths before and after folding.
+- Use `bars` for 2–5 nonnegative values measured in one unit, for example `{"type":"measure","variant":"bars","unit":"ms","items":[{"label":"Server","value":38},{"label":"Network","value":44}]}`. Bars start at zero and rank largest first. Investigate a slow stage before claiming an optimization will help.
+
+Labels must be distinct within a block. Use single-line text with up to 48 characters per label, 16 per unit and 100 per optional context. Values range from −999,999,999 to 999,999,999 with at most six decimal places. Keep critical conditions visible in the lead or context. Do not supply styles, image sources, links or actions.
+
+Check the tool description for `dryRun` support before previewing. With `dryRun: true`, inspect the returned current `revision`, changed content sizes and `writeBlocked`. The preview reserves nothing and cannot measure pagination. Only save measures when the description also says `Visual writes enabled` and the preview has no blocker. On `VISUALS_DISABLED`, preserve existing measurements, explain the limitation and leave the proposed visuals unsaved. To commit an authorized change, omit `dryRun` and use a fresh request ID with the confirmed revision.
+
 ## Worked calls
 
-These three requests are examples on a disposable private Board. Use the actual Board ID and current revision and generate a fresh request ID for each new request; never replay these example IDs on someone's Board. Reuse an ID only to retry the identical request after a lost response. The example uses editorial choices for one way to explain fractions. Do not copy this classification onto facts that need evidence.
+These four requests are examples on a disposable private Board. Use the actual Board ID and current revision and generate a fresh request ID for each new request; never replay these example IDs on someone's Board. Reuse an ID only to retry the identical request after a lost response. The example uses editorial choices for one way to explain fractions. Do not copy this classification onto facts that need evidence.
 
 1. Give the viewer two connected cards and a spoken handoff. The focus step points to the connection, not its destination.
 
@@ -119,6 +131,36 @@ These three requests are examples on a disposable private Board. Use the actual 
     { "op": "removeFocusStep", "id": "compare" },
     { "op": "removeEdge", "id": "fold" },
     { "op": "removeNode", "id": "halves" }
+  ]
+}
+```
+
+4. Preview a measurement pair on the remaining card. Even with writes enabled, this call leaves the revision at 3.
+
+```json
+{
+  "boardId": "11111111-1111-4111-8111-111111111111",
+  "baseRevision": 3,
+  "requestId": "55555555-5555-4555-8555-555555555555",
+  "dryRun": true,
+  "ops": [
+    {
+      "op": "editNode",
+      "id": "whole",
+      "content": {
+        "explanation": "Example with a 20 cm strip folded exactly in half.",
+        "details": [
+          {
+            "type": "measure",
+            "variant": "pair",
+            "items": [
+              { "label": "Whole strip", "value": 20, "unit": "cm" },
+              { "label": "One half", "value": 10, "unit": "cm" }
+            ]
+          }
+        ]
+      }
+    }
   ]
 }
 ```

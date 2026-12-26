@@ -327,6 +327,14 @@ test("a change to the actual Board Tool description has a distinct contract", as
     const writer = await connect(["boards"]);
     expect(writer.version).not.toBe(reader.version);
     expect(await writer.list()).not.toEqual(await reader.list());
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    const visuals = await connect(["boards"]);
+    expect(visuals.version).not.toBe(writer.version);
+    expect((await visuals.list()).find((t) => t.name === "apply_board_ops")!.description).toContain(
+      "Visual writes enabled",
+    );
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
+    expect((await connect(["boards"])).version).toBe(writer.version);
   } finally {
     vi.unstubAllEnvs();
   }
