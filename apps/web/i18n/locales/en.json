@@ -1151,6 +1151,12 @@
     "blocked": "blocked"
   },
   "boards": {
+    "contrast": {
+      "before": "Before",
+      "after": "After",
+      "benefit": "Benefit",
+      "limitation": "Limitation"
+    },
     "part": "part {part}/{total}",
     "links": "Public links",
     "review": "Review the public version",

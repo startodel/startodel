@@ -581,3 +581,166 @@ test("the UTF-8 Board budget counts all 36 steps and normalized rich details in 
     expect(BoardDocument.safeParse(doc).error?.issues).toMatchObject([{ path: [] }]);
   }
 });
+
+test("comparison roles and tabular headers survive public projection in reading order", () => {
+  const examples = [
+    [
+      { type: "compare", variant: "before-after", before: "File", after: "Link" },
+      "before — File\nafter — Link",
+    ],
+    [
+      {
+        type: "compare",
+        variant: "options",
+        items: [
+          { label: "Map", text: "Lookup" },
+          { label: "Set", text: "Membership" },
+        ],
+      },
+      "Map — Lookup\nSet — Membership",
+    ],
+    [
+      { type: "compare", variant: "tradeoff", benefit: "Speed", limitation: "Cost" },
+      "benefit — Speed\nlimitation — Cost",
+    ],
+    [
+      {
+        type: "tabular",
+        variant: "matrix",
+        heading: "Need",
+        columns: ["Bus", "Train"],
+        rows: [
+          {
+            label: "Wi-Fi",
+            cells: [
+              { text: "Yes", tone: "positive" },
+              { text: "Sometimes", tone: "caution" },
+            ],
+          },
+        ],
+      },
+      "Need — Wi-Fi · Bus — Yes · Train — Sometimes",
+    ],
+    [
+      {
+        type: "tabular",
+        variant: "table",
+        heading: "Plan",
+        columns: [{ label: "Site" }, { label: "Size", unit: "MB" }],
+        rows: [
+          { label: "A", values: ["Local", 2.25] },
+          { label: "B", values: ["Remote", 0] },
+        ],
+      },
+      "Plan — A · Site — Local · Size (MB) — 2,25\nPlan — B · Site — Remote · Size (MB) — 0",
+    ],
+    [
+      {
+        type: "tabular",
+        variant: "key-value",
+        items: [
+          { label: "Type", text: "<script>" },
+          { label: "Name", text: "<img>" },
+        ],
+      },
+      "Type — <script>\nName — <img>",
+    ],
+  ] as const;
+  for (const [raw, expected] of examples) {
+    const block = BoardVisual.parse(raw);
+    expect(boardVisualText(block, "ru")).toBe(expected);
+    const details = [block];
+    const { document } = applyBoardBatch(
+      empty,
+      0,
+      batch(0, { ...node("a"), content: { ...content, details, presenterNote: "private" } }),
+    );
+    const snapshot = boardSnapshot("Test", document);
+    expect(BoardSnapshot.parse(snapshot).nodes[0]!.content).toEqual({
+      label: content.label,
+      explanation: content.explanation,
+      details,
+    });
+    expect(boardVisualText(snapshot.nodes[0]!.content.details![0] as BoardVisual, "ru")).toBe(
+      expected,
+    );
+  }
+});
+
+test("visual limits are shared across families and tabular data is rectangular with units per column", () => {
+  const first = { label: "Å", text: "First" };
+  const second = { label: "B", text: "Other" };
+  const options = { type: "compare", variant: "options", items: [first, second] };
+  const keys = { type: "tabular", variant: "key-value", items: options.items };
+  const transition = { type: "compare", variant: "before-after", before: "A", after: "B" };
+  const tradeoff = { type: "compare", variant: "tradeoff", benefit: "A", limitation: "B" };
+  const row = { label: "X", cells: [{ text: "Yes" }, { text: "No" }] };
+  const matrix = {
+    type: "tabular",
+    variant: "matrix",
+    heading: "Rule",
+    columns: ["A", "B"],
+    rows: [row],
+  };
+  const table = {
+    type: "tabular",
+    variant: "table",
+    heading: "Stage",
+    columns: [{ label: "Time", unit: "ms" }],
+    rows: [{ label: "Read", values: [3] }],
+  };
+  const parse = (...details: unknown[]) =>
+    BoardAgentBatch.safeParse({
+      requestId: randomUUID(),
+      baseRevision: 0,
+      ops: [{ op: "editNode", id: "a", content: { details } }],
+    }).success;
+  expect(parse(matrix, tradeoff)).toBe(true);
+  expect(
+    parse(table, transition, {
+      type: "measure",
+      variant: "fact",
+      label: "Mass",
+      value: 3,
+      unit: "kg",
+    }),
+  ).toBe(false);
+  const labels = Array.from("ABCDE", (label) => ({ ...first, label }));
+  expect(
+    parse({ ...keys, items: labels.slice(0, 4) }, { ...options, items: labels.slice(0, 3) }),
+  ).toBe(true);
+  for (const block of [
+    { ...transition, after: " A " },
+    { ...transition, after: "x".repeat(101) },
+    { ...transition, url: "https://example.org" },
+    { ...tradeoff, benefit: " " },
+    { ...tradeoff, limitation: undefined },
+    { ...options, items: [first] },
+    { ...options, items: labels.slice(0, 4) },
+    { ...options, items: [first, { ...second, label: "A\u030a" }] },
+    { ...keys, items: [first, first] },
+    { ...keys, items: labels },
+    { ...keys, items: [{ ...first, action: "open" }] },
+    { ...matrix, heading: " " },
+    { ...matrix, columns: ["A", " A "] },
+    { ...matrix, columns: ["A", "B", "C", "D"] },
+    { ...matrix, rows: labels.slice(0, 4).map(({ label }) => ({ ...row, label })) },
+    { ...matrix, rows: [row, row] },
+    { ...matrix, rows: [{ ...row, cells: [{ text: "Yes" }] }] },
+    { ...matrix, rows: [{ ...row, cells: [{ text: "A", tone: "red" }, { text: "B" }] }] },
+    { ...matrix, rows: [{ ...row, cells: [{ tone: "positive" }, { text: "B" }] }] },
+    { ...table, columns: [{ label: "Time" }] },
+    { ...table, heading: "Time (ms)" },
+    {
+      ...table,
+      columns: [...table.columns, { label: "Time (ms)" }],
+      rows: [{ label: "Read", values: [3, "fast"] }],
+    },
+    { ...table, columns: [...table.columns, { label: "X" }, { label: "Y" }] },
+    { ...table, rows: [{ label: "Read", values: ["3 s"] }] },
+    { ...table, rows: [{ label: "Read", values: [Infinity] }] },
+    { ...table, rows: [{ label: "Read", values: [1, 2] }] },
+    { ...table, rows: labels.map(({ label }) => ({ label, values: [1] })) },
+  ])
+    expect(parse(block), JSON.stringify(block)).toBe(false);
+});

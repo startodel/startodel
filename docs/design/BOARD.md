@@ -49,6 +49,8 @@ For the private product journey, run `pnpm shots --board-workspace --determinist
 
 See [the native specimens](/design/components#specimen-board-measures). `UiBoardDetails` uses `UiBoardVisual` for a fact, two related metrics or a ranked bar chart. The first two use `UiStat`. A pair places each metric on its own warm surface with the first value in copper. The bar lengths come from raw values on a common zero baseline. Labels, exact values, units and context remain readable without color or motion. Use the shared `--s-motion-*` roles for one entry gesture. The accent takes 120 ms and the metrics settle by 4 px in 320 ms. Bars keep their true length throughout the 400 ms emphasis. Stagger entries by 35 ms, with at most two delays. Reduced motion and the hidden measuring paper stay still.
 
+[Comparisons](/design/components#specimen-board-compare) highlight the changed state in copper, align alternatives with equal visual weight and distinguish a benefit from a limitation with a word and a tone. [Tabular examples](/design/components#specimen-board-tabular) use table headers for both axes and place the unit in the column heading. Matrix cell text stands on its own. One object's fields form a definition list. Keep each grid aligned as it settles. All six patterns use the same measurement and continuation path.
+
 A visual occupies one block inside the existing paper. Try a clean continuation before switching an oversized block to ordered text. Paginate that text at grapheme boundaries and use the same reading order to restore position on resize. Inspectors retain their existing scrolling. The graphic adds no scroller or focus target. The canvas card and ports stay unchanged.
 
 ## Sharing a version

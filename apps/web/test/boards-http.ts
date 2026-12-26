@@ -147,7 +147,34 @@ export function boardHttpTests(
       pagination: "notMeasured",
       items: [{ id: "example", titleChars: 7, bodyChars: 19, detailBlocks: 1 }],
     });
+    const trade = {
+      type: "compare",
+      variant: "tradeoff",
+      benefit: "Fewer requests",
+      limitation: "Stale data",
+    };
+    const grid = {
+      type: "tabular",
+      variant: "table",
+      heading: "Stage",
+      columns: [{ label: "Time", unit: "ms" }],
+      rows: [{ label: "Load", values: [25] }],
+    };
+    const compound = {
+      ...input,
+      ops: [{ ...add, content: { ...add.content, details: [grid, trade] } }],
+    };
+    expect(await agent("apply_board_ops", { ...compound, dryRun: true })).toMatchObject({
+      revision: 0,
+      writeBlocked: "VISUALS_DISABLED",
+      items: [{ id: "example", detailBlocks: 2 }],
+    });
+    expect(await agent("apply_board_ops", compound, true)).toMatchObject({
+      error: "VISUALS_DISABLED",
+    });
     for (const invalid of [
+      { ...grid, rows: [{ label: "Load", values: ["25 ms"] }] },
+      { ...trade, action: "run" },
       { ...detail, style: "bad" },
       { ...detail, variant: "iframe" },
     ]) {

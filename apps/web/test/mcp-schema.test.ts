@@ -474,6 +474,32 @@ test("a client can discover and execute the Board reference without repository a
       if (args.dryRun)
         expect(result.structuredContent).toMatchObject({ dryRun: true, pagination: "notMeasured" });
     }
+    // Execute the compact inline examples from the generated operation reference too.
+    const patterns = [];
+    for (const [, json] of ref.matchAll(/`(\{"type":"(?:compare|tabular)"[^`]+\})`/g)) {
+      const example = JSON.parse(json!);
+      patterns.push(example.variant);
+      const result = await client.callTool({
+        name: "apply_board_ops",
+        arguments: {
+          requestId: crypto.randomUUID(),
+          boardId: crypto.randomUUID(),
+          baseRevision: revision,
+          dryRun: true,
+          ops: [{ op: "editNode", id: "whole", content: { details: [example] } }],
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toMatchObject({ revision: 3, dryRun: true });
+    }
+    expect(patterns).toEqual([
+      "before-after",
+      "options",
+      "tradeoff",
+      "matrix",
+      "table",
+      "key-value",
+    ]);
     expect(ids.size).toBe(4);
     expect(revision).toBe(3);
     expect(document.nodes[0]!.content.details).toBeUndefined();

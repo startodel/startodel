@@ -1,3 +1,4 @@
+import { boardVisualText, type BoardVisual } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { inlineCodeTokens } from "../app/utils/code-tokens";
 import { focusPages, focusPageLength } from "../app/ui-types/board-focus-pages";
@@ -77,4 +78,33 @@ test("a measurement stays intact on its own page and a narrow fallback has the s
     .join("");
   expect(text).toBe("Fetch — 20 ms\nParse — 1.25 ms");
   expect(focusPageLength(pages[1]!)).toBe(text.length);
+});
+
+test("localized comparisons and grids keep the same offset after fallback and resize", () => {
+  const details = [
+    {
+      type: "compare" as const,
+      variant: "before-after" as const,
+      before: "Оригинал",
+      after: "Печать",
+    },
+    {
+      type: "tabular" as const,
+      variant: "table" as const,
+      heading: "Этап",
+      columns: [{ label: "Время", unit: "с" }],
+      rows: [{ label: "Печать", values: [0.25] }],
+    },
+  ];
+  const read = (block: BoardVisual) =>
+    boardVisualText(block, "ru", (key) => (key === "before" ? "До" : "После"));
+  const limit = 12;
+  const narrow = focusPages("Старт", details, (page) => focusPageLength(page, read) <= limit, read);
+  const text = narrow
+    .flatMap((page) => page.details)
+    .map((b) => (b.type === "paragraph" ? b.text : ""))
+    .join("");
+  expect(text).toBe("До — Оригинал\nПосле — ПечатьЭтап — Печать · Время (с) — 0,25");
+  expect(focusPageLength({ details }, read)).toBe(text.length);
+  for (const page of narrow) expect(focusPageLength(page, read)).toBeLessThanOrEqual(limit);
 });

@@ -1,3 +1,4 @@
+import { boardVisualText } from "../../../packages/core/src/board-visual.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
@@ -26,6 +27,223 @@ const dense = {
     value: 92 - i,
   })),
 };
+const change = {
+  type: "compare",
+  variant: "before-after",
+  before: "К каждому письму прилагали копию.",
+  after: "В письме одна ссылка на черновик.",
+};
+const options = {
+  type: "compare",
+  variant: "options",
+  items: [
+    { label: "Массив", text: "Сохранить порядок." },
+    { label: "Map", text: "Найти по ключу." },
+    { label: "Set", text: "Проверить наличие." },
+  ],
+};
+const lookup = { ...options, items: options.items.slice(1) };
+const tradeoff = {
+  type: "compare",
+  variant: "tradeoff",
+  benefit: "Забрать по пути с работы.",
+  limitation: "Успеть до закрытия.",
+};
+const matrix = {
+  type: "tabular",
+  variant: "matrix",
+  heading: "Условие",
+  columns: ["Курьер", "ПВЗ"],
+  rows: [
+    { label: "На дом", cells: [{ text: "Да", tone: "positive" }, { text: "Нет" }] },
+    { label: "Самовывоз", cells: [{ text: "Нет" }, { text: "До 20:00", tone: "caution" }] },
+  ],
+};
+const table = {
+  type: "tabular",
+  variant: "table",
+  heading: "Файл",
+  columns: [
+    { label: "До", unit: "МБ" },
+    { label: "После", unit: "МБ" },
+  ],
+  rows: [
+    { label: "Карта", values: [8, 2] },
+    { label: "Фото", values: [6, 5.5] },
+    { label: "Текст", values: [2, 0.25] },
+  ],
+};
+const fields = {
+  type: "tabular",
+  variant: "key-value",
+  items: [
+    { label: "Статус", text: "200 OK" },
+    { label: "Тип", text: "application/json" },
+    { label: "Тело", text: '{"ok":true}' },
+  ],
+};
+const crowded = {
+  ...matrix,
+  columns: ["A", "B", "C"].map((c) => c.repeat(48)),
+  rows: [0, 1, 2].map((i) => ({
+    label: String(i) + "Я".repeat(47),
+    cells: [0, 1, 2].map((j) => ({ text: i + ":" + j + "<img src=x>".padEnd(45, "Ж") })),
+  })),
+};
+const contrasts = [
+  {
+    label: "Одна версия документа",
+    explanation: "Как изменился обмен правками.",
+    details: [change],
+  },
+  {
+    label: "Какую структуру выбрать?",
+    explanation: "Выбор зависит от операции.",
+    details: [options],
+  },
+  {
+    label: "Как организовать поиск?",
+    explanation: "Нужно значение или сам факт наличия?",
+    details: [lookup],
+  },
+  {
+    label: "Стоит ли выбрать ПВЗ?",
+    explanation: "Пункт выдачи рядом с метро.",
+    details: [tradeoff],
+  },
+  {
+    label: "Как получить заказ?",
+    explanation: "Пример правил одного магазина.",
+    details: [matrix],
+  },
+  {
+    label: "Что изменилось после сжатия?",
+    explanation: "Пример для трёх файлов.",
+    details: [table],
+  },
+  { label: "Из чего состоит ответ HTTP?", explanation: "Поля одного ответа.", details: [fields] },
+  {
+    label: "Самовывоз после работы",
+    explanation: "Пример для ПВЗ у метро.",
+    details: [matrix, tradeoff],
+  },
+  { label: "Dense grid", explanation: "Every cell counts.", details: [crowded] },
+];
+
+// Read native headers back with the cells they label. Paginated plain text
+// must convey the same information in the same order, even for two blocks.
+async function checkContrasts({ tab, panel, owner, width, tag, settle, directory }) {
+  const roles = owner
+    ? { before: "До", after: "После", benefit: "Преимущество", limitation: "Ограничение" }
+    : { before: "Before", after: "After", benefit: "Benefit", limitation: "Limitation" };
+  for (const { label, details } of contrasts) {
+    const heading = panel.getByRole("heading", { name: label, exact: true });
+    await heading.waitFor();
+    const expected = details
+      .map((block) => boardVisualText(block, owner ? "ru" : "en", (key) => roles[key]))
+      .join("");
+    const variants = details.map((d) => d.variant);
+    const pattern = details[0];
+    const name = pattern === crowded ? "dense" : pattern === lookup ? "lookup" : variants.join("-");
+    const native = [];
+    let actual = "";
+    for (let part = 0; part < 40 && (await heading.count()); part++) {
+      await checkFrame(panel);
+      assert.equal(
+        await panel.locator(".s-board-details :is(button,a,input,img,script,[tabindex])").count(),
+        0,
+      );
+      if (width >= 1280 && name !== "dense") assert.equal(part, 0, tag + " split " + name);
+      const blocks = await panel.locator(".s-board-details > *").evaluateAll((elements) =>
+        elements.map((el) => {
+          const variant = el.dataset.variant;
+          if (!variant) return { text: el.textContent };
+          const grid = el.querySelector("table");
+          const target = el.querySelector(".s-board-visual__compare > div") ?? el.firstElementChild;
+          const animation = getComputedStyle(target).animationName;
+          const aligned = [...el.querySelectorAll("table,th,td,dt,dd")].every(
+            (cell) =>
+              cell.scrollWidth <= cell.clientWidth + 1 &&
+              cell.scrollHeight <= cell.clientHeight + 1,
+          );
+          if (!grid)
+            return {
+              variant,
+              animation,
+              aligned,
+              text: [...el.querySelectorAll("dt")]
+                .map((dt) => dt.textContent + " — " + dt.nextElementSibling.textContent)
+                .join("\n"),
+            };
+          const headings = [...grid.querySelectorAll("thead th[scope=col]")].map(
+            (el) => el.textContent,
+          );
+          const text = [...grid.querySelectorAll("tbody tr")]
+            .map((row) =>
+              [...row.querySelectorAll("th[scope=row],td")]
+                .map((cell, i) => headings[i] + " — " + cell.textContent)
+                .join(" · "),
+            )
+            .join("\n");
+          return { variant, animation, aligned, text };
+        }),
+      );
+      for (const block of blocks) {
+        actual += block.text;
+        if (block.variant) {
+          native.push(block.variant);
+          assert.equal(block.aligned, true, tag + " overflow " + name);
+          assert.equal(block.animation === "none", !owner, tag + " motion " + name);
+        }
+      }
+      if (pattern.variant === "options" && blocks.some((block) => block.variant)) {
+        const tiles = await panel.locator(".s-board-visual__compare > div").evaluateAll((items) =>
+          items.map((el) => {
+            const style = getComputedStyle(el);
+            return {
+              top: el.offsetTop,
+              left: el.offsetLeft,
+              width: el.offsetWidth,
+              height: el.offsetHeight,
+              border: style.borderWidth,
+              surface: style.backgroundColor,
+            };
+          }),
+        );
+        assert.equal(tiles.length, pattern.items.length);
+        for (const [i, tile] of tiles.entries()) {
+          assert.equal(tile.border, "1px");
+          assert.notEqual(tile.surface, "rgba(0, 0, 0, 0)");
+          if (i === 0) continue;
+          const prev = tiles[i - 1];
+          assert(Math.abs(tile.width - prev.width) <= 1);
+          if (width >= 1280) {
+            assert.equal(tile.top, prev.top);
+            assert(tile.left > prev.left + prev.width);
+          } else if (width <= 390) {
+            assert.equal(tile.left, prev.left);
+            assert(tile.top > prev.top + prev.height);
+          }
+        }
+      }
+      if (
+        owner &&
+        name !== "dense" &&
+        (width === 1280 || width === 390 || (width === 320 && name === "matrix-tradeoff"))
+      )
+        await tab.screenshot({
+          path: directory + "/" + tag + "-" + name + "-" + part + ".png",
+          animations: "disabled",
+        });
+      await tab.keyboard.press("ArrowRight");
+      await settle();
+    }
+    assert.equal(actual, expected, tag + " reading " + name);
+    if (width >= 390 && name !== "dense") assert.deepEqual(native, variants, tag + " " + name);
+    if (width === 320 && name === "dense") assert.deepEqual(native, []);
+  }
+}
+
 const items = [
   {
     label: "Сколько продержится датчик?",
@@ -55,6 +273,7 @@ const items = [
       { type: "paragraph", text: "Сеть заняла больше всего времени. Начнём исследование с неё." },
     ],
   })),
+  ...contrasts,
   {
     label: "Limits",
     explanation: "All labels must survive.",
@@ -109,10 +328,10 @@ export async function checkBoardVisuals({ page, origin, publicOrigin, directory 
     assert.equal(response.status(), 200, await response.text());
     return response.json();
   };
-  const { id } = await send("", { name: "Примеры измерений", requestId: randomUUID() });
+  const { id } = await send("", { name: "Примеры для презентации", requestId: randomUUID() });
   const { token } = await (
     await request.post(origin + "/api/mcp-tokens", {
-      data: { name: "Measures" },
+      data: { name: "Board visuals" },
       headers: { origin: publicOrigin },
     })
   ).json();
@@ -286,6 +505,7 @@ export async function checkBoardVisuals({ page, origin, publicOrigin, directory 
             } else assert.equal(rendered, 1, tag + " " + variant);
             if (variant === "bars") assert(fallback.endsWith(items[i].details[1].text));
           }
+          await checkContrasts({ tab, panel, owner, width, tag, settle, directory });
           await panel.getByRole("heading", { name: "Limits" }).waitFor();
           let all = "";
           for (let i = 0; i < 30; i++) {

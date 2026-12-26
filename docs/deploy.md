@@ -201,7 +201,7 @@ Rehearse a longer route, review, publication and Lesson pin on an isolated datab
 
 ### Rolling out Board measurements
 
-This reader release accepts `measure` in drafts, history, public versions and Lesson pins. Keep `visualsReleased` in `packages/db/src/board-details.ts` false until every serving instance, replacement and rollback image can read it. The previous paragraph/list/code release alone cannot parse a measurement. Ordinary detail writes stay available. No SQL change or backfill is needed.
+This reader release accepts `measure`, `compare` and `tabular` in drafts, history, public versions and Lesson pins. Keep `visualsReleased` in `packages/db/src/board-details.ts` false until every serving instance, replacement and rollback image can read all three. A measurement-only reader rejects comparisons and grids. Ordinary detail writes stay available. No SQL change or backfill is needed.
 
 Rehearse on isolated data with the test-only writer. Check dry runs, exact receipt retries, undo, publication, revocation and pinned reads. Drain older readers before enabling writes in a separately reviewed release. Verify that the MCP catalog advertises the expected phase and refresh stale tool lists. To stop new visual writes, roll back only to a compatible reader. Turning off writes cannot remove committed details from history or immutable versions.
 

@@ -1,4 +1,9 @@
-import { isBoardVisual, boardVisualText, type BoardDetail } from "@startodel/core";
+import {
+  isBoardVisual,
+  boardVisualText,
+  type BoardDetail,
+  type BoardVisual,
+} from "@startodel/core";
 
 export type FocusDetail = BoardDetail & {
   start?: number;
@@ -41,7 +46,7 @@ export function focusPages(
   explanation: string,
   details: BoardDetail[],
   fits: Fits,
-  locale?: string,
+  readVisual: (block: BoardVisual) => string = boardVisualText,
 ): FocusPage[] {
   const [lead, ...body] = explanation.split(/\r?\n/);
   const parts: Part[] = [{ role: "lead", text: lead! }];
@@ -70,7 +75,7 @@ export function focusPages(
       if (part.role === "detail" && isBoardVisual(part.block)) {
         part = {
           role: "detail",
-          block: { type: "paragraph", text: boardVisualText(part.block, locale) },
+          block: { type: "paragraph", text: readVisual(part.block) },
         };
         continue;
       }
@@ -138,7 +143,10 @@ export function focusPages(
   return result;
 }
 
-export function focusPageLength(page: FocusPage, locale?: string) {
+export function focusPageLength(
+  page: FocusPage,
+  readVisual: (block: BoardVisual) => string = boardVisualText,
+) {
   return (
     (page.lead?.length ?? 0) +
     (page.body?.length ?? 0) +
@@ -148,7 +156,7 @@ export function focusPageLength(page: FocusPage, locale?: string) {
         (block.type === "list"
           ? block.items.reduce((n, item) => n + item.length, 0)
           : isBoardVisual(block)
-            ? boardVisualText(block, locale).length
+            ? readVisual(block).length
             : block.text.length),
       0,
     )
@@ -175,7 +183,7 @@ export function fitFocusPaper(
   paper: HTMLElement,
   explanation: string,
   details: BoardDetail[],
-  locale?: string,
+  readVisual: (block: BoardVisual) => string = boardVisualText,
 ): FocusFit {
   if (fitsElement(paper)) return { compact: false, pages: [] as FocusPage[] };
   const ruler = paper.cloneNode(true) as HTMLElement;
@@ -275,7 +283,7 @@ export function fitFocusPaper(
       return fitsElement(ruler);
     };
     try {
-      return { compact: true, pages: focusPages(explanation, details, fits, locale) };
+      return { compact: true, pages: focusPages(explanation, details, fits, readVisual) };
     } catch (error) {
       // A tall relationship heading can use every line of the docked paper.
       // Let the caller reserve the reading area before measuring once more.

@@ -1151,6 +1151,12 @@
     "blocked": "закрыта"
   },
   "boards": {
+    "contrast": {
+      "before": "До",
+      "after": "После",
+      "benefit": "Преимущество",
+      "limitation": "Ограничение"
+    },
     "part": "часть {part}/{total}",
     "links": "Публичные ссылки",
     "review": "Проверка перед публикацией",
