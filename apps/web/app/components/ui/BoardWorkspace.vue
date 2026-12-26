@@ -1616,7 +1616,7 @@ onBeforeUnmount(() => {
     top: 50%;
     translate: 0 -50%;
     width: 44%;
-    right: 10.5%;
+    right: 12.5%;
     padding: clamp(24px, 2vw, 40px);
   }
   @media (height > 32rem) {
