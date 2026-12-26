@@ -1,5 +1,35 @@
 <script setup lang="ts">
+import type { BoardVisual } from "@startodel/core";
 import type { BoardItem, BoardLink } from "../../../ui-types/board-scene";
+
+const measures: BoardVisual[] = [
+  {
+    type: "measure",
+    variant: "fact",
+    label: "Battery life",
+    value: 60,
+    unit: "days",
+    context: "One reading per hour.",
+  },
+  {
+    type: "measure",
+    variant: "pair",
+    items: [
+      { label: "Speedup", value: 4, unit: "×", context: "12 seconds to 3 seconds." },
+      { label: "File size", value: -75, unit: "%", context: "8 MB to 2 MB." },
+    ],
+  },
+  {
+    type: "measure",
+    variant: "bars",
+    unit: "ms",
+    items: [
+      { label: "Network", value: 44 },
+      { label: "Server", value: 38 },
+      { label: "Browser", value: 18 },
+    ],
+  },
+];
 
 const screens = [
   {
@@ -235,6 +265,19 @@ function add() {
         "
         >{{ detail.explanation }}</UiNotice
       >
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-measures"
+      label="UiBoardVisual · fact, pair and ranked bars"
+      note="Illustrative data. The longest stage is a place to investigate, with no guarantee of savings."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in measures"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

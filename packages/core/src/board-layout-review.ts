@@ -1,3 +1,4 @@
+import { boardVisualText, isBoardVisual } from "./board-visual.ts";
 import type { BoardDocument, BoardSize, BoardVisibleContent } from "./board.ts";
 import {
   boardBoxBounds,
@@ -39,12 +40,12 @@ function overlaps(boxes: Box[]) {
   return { count: pairs.length, largest: pairs.slice(0, 3) };
 }
 
-function textSize({ label, explanation, details = [] }: BoardVisibleContent) {
+export function boardTextSize({ label, explanation, details = [] }: BoardVisibleContent) {
   let bodyChars = chars(explanation);
   for (const block of details) {
     if (block.type === "list") {
       for (const item of block.items) bodyChars += chars(item);
-    } else bodyChars += chars(block.text);
+    } else bodyChars += chars(isBoardVisual(block) ? boardVisualText(block) : block.text);
   }
   return { titleChars: chars(label), bodyChars, detailBlocks: details.length };
 }
@@ -61,7 +62,9 @@ export function boardLayoutReview(
     return { id, x, y, width, height };
   });
   const byId = new Map(boxes.map((box) => [box.id, box]));
-  const targets = new Map([...nodes, ...edges].map(({ id, content }) => [id, textSize(content)]));
+  const targets = new Map(
+    [...nodes, ...edges].map(({ id, content }) => [id, boardTextSize(content)]),
+  );
   // Consecutive visits share a frame. Scan past each repeated run only once.
   let frame: BoardSize & { x: number; y: number };
   const steps = focusSteps.map(({ id, targetId }, index) => {

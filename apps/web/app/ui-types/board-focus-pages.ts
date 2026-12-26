@@ -1,4 +1,4 @@
-import type { BoardDetail } from "@startodel/core";
+import { isBoardVisual, boardVisualText, type BoardDetail } from "@startodel/core";
 
 export type FocusDetail = BoardDetail & {
   start?: number;
@@ -37,7 +37,12 @@ function splitText(text: string, fits: (prefix: string) => boolean, code: boolea
   return at > 0 ? at : end;
 }
 
-export function focusPages(explanation: string, details: BoardDetail[], fits: Fits): FocusPage[] {
+export function focusPages(
+  explanation: string,
+  details: BoardDetail[],
+  fits: Fits,
+  locale?: string,
+): FocusPage[] {
   const [lead, ...body] = explanation.split(/\r?\n/);
   const parts: Part[] = [{ role: "lead", text: lead! }];
   if (body.length) parts.push({ role: "body", text: body.join("\n") });
@@ -57,6 +62,16 @@ export function focusPages(explanation: string, details: BoardDetail[], fits: Fi
       }
       if (page.lead !== undefined || page.body !== undefined || page.details.length) {
         flush();
+        continue;
+      }
+      // A complete visual gets the first chance on a fresh page. Only
+      // replace it when it cannot fit even there. The paragraph then follows
+      // the usual grapheme-safe continuation path.
+      if (part.role === "detail" && isBoardVisual(part.block)) {
+        part = {
+          role: "detail",
+          block: { type: "paragraph", text: boardVisualText(part.block, locale) },
+        };
         continue;
       }
       if (part.role === "detail" && part.block.type === "list") {
@@ -123,7 +138,7 @@ export function focusPages(explanation: string, details: BoardDetail[], fits: Fi
   return result;
 }
 
-export function focusPageLength(page: FocusPage) {
+export function focusPageLength(page: FocusPage, locale?: string) {
   return (
     (page.lead?.length ?? 0) +
     (page.body?.length ?? 0) +
@@ -132,7 +147,9 @@ export function focusPageLength(page: FocusPage) {
         length +
         (block.type === "list"
           ? block.items.reduce((n, item) => n + item.length, 0)
-          : block.text.length),
+          : isBoardVisual(block)
+            ? boardVisualText(block, locale).length
+            : block.text.length),
       0,
     )
   );
@@ -158,6 +175,7 @@ export function fitFocusPaper(
   paper: HTMLElement,
   explanation: string,
   details: BoardDetail[],
+  locale?: string,
 ): FocusFit {
   if (fitsElement(paper)) return { compact: false, pages: [] as FocusPage[] };
   const ruler = paper.cloneNode(true) as HTMLElement;
@@ -193,7 +211,13 @@ export function fitFocusPaper(
     const lead = source.querySelector(".s-inspector__lead")!;
     const body = source.querySelector(".s-inspector__body");
     const rich = source.querySelector(".s-board-details");
-    const paragraph = rich?.querySelector(":scope > p");
+    const paragraph = rich?.querySelector(":scope > p") ?? document.createElement("p");
+    // One DOM child per original detail. Clone each actual rendered visual,
+    // even when two of the same variant have different labels and heights.
+    const visuals = new Map<BoardDetail, Element>();
+    details.forEach((block, i) => {
+      if (isBoardVisual(block)) visuals.set(block, rich!.children[i]!);
+    });
     const ordered = rich?.querySelector(":scope > ol"),
       unordered = rich?.querySelector(":scope > ul");
     const code =
@@ -220,7 +244,9 @@ export function fitFocusPaper(
         const element = clone(rich);
         element.replaceChildren();
         for (const block of page.details) {
-          if (block.type === "paragraph" && paragraph) {
+          if (isBoardVisual(block)) {
+            element.append(clone(visuals.get(block)!));
+          } else if (block.type === "paragraph") {
             const p = clone(paragraph);
             p.textContent = block.text;
             element.append(p);
@@ -249,7 +275,7 @@ export function fitFocusPaper(
       return fitsElement(ruler);
     };
     try {
-      return { compact: true, pages: focusPages(explanation, details, fits) };
+      return { compact: true, pages: focusPages(explanation, details, fits, locale) };
     } catch (error) {
       // A tall relationship heading can use every line of the docked paper.
       // Let the caller reserve the reading area before measuring once more.

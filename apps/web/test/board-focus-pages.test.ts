@@ -51,3 +51,30 @@ test("a continuation inside a Rust string keeps the colors of the complete examp
     );
   expect(tokens.flatMap(characters)).toEqual(characters(complete));
 });
+
+test("a measurement stays intact on its own page and a narrow fallback has the same reading offset", () => {
+  const block = {
+    type: "measure",
+    variant: "bars",
+    unit: "ms",
+    items: [
+      { label: "Parse", value: 1.25 },
+      { label: "Fetch", value: 20 },
+    ],
+  } as const;
+  const blocks = [{ ...block, items: [...block.items] }];
+  const pages = focusPages("Start", blocks, (page) => !page.lead || !page.details.length);
+  expect(pages).toEqual([{ lead: "Start", details: [] }, { details: blocks }]);
+  const narrow = focusPages(
+    "Start",
+    blocks,
+    (page) => !page.details.some((b) => b.type === "measure") && focusPageLength(page) <= 10,
+  );
+  expect(narrow.every((page) => focusPageLength(page) > 0)).toBe(true);
+  const text = narrow
+    .flatMap((page) => page.details)
+    .map((b) => (b.type === "paragraph" ? b.text : ""))
+    .join("");
+  expect(text).toBe("Fetch — 20 ms\nParse — 1.25 ms");
+  expect(focusPageLength(pages[1]!)).toBe(text.length);
+});

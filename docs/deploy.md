@@ -199,6 +199,12 @@ Earlier images reject drafts and public snapshots with more than 32 steps, inclu
 
 Rehearse a longer route, review, publication and Lesson pin on an isolated database first. Once longer paths may have been written, roll forward with compatible readers and undo handling. A short current draft does not rule out a longer immutable snapshot or a restorable path in history.
 
+### Rolling out Board measurements
+
+This reader release accepts `measure` in drafts, history, public versions and Lesson pins. Keep `visualsReleased` in `packages/db/src/board-details.ts` false until every serving instance, replacement and rollback image can read it. The previous paragraph/list/code release alone cannot parse a measurement. Ordinary detail writes stay available. No SQL change or backfill is needed.
+
+Rehearse on isolated data with the test-only writer. Check dry runs, exact receipt retries, undo, publication, revocation and pinned reads. Drain older readers before enabling writes in a separately reviewed release. Verify that the MCP catalog advertises the expected phase and refresh stale tool lists. To stop new visual writes, roll back only to a compatible reader. Turning off writes cannot remove committed details from history or immutable versions.
+
 ### Rolling out Board details
 
 [Structured Board content](adr/0082-board-details.md) extends strict v1 JSON without a SQL migration. An older reader can reject a draft or fail to resolve a Lesson pin. This release [enables writes by default](../packages/db/src/board-details.ts). A push to `main` may deploy the image automatically. **Complete the reader checks before merging the enablement PR.**

@@ -7,6 +7,9 @@ import {
   BoardCreate,
   BoardDocument,
   BoardGraphBatch,
+  BoardVisual,
+  boardMeasureRows,
+  boardVisualText,
   boardSnapshot,
   BoardSnapshot,
   canonicalHash,
@@ -431,4 +434,150 @@ test("only bounded whole dimensions are accepted on a Session resize", () => {
   });
   for (const action of [op, remove])
     expect(() => applyBoardBatch(document, 2, batch(1, action))).toThrow("STALE");
+});
+
+test("Board details accept two bounded measurements and leave literal code intact", () => {
+  const entry = { label: "Transfer", value: 0.000001, unit: "s", context: "One request" };
+  const fact = { type: "measure", variant: "fact", ...entry };
+  const pair = {
+    type: "measure",
+    variant: "pair",
+    items: [entry, { ...entry, label: "Cache", value: -2.5 }],
+  };
+  const bars = {
+    type: "measure",
+    variant: "bars",
+    unit: "ms",
+    items: [
+      { label: "Lookup", value: 0 },
+      { label: "Transfer", value: 29 },
+    ],
+  };
+  const parse = (...details: unknown[]) =>
+    BoardAgentBatch.safeParse({
+      requestId: randomUUID(),
+      baseRevision: 1,
+      ops: [{ op: "editNode", id: "a", content: { details } }],
+    }).success;
+  expect(parse(fact, pair, { type: "code", text: "  console.log(1)" })).toBe(true);
+  expect(parse(bars)).toBe(true);
+  expect(parse(fact, bars, pair)).toBe(false);
+  for (const invalid of [
+    { ...fact, variant: "image" },
+    { ...fact, html: "<i>" },
+    { ...fact, url: "https://example.org" },
+    { ...fact, value: "1" },
+    { ...fact, value: 1e-7 },
+    { ...fact, value: Infinity },
+    { ...fact, value: NaN },
+    { ...fact, label: "\0" },
+    { ...fact, unit: "  " },
+    { ...pair, items: [entry] },
+    { ...pair, items: [entry, entry] },
+    { ...bars, items: [...bars.items, { label: "Write", value: -1 }] },
+    { ...bars, items: [...bars.items, { label: "Extra", value: 2, width: "80%" }] },
+    { ...bars, items: Array.from({ length: 6 }, (_, i) => ({ label: String(i), value: i })) },
+  ])
+    expect(parse(invalid)).toBe(false);
+  const details = [fact, bars];
+  const { document } = applyBoardBatch(
+    empty,
+    0,
+    batch(0, { ...node("a"), content: { ...content, details, presenterNote: "never public" } }),
+  );
+  expect(boardSnapshot("Measures", document).nodes[0]!.content).toEqual({
+    label: content.label,
+    explanation: content.explanation,
+    details,
+  });
+});
+
+test("ranked measurements keep ties, zero baselines and exact readings across locales", () => {
+  const chart = (a: number, b: number) =>
+    BoardVisual.parse({
+      type: "measure",
+      variant: "bars",
+      unit: "ms",
+      items: [
+        { label: "A", value: a },
+        { label: "B", value: b },
+      ],
+    });
+  expect(boardMeasureRows(chart(0, 0)).map((row) => [row.label, row.fraction])).toEqual([
+    ["A", 0],
+    ["B", 0],
+  ]);
+  expect(boardMeasureRows(chart(1, 1)).map((row) => [row.label, row.fraction])).toEqual([
+    ["A", 1],
+    ["B", 1],
+  ]);
+  expect(boardVisualText(chart(0.000001, 999999999), "en")).toBe(
+    "B — 999,999,999 ms\nA — 0.000001 ms",
+  );
+  expect(boardVisualText(chart(1.25, 2.5), "ru")).toBe("B — 2,5 ms\nA — 1,25 ms");
+});
+
+test("the UTF-8 Board budget counts all 36 steps and normalized rich details in Russian and English", () => {
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const samples = ["Измерение за час. ", "Reading per hour. "].map((phrase) => {
+    const paragraph = phrase.repeat(36) + "OK";
+    expect(paragraph).toHaveLength(650);
+    const entrances = new Set([0, 7, 14, 21, 28]);
+    const nodes = Array.from({ length: 36 }, (_, i) => ({
+      id: "n" + i,
+      kind: "step",
+      created: 1,
+      position: { x: 320 * i, y: 0, manual: false, changed: 1 },
+      content: entrances.has(i)
+        ? { ...content, label: "Chapter " + (1 + i / 7) }
+        : {
+            ...content,
+            details: [
+              ...[paragraph, paragraph, "A", "B"].map((text) => ({
+                type: "paragraph",
+                text: " " + text + " ",
+              })),
+              { type: "code", text: Array(10).fill("read()").join("\r\n") },
+              { type: "measure", variant: "fact", label: "Size", value: i, unit: "KB" },
+            ],
+          },
+    }));
+    return BoardDocument.parse({
+      v: 1,
+      nodes,
+      edges: nodes.slice(1).map(({ id }, i) => ({
+        id: "e" + i,
+        kind: "sequence",
+        from: "n" + i,
+        to: id,
+        created: 2,
+        content,
+      })),
+      focusSteps: nodes.map(({ id, content }, i) => ({
+        id: "s" + i,
+        label: content.label,
+        targetId: id,
+        created: 3,
+      })),
+    });
+  });
+  // Each phrase has the same length. The Russian version has 14 two-byte letters.
+  expect(bytes(samples[0]) - bytes(samples[1])).toBe(31 * 2 * 36 * 14);
+  for (const doc of samples) {
+    const limit = 128 * 1024;
+    let remaining = limit - bytes(doc);
+    // Fill the normalized payload with ASCII without dropping any steps
+    // or exceeding the separate 6 KiB limit on a single item's details.
+    for (const item of doc.nodes)
+      for (const block of item.content.details ?? []) {
+        if (block.type !== "paragraph") continue;
+        const add = Math.min(1000 - block.text.length, remaining);
+        block.text += "x".repeat(add);
+        remaining -= add;
+      }
+    expect(bytes(BoardDocument.parse(doc))).toBe(limit);
+    doc.nodes[0]!.content.explanation += "!";
+    expect(bytes(doc)).toBe(limit + 1);
+    expect(BoardDocument.safeParse(doc).error?.issues).toMatchObject([{ path: [] }]);
+  }
 });

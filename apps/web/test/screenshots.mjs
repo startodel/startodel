@@ -1,3 +1,4 @@
+import { checkBoardVisuals } from "./board-visual-screenshots.mjs";
 import { checkBoardWorkspace } from "./board-workspace-screenshots.mjs";
 import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
@@ -116,6 +117,7 @@ function startServer(capture) {
       NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
       MAIL_TRANSPORT: capture ? "capture" : "",
       NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
+      TEST_BOARD_VISUAL_WRITES: capture && !cascade ? "1" : undefined,
       SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
       ...runner?.env,
       // The Code Block walkthrough makes 16 runs against the loopback fixture.
@@ -336,12 +338,14 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
-  const captureBoards = () => {
+  const captureBoards = async () => {
     // The local provider supplies real Session profile fields, with and without a picture.
     github.users.find((account) => account.login === "board-owner").name = "Мария Орлова";
     github.users.find((account) => account.login === "board-visitor").avatar_url =
       "/brand/icon-maskable.svg";
-    return checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
+    await checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
+    // Production build in the isolated writer phase. The dev server uses the released gate.
+    if (!cascade) await checkBoardVisuals({ page, origin, publicOrigin, directory });
   };
   if (flow === "--board-workspace") {
     await captureBoards();

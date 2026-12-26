@@ -23,7 +23,7 @@ import {
   TrackAudience,
   TranslationLanguage,
 } from "@startodel/core";
-import { boardDetailsWritable } from "@startodel/db";
+import { boardDetailsWritable, boardVisualsWritable } from "@startodel/db";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
 import { serverIcons } from "../../shared/server-icons";
@@ -76,7 +76,8 @@ export function createToolServer(
   const server = new McpServer(serverInfo, { instructions });
   // The Board rollout changes the advertised apply_board_ops description.
   const writableDetails = profile.allows("apply_board_ops") && boardDetailsWritable();
-  const key = profile.key + ":" + writableDetails;
+  const writableVisuals = writableDetails && boardVisualsWritable();
+  const key = profile.key + ":" + writableDetails + ":" + writableVisuals;
   const cachedVersion = contractVersions.get(key);
   const catalog: ToolCatalog = {};
   const register = registerTools(server, profile, cachedVersion ? undefined : catalog, record);
@@ -335,7 +336,7 @@ export function createToolServer(
   );
   if (profile.allows("report_friction") && data.reportFriction)
     registerFriction(register, profile, sections, data.reportFriction);
-  registerBoardTools(register, data, origin, writableDetails);
+  registerBoardTools(register, data, origin, writableDetails, writableVisuals);
   if (platform) registerPlatformTools(register, platform);
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);

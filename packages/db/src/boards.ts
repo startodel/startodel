@@ -1,9 +1,10 @@
 import { reviewsForCredential } from "./board-reviews.ts";
-import { guardBoardDetails } from "./board-details.ts";
+import { boardDetailBlocker, guardBoardDetails } from "./board-details.ts";
 import { publicationsForOwner } from "./board-publications.ts";
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import {
   applyBoardBatch,
+  boardTextSize,
   BoardAgentBatch,
   BoardCompact,
   compactBoard,
@@ -29,6 +30,15 @@ import {
 import { agentDocument, lockCredential } from "./board-agent.ts";
 import type { Connection, McpCredential } from "./index.ts";
 import { boards, boardChanges, boardCompactNoops, boardRetiredIds } from "./schema.ts";
+
+type GraphPreview = {
+  dryRun: true;
+  revision: number;
+  writeBlocked: NonNullable<ReturnType<typeof boardDetailBlocker>> | null;
+  items: ({ id: string } & ReturnType<typeof boardTextSize>)[];
+  pagination: "notMeasured";
+  replayed?: never;
+};
 
 export function boardsForOwner(db: Connection, userId: string, appSecret?: string) {
   const own = eq(boards.userId, userId);
@@ -292,6 +302,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
         },
   ) {
     const { actor, batch } = request;
+    const dryRun = request.actor === "mcp" && request.kind === "graph" && request.batch.dryRun;
     const { requestId, baseRevision } = batch;
     const intent = "ops" in batch ? batch.ops : { targetAspect: batch.targetAspect };
     const binding = actor === "mcp" ? canonicalHash(request.credential) : undefined;
@@ -323,6 +334,7 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
         .where(and(changes(id), eq(boardChanges.requestId, requestId)));
       if (prior) {
         if (
+          dryRun ||
           prior.agent?.binding !== binding ||
           prior.baseRevision !== baseRevision ||
           canonicalHash(prior.ops) !== canonicalHash(intent)
@@ -474,7 +486,25 @@ export function boardsForOwner(db: Connection, userId: string, appSecret?: strin
             if (retired) throw new BoardConflict("DUPLICATE_ID", head.revision, retired.id);
           }
         }
-        guardBoardDetails(head.revision, document, { previous: head.document, ops });
+        const edit = { previous: head.document, ops };
+        // Graph previews reach the same placement, conflict, inverse and size
+        // checks as a write. Never reserve an ID, persist a receipt or notify.
+        if (dryRun) {
+          const touched = new Set(
+            ops.flatMap((op) => ("content" in op && op.content ? [op.id] : [])),
+          );
+          const preview: GraphPreview = {
+            dryRun: true,
+            revision: head.revision,
+            writeBlocked: boardDetailBlocker(document, edit) ?? null,
+            items: [...document.nodes, ...document.edges]
+              .filter((item) => touched.has(item.id))
+              .map(({ id, content }) => ({ id, ...boardTextSize(content) })),
+            pagination: "notMeasured",
+          };
+          return preview;
+        }
+        guardBoardDetails(head.revision, document, edit);
         if (retire.length)
           await tx
             .insert(boardRetiredIds)
