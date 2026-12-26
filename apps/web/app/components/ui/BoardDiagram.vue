@@ -96,17 +96,21 @@ const stages = computed(() => {
 .s-board-diagram__stages {
   --point: 1.625rem;
   display: grid;
-  grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
 }
 .s-board-diagram__stages li {
   position: relative;
-  padding-inline-end: var(--s-2);
+  display: grid;
+  grid-template-columns: var(--point) minmax(0, 1fr);
+  gap: var(--s-3);
+}
+.s-board-diagram__stages li:not(:last-child) {
+  padding-bottom: var(--s-3);
 }
 .s-board-diagram__rail {
   position: absolute;
-  inset: calc(var(--point) / 2) 0 auto var(--point);
-  border-top: 2px solid var(--s-divider);
+  inset: var(--point) auto 0 calc(var(--point) / 2);
+  border-left: 2px solid var(--s-divider);
 }
 .s-board-diagram__point {
   display: grid;
@@ -118,8 +122,8 @@ const stages = computed(() => {
   color: var(--s-raised);
   font: 560 var(--s-text-sm)/1 var(--s-font-mono);
 }
-.s-board-diagram__copy {
-  margin-top: var(--s-2);
+.is-timeline :is(.s-board-diagram__point, .s-board-diagram__rail) {
+  translate: 0 var(--s-1);
 }
 .s-board-diagram__copy strong + div {
   margin-top: var(--s-1);
@@ -134,29 +138,28 @@ const stages = computed(() => {
   font: 550 0.875rem/1.5 var(--s-font-mono);
   margin-bottom: var(--s-1);
 }
-@container (width < 25rem) {
-  .s-board-diagram__stages {
-    grid-auto-flow: row;
-  }
-  .s-board-diagram__stages li {
-    display: grid;
-    grid-template-columns: var(--point) minmax(0, 1fr);
-    gap: var(--s-3);
-    padding: 0;
-  }
-  .s-board-diagram__stages li:not(:last-child) {
-    padding-bottom: var(--s-3);
-  }
-  .s-board-diagram__copy {
-    margin-top: 0;
-  }
-  .is-timeline :is(.s-board-diagram__point, .s-board-diagram__rail) {
-    translate: 0 var(--s-1);
-  }
-  .s-board-diagram__rail {
-    inset: var(--point) auto 0 calc(var(--point) / 2);
-    border: 0;
-    border-left: 2px solid var(--s-divider);
+/* Four dated events need a full line each in a focus card. */
+@container (width >= 25rem) {
+  .is-steps,
+  .is-timeline:not(:has(li:nth-child(4))) {
+    & .s-board-diagram__stages {
+      grid-auto-flow: column;
+    }
+    & .s-board-diagram__stages li {
+      display: block;
+      padding: 0 var(--s-2) 0 0;
+    }
+    & .s-board-diagram__copy {
+      margin-top: var(--s-2);
+    }
+    & :is(.s-board-diagram__point, .s-board-diagram__rail) {
+      translate: none;
+    }
+    & .s-board-diagram__rail {
+      inset: calc(var(--point) / 2) 0 auto var(--point);
+      border: 0;
+      border-top: 2px solid var(--s-divider);
+    }
   }
 }
 .s-board-diagram__wire {
@@ -189,7 +192,16 @@ const stages = computed(() => {
 }
 .s-board-diagram__fork dl > div {
   position: relative;
-  padding: var(--s-2) 0;
+  padding: var(--s-1) 0;
+}
+.s-board-diagram__fork :where(dt, dd) {
+  padding: var(--s-1) var(--s-2) 0;
+  background: var(--s-surface);
+  border-radius: var(--s-radius-xs) var(--s-radius-xs) 0 0;
+}
+.s-board-diagram__fork dd {
+  padding-block: 0 var(--s-1);
+  border-radius: 0 0 var(--s-radius-xs) var(--s-radius-xs);
 }
 .s-board-diagram__fork dt {
   color: var(--s-copper);
@@ -197,7 +209,7 @@ const stages = computed(() => {
 }
 .s-board-diagram__fork .s-board-diagram__wire {
   position: absolute;
-  inset: 0 calc(100% + var(--s-1)) 0 calc(-1 * var(--joint));
+  inset: 0 100% 0 calc(-1 * var(--joint));
   border-left: 1px solid;
 }
 .s-board-diagram__fork div:first-child > dt > .s-board-diagram__wire {
@@ -231,6 +243,11 @@ const stages = computed(() => {
   align-content: center;
   gap: var(--s-1);
 }
+.s-board-diagram__path > div:not(:nth-child(2)) {
+  border-radius: var(--s-radius-sm);
+  background: var(--s-surface);
+  padding: var(--s-2);
+}
 .s-board-diagram__path .s-board-diagram__wire {
   position: absolute;
   top: 50%;
@@ -254,59 +271,92 @@ const stages = computed(() => {
   background: var(--s-surface);
   border-radius: var(--s-radius-xs);
 }
-.s-board-diagram__tree {
-  text-align: center;
-}
-.s-board-diagram__tree > div {
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
-}
 .s-board-diagram__tree ul {
   display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  position: relative;
-  margin-top: var(--joint);
-}
-.s-board-diagram__tree ul::before {
-  content: "";
-  position: absolute;
-  height: var(--joint);
-  bottom: 100%;
-  left: 50%;
-  border-left: 1px solid var(--s-copper);
+  margin: 0;
 }
 .s-board-diagram__tree li {
+  grid-template-columns: var(--joint) minmax(0, 1fr);
   display: grid;
-  grid-template-rows: var(--joint) 1fr;
+  margin-left: var(--joint);
 }
 .s-board-diagram__tree li > span:last-child {
-  margin-inline: var(--s-1);
+  margin: var(--s-2) var(--s-1) 0;
 }
-.s-board-diagram__tree .s-board-diagram__wire {
+.s-board-diagram__tree li .s-board-diagram__wire {
   position: relative;
-  border-top: 1px solid;
-}
-.s-board-diagram__tree .s-board-diagram__wire::after {
-  content: "";
-  position: absolute;
-  height: 100%;
-  left: 50%;
   border-left: 1px solid;
 }
+.s-board-diagram__tree li:last-child .s-board-diagram__wire {
+  height: calc(50% + var(--s-1));
+}
+.s-board-diagram__tree li .s-board-diagram__wire::after {
+  content: "";
+  position: absolute;
+  top: calc(50% + var(--s-1));
+  left: 0;
+  width: 100%;
+  border-top: 1px solid;
+}
+.s-board-diagram__tree li:last-child .s-board-diagram__wire::after {
+  top: 100%;
+}
 @container (width >= 24rem) {
-  .s-board-diagram__tree li:first-child .s-board-diagram__wire {
-    margin-left: 50%;
-  }
-  .s-board-diagram__tree li:last-child .s-board-diagram__wire {
-    margin-right: 50%;
-  }
-  .s-board-diagram__tree li:first-child .s-board-diagram__wire::after {
-    left: 0;
-  }
-  .s-board-diagram__tree li:last-child .s-board-diagram__wire::after {
-    left: 100%;
+  .s-board-diagram__tree:not(:has(li:nth-child(4))) {
+    text-align: center;
+    & > div {
+      width: fit-content;
+      max-width: 100%;
+      margin-inline: auto;
+    }
+    & ul {
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      position: relative;
+      margin-top: var(--joint);
+    }
+    & ul::before {
+      content: "";
+      position: absolute;
+      height: var(--joint);
+      bottom: 100%;
+      left: 50%;
+      border-left: 1px solid var(--s-copper);
+    }
+    & li {
+      grid-template-columns: auto;
+      margin: 0;
+      grid-template-rows: var(--joint) 1fr;
+    }
+    & li > span:last-child {
+      margin: 0 var(--s-1);
+    }
+    & .s-board-diagram__wire {
+      border-left: 0;
+      border-top: 1px solid;
+    }
+    & .s-board-diagram__wire::after {
+      width: 0;
+      border-top: 0;
+      top: 0;
+      height: 100%;
+      left: 50%;
+      border-left: 1px solid;
+    }
+
+    & li:first-child .s-board-diagram__wire {
+      margin-left: 50%;
+    }
+    & li:last-child .s-board-diagram__wire {
+      height: auto;
+      margin-right: 50%;
+    }
+    & li:first-child .s-board-diagram__wire::after {
+      left: 0;
+    }
+    & li:last-child .s-board-diagram__wire::after {
+      left: 100%;
+    }
   }
 }
 @container (width < 24rem) {
@@ -318,44 +368,6 @@ const stages = computed(() => {
     top: calc(-1 * var(--s-3));
     left: 50%;
     rotate: 90deg;
-  }
-  .s-board-diagram__tree {
-    text-align: left;
-  }
-  .s-board-diagram__tree > div {
-    width: auto;
-  }
-  .s-board-diagram__tree ul {
-    grid-auto-flow: row;
-    margin: 0;
-  }
-  .s-board-diagram__tree ul::before {
-    display: none;
-  }
-  .s-board-diagram__tree li {
-    grid-template-columns: var(--joint) minmax(0, 1fr);
-    grid-template-rows: auto;
-    margin-left: var(--joint);
-  }
-  .s-board-diagram__tree li > span:last-child {
-    margin-block-start: var(--s-2);
-  }
-  .s-board-diagram__tree ul li .s-board-diagram__wire {
-    border: 0;
-    border-left: 1px solid;
-  }
-  .s-board-diagram__tree ul li:last-child .s-board-diagram__wire {
-    height: calc(50% + var(--s-1));
-  }
-  .s-board-diagram__tree ul li .s-board-diagram__wire::after {
-    top: calc(50% + var(--s-1));
-    left: 0;
-    width: 100%;
-    height: 0;
-    border-top: 1px solid;
-  }
-  .s-board-diagram__tree ul li:last-child .s-board-diagram__wire::after {
-    top: 100%;
   }
   .s-board-diagram__fork {
     grid-template-columns: minmax(0, 1fr);

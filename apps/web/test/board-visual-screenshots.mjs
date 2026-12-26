@@ -141,6 +141,28 @@ const denseFork = {
     text: "<img src=x>".padEnd(100, label),
   })),
 };
+const fullSchedule = {
+  ...schedule,
+  events: [
+    { at: "2026-02-03", label: "Приём заявок" },
+    { at: "2026-03-12", label: "Проверка работ" },
+    { at: "2026-03-15", label: "Выбор финалистов" },
+    { at: "2026-04-04", label: "Награждение" },
+  ],
+};
+const locations = {
+  ...decision,
+  question: "Где есть товар?",
+  branches: [
+    { label: "В магазине", text: "Отложить до вечера." },
+    { label: "Только на складе", text: "Предложить доставку." },
+    { label: "Нет в наличии", text: "Сообщить о поступлении." },
+  ],
+};
+const folders = {
+  ...hierarchy,
+  children: ["Исходные фото", "Эскизы", "Макеты для печати", "Отчёт о работе"],
+};
 const diagrams = [
   { label: "Работа над статьёй", explanation: "Четыре этапа выпуска.", details: [steps] },
   { label: "Подготовка следующей статьи", explanation: "Этапы те же.", details: [steps] },
@@ -172,6 +194,9 @@ const diagrams = [
       },
     ],
   },
+  { label: "Конкурс иллюстраций", explanation: "Пример расписания.", details: [fullSchedule] },
+  { label: "Варианты получения", explanation: "Сначала проверим остаток.", details: [locations] },
+  { label: "Материалы проекта", explanation: "Четыре папки внутри проекта.", details: [folders] },
   { label: "Dense fork", explanation: "Keep all outcomes.", details: [denseFork] },
 ];
 
@@ -297,6 +322,12 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               range.selectNodeContents(textNodes.currentNode);
               boxes.push(...range.getClientRects());
             }
+            const tiles = diagram.querySelectorAll(
+              ".s-board-diagram__fork strong, .s-board-diagram__fork :is(dt, dd), .s-board-diagram__path > div",
+            );
+            const contained = [...tiles].every(
+              (tile) => getComputedStyle(tile).backgroundColor !== "rgba(0, 0, 0, 0)",
+            );
             const connected =
               variant !== "hierarchy" ||
               wires.every((wire, i) => {
@@ -309,6 +340,7 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
                 );
               });
             const aligned =
+              contained &&
               connected &&
               wires.every((w) => {
                 const b = w.getBoundingClientRect();
@@ -371,6 +403,9 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               text,
               animation: getComputedStyle(target).animationName,
               wires: wires.length,
+              rows: new Set(
+                [...diagram.querySelectorAll("li")].map((item) => item.getBoundingClientRect().top),
+              ).size,
               delays: copies.map((c) => getComputedStyle(c).animationDelay),
             };
           }
@@ -414,14 +449,16 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
               block.wires,
               {
                 steps: 3,
-                timeline: 2,
+                timeline: pattern.events?.length - 1,
                 pipeline: 2,
                 group: 0,
-                hierarchy: 2,
+                hierarchy: pattern.children?.length,
                 decision: pattern.branches?.length,
               }[block.variant],
               name,
             );
+            if (pattern === fullSchedule || pattern === folders)
+              assert.equal(block.rows, 4, tag + " narrow columns " + name);
             if (block.delays.length)
               assert.deepEqual(
                 block.delays,
@@ -478,7 +515,16 @@ async function checkContrasts({ tab, panel, owner, width, tag, settle, directory
         (width === 1280 || width === 390 || (width === 320 && name === "matrix-tradeoff"))
       )
         await tab.screenshot({
-          path: directory + "/" + tag + "-" + name + "-" + part + ".png",
+          path:
+            directory +
+            "/" +
+            tag +
+            "-" +
+            ([fullSchedule, locations, folders].includes(pattern) ? "max-" : "") +
+            name +
+            "-" +
+            part +
+            ".png",
           animations: "disabled",
         });
       await tab.keyboard.press("ArrowRight");
