@@ -115,7 +115,8 @@ const patch = content
   .extend({ details: details.nullable() })
   .partial()
   .refine((value) => Object.values(value).some((field) => field !== undefined));
-const index = z.int().min(0).max(31);
+// insertStep checks the current length after earlier operations in the batch.
+const index = z.int().min(0);
 const stamp = revision.positive();
 const name = text(100);
 const rename = z.strictObject({ op: z.literal("renameBoard"), name });
@@ -258,6 +259,10 @@ export type BoardChangeSummary = { revision: number } & (
     }
 );
 
+function withinBoardBudget(value: object) {
+  return new TextEncoder().encode(JSON.stringify(value)).length <= 128 * 1024;
+}
+
 export const BoardDocument = z
   .strictObject({
     v: z.literal(1),
@@ -276,7 +281,7 @@ export const BoardDocument = z
       )
       .max(80),
     edges: z.array(z.strictObject({ ...edge, created: stamp })).max(160),
-    focusSteps: z.array(z.strictObject({ ...step, created: stamp })).max(32),
+    focusSteps: z.array(z.strictObject({ ...step, created: stamp })),
   })
   .refine(({ nodes, edges, focusSteps }) => {
     const ids = new Set(nodes.map((n) => n.id));
@@ -286,7 +291,7 @@ export const BoardDocument = z
     for (const s of focusSteps) ids.add(s.id);
     return ids.size === nodes.length + edges.length + focusSteps.length;
   })
-  .refine((doc) => new TextEncoder().encode(JSON.stringify(doc)).length <= 128 * 1024);
+  .refine(withinBoardBudget);
 export type BoardDocument = z.infer<typeof BoardDocument>;
 
 // This is a separate wire and storage schema. Do not spread draft records into it.
@@ -348,7 +353,8 @@ export const BoardSnapshot = z.strictObject({
         label: text(64),
       }),
     )
-    .max(32),
+    // The public path drops creation stamps and remaps IDs to short aliases.
+    .refine(withinBoardBudget),
 });
 export type BoardSnapshot = z.infer<typeof BoardSnapshot>;
 

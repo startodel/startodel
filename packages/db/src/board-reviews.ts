@@ -43,9 +43,10 @@ export function reviewsForCredential(
       .update("startodel:board-review:v1")
       .update(canonicalHash({ userId, boardId, agent }))
       .digest();
+    const targetHashes = new WeakMap<object, string>();
     return new Map(
       boardReviewSubjects(BoardDocument.parse(document)).map((subject) => {
-        const identity = boardReviewIdentity(subject);
+        const identity = boardReviewIdentity(subject, BOARD_REVIEW_POLICY, targetHashes);
         const token = createHmac("sha256", key).update(identity).digest("hex");
         return [subject.id, { subject, identity, token }];
       }),

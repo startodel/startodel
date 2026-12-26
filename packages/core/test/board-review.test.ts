@@ -5,6 +5,7 @@ import {
   BoardReviewBatch,
   boardReviewIdentity,
   boardReviewSubjects,
+  canonicalHash,
 } from "@startodel/core";
 
 const content = {
@@ -91,6 +92,34 @@ test("edges bind both claims, their IDs and exact evidence, and steps follow the
   expect(changed((d) => d.focusSteps.reverse())).toEqual(["first", "second"]);
   for (const patch of [{ label: "Changed" }, { targetId: "b" }])
     expect(changed((d) => Object.assign(d.focusSteps[0]!, patch))).toEqual(["first", "second"]);
+});
+
+test("long paths bind the entire order and complete target while old identities survive undo", () => {
+  const draft = structuredClone(doc);
+  const identity = () =>
+    boardReviewIdentity(boardReviewSubjects(draft).find((s) => s.id === "first")!);
+  const order = doc.focusSteps.map(({ id, label, targetId }) => ({ id, label, targetId }));
+  const target = boardReviewSubjects(doc).find((s) => s.id === "e")!;
+  const legacy = canonicalHash({
+    policy: "board-claims/v2",
+    subject: { type: "focusStep", id: "first", order, target },
+  });
+  expect(identity()).toBe(legacy);
+  for (let i = 2; i < 100; i++) draft.focusSteps.push({ ...draft.focusSteps[1]!, id: "s" + i });
+  const long = identity();
+  const last = draft.focusSteps.at(-1)!;
+  for (const patch of [{ id: "other" }, { label: "Other" }, { targetId: "a" }]) {
+    draft.focusSteps[draft.focusSteps.length - 1] = { ...last, ...patch };
+    expect(identity()).not.toBe(long);
+  }
+  draft.focusSteps[draft.focusSteps.length - 1] = last;
+  draft.nodes[0]!.content.presenterNote = "Private";
+  expect(identity()).toBe(long);
+  draft.nodes[0]!.content.explanation = "Revised";
+  expect(identity()).not.toBe(long);
+  draft.nodes[0]!.content.explanation = content.explanation;
+  draft.focusSteps.length = 2;
+  expect(identity()).toBe(legacy);
 });
 
 test("findings are bounded Agent assessments, with no supplied provenance or source-reader claim", () => {

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import en from "../i18n/locales/en.json";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
+import { checkBoardPath, walkBoardPath } from "./board-focus-mcp";
 import { checkBoardReview } from "./board-review-mcp";
 
 export function boardHttpTests(
@@ -394,6 +395,30 @@ export function boardHttpTests(
         expect(await readYear("get_board_review")).toEqual(claims);
       });
     },
+  );
+
+  test.each(boardProtocolVersions)(
+    "restore all five chapter entrances and rehearse the published path on MCP %s",
+    async (revision) => {
+      const { post, origin, cookie } = await session("board-sdk-" + revision);
+      await withBoardClient(revision, origin, post, async (client) => {
+        const result = await checkBoardPath(client, async (id) => {
+          const path = root + "/" + id;
+          const { preview } = await (
+            await fetch(origin + path + "/publications", { headers: { cookie } })
+          ).json();
+          const published = await post(path + "/publish", {
+            review: preview.review,
+            confirm: true,
+            acceptTerms: true,
+          });
+          expect(published.status).toBe(200);
+          return (await published.json()).versionId;
+        });
+        await walkBoardPath(origin, cookie, result, revision === "2026-07-28");
+      });
+    },
+    60000,
   );
 
   test("private Board discovery is literal, paginated and scoped to the active credential", async () => {

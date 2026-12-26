@@ -346,7 +346,7 @@ test("strict patches guard existing sources, note privacy, endpoints and step or
     { ...edit, content: { presenterNote: null } },
     { ...edit, content: { evidence: { kind: "instruction" } } },
     { op: "editEdge", id: "ab" },
-    { op: "editFocusStep", id: "step", index: 32 },
+    { op: "editFocusStep", id: "step", index: -1 },
     { op: "removeNode", id: "a", cascade: true },
     { op: "removeEdge", id: "ab", force: true },
   ])

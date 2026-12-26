@@ -66,7 +66,7 @@ test("agent batches reject private fields, position changes and oversized edits"
     { op: "editNode", id: "a", content: { presenterNote: "hidden" } },
     { op: "editEdge", id: "edge", content: { label: "Edit", presenterNote: "hidden" } },
     { op: "editNode", id: "a", x: 10, y: 10 },
-    { op: "editFocusStep", id: "show", index: 32 },
+    { op: "editFocusStep", id: "show", index: -1 },
     { op: "removeNode", id: "a", cascade: true },
     { op: "moveNode", id: "a", x: 0, y: 0 },
     { op: "resizeNode", id: "a", width: 300, height: 200 },
