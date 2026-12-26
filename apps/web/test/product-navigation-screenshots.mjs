@@ -176,6 +176,7 @@ export async function checkBoardContents(page) {
   const panel = await popup.boundingBox();
   const bar = await page.locator(".s-work__bar").boundingBox();
   const { width, height } = page.viewportSize();
+  if (width <= 544) assert.equal(await popup.locator(".s-popup__arrow").isVisible(), false);
   assert(panel.y >= bar.y + bar.height, "Contents clears the title and controls");
   assert(panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
 }

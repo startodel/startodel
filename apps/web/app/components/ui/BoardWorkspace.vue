@@ -1879,7 +1879,7 @@ onBeforeUnmount(() => {
     max-height: calc(var(--reka-popover-content-available-height) - 44px);
   }
   :global(.s-root .s-popover:has(.s-work__picker, .s-work__history) .s-popup__arrow) {
-    display: none;
+    visibility: hidden;
   }
   .s-work__tools :deep(.s-lang__trigger) {
     padding-inline: 0;
