@@ -477,7 +477,7 @@ test("a client can discover and execute the Board reference without repository a
     // Execute the compact inline examples from the generated operation reference too.
     const patterns = [];
     for (const [, json] of ref.matchAll(
-      /`(\{"type":"(?:compare|tabular|sequence|relation)"[^`]+\})`/g,
+      /`(\{"type":"(?:measure|accent|compare|tabular|sequence|relation)"[^`]+\})`/g,
     )) {
       const example = JSON.parse(json!);
       patterns.push(example.variant);
@@ -495,6 +495,13 @@ test("a client can discover and execute the Board reference without repository a
       expect(result.structuredContent).toMatchObject({ revision: 3, dryRun: true });
     }
     expect(patterns).toEqual([
+      "fact",
+      "pair",
+      "bars",
+      "share",
+      "range",
+      "callout",
+      "checklist",
       "before-after",
       "options",
       "tradeoff",

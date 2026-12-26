@@ -1151,6 +1151,18 @@
     "blocked": "закрыта"
   },
   "boards": {
+    "visual": {
+      "total": "Всего",
+      "minimum": "Минимум",
+      "maximum": "Максимум",
+      "band": "Интервал",
+      "marker": "Отметка",
+      "takeaway": "Главное",
+      "caution": "Важно",
+      "met": "Да",
+      "unmet": "Нет",
+      "unknown": "Неизвестно"
+    },
     "diagram": {
       "ordinal": "Порядок событий · без масштаба",
       "input": "Вход",

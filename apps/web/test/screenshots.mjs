@@ -155,6 +155,10 @@ async function checkNarrowShowcase(page, visit) {
       path + " clips table columns",
     );
     if (path.endsWith("/components")) {
+      const catalog = await page
+        .locator('[id^="specimen-board-"] .s-board-visual')
+        .evaluateAll((els) => els.map((el) => el.dataset.variant));
+      assert.equal(new Set(catalog).size, 19, path + " needs all Board visuals");
       // The gallery also loads the Lesson diagram's skeleton connector styles.
       const arrows = page.locator("#specimen-board-relation .s-board-diagram__path svg");
       assert.deepEqual(

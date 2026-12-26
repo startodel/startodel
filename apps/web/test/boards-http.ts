@@ -186,11 +186,30 @@ export function boardHttpTests(
         { label: "No", text: "Wait" },
       ],
     };
+    const parts = {
+      type: "measure",
+      variant: "share",
+      total: 3,
+      unit: "s",
+      items: [
+        { label: "A", value: 1 },
+        { label: "B", value: 2 },
+      ],
+    };
+    const range = { type: "measure", variant: "range", min: -1, max: 1, unit: "°C", marker: 0 };
+    const callout = { type: "accent", variant: "callout", text: "One trial." };
+    const checklist = {
+      type: "accent",
+      variant: "checklist",
+      items: [{ label: "Ready", status: "unknown" }],
+    };
     const mixed = {
       boardId,
       ...batch(0, [
         { ...add, content: { ...add.content, details: [{ type: "paragraph", text: "Ordinary" }] } },
         { ...add, id: "diagram", content: { ...add.content, details: [timeline, fork] } },
+        { ...add, id: "shares", content: { ...add.content, details: [parts, callout] } },
+        { ...add, id: "interval", content: { ...add.content, details: [range, checklist] } },
       ]),
     };
     expect(await agent("apply_board_ops", { ...mixed, dryRun: true })).toMatchObject({
@@ -199,6 +218,8 @@ export function boardHttpTests(
       items: [
         { id: "example", detailBlocks: 1 },
         { id: "diagram", detailBlocks: 2 },
+        { id: "shares", detailBlocks: 2 },
+        { id: "interval", detailBlocks: 2 },
       ],
     });
     expect(await agent("apply_board_ops", mixed, true)).toMatchObject({
@@ -206,6 +227,10 @@ export function boardHttpTests(
     });
     expect(await agent("get_board", { boardId })).toEqual(before);
     for (const invalid of [
+      { ...parts, total: 4 },
+      { ...range, marker: 2 },
+      { ...callout, html: "<img>" },
+      { ...checklist, items: [{ label: "First", status: "action" }] },
       { ...timeline, events: [...events].reverse() },
       { ...fork, branches: [{ ...fork.branches[0], action: "skip" }, fork.branches[1]] },
       { ...grid, rows: [{ label: "Load", values: ["25 ms"] }] },

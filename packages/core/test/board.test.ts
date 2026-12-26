@@ -9,6 +9,7 @@ import {
   BoardGraphBatch,
   BoardVisual,
   boardMeasureRows,
+  boardScaleGeometry,
   boardVisualText,
   boardSnapshot,
   BoardSnapshot,
@@ -678,8 +679,192 @@ test("sequences and relations carry a bounded topology without layout or action 
     expect(parse(invalid), JSON.stringify(invalid)).toBe(false);
 });
 
+test("shares account for the exact stated total, including six-place decimals and empty parts", () => {
+  const share = (total: number, ...values: number[]) => ({
+    type: "measure",
+    variant: "share",
+    total,
+    unit: "kg",
+    items: values.map((value, i) => ({ label: String(i), value })),
+  });
+  const ok = share(0.3, 0.1, 0.2, 0);
+  const parse = (block: unknown) => BoardVisual.safeParse(block).success;
+  expect(parse(ok)).toBe(true);
+  expect(parse(share(999999999, 999999998.999999, 0.000001, 0, 0, 0))).toBe(true);
+  for (const invalid of [
+    share(0, 0, 0),
+    share(3, -1, 4),
+    share(2, 2),
+    share(0.3, 0.1, 0.200001),
+    share(3, 1, 1),
+    share(6, 1, 1, 1, 1, 1, 1),
+    share(1, 0.0000001, 0.9999999),
+    share(Infinity, Infinity, 1),
+    share(1, NaN, 1),
+    { ...ok, total: undefined },
+    { ...ok, unit: " " },
+    {
+      ...ok,
+      items: [
+        { label: "Å", value: 0.1 },
+        { label: "A\u030a", value: 0.2 },
+      ],
+    },
+    ...[{ width: 2 }, { color: "red" }, { unit: "lb" }].map((extra) => ({
+      ...ok,
+      items: [{ ...ok.items[0], ...extra }, ...ok.items.slice(1)],
+    })),
+  ])
+    expect(parse(invalid), JSON.stringify(invalid)).toBe(false);
+});
+
+test("scales derive exact positions without inflating zeros or losing small differences", () => {
+  expect(
+    boardScaleGeometry({
+      type: "measure",
+      variant: "share",
+      total: 0.3,
+      unit: "g",
+      items: [
+        { label: "A", value: 0.1 },
+        { label: "B", value: 0 },
+        { label: "C", value: 0.2 },
+      ],
+    }).spans,
+  ).toEqual([
+    { start: 0, end: 1 / 3 },
+    { start: 1 / 3, end: 1 / 3 },
+    { start: 1 / 3, end: 1 },
+  ]);
+  const scale = {
+    type: "measure" as const,
+    variant: "range" as const,
+    min: -12,
+    max: 4,
+    unit: "°C",
+  };
+  expect(boardScaleGeometry(scale)).toEqual({ spans: [] });
+  expect(boardScaleGeometry({ ...scale, marker: 0, band: { min: -8, max: 4 } })).toEqual({
+    spans: [{ start: 0.25, end: 1 }],
+    marker: 0.75,
+  });
+  expect(
+    boardScaleGeometry({
+      ...scale,
+      min: 999999998.999997,
+      max: 999999999,
+      marker: 999999998.999998,
+    }).marker,
+  ).toBe(1 / 3);
+  expect(boardScaleGeometry({ ...scale, marker: scale.min }).marker).toBe(0);
+  expect(boardScaleGeometry({ ...scale, marker: scale.max }).marker).toBe(1);
+});
+
+test("ranges reject unordered bounds and off-scale marks, including hidden geometry", () => {
+  const scale = { type: "measure", variant: "range", min: -10, max: 5, unit: "°C" };
+  const parse = (data: object) => BoardVisual.safeParse({ ...scale, ...data }).success;
+  for (const valid of [
+    {},
+    { marker: 0 },
+    { marker: 5 },
+    { band: { min: -10, max: 5 } },
+    { marker: -10, band: { min: 0, max: 1 } },
+  ])
+    expect(parse(valid)).toBe(true);
+  for (const invalid of [
+    { min: 5 },
+    { max: -11 },
+    { max: Infinity },
+    { min: NaN },
+    { marker: NaN },
+    { marker: 5.000001 },
+    { marker: -10.000001 },
+    { marker: "1" },
+    { unit: "" },
+    { color: "#fff" },
+    ...[
+      { min: 1, max: 1 },
+      { min: 3, max: 0 },
+      { min: -11, max: 0 },
+      { min: 0, max: 6 },
+      { min: 0 },
+      { min: 0, max: 2, offset: 3 },
+    ].map((band) => ({ band })),
+  ])
+    expect(parse(invalid), JSON.stringify(invalid)).toBe(false);
+});
+
+test("accents take one short statement or explicit, distinct, read-only conditions", () => {
+  const callout = { type: "accent", variant: "callout", text: "An example." };
+  const row = { label: "Proofread", status: "met" };
+  const list = { type: "accent", variant: "checklist", items: [row] };
+  const parse = (block: unknown) => BoardVisual.safeParse(block).success;
+  expect(parse(callout)).toBe(true);
+  expect(parse(list)).toBe(true);
+  for (const invalid of [
+    { ...callout, text: "" },
+    { ...callout, text: "x\ny" },
+    { ...callout, text: "x".repeat(101) },
+    { ...callout, intent: "success" },
+    { ...callout, href: "https://example.org" },
+    ...[
+      [],
+      [row, { ...row, label: " Proofread ", status: "unmet" }],
+      Array.from({ length: 5 }, (_, i) => ({ ...row, label: String(i) })),
+      [{ label: "A" }],
+      [{ ...row, status: "done" }],
+      [{ ...row, checked: true }],
+      [{ ...row, action: "click" }],
+    ].map((items) => ({ ...list, items })),
+  ])
+    expect(parse(invalid), JSON.stringify(invalid)).toBe(false);
+});
+
 test("visual roles and headers survive public projection in reading order", () => {
   const examples = [
+    [
+      {
+        type: "measure",
+        variant: "share",
+        total: 0.3,
+        unit: "kg",
+        items: [
+          { label: "A", value: 0.1 },
+          { label: "B", value: 0.2 },
+          { label: "C", value: 0 },
+        ],
+      },
+      "total — 0,3 kg\nA — 0,1 kg\nB — 0,2 kg\nC — 0 kg",
+    ],
+    [
+      {
+        type: "measure",
+        variant: "range",
+        min: -4.5,
+        max: 5,
+        unit: "°C",
+        band: { min: -2, max: 3 },
+        marker: 0,
+      },
+      "minimum — -4,5 °C\nmaximum — 5 °C\nband — -2 … 3 °C\nmarker — 0 °C",
+    ],
+    [{ type: "accent", variant: "callout", text: "A single trial." }, "takeaway — A single trial."],
+    [
+      { type: "accent", variant: "callout", intent: "caution", text: "<script>" },
+      "caution — <script>",
+    ],
+    [
+      {
+        type: "accent",
+        variant: "checklist",
+        items: [
+          { label: "A", status: "met" },
+          { label: "B", status: "unmet" },
+          { label: "C", status: "unknown" },
+        ],
+      },
+      "A — met\nB — unmet\nC — unknown",
+    ],
     [
       {
         type: "sequence",

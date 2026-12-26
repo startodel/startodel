@@ -394,8 +394,38 @@ function visibleDetail(block: BoardDetail): BoardDetail {
           };
       }
     }
+    case "accent":
+      if (block.variant === "callout") {
+        const { intent, text, variant } = block;
+        return { type, variant, ...(intent && { intent }), text };
+      }
+      return {
+        type,
+        variant: block.variant,
+        items: block.items.map(({ label, status }) => ({ label, status })),
+      };
     case "measure": {
       const { variant } = block;
+      if (variant === "range") {
+        const { min, max, unit, band, marker } = block;
+        return {
+          type,
+          variant,
+          min,
+          max,
+          unit,
+          ...(band && { band: { min: band.min, max: band.max } }),
+          ...(marker !== undefined && { marker }),
+        };
+      }
+      if (variant === "share")
+        return {
+          type,
+          variant,
+          total: block.total,
+          unit: block.unit,
+          items: block.items.map(({ label, value }) => ({ label, value })),
+        };
       if (variant === "bars")
         return {
           type,

@@ -59,8 +59,14 @@ export function focusPages(
     page = blank();
   };
   for (let part of parts) {
-    const diagram =
-      part.role === "detail" && (part.block.type === "sequence" || part.block.type === "relation");
+    const preferRows =
+      part.role === "detail" &&
+      isBoardVisual(part.block) &&
+      (part.block.type === "sequence" ||
+        part.block.type === "relation" ||
+        part.block.variant === "checklist" ||
+        part.block.variant === "share" ||
+        part.block.variant === "range");
     while (true) {
       const candidate = add(page, part);
       if (fits(candidate)) {
@@ -134,9 +140,9 @@ export function focusPages(
           part.role === "detail" && part.block.type === "code",
         );
         if (!end) throw new FocusRoomError("No room for focus text");
-        // Prefer whole labelled rows when a diagram becomes plain text.
+        // Prefer whole labelled rows when a visual becomes plain text.
         // A row taller than the paper still uses the measured word/grapheme cut.
-        if (diagram && end < text.length) {
+        if (preferRows && end < text.length) {
           const row = text.lastIndexOf("\n", end - 1);
           if (row > 0) end = row + 1;
         }

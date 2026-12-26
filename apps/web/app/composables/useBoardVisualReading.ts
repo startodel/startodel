@@ -4,6 +4,16 @@ import { boardVisualText, type BoardVisualRole, type BoardVisual } from "@starto
 export function useBoardVisualReading() {
   const { locale, t } = useI18n();
   const headings = computed(() => ({
+    total: t("boards.visual.total"),
+    minimum: t("boards.visual.minimum"),
+    maximum: t("boards.visual.maximum"),
+    band: t("boards.visual.band"),
+    marker: t("boards.visual.marker"),
+    takeaway: t("boards.visual.takeaway"),
+    caution: t("boards.visual.caution"),
+    met: t("boards.visual.met"),
+    unmet: t("boards.visual.unmet"),
+    unknown: t("boards.visual.unknown"),
     ordinal: t("boards.diagram.ordinal"),
     input: t("boards.diagram.input"),
     change: t("boards.diagram.change"),
