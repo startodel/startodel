@@ -31,6 +31,65 @@ const measures: BoardVisual[] = [
   },
 ];
 
+const comparisons: BoardVisual[] = [
+  {
+    type: "compare",
+    variant: "before-after",
+    before: "Send a copy with each edit.",
+    after: "Share one link to the latest draft.",
+  },
+  {
+    type: "compare",
+    variant: "options",
+    items: [
+      { label: "Array", text: "Keep items in order." },
+      { label: "Map", text: "Look up a value by key." },
+      { label: "Set", text: "Keep unique values." },
+    ],
+  },
+  {
+    type: "compare",
+    variant: "tradeoff",
+    benefit: "A local cache can save a request.",
+    limitation: "Its copy can go stale.",
+  },
+];
+const grids: BoardVisual[] = [
+  {
+    type: "tabular",
+    variant: "matrix",
+    heading: "Need",
+    columns: ["Courier", "Locker"],
+    rows: [
+      { label: "Home delivery", cells: [{ text: "Yes", tone: "positive" }, { text: "No" }] },
+      { label: "Pick up later", cells: [{ text: "No" }, { text: "Within 24 h", tone: "caution" }] },
+    ],
+  },
+  {
+    type: "tabular",
+    variant: "table",
+    heading: "File",
+    columns: [
+      { label: "Original", unit: "MB" },
+      { label: "Archive", unit: "MB" },
+    ],
+    rows: [
+      { label: "Map", values: [8, 2] },
+      { label: "Photo", values: [6, 5.5] },
+      { label: "Notes", values: [2, 0.25] },
+    ],
+  },
+  {
+    type: "tabular",
+    variant: "key-value",
+    items: [
+      { label: "Status", text: "200 OK" },
+      { label: "Content type", text: "application/json" },
+      { label: "Body", text: '{"ok":true}' },
+    ],
+  },
+];
+
 const screens = [
   {
     screen: "board-list",
@@ -278,6 +337,27 @@ function add() {
         focused
         :blocks="[example]"
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-compare"
+      label="UiBoardVisual · change, options and tradeoff"
+      note="Follow one revision, choose a data structure or weigh a cache against its cost."
+      layout="stack"
+    >
+      <UiBoardDetails
+        v-for="example in comparisons"
+        :key="example.variant"
+        focused
+        :blocks="[example]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-board-tabular"
+      label="UiBoardVisual · matrix, table and key/value"
+      note="Illustrative delivery rules, file sizes and one HTTP response."
+      layout="stack"
+    >
+      <UiBoardDetails v-for="example in grids" :key="example.variant" focused :blocks="[example]" />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

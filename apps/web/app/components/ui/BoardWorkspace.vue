@@ -80,7 +80,8 @@ watch(outline, (open) => {
 watch([showingHistory, () => props.scene.revision], ([open]) => {
   if (open) emit("history");
 });
-const { t, locale } = useI18n();
+const { t } = useI18n();
+const { readVisual } = useBoardVisualReading();
 const tools = computed(
   () =>
     [
@@ -174,7 +175,7 @@ async function layoutFocus(preserve = false) {
   const offset = preserve
     ? focusPages.value
         .slice(0, focusPart.value)
-        .reduce((n, page) => n + focusPageLength(page, locale.value), 0)
+        .reduce((n, page) => n + focusPageLength(page, readVisual), 0)
     : 0;
   focusPages.value = [];
   focusPart.value = 0;
@@ -189,18 +190,13 @@ async function layoutFocus(preserve = false) {
     explanation.value,
     content.explanation,
     content.details ?? [],
-    locale.value,
+    readVisual,
   );
   if (fit.needsRoom) {
     roomyFocus.value = true;
     await nextTick();
     if (version !== layoutVersion || !currentStep.value || !explanation.value) return;
-    fit = fitFocusPaper(
-      explanation.value,
-      content.explanation,
-      content.details ?? [],
-      locale.value,
-    );
+    fit = fitFocusPaper(explanation.value, content.explanation, content.details ?? [], readVisual);
   }
   compactFocus.value = fit.compact;
   denseFocus.value = !!fit.dense;
@@ -210,7 +206,7 @@ async function layoutFocus(preserve = false) {
     let end = 0;
     for (const [index, page] of fit.pages.entries()) {
       focusPart.value = index;
-      end += focusPageLength(page, locale.value);
+      end += focusPageLength(page, readVisual);
       if (end > offset) break;
     }
   }

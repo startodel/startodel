@@ -294,12 +294,48 @@ describe.skipIf(!url)("private Board review receipts", () => {
     ).toEqual(details);
   });
 
+  test("a change to a table cell or a comparison invalidates its claim and focus review", async () => {
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    const change = (after: string, length: number) => ({
+      op: "editEdge",
+      id: "scale",
+      content: {
+        details: [
+          { type: "compare", variant: "before-after", before: "Original", after },
+          {
+            type: "tabular",
+            variant: "table",
+            heading: "Side",
+            columns: [{ label: "Length", unit: "cm" }],
+            rows: [{ label: "AB", values: [length] }],
+          },
+        ],
+      },
+    });
+    await apply(3, change("Scaled", 6));
+    const initial = await state();
+    await apply(4, change("Scaled", 7));
+    const cell = await state();
+    await apply(5, change("Enlarged", 7));
+    const description = await state();
+    for (const key of ["scale", "show-geometry"]) {
+      expect(initial[key]!.token).not.toBe(cell[key]!.token);
+      expect(cell[key]!.token).not.toBe(description[key]!.token);
+    }
+    expect(initial.geometry!.token).toBe(description.geometry!.token);
+  });
+
   test("rich edits preserve exact legacy and rich Lesson pins across replay, human edits, clear and undo", async () => {
     vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
     vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
     const details = [
       { type: "list", ordered: false, items: ["Draw two similar triangles."] },
       { type: "measure", variant: "fact", label: "Scale", value: 2, unit: "×" },
+      {
+        type: "tabular",
+        variant: "key-value",
+        items: [{ label: "Side AB", text: "3 cm to 6 cm" }],
+      },
     ];
     const beforeDetails = (await boards.publications(id))!.preview!;
     const legacy = (await boards.publish(id, {

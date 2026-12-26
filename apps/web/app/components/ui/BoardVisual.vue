@@ -1,14 +1,78 @@
 <script setup lang="ts">
-import { boardMeasureRows, type BoardVisual } from "@startodel/core";
+import { boardCompareRows, boardGrid, boardMeasureRows, type BoardVisual } from "@startodel/core";
 
 const props = defineProps<{ block: BoardVisual; focused?: boolean }>();
-const { locale } = useI18n();
+const { locale, role } = useBoardVisualReading();
+const comparison = computed(() =>
+  props.block.type === "compare" ? boardCompareRows(props.block, role) : [],
+);
+const grid = computed(() =>
+  props.block.type === "tabular" && props.block.variant !== "key-value"
+    ? boardGrid(props.block, locale.value)
+    : null,
+);
 const rows = computed(() => boardMeasureRows(props.block, locale.value));
 </script>
 
 <template>
   <div class="s-board-visual" :class="{ 'is-focused': focused }" :data-variant="block.variant">
-    <dl v-if="block.variant === 'bars'" class="s-board-visual__bars">
+    <dl
+      v-if="block.type === 'compare'"
+      class="s-board-visual__compare"
+      :class="'is-' + block.variant"
+    >
+      <div v-for="(item, i) in comparison" :key="item.label" :style="{ '--row': i }">
+        <dt :class="{ 's-eyebrow': block.variant === 'tradeoff' }">
+          <UiIcon
+            v-if="block.variant === 'before-after' && i === 1"
+            name="arrow-right"
+            :size="18"
+          />
+          {{ item.label }}
+        </dt>
+        <dd>{{ item.text }}</dd>
+      </div>
+    </dl>
+    <dl v-else-if="block.variant === 'key-value'" class="s-board-visual__keys">
+      <div v-for="item in block.items" :key="item.label">
+        <dt>{{ item.label }}</dt>
+        <dd>{{ item.text }}</dd>
+      </div>
+    </dl>
+    <!-- UiTable is an interactive, keyboard-focusable scroll region. Keep this static paper in the arrow sequence. -->
+    <table
+      v-else-if="block.type === 'tabular' && grid"
+      class="s-board-visual__grid"
+      :class="{ 'is-matrix': block.variant === 'matrix' }"
+    >
+      <thead>
+        <tr>
+          <th scope="col">{{ block.heading }}</th>
+          <th
+            v-for="col in grid.columns"
+            :key="col.label"
+            scope="col"
+            :class="{ 'is-number': col.numeric }"
+          >
+            {{ col.label }}
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in grid.rows" :key="row.label">
+          <th scope="row">{{ row.label }}</th>
+          <td
+            v-for="(cell, i) in row.cells"
+            :key="i"
+            :class="{ 'is-number': grid.columns[i]?.numeric }"
+            :data-tone="cell.tone"
+          >
+            {{ cell.text }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <dl v-else-if="block.variant === 'bars'" class="s-board-visual__bars">
       <div
         v-for="(row, index) in rows"
         :key="row.label"
@@ -126,7 +190,151 @@ const rows = computed(() => boardMeasureRows(props.block, locale.value));
     grid-template-columns: minmax(0, 1fr) 43%;
   }
 }
+.s-board-visual__compare,
+.s-board-visual__keys,
+.s-board-visual__grid {
+  white-space: pre-wrap;
+}
+.s-board-visual__compare {
+  display: grid;
+  gap: var(--s-3);
+  line-height: 1.4;
+}
+.s-board-visual__compare > div {
+  min-width: 0;
+  padding: var(--s-3);
+  border-radius: var(--s-radius-sm);
+  background: var(--s-surface);
+  border: 1px solid var(--s-divider);
+}
+.s-board-visual__compare dt {
+  font-weight: 650;
+  margin-bottom: var(--s-1);
+}
+.s-board-visual__compare.is-before-after > div:last-child {
+  background: var(--s-selected);
+  border-color: var(--s-copper);
+}
+.s-board-visual__compare.is-before-after dt:has(.s-icon) {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  color: var(--s-copper);
+}
+.s-board-visual__compare.is-tradeoff dt {
+  color: var(--s-sage);
+}
+.s-board-visual__compare.is-tradeoff > div + div dt {
+  color: var(--s-ochre);
+}
+.s-board-visual__compare.is-options {
+  gap: var(--s-3) 0;
+}
+.s-board-visual__compare.is-options > div {
+  border: none;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+}
+.s-board-visual__compare.is-options > div + div {
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--s-divider);
+}
+@container (width < 22rem) {
+  .s-board-visual__compare.is-before-after .s-icon {
+    rotate: 90deg;
+  }
+}
+@container (min-width:22rem) {
+  .s-board-visual__compare:not(.is-options) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width:30rem) {
+  .s-board-visual__compare.is-options {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .s-board-visual__compare.is-options > div {
+    padding-inline-end: var(--s-3);
+  }
+  .s-board-visual__compare.is-options > div + div {
+    padding: 0 var(--s-3);
+    border: 0;
+    border-left: 1px solid var(--s-divider);
+  }
+}
+.s-board-visual__keys > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  gap: var(--s-2);
+  padding-block: var(--s-2);
+  line-height: 1.4;
+}
+.s-board-visual__keys > div + div {
+  border-top: 1px solid var(--s-line);
+}
+.s-board-visual__keys dt {
+  color: var(--s-muted);
+}
+.s-board-visual__keys dd {
+  font: 500 1rem/1.45 var(--s-font-mono);
+}
+/* Override scrolling prose tables even in the compact measuring copy. */
+.s-root .s-board-visual table.s-board-visual__grid {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+  overflow: visible;
+  font-size: inherit;
+  line-height: 1.35;
+}
+.s-root .s-board-visual__grid :is(th, td) {
+  padding: var(--s-2) clamp(var(--s-1), 1.5cqi, var(--s-3));
+  border-color: var(--s-line);
+  vertical-align: middle;
+}
+.s-root .s-board-visual__grid thead th {
+  font: 550 0.875rem/1.4 var(--s-font-mono);
+  color: var(--s-muted);
+  background: var(--s-surface);
+}
+.s-root .s-board-visual__grid .is-number {
+  font-family: var(--s-font-mono);
+  text-align: right;
+}
+.s-root .s-board-visual table.s-board-visual__grid.is-matrix {
+  border-collapse: separate;
+  border-spacing: var(--s-1);
+}
+.s-root .s-board-visual__grid.is-matrix :is(th, td) {
+  border: 0;
+  background: none;
+}
+.s-root .s-board-visual__grid.is-matrix :is(td, th + th) {
+  text-align: center;
+}
+.s-root .s-board-visual__grid.is-matrix td {
+  border-radius: var(--s-radius-sm);
+  background: var(--s-surface);
+}
+.s-board-visual__grid.is-matrix td[data-tone="positive"] {
+  color: var(--s-sage);
+  background: var(--s-success);
+}
+.s-board-visual__grid.is-matrix td[data-tone="caution"] {
+  color: var(--s-ochre);
+  background: var(--s-warning);
+}
 @media (prefers-reduced-motion: no-preference) {
+  .s-board-visual.is-focused .s-board-visual__compare > div,
+  .s-board-visual.is-focused .s-board-visual__grid,
+  .s-board-visual.is-focused .s-board-visual__keys {
+    animation: board-settle var(--s-motion-standard) var(--s-ease) both;
+  }
+  .s-board-visual.is-focused .s-board-visual__compare > div {
+    animation-delay: calc(var(--s-motion-stagger) * min(var(--row), 2));
+  }
   .s-board-visual.is-focused .s-stat {
     animation:
       board-settle var(--s-motion-standard) var(--s-ease) both,

@@ -9,7 +9,7 @@ The optional `details` field is available for writing only when the current `app
 ```text
 Source = { kind: "git", repository: string, commit: string, path: string, line: integer } | { kind: "web", url: string, date: string, locator?: string }
 Evidence = { kind: "observation" | "instruction", source: Source } | { kind: "editorial" }
-Detail = { type: "paragraph", text: string } | { type: "list", ordered: boolean, items: Array<string> } | { type: "code", language?: string, text: string } | { type: "measure", variant: "fact", label: string, value: number, unit: string, context?: string } | { type: "measure", variant: "pair", items: Array<{ label: string, value: number, unit: string, context?: string }> } | { type: "measure", variant: "bars", unit: string, items: Array<{ label: string, value: number }> }
+Detail = { type: "paragraph", text: string } | { type: "list", ordered: boolean, items: Array<string> } | { type: "code", language?: string, text: string } | { type: "measure", variant: "fact", label: string, value: number, unit: string, context?: string } | { type: "measure", variant: "pair", items: Array<{ label: string, value: number, unit: string, context?: string }> } | { type: "measure", variant: "bars", unit: string, items: Array<{ label: string, value: number }> } | { type: "compare", variant: "before-after", before: string, after: string } | { type: "compare", variant: "options", items: Array<{ label: string, text: string }> } | { type: "compare", variant: "tradeoff", benefit: string, limitation: string } | { type: "tabular", variant: "key-value", items: Array<{ label: string, text: string }> } | { type: "tabular", variant: "matrix", heading: string, columns: Array<string>, rows: Array<{ label: string, cells: Array<{ text: string, tone?: "positive" | "caution" }> }> } | { type: "tabular", variant: "table", heading: string, columns: Array<{ label: string, unit?: string }>, rows: Array<{ label: string, values: Array<number | string> }> }
 Content = { label: string, explanation: string, details?: Array<Detail>, evidence: Evidence }
 ContentPatch = { label?: string, explanation?: string, details?: Array<Detail> | null, evidence?: Evidence }
 
@@ -37,17 +37,37 @@ Give each node and edge a `label` (up to 64 characters) and an `explanation` (up
 
 When enabled, a folding example could add `"details": [{"type":"list","ordered":true,"items":["Open the strip.","Compare the two parts."]},{"type":"paragraph","text":"If one part sticks out when you fold it back, move the crease and try again."}]` to the card’s content.
 
-## Measurements
+## Visuals
 
-Use up to two visual blocks within the same array and byte limit. All use `"type":"measure"`. The reader chooses typography, geometry and motion. Use short literal labels and units in the viewer’s language. Supply raw numbers. The viewer formats them for the interface locale.
+Choose a visual only if it makes one claim easier to follow. Use up to two within the same array and byte limit, such as a matrix of conditions and one tradeoff. The reader chooses geometry, typography and motion. Supply single-line text. Keep conditions in the lead or beside the value. Make illustrative data explicit. Do not supply styles, links or actions.
+
+Check the tool description for `dryRun` support before previewing. With `dryRun: true`, inspect the returned current `revision`, changed content sizes and `writeBlocked`. The preview reserves nothing and cannot measure pagination. Only save a visual when the description advertises `Visual writes enabled` for its family and the preview has no blocker. On `VISUALS_DISABLED`, preserve existing visuals, explain the limitation and leave the proposed visuals unsaved. To commit an authorized change, omit `dryRun` and use a fresh request ID with the confirmed revision.
+
+### Measurements
+
+Use `"type":"measure"` for size or rank. Supply raw numbers. The viewer formats them for the interface locale.
 
 - A `fact` highlights one quantity with its condition, for example `{"type":"measure","variant":"fact","label":"Battery life","value":60,"unit":"days","context":"One reading per hour."}`.
 - A `pair` has exactly two `items`, each with a label, value, unit and optional context. Explain what connects them. The fourth call below compares lengths before and after folding.
 - Use `bars` for 2–5 nonnegative values measured in one unit, for example `{"type":"measure","variant":"bars","unit":"ms","items":[{"label":"Server","value":38},{"label":"Network","value":44}]}`. Bars start at zero and rank largest first. Investigate a slow stage before claiming an optimization will help.
 
-Labels must be distinct within a block. Use single-line text with up to 48 characters per label, 16 per unit and 100 per optional context. Values range from −999,999,999 to 999,999,999 with at most six decimal places. Keep critical conditions visible in the lead or context. Do not supply styles, image sources, links or actions.
+Labels must be distinct within a block. Use single-line text with up to 48 characters per label, 16 per unit and 100 per optional context. Values range from −999,999,999 to 999,999,999 with at most six decimal places.
 
-Check the tool description for `dryRun` support before previewing. With `dryRun: true`, inspect the returned current `revision`, changed content sizes and `writeBlocked`. The preview reserves nothing and cannot measure pagination. Only save measures when the description also says `Visual writes enabled` and the preview has no blocker. On `VISUALS_DISABLED`, preserve existing measurements, explain the limitation and leave the proposed visuals unsaved. To commit an authorized change, omit `dryRun` and use a fresh request ID with the confirmed revision.
+### Comparisons
+
+Use `"type":"compare"` for a contrast. The interface supplies the paired role headings. Keep descriptions to one short sentence (up to 100 characters).
+
+- Show a change to one process in order. `{"type":"compare","variant":"before-after","before":"Send another copy.","after":"Share one link."}`
+- Compare 2–3 options on the same criterion with distinct labels of up to 48 characters. `{"type":"compare","variant":"options","items":[{"label":"Map","text":"Look up a value by key."},{"label":"Set","text":"Test membership."}]}`
+- Weigh one choice from both sides. `{"type":"compare","variant":"tradeoff","benefit":"A cache can save a request.","limitation":"The copy can go stale."}`
+
+### Tabular data
+
+Use `"type":"tabular"`. In a grid, name the row axis with `heading`. Give each row a distinct label and one value for each column in order. Headers must be distinct both with and without units. Labels, headers and text cells take up to 48 characters each.
+
+- Use a `matrix` for two dimensions, up to 3 data rows by 3 data columns. Put the meaning in each cell's text. The optional tone (`positive` or `caution`) only reinforces it. For example, one shop might offer `{"type":"tabular","variant":"matrix","heading":"Need","columns":["Courier","Locker"],"rows":[{"label":"Home delivery","cells":[{"text":"Yes","tone":"positive"},{"text":"No"}]},{"label":"Later pickup","cells":[{"text":"No"},{"text":"Within 24 h","tone":"caution"}]}]}`
+- Use a `table` for exact records, up to 4 rows and 3 columns including row labels. Give numeric columns a shared unit (up to 16 characters) and use raw measurement numbers. Omit the unit for a column of text. For example, compare file sizes with `{"type":"tabular","variant":"table","heading":"File","columns":[{"label":"Size","unit":"MB"}],"rows":[{"label":"Map","values":[8]},{"label":"Photo","values":[5.5]}]}`
+- Use `key-value` for 1–4 distinct fields of one object. Values take up to 100 characters. `{"type":"tabular","variant":"key-value","items":[{"label":"Status","text":"200 OK"},{"label":"Content type","text":"application/json"}]}`
 
 ## Worked calls
 

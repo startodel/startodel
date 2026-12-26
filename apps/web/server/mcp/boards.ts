@@ -41,7 +41,7 @@ export function registerBoardTools(
     ? "content.details writes enabled. Use paragraphs, lists or inert code in focus. On edit omit to keep, replace the array or use null to clear."
     : "content.details writes disabled. Omit details on additions and edits. Existing blocks remain readable. DETAILS_DISABLED rejects the entire batch.";
   const visuals = writableVisuals
-    ? "Visual writes enabled for measure (fact, pair, bars)."
+    ? "Visual writes enabled for measure, compare and tabular."
     : "Visual writes disabled (VISUALS_DISABLED).";
   register(
     "apply_board_ops",
