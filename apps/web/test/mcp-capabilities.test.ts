@@ -324,10 +324,11 @@ test("a change to the actual Board Tool description has a distinct contract", as
     vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "0");
     const reader = await connect(["boards"]);
     vi.stubEnv("TEST_BOARD_DETAILS_WRITES", "1");
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "0");
     const writer = await connect(["boards"]);
     expect(writer.version).not.toBe(reader.version);
     expect(await writer.list()).not.toEqual(await reader.list());
-    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", "1");
+    vi.stubEnv("TEST_BOARD_VISUAL_WRITES", undefined);
     const visuals = await connect(["boards"]);
     expect(visuals.version).not.toBe(writer.version);
     expect((await visuals.list()).find((t) => t.name === "apply_board_ops")!.description).toContain(

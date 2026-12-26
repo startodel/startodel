@@ -10,8 +10,9 @@ import {
 // Deploy only after verifying compatible readers and rollback images.
 // See "Rolling out Board details" in docs/deploy.md.
 const released = true;
-// Deploy all visual readers (including rollback images) before a separate writer release.
-const visualsReleased = false;
+// The minimum compatible reader for visual writes and rollback is #729.
+// See "Rolling out Board measurements" in docs/deploy.md.
+const visualsReleased = true;
 
 export function boardVisualsWritable() {
   if (env.NODE_ENV === "test" && env.TEST_BOARD_VISUAL_WRITES !== undefined)

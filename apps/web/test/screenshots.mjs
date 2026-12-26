@@ -117,7 +117,6 @@ function startServer(capture) {
       NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
       MAIL_TRANSPORT: capture ? "capture" : "",
       NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
-      TEST_BOARD_VISUAL_WRITES: capture && !cascade ? "1" : undefined,
       SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
       ...runner?.env,
       // The Code Block walkthrough makes 16 runs against the loopback fixture.
@@ -355,7 +354,7 @@ async function exercise() {
     github.users.find((account) => account.login === "board-visitor").avatar_url =
       "/brand/icon-maskable.svg";
     await checkBoardWorkspace({ page, visit, directory, signIn, request, origin, publicOrigin });
-    // Production build in the isolated writer phase. The dev server uses the released gate.
+    // Exercise the production build with the released writer default.
     if (!cascade) await checkBoardVisuals({ page, origin, publicOrigin, directory });
   };
   if (flow === "--board-workspace") {

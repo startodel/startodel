@@ -201,9 +201,11 @@ Rehearse a longer route, review, publication and Lesson pin on an isolated datab
 
 ### Rolling out Board measurements
 
-This reader release accepts `measure`, `compare`, `tabular`, `sequence`, `relation` and `accent` in drafts, history, public versions and Lesson pins. Keep `visualsReleased` in `packages/db/src/board-details.ts` false until every serving instance, replacement and rollback image can read all 19 variants in the six families. Earlier readers reject unknown variants, including shares, ranges and accents. Ordinary detail writes stay available. No SQL change or backfill is needed.
+This release [enables visual writes by default](../packages/db/src/board-details.ts). Ordinary paragraph, list and code writes remain available. No migration, backfill or environment change is needed.
 
-Rehearse on isolated data with the test-only writer. Check dry runs, exact receipt retries, undo, publication, revocation and pinned reads. Drain older readers before enabling writes in a separately reviewed release. Verify that the MCP catalog advertises the expected phase and refresh stale tool lists. To stop new visual writes, roll back only to a compatible reader. Turning off writes cannot remove committed details from history or immutable versions.
+1. **Deploy readers first.** Verify every instance serving the database is on #729 (`58112626ff1207a41d3c84c913eacd564a63b75d`) or a compatible build before approving the writer release. Drain older readers. Keep the #729 reader-only image for rollback.
+2. Rehearse preview, save, retry, undo, review, publication, Lesson pins and revocation on disposable data. After approval, deploy the writer to all instances. Refresh MCP tools once and check that `apply_board_ops` offers `dryRun` and advertises `Visual writes enabled` for all 19 variants across `measure`, `compare`, `tabular`, `sequence`, `relation` and `accent`.
+3. **Roll back no further than #729** once writers can receive traffic. Restoring that image stops new visual writes. Earlier readers can reject drafts, inverses and immutable snapshots even after undo or clearing details. Never route reads to them, strip fields, rewrite versions or repoint pins. This supersedes the older Board rollback instructions below.
 
 ### Rolling out Board details
 
@@ -212,7 +214,7 @@ Rehearse on isolated data with the test-only writer. Check dry runs, exact recei
 1. **Deploy readers first.** Use the reader-only release at `d8e5c67e82d63711ac1a73f731de6f195dae8c21`. Session and MCP additions and edits must omit `details`, including `null`. A removal or undo cannot change blocks. New rich publications are blocked. The server returns `DETAILS_DISABLED` before committing the batch. Plain edits, layout, unchanged blocks, exact receipt replays, issued versions and revocation continue to work. The only override is for isolated test processes. Keep `NODE_ENV=production` in deployed images.
 2. **Verify the rollout before enabling.** Record the deployed image digest and active tasks for each service sharing this database, including internal callers, MCP, Session, previews, public readers, Lesson pin validation and background jobs. Drain old requests and confirm every older task has stopped. Verify the rollback image and any autoscaling template contain these readers. Check each instance’s `apply_board_ops` description says `content.details writes disabled`. A single healthy response through a load balancer cannot establish this. If the inventory or rollout is uncertain, stay on the reader-only release.
 3. **Enable separately.** Exercise both phases on an isolated database with a legacy version, an MCP edit, a publication, a Lesson pin and undo. Confirm both snapshots still resolve after undo. Review the results and the rollout evidence before approving the writer release. No production environment edit is needed. During this second rollout all readers understand blocks, although a reader-only task may still reject a write. Refresh tool discovery after rollout and confirm every instance shows `content.details writes enabled`. Refresh open Board tabs before previewing publication.
-4. **Keep `d8e5c67e` as the rollback floor** once the writer release can receive traffic. Use its verified reader-only image or a newer compatible build, even after clearing details or undoing a change. The reader release can stop further detail changes while retaining drafts, inverses, receipts and published versions. Never strip details, rewrite versions or repoint Lesson pins.
+4. Before the visual release, `d8e5c67e` was the rollback floor for ordinary details. Follow the [visual rollback procedure](#rolling-out-board-measurements) once visual writers can receive traffic, even after clearing details or undoing a change. Never strip details, rewrite versions or repoint Lesson pins.
 
 ### Rolling out Board card sizes
 
@@ -234,6 +236,8 @@ Migration 0071 changes only the Agent receipt check. The previous check rejects 
 Apply [migration 0070](adr/0080-board-claim-reviews.md) before serving `get_board_review` and `record_board_review`. Use the same `NUXT_APP_SECRET` across replicas. Rotation invalidates outstanding review tokens. Refresh the reads before submitting new findings. On rollback keep the table and its trigger. Earlier images ignore review receipts. The [title change restrictions](#rolling-out-board-title-changes) still apply after migration 0071, along with the card size and Board Tool restrictions.
 
 ### Rolling back Board Tools
+
+After the [visual release](#rolling-out-board-measurements), the earlier images below are incompatible even for reads. Use the #729 rollback procedure above.
 
 Apply migration 0069 before starting the [Board Tools](adr/0077-board-learning-tools.md) image. It extends creation and graph receipts. Existing MCP Tokens and Connections acquire these Tools as soon as they reach a new replica. Block `/mcp` and drain requests throughout the switch until all replicas support actor-aware replay.
 

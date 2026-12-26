@@ -10,7 +10,7 @@ export function boardHttpTests(
   environment: () => { origin: string; publicOrigin: string },
   signIn: (login: string) => Promise<string>,
   rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
-  restart: (phase?: "readers") => Promise<void>,
+  restart: (phase?: "readers" | "visual-readers") => Promise<void>,
 ) {
   const root = "/api/boards";
   async function session(login = "board-owner") {
@@ -121,7 +121,9 @@ export function boardHttpTests(
     expect((await post(changes, { ...first, camera: {} })).status).toBe(400);
   });
 
-  test("apply_board_ops previews a visual without writing, and allows ordinary blocks during rollout", async () => {
+  test("a visual reader rollback blocks visual changes and allows ordinary blocks", async () => {
+    await restart("visual-readers");
+    onTestFinished(() => restart());
     const viewer = await session();
     const { id: boardId } = await (await viewer.post(root, viewer.input)).json();
     const agent = await mcp(viewer);
@@ -267,7 +269,7 @@ export function boardHttpTests(
     });
     expect(await agent("apply_board_ops", plain)).toMatchObject({ replayed: false, revision: 1 });
     expect(await agent("apply_board_ops", plain)).toMatchObject({ replayed: true, revision: 1 });
-  });
+  }, 30000);
 
   test("Board readers advertise disabled writes and reject rich batches from both transports", async () => {
     const viewer = await session();
@@ -387,6 +389,10 @@ export function boardHttpTests(
           items: [{ boardId, title, revision: 0 }],
           nextCursor: null,
         });
+        const details = [
+          { type: "measure", variant: "range", min: 0, max: 5, unit: "ms", marker: 0 },
+          { type: "accent", variant: "callout", text: "One timing sample." },
+        ];
         const added = await client.callTool({
           name: "apply_board_ops",
           arguments: {
@@ -399,6 +405,7 @@ export function boardHttpTests(
                 content: {
                   label: "Entry",
                   explanation: "Open the guide",
+                  details,
                   evidence: { kind: "editorial" },
                 },
               },
@@ -428,7 +435,7 @@ export function boardHttpTests(
           boardId,
           revision: 1,
           dryRun: true,
-          writeBlocked: "VISUALS_DISABLED",
+          writeBlocked: null,
         });
         const result = await client.callTool({ name: "get_board", arguments: { boardId } });
         if (!result.structuredContent || typeof result.structuredContent !== "object")
@@ -436,7 +443,7 @@ export function boardHttpTests(
         expect(result.structuredContent).toMatchObject({
           boardId,
           revision: 1,
-          document: { nodes: [{ id: "entry" }] },
+          document: { nodes: [{ id: "entry", content: { details } }] },
         });
         const rename = { boardId, baseRevision: 1, title: "Why C++?", requestId: randomUUID() };
         const renamed = await client.callTool({ name: "rename_board", arguments: rename });
